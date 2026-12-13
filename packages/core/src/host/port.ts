@@ -85,8 +85,9 @@ export interface HostPort {
   onContext(fn: (request: ModelRequest) => ModelRequest): Promise<Release>;
   /**
    * Runs before the host asks for the summary, once per attempt, and the summary runs either way.
-   * An entry pinned here reaches the agent right after the summary, as an update to the text the
-   * agent read last, which the compaction keeps in the system prompt.
+   * An entry pinned here reaches the agent right after the summary. If the agent had read an older
+   * text under that key, the compaction keeps that text in the system prompt, and the new one
+   * supersedes it.
    */
   onCompaction(fn: (session: SessionRef) => Promise<void>): Promise<Release>;
   /**
