@@ -1,11 +1,22 @@
 import { start } from "@omh/core";
+import type { Plugin } from "@opencode/plugin";
+import { observeHooks, openDebugLog, silent } from "./debug";
 import { createOpenCodeHost } from "./host";
 
 /**
- * The plugin OpenCode 2 loads. The host calls `setup` again on every reload, after running the
- * cleanup the previous `setup` returned.
+ * The plugin OpenCode 2 loads. The host calls `setup` once per project location, and again on
+ * every reload, after running the cleanup the previous `setup` returned. `@opencode/plugin` is
+ * imported for its types only: the host provides it, and refuses a plugin-local copy.
  */
 export default {
   id: "omh",
-  setup: () => start(createOpenCodeHost()),
-};
+  setup: async (context: Plugin.Context) => {
+    // One host process serves every location, so its working directory is not this one's.
+    const directory = context.location.directory;
+    const log = process.env.OMH_DEBUG === "1" ? await openDebugLog(directory) : silent;
+    const host = createOpenCodeHost(context, { log });
+    const stop = await start(host, { options: context.options, directory });
+    // Outside a git repo the log is silent and OMH registers nothing, debug mode included.
+    return log === silent ? stop : observeHooks(host, stop);
+  },
+} satisfies Plugin.Plugin;

@@ -1,0 +1,174 @@
+import { describe, expect, test } from "bun:test";
+import { createValidator } from "./safety";
+import {
+  callId,
+  countJobs,
+  kindOf,
+  modelRef,
+  patchPaths,
+  type ToolSite,
+  toToolCall,
+  toToolResult,
+} from "./vocabulary";
+
+const validate = createValidator(() => {});
+const session = { id: "ses_1" };
+const site = (tool: string, input: unknown): ToolSite => ({
+  tool,
+  messageID: "msg_1",
+  id: "call_1",
+  agent: "build",
+  input,
+});
+
+describe("the tool map", () => {
+  test.each([
+    ["shell", "shell"],
+    ["edit", "edit"],
+    ["write", "edit"],
+    ["patch", "edit"],
+    ["read", "read"],
+    ["glob", "read"],
+    ["grep", "read"],
+    ["webfetch", "read"],
+    ["websearch", "read"],
+    ["question", "other"],
+    ["skill", "other"],
+    ["subagent", "other"],
+    ["execute", "other"],
+  ])("%s is %s", (tool, kind) => {
+    expect(kindOf(tool)).toEqual({ kind, known: true } as ReturnType<typeof kindOf>);
+  });
+
+  test("an unknown tool is other, and says it is unknown", () => {
+    expect(kindOf("mcp_browser_click")).toEqual({ kind: "other", known: false });
+  });
+});
+
+describe("a tool call", () => {
+  test("its id pairs the message and the call", () => {
+    expect(callId("msg_1", "call_1")).toBe("msg_1/call_1");
+    expect(toToolCall(site("read", {}), session, "/repo", validate)?.id).toBe("msg_1/call_1");
+  });
+
+  test("a shell call runs in the session's directory, or its workdir resolved there", () => {
+    const plain = toToolCall(site("shell", { command: "ls" }), session, "/repo", validate);
+    const sub = toToolCall(
+      site("shell", { command: "ls", workdir: "pkg" }),
+      session,
+      "/repo",
+      validate
+    );
+    const abs = toToolCall(
+      site("shell", { command: "ls", workdir: "/tmp" }),
+      session,
+      "/repo",
+      validate
+    );
+    expect(plain).toEqual({
+      id: "msg_1/call_1",
+      session,
+      tool: "shell",
+      agent: "build",
+      kind: "shell",
+      command: "ls",
+      cwd: "/repo",
+    });
+    expect(sub).toMatchObject({ cwd: "/repo/pkg" });
+    expect(abs).toMatchObject({ cwd: "/tmp" });
+  });
+
+  test("edit and write name their path, resolved against the session's directory", () => {
+    expect(toToolCall(site("edit", { path: "a.ts" }), session, "/repo", validate)).toMatchObject({
+      kind: "edit",
+      paths: ["/repo/a.ts"],
+    });
+    expect(
+      toToolCall(site("write", { path: "/abs/b.ts" }), session, "/repo", validate)
+    ).toMatchObject({ kind: "edit", paths: ["/abs/b.ts"] });
+  });
+
+  test("a patch names every file its headers add, update, delete or move to", () => {
+    const patchText = [
+      "*** Begin Patch",
+      "*** Add File: new.ts",
+      "+export {};",
+      "*** Update File: src/old.ts",
+      "*** Move to: src/moved.ts",
+      "@@",
+      "-a",
+      "+b",
+      "*** Delete File: gone.ts",
+      "*** Update File: src/old.ts",
+      "*** End Patch",
+    ].join("\n");
+    expect(patchPaths(patchText)).toEqual(["new.ts", "src/old.ts", "src/moved.ts", "gone.ts"]);
+    expect(toToolCall(site("patch", { patchText }), session, "/repo", validate)).toMatchObject({
+      paths: ["/repo/new.ts", "/repo/src/old.ts", "/repo/src/moved.ts", "/repo/gone.ts"],
+    });
+  });
+
+  test("a call whose arguments fail their schema is dropped", () => {
+    expect(toToolCall(site("shell", { cmd: "ls" }), session, "/repo", validate)).toBeUndefined();
+    expect(toToolCall(site("edit", {}), session, "/repo", validate)).toBeUndefined();
+  });
+});
+
+describe("a tool result", () => {
+  test("a shell call reports its exit code, output and time in milliseconds", () => {
+    const output = { exitCode: 2, output: "boom\n", wallTimeSeconds: 1.2345 };
+    expect(toToolResult("shell", { status: "completed", result: { output } }, validate)).toEqual({
+      exitCode: 2,
+      output: "boom\n",
+      ms: 1235,
+    });
+  });
+
+  test("an interrupted call reports only the host's message", () => {
+    const error = { message: "Tool execution aborted" };
+    expect(toToolResult("shell", { status: "error", error }, validate)).toEqual({
+      exitCode: null,
+      output: "Tool execution aborted",
+      ms: null,
+    });
+  });
+
+  test("another tool reports its text content", () => {
+    const content = [
+      { type: "text", text: "line 1" },
+      { type: "file", uri: "file:///a.png" },
+      { type: "text", text: "line 2" },
+    ];
+    expect(toToolResult("read", { status: "completed", result: { content } }, validate)).toEqual({
+      exitCode: null,
+      output: "line 1\nline 2",
+      ms: null,
+    });
+    expect(
+      toToolResult("edit", { status: "completed", result: { content: "done" } }, validate)
+    ).toMatchObject({ output: "done" });
+  });
+});
+
+test("a model is `provider/model`, and the model id may hold a slash", () => {
+  expect(modelRef("anthropic/claude-sonnet-5-5")).toEqual({
+    providerID: "anthropic",
+    id: "claude-sonnet-5-5",
+  });
+  expect(modelRef("openrouter/meta/llama")).toEqual({ providerID: "openrouter", id: "meta/llama" });
+  expect(modelRef("sonnet")).toBeUndefined();
+  expect(modelRef("/x")).toBeUndefined();
+  expect(modelRef("x/")).toBeUndefined();
+});
+
+test("the stopped session's own shells are shells; every other job brings a report", () => {
+  const jobs = [
+    { kind: "shell", sessionID: "ses_1" },
+    { kind: "shell", sessionID: "ses_1" },
+    { kind: "subagent", sessionID: "ses_2" },
+    { kind: "shell", sessionID: "ses_2" },
+    { kind: "codemode", sessionID: "ses_1" },
+  ];
+  expect(countJobs("ses_1", jobs)).toEqual({ reports: 3, shells: 2 });
+  expect(countJobs("ses_1", [])).toEqual({ reports: 0, shells: 0 });
+});

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { AGENT } from "./host/types";
 import { start } from "./plugin";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
-import { createFakeHost } from "./testing";
+import { createFakeHost, gitRepo, tempDir } from "./testing";
 
 const fakeHost = () => createFakeHost().host;
 
@@ -24,11 +24,12 @@ function recorder() {
 }
 
 test("each start registers every module once, and stop releases them in reverse order", async () => {
+  await using repo = await gitRepo();
   const { log, mod } = recorder();
   const modules = [mod("a"), mod("b")];
 
-  await (await start(fakeHost(), {}, modules))();
-  await (await start(fakeHost(), {}, modules))();
+  await (await start(fakeHost(), { directory: repo.path }, modules))();
+  await (await start(fakeHost(), { directory: repo.path }, modules))();
 
   expect(log).toEqual([
     "register a",
@@ -43,6 +44,7 @@ test("each start registers every module once, and stop releases them in reverse 
 });
 
 test("an async register finishes before the next module registers", async () => {
+  await using repo = await gitRepo();
   const { log, mod } = recorder();
   const slow: OmhModule = {
     name: "slow",
@@ -55,14 +57,15 @@ test("an async register finishes before the next module registers", async () => 
     },
   };
 
-  await (await start(fakeHost(), {}, [slow, mod("b")]))();
+  await (await start(fakeHost(), { directory: repo.path }, [slow, mod("b")]))();
 
   expect(log).toEqual(["register slow", "register b", "cleanup b", "cleanup slow"]);
 });
 
 test("a second stop() does nothing", async () => {
+  await using repo = await gitRepo();
   const { log, mod } = recorder();
-  const stop = await start(fakeHost(), {}, [mod("a")]);
+  const stop = await start(fakeHost(), { directory: repo.path }, [mod("a")]);
 
   await stop();
   await stop();
@@ -71,8 +74,9 @@ test("a second stop() does nothing", async () => {
 });
 
 test("stop() aborts the signal before any cleanup runs", async () => {
+  await using repo = await gitRepo();
   const seen: boolean[] = [];
-  const stop = await start(fakeHost(), {}, [
+  const stop = await start(fakeHost(), { directory: repo.path }, [
     {
       name: "watcher",
       register: ({ signal, defer }) => {
@@ -90,10 +94,11 @@ test("stop() aborts the signal before any cleanup runs", async () => {
 });
 
 test("stop() also aborts the signal each onToolBefore handler got", async () => {
+  await using repo = await gitRepo();
   const { host, driver } = createFakeHost();
   const signals: AbortSignal[] = [];
   const aborted = () => signals.map((signal) => signal.aborted);
-  const stop = await start(host, {}, [
+  const stop = await start(host, { directory: repo.path }, [
     {
       name: "hook",
       register: ({ host }) =>
@@ -117,6 +122,7 @@ test("stop() also aborts the signal each onToolBefore handler got", async () => 
 });
 
 test("a module that fails halfway releases what it deferred, and the modules before it", async () => {
+  await using repo = await gitRepo();
   const { log, mod } = recorder();
   const broken: OmhModule = {
     name: "broken",
@@ -128,13 +134,14 @@ test("a module that fails halfway releases what it deferred, and the modules bef
     },
   };
 
-  const started = start(fakeHost(), {}, [mod("a"), broken, mod("c")]);
+  const started = start(fakeHost(), { directory: repo.path }, [mod("a"), broken, mod("c")]);
 
   await expect(started).rejects.toThrow('OMH module "broken" failed to register');
   expect(log).toEqual(["register a", "cleanup broken's first hook", "cleanup a"]);
 });
 
 test("a failed start whose release also fails reports the register failure first", async () => {
+  await using repo = await gitRepo();
   const broken: OmhModule = {
     name: "broken",
     register: ({ defer }) => {
@@ -145,7 +152,9 @@ test("a failed start whose release also fails reports the register failure first
     },
   };
 
-  const error = await start(fakeHost(), {}, [broken]).catch((failure: unknown) => failure);
+  const error = await start(fakeHost(), { directory: repo.path }, [broken]).catch(
+    (failure: unknown) => failure
+  );
 
   expect(error).toBeInstanceOf(AggregateError);
   expect((error as AggregateError).errors.map((failure: Error) => failure.message)).toEqual([
@@ -155,8 +164,9 @@ test("a failed start whose release also fails reports the register failure first
 });
 
 test("a failing cleanup does not skip the others, and stop() reports every failure", async () => {
+  await using repo = await gitRepo();
   const { log, mod } = recorder();
-  const stop = await start(fakeHost(), {}, [
+  const stop = await start(fakeHost(), { directory: repo.path }, [
     mod("a"),
     mod("b", () => {
       throw new Error("b failed");
@@ -171,9 +181,10 @@ test("a failing cleanup does not skip the others, and stop() reports every failu
 });
 
 test("a stop() from inside an abort listener does nothing", async () => {
+  await using repo = await gitRepo();
   const { log, mod } = recorder();
   let stop = async () => {};
-  stop = await start(fakeHost(), {}, [
+  stop = await start(fakeHost(), { directory: repo.path }, [
     mod("a"),
     {
       name: "eager",
@@ -189,7 +200,8 @@ test("a stop() from inside an abort listener does nothing", async () => {
 });
 
 test("a second stop() after a failed cleanup resolves", async () => {
-  const stop = await start(fakeHost(), {}, [
+  await using repo = await gitRepo();
+  const stop = await start(fakeHost(), { directory: repo.path }, [
     {
       name: "broken",
       register: ({ defer }) => {
@@ -205,8 +217,9 @@ test("a second stop() after a failed cleanup resolves", async () => {
 });
 
 test("deferring after stop() is refused, so nothing is left unreleased", async () => {
+  await using repo = await gitRepo();
   let ctx: ModuleContext | undefined;
-  const stop = await start(fakeHost(), {}, [
+  const stop = await start(fakeHost(), { directory: repo.path }, [
     {
       name: "late",
       register: (context) => {
@@ -221,6 +234,7 @@ test("deferring after stop() is refused, so nothing is left unreleased", async (
 });
 
 test("start, stop, then start again leaves exactly one live registration of each kind", async () => {
+  await using repo = await gitRepo();
   const everything: OmhModule = {
     name: "everything",
     register: async ({ host }) => {
@@ -241,10 +255,10 @@ test("start, stop, then start again leaves exactly one live registration of each
   };
   const { host, driver } = createFakeHost();
 
-  await (await start(host, {}, [everything]))();
+  await (await start(host, { directory: repo.path }, [everything]))();
   expect(Object.values(driver.live())).toEqual(Array(10).fill(0));
 
-  await start(host, {}, [everything]);
+  await start(host, { directory: repo.path }, [everything]);
 
   expect(driver.live()).toEqual({
     onUserPrompt: 1,
@@ -261,6 +275,7 @@ test("start, stop, then start again leaves exactly one live registration of each
 });
 
 test("a registration the host refuses fails the start, which releases what was held", async () => {
+  await using repo = await gitRepo();
   const { host, driver } = createFakeHost();
   const twice: OmhModule = {
     name: "twice",
@@ -271,20 +286,27 @@ test("a registration the host refuses fails the start, which releases what was h
     },
   };
 
-  await expect(start(host, {}, [twice])).rejects.toThrow('OMH module "twice" failed to register');
+  await expect(start(host, { directory: repo.path }, [twice])).rejects.toThrow(
+    'OMH module "twice" failed to register'
+  );
   expect(driver.live()).toMatchObject({ onIdle: 0, registerAgent: 0 });
 });
 
 test("each module reads the options, parsed with every default filled in", async () => {
+  await using repo = await gitRepo();
   let config: ModuleContext["config"] | undefined;
-  const stop = await start(fakeHost(), { fix: { maxRounds: 1 } }, [
-    {
-      name: "reader",
-      register: (ctx) => {
-        config = ctx.config;
+  const stop = await start(
+    fakeHost(),
+    { options: { fix: { maxRounds: 1 } }, directory: repo.path },
+    [
+      {
+        name: "reader",
+        register: (ctx) => {
+          config = ctx.config;
+        },
       },
-    },
-  ]);
+    ]
+  );
   await stop();
 
   expect(config?.fix).toEqual({ maxRounds: 1 });
@@ -292,12 +314,35 @@ test("each module reads the options, parsed with every default filled in", async
 });
 
 test("invalid options reject before any module registers, naming the key", async () => {
+  await using repo = await gitRepo();
   const { log, mod } = recorder();
 
-  const started = start(fakeHost(), { checkTimeoutMs: 0 }, [mod("a")]);
+  const started = start(fakeHost(), { options: { checkTimeoutMs: 0 }, directory: repo.path }, [
+    mod("a"),
+  ]);
 
   await expect(started).rejects.toThrow(
     "OMH options are invalid: checkTimeoutMs: expected a whole number of milliseconds"
   );
   expect(log).toEqual([]);
+});
+
+test("outside a git repo nothing registers, and stop resolves", async () => {
+  await using dir = await tempDir();
+  const { host, driver } = createFakeHost();
+  const { log, mod } = recorder();
+
+  const stop = await start(host, { directory: dir.path }, [mod("a")]);
+  await stop();
+
+  expect(log).toEqual([]);
+  expect(Object.values(driver.live())).toEqual(Array(10).fill(0));
+});
+
+test("invalid options reject outside a git repo too", async () => {
+  await using dir = await tempDir();
+
+  const started = start(fakeHost(), { options: { checkTimeoutMs: 0 }, directory: dir.path });
+
+  await expect(started).rejects.toThrow("OMH options are invalid: checkTimeoutMs");
 });

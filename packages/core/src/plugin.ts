@@ -1,9 +1,21 @@
 import { parseConfig } from "./config";
 import type { HostPort } from "./host/port";
 import { scopeHost } from "./host/scope";
+import { omhDir } from "./paths";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
 
 export type Stop = () => Promise<void>;
+
+/** What an adapter hands `start` at each `setup`. */
+export interface StartInput {
+  /** The plugin's options as the host hands them over: `undefined` and `null` mean the defaults. */
+  options?: unknown;
+  /**
+   * The project location this plugin instance serves. One host process serves every location, so
+   * its working directory is not it.
+   */
+  directory: string;
+}
 
 export const MODULES: readonly OmhModule[] = [];
 
@@ -12,14 +24,17 @@ export const MODULES: readonly OmhModule[] = [];
  * `setup` on every reload after awaiting the previous `stop()`. Invalid options reject before any
  * module registers. If a module fails, everything deferred so far is released and `start()` rejects.
  * The host lists a `setup` that throws as failed, with its message, and carries on without OMH.
+ * Outside a git repo nothing registers: every feature needs a diff, and a rejection would raise an
+ * error each time OpenCode opens a folder that is not a project.
  */
 export async function start(
   host: HostPort,
-  options: unknown = {},
+  { options, directory }: StartInput,
   modules: readonly OmhModule[] = MODULES
 ): Promise<Stop> {
   const parsed = parseConfig(options);
   if (parsed.kind === "invalid") throw new Error(parsed.error);
+  if ((await omhDir(directory)).kind === "no-repo") return async () => {};
   const controller = new AbortController();
   const cleanups: Cleanup[] = [];
   let stopped = false;
