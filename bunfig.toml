@@ -1,0 +1,4 @@
+[install]
+# Each package gets its own node_modules holding only what its package.json declares, so an
+# undeclared workspace or library import fails to resolve instead of borrowing a sibling's.
+linker = "isolated"
