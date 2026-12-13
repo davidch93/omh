@@ -189,7 +189,10 @@ export function createStub(init: StubInit = {}): Stub {
     location: { directory },
     session: {
       hook: (name: string, callback: Callback) => register(`session:${name}`, callback),
-      get: async ({ sessionID }: { sessionID: string }) => session(sessionID),
+      get: async ({ sessionID }: { sessionID: string }) => {
+        record("session.get", { sessionID });
+        return session(sessionID);
+      },
       create: async (input: Omit<StubSession, "id" | "location"> & StubSession["location"]) => {
         record("session.create", input);
         const id = `ses_helper${++ids}`;

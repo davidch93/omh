@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { both, once, shared } from "./shared";
+import { both, once, remember, shared } from "./shared";
 
 test("once runs its release a single time", async () => {
   let runs = 0;
@@ -61,4 +61,16 @@ test("both releases in reverse, and the first alone when the second fails", asyn
   expect(both(holder("a"), failing)).rejects.toThrow("no");
   await Promise.resolve();
   expect(log).toEqual(["hold a", "release a"]);
+});
+
+test("remember keeps the newest entries, a key set again counting as new", () => {
+  const map = new Map<string, number>();
+  remember(map, "a", 1, 2);
+  remember(map, "b", 2, 2);
+  remember(map, "a", 3, 2);
+  remember(map, "c", 4, 2);
+  expect([...map]).toEqual([
+    ["a", 3],
+    ["c", 4],
+  ]);
 });

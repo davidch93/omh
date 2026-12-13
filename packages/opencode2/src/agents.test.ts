@@ -21,8 +21,8 @@ const agents = () => [
 
 const sessions = [
   stubSession("ses_1"),
-  stubSession("ses_strict", {
-    permissions: [{ action: "shell", resource: "git log *", effect: "deny" }],
+  stubSession("ses_lenient", {
+    permissions: [{ action: "shell", resource: "git status *", effect: "allow" }],
   }),
 ];
 
@@ -189,14 +189,24 @@ describe("rules over the project's", () => {
     });
   });
 
-  test("the session's own rules come last", async () => {
+  test("the session's own rules come last, so they may lift a deny of the agent's", async () => {
     const { evaluate } = await evaluating();
-    const check = await evaluate({
-      sessionID: "ses_strict",
+    const lifted = await evaluate({
+      sessionID: "ses_lenient",
       action: "shell",
-      resources: ["git log"],
+      resources: ["git status"],
     });
-    expect(check.effect).toBe("deny");
+    expect(lifted.effect).toBe("allow");
+    const kept = await evaluate({ sessionID: "ses_1", action: "shell", resources: ["git status"] });
+    expect(kept.effect).toBe("deny");
+  });
+
+  test("a check the agent's rules allow reads nothing of the session", async () => {
+    const { stub, evaluate } = await evaluating();
+    await evaluate({ action: "shell", resources: ["git log -1"] });
+    expect(stub.callsOf("session.get")).toEqual([]);
+    await evaluate({ action: "shell", resources: ["git push"] });
+    expect(stub.callsOf("session.get")).toEqual([{ sessionID: "ses_1" }]);
   });
 
   test("a check already denied, or for an agent OMH does not name, is left alone", async () => {

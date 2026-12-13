@@ -22,7 +22,7 @@ import { hookIdle, type SessionIdle } from "./experimental";
 import type { Helpers } from "./helpers";
 import { createValidator, describe, withHostSafety, withRefusals } from "./safety";
 import { createInFlight, type Sessions } from "./sessions";
-import { both, once, shared } from "./shared";
+import { both, once, remember, shared } from "./shared";
 import {
   callId,
   countJobs,
@@ -66,6 +66,9 @@ export interface InboundDeps {
   log: Log;
 }
 
+/** Calls read before they ran, kept for their result: past it, a result reads its call again. */
+const CALLS_KEPT = 256;
+
 /** What the agent reads when OMH refuses to send its shell to the background. */
 export const BACKGROUND_REFUSAL =
   "OMH: this agent may not leave a shell running in the background. Run it in the foreground.";
@@ -85,6 +88,12 @@ export function createInbound(host: Host, deps: InboundDeps): Inbound {
   const toolCalls = createInFlight();
   const stops = createInFlight();
   const unknownTools = new Set<string>();
+  /**
+   * Each call as `onToolBefore` read it, so its result reaches `onToolAfter` with the same call and
+   * no host call: the session may have moved in between, by a parallel call in the same step.
+   */
+  const ran = new Map<string, ToolCall>();
+  const ranKey = (p: Before | After) => `${p.sessionID} ${callId(p.messageID, p.id)}`;
 
   /** Each handler runs on its own: one that throws is logged, and the next still runs. */
   const each = async <F>(name: string, set: ReadonlySet<F>, call: (fn: F) => unknown) => {
@@ -145,7 +154,13 @@ export function createInbound(host: Host, deps: InboundDeps): Inbound {
     if (handlers.before.size === 0) return;
     const call = await readCall(p);
     if (!call) return;
-    const { signal, end } = toolCalls.start(p.sessionID);
+    raiseTimeout(p, args, await timeoutsFor(call));
+    if (handlers.after.size > 0) remember(ran, ranKey(p), call, CALLS_KEPT);
+  };
+
+  /** Each handler in turn, under a signal the session's interrupt aborts: the timeouts they ask. */
+  const timeoutsFor = async (call: ToolCall): Promise<number[]> => {
+    const { signal, end } = toolCalls.start(call.session.id);
     const timeouts: number[] = [];
     try {
       for (const fn of [...handlers.before]) {
@@ -155,7 +170,7 @@ export function createInbound(host: Host, deps: InboundDeps): Inbound {
     } finally {
       end();
     }
-    raiseTimeout(p, args, timeouts);
+    return timeouts;
   };
 
   /**
@@ -179,9 +194,12 @@ export function createInbound(host: Host, deps: InboundDeps): Inbound {
       const result = toToolResult(kindOf(p.tool).kind, outcome, validate);
       const call = callId(p.messageID, p.id);
       log("tool.after", { session: p.sessionID, tool: p.tool, call, exitCode: result?.exitCode });
+      const key = ranKey(p);
+      const seen = ran.get(key);
+      ran.delete(key);
       if (handlers.after.size === 0 || !result) return;
       const parsed = validate("tool result", ToolResultSchema, result);
-      const toolCall = await readCall(p);
+      const toolCall = seen ?? (await readCall(p));
       if (parsed && toolCall)
         await each("onToolAfter", handlers.after, (fn) => fn(toolCall, parsed));
     });

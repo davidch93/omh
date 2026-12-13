@@ -47,10 +47,16 @@ export function createAgents(
     }
   };
 
+  /**
+   * The host has already applied the session's rules, last, so they can only lift a deny of OMH's,
+   * never add one. So they are read only when the agent's own rules refuse something, which keeps
+   * an allowed check, the common one, free of host calls.
+   */
   const evaluate = async (check: PermissionEvaluation) => {
     const own = check.agent && kept.get(check.agent);
     log("evaluate", { session: check.sessionID, agent: check.agent, action: check.action });
     if (!own || !check.agent || check.effect === "deny") return;
+    if (!refusal(check.agent, check.action, check.resources, own)) return;
     const rules = [...own, ...(await sessionRules(check.sessionID))];
     const message = refusal(check.agent, check.action, check.resources, rules);
     if (!message) return;
