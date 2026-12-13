@@ -4,23 +4,24 @@ This page records what spike #7 measured on OpenCode 2.5.1 on 2026-12-13, and wh
 
 ## Verdict
 
-| Question                   | Answer                                                                                                                                                                                                                                                                               | Verdict                      |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| 1. Keyed entries           | Written and replaced by key. The agent reads a change at its next step, appended after its history. The same text again announces nothing. Entries survive compaction, revert and fork, and a compaction moves them into the system prompt. **Removal works**, so no empty fallback. | go, port change              |
-| 2. The `compaction` hook   | It receives the summary request before each attempt, and the summary runs either way. An entry written there reaches the agent right after the summary. A throw fails the compaction, and a failed automatic compaction fails the run.                                               | go, port change              |
-| 3. The `context` hook      | A change reaches that request only: the history stays as it was. Every mid-run request ends on a tool output. **A throw fails the run**, and a request left ending on the assistant is sent as it is, so Claude refuses it and the run fails.                                        | go, port change              |
-| 4. The prompt cache        | Over 40 turns on a simulated Anthropic cache, 95.8% of prompt tokens were cache reads with the masking boundary moving every 20 turns, against 97.8% unmasked and 69.8% moving every turn. Batched masking cut prompt tokens by 20% and cost by 6%.                                  | go, measured on a simulation |
-| 5. `session.usage.updated` | Running totals, after each model request, a compaction's included, and never for an interrupted one. Input, output, reasoning, cache reads and cache writes are disjoint fields, and the cost is always a number.                                                                    | go, port change              |
-| 6. `session.interrupt`     | It stops the run at once, from an RPC or from a plugin's own event handler. The request in flight ends unreported, a running tool is killed, and no idle stop follows. The user's next prompt runs on a valid history. It takes no reason.                                           | go, port change              |
+| Question                   | Answer                                                                                                                                                                                                                                                                                   | Verdict         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| 1. Keyed entries           | Written and replaced by key. The agent reads a change at its next step, appended after its history. The same text again announces nothing. Entries survive compaction, revert and fork, and a compaction moves them into the system prompt. **Removal works**, so no empty fallback.     | go, port change |
+| 2. The `compaction` hook   | It receives the summary request before each attempt, and the summary runs either way. An entry written there reaches the agent right after the summary. A throw fails the compaction, and a failed automatic compaction fails the run.                                                   | go, port change |
+| 3. The `context` hook      | A change reaches that request only: the history stays as it was. Every mid-run request ends on a tool output. **A throw fails the run**, and a request left ending on the assistant is sent as it is, so Claude refuses it and the run fails.                                            | go, port change |
+| 4. The prompt cache        | Over 40 turns on Claude Sonnet 4.6, with the masking boundary moving every 20 turns, 97.3% of prompt tokens were cache reads. The cache missed on the first request of turns 20 and 40 only, where a simulated cache put the misses. On the simulation, moving every turn fell to 69.8%. | go              |
+| 5. `session.usage.updated` | Running totals, after each model request, a compaction's included, and never for an interrupted one. Input, output, reasoning, cache reads and cache writes are disjoint fields, and the cost is always a number.                                                                        | go, port change |
+| 6. `session.interrupt`     | It stops the run at once, from an RPC or from a plugin's own event handler. The request in flight ends unreported, a running tool is killed, and no idle stop follows. The user's next prompt runs on a valid history. It takes no reason.                                               | go, port change |
 
 ## How it was measured
 
 - **Host**: OpenCode 2.5.1, the Homebrew `opencode-v2` formula. Hardware: macOS on an Apple M1 Pro. Tools: Bun 1.4.5.
 - **A private server**, as in spikes #5, #6 and #8: `opencode serve` on a free port, with its homes in a temp root and `OPENCODE_SERVER_PASSWORD` set, so the user's own OpenCode was never touched.
-- **A stub model** that speaks two wire formats. Under OpenAI's chat completions API it adds cached and reasoning tokens to its usage, with an automatic prefix cache in OpenAI's documented steps. Under Anthropic's Messages API it streams signed thinking blocks, text and tool calls. It refuses what Claude refuses: a request that ends on an assistant message, and a tool call with no result after it. It simulates Anthropic's documented prompt cache: an entry at each `cache_control` breakpoint, a read when a breakpoint finds an earlier entry at most 20 blocks back, a prefix that runs from tools to system to messages, and nothing under 1,024 tokens. Tokens are counted as characters divided by 4. **No real model was called**, so the cache numbers in section 4 come from the simulation, not from a provider.
+- **A stub model** that speaks two wire formats. Under OpenAI's chat completions API it adds cached and reasoning tokens to its usage, with an automatic prefix cache in OpenAI's documented steps. Under Anthropic's Messages API it streams signed thinking blocks, text and tool calls. It refuses what Claude refuses: a request that ends on an assistant message, and a tool call with no result after it. It simulates Anthropic's documented prompt cache: an entry at each `cache_control` breakpoint, a read when a breakpoint finds an earlier entry at most 20 blocks back, a prefix that runs from tools to system to messages, and nothing under 1,024 tokens. Tokens are counted as characters divided by 4. The six masking modes in section 4 were compared on this simulation.
 - **Providers**: `claude`, the host's own `anthropic-compatible` package pointed at the stub, with `claude-sonnet-4-6` priced at Sonnet 4.6's list prices; and `stub`, OpenAI-compatible, with one unpriced model and one priced the same way.
+- **A real model**, for one run: Claude Sonnet 4.6 through OpenCode's `claude-agent` integration, signed in with a Claude subscription. The integration runs Claude Code through the Agent SDK, with OpenCode's system prompt and tools. Its cache counts matched the API usage that Claude Code recorded for each request.
 - **A probe plugin**: it logged every hook payload and session event, with timestamps. Through an RPC it wrote, removed and listed entries and interrupted sessions with its own plugin context, the same way the adapter will. Depending on its options, it masked requests in the `context` hook by #24's rule, wrote the card in the `compaction` hook, threw in either hook, or interrupted from its usage handler.
-- **Scenarios**: 24, among them 40-turn runs in six masking modes, a revert to each of three points, two kinds of fork, an automatic compaction with its retry, and an interrupt during a model call, during a tool and from the usage handler.
+- **Scenarios**: 24 on the stub, among them 40-turn runs in six masking modes, a revert to each of three points, two kinds of fork, an automatic compaction with its retry, and an interrupt during a model call, during a tool and from the usage handler. One more ran on the real model: 40 turns in the masking mode OMH takes.
 
 The spike code is not committed. These are the parts the evidence rests on:
 
@@ -193,7 +194,29 @@ turn 21 req 42 last=user/tool_result total= 25024 read= 24075 write=  949 share=
 
 **Reasoning to batch start** drops every thinking block from the turns before the latest move, which is the oldest-first rule from section 3. It drops more reasoning than #24's age rule (19 blocks at turn 20 instead of 10), but only when the boundary moves, so its cache profile matches.
 
-The simulation keeps entries forever, where Anthropic's expire 5 minutes after their last use, by default. A turn that waits longer than that pays one more write, masked or not. Its token counts follow the stub's, not a tokenizer's, so the absolute numbers will differ on a real provider. Where the misses fall follows from Anthropic's documented rules. A run on a real model would confirm the numbers, and it bills that provider's account.
+The simulation keeps entries forever, where Anthropic's expire 5 minutes after their last use, by default. A turn that waits longer than that pays one more write, masked or not. Its token counts follow the stub's, not a tokenizer's, so the absolute numbers differ on a real model.
+
+**On a real model**, the mode with reasoning to batch start ran once, on Claude Sonnet 4.6. Each turn listed 200 numbers (692 characters) rather than 700, to keep the run near 1.8M tokens, so the mask took outputs of 500 characters or more. OpenCode's system prompt and tools came to 10,714 tokens. The integration's model has no configured cost, so the host reported $0, and the cost below is priced at Sonnet 4.6's list prices:
+
+| Run                                                  | Prompt tokens | Cache reads | Cache writes |    Cost |
+| ---------------------------------------------------- | ------------: | ----------: | -----------: | ------: |
+| Sonnet 4.6, every 20 turns, reasoning to batch start |     1,770,488 |       97.3% |       48,205 | $0.7538 |
+
+The misses fell where the simulation put them, and nowhere else. Each read fell back to the system prompt and tools, and the next request read everything again:
+
+```text
+turn 19 req 37 tool-calls total= 22079 read= 22027 write=   49 share= 99.8%
+turn 19 req 38 stop       total= 22613 read= 22076 write=  536 share= 97.6%
+turn 20 req 39 tool-calls total= 20844 read= 10714 write=10127 share= 51.4%
+turn 20 req 40 stop       total= 21350 read= 20841 write=  508 share= 97.6%
+…
+turn 40 req 79 tool-calls total= 24771 read= 10714 write=14054 share= 43.3%
+turn 40 req 80 stop       total= 25277 read= 24768 write=  508 share= 98.0%
+```
+
+Reads make up more of the total than in the simulation, because the system prompt is twice the stub's and each turn adds less.
+
+**Through this integration, a move also forks Claude Code's session.** Claude Code keeps its own session and sends only the messages it has not seen. When the mask changed turn 1, it forked its session after the first prompt and replayed the rest of the history as one user message, a `<conversation-checkpoint>` of text: tool calls and outputs as tagged text, and no thinking blocks. The model still ran each turn as asked, and the cache paid the one miss the documented rules predict. Because a replay like this sends none of the earlier thinking, the reasoning rule makes no difference on this integration, but it does on the Messages API.
 
 ## 5. `session.usage.updated`
 
@@ -220,7 +243,7 @@ How each provider's usage maps onto the host's fields, from the stub's replies a
 | OpenAI `reasoning_tokens`                                   | `tokens.reasoning`   | `output`            |
 | the host's price                                            | `cost`               | `usd`               |
 
-An OpenAI request with 5,164 prompt tokens, none cached, and 23 completion tokens of which 8 reasoning became `{"input":5164,"output":15,"reasoning":8}`, priced at $0.015837. Reasoning is billed at the output rate. Anthropic counts thinking inside `output_tokens`, so `reasoning` stays 0 there.
+An OpenAI request with 5,164 prompt tokens, none cached, and 23 completion tokens of which 8 reasoning became `{"input":5164,"output":15,"reasoning":8}`, priced at $0.015837. Reasoning is billed at the output rate. Anthropic counts thinking inside `output_tokens`, so `reasoning` stays 0 through the `anthropic-compatible` package. The `claude-agent` integration splits it out instead: a request that Claude Code recorded with 98 output tokens reported `output` 63 and `reasoning` 35. `UsageUpdate.output` adds the two, which is right either way.
 
 ## 6. `session.interrupt`
 
@@ -291,7 +314,8 @@ In all three cases no idle hook fired for the interrupted run, and the user's ne
 - **#24**:
   - Drop the invariant that the result ends on a user message: mask every request, mid-run ones included. Masking only requests that end on the user cost 10% more than not masking (section 4). The port's write-back rules keep the request's last entry, so the result always ends where the host built it.
   - Drop the thinking blocks of every turn before `floor(now / batchTurns) * batchTurns`, not only those `minAgeTurns` old. On Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 or later, a thinking block written before an earlier output was masked is invalid. The cache cost is the same (section 4). Never change a thinking block, and never drop a tool output: mask it.
-  - The criterion "identical across turns 21–39 and changes at turn 40" held in the simulation.
+  - The criterion "identical across turns 21–39 and changes at turn 40" held in the simulation and on Sonnet 4.6.
+  - On the `claude-agent` integration, each move also makes Claude Code fork and replay the history as text, one more reason to move the boundary rarely.
   - Turn numbers start again after a compaction, which resets the cache anyway.
 - **#25**: writing the card in `onCompaction` works, repeat-safe across the host's retry. It reaches the agent right after the summary, and the next compaction moves it into the system prompt.
 - **#26**:
