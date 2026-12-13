@@ -1,22 +1,22 @@
 # Spike: idle edge, synthetic continuation and human gates
 
-This page records what spike #6 measured on OpenCode 2.5.1 on 2026-12-13, and what OMH does with it. The `idle` event is where OMH decides that the Conductor's work is ready to verify. So the spike asks four things. When does the host report a stop? What does the stop say about work still pending? How does OMH speak to the agent from there? How do a gate and a plan approval reach the user? Ten answers are go, one of them with a gap that #29 closes. The other, a question asked in plain text, is a no-go whose fallback the design already holds. The [architecture](../architecture.md) explains the edges these answers feed.
+This page records what spike #6 measured on OpenCode 2.5.1 on 2026-12-13, and what OMH does with it. The `idle` event is where OMH decides that the Conductor's work is ready to verify. So the spike asks four things. When does the host report a stop? What does the stop say about work still pending? How does OMH speak to the agent from there? How do a gate and a plan approval reach the user? Ten answers are go, one of them with a gap that #29 closes. The other, a question asked in plain text, is a no-go whose fallback the design already holds. The review of PR #38 then ran seven more scenarios on the same harness. They changed the answers to questions 2, 4 and 11, added to question 3, and led to [what OMH does at a stop](#what-omh-does-at-a-stop). The [architecture](../architecture.md) explains the edges these answers feed.
 
 ## Verdict
 
-| Question                                   | Answer                                                                                                                                                                                                         | Verdict                |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| 1. When `experimental.idle` fires          | Once per run, after the step that ends on a reply and before the run completes. Not after a tool step, an interrupt or a failure. A Scout's session fires it too.                                              | go, port change        |
-| 2. Background jobs at a stop               | The payload lists the session's jobs and its Scouts' jobs. Each one's end wakes the session again, a Scout's through the Scout's next report.                                                                  | go, port change        |
-| 3. A notice posted from the idle hook      | It continues the same run, as a user message that the agent reads verbatim. The user sees only the synthetic's `description`, as one line, and nothing at all without one.                                     | go, port change        |
-| 4. A notice posted later, and a long await | Posted after the hook returns, a notice starts a new run, so it is not lost. The hook held 200 s with no timeout. An interrupt ends the run but not the hook, and a notice posted after it restarts the agent. | go: await, port change |
-| 5. Whether a question is pending           | `session.form.list` lists the question tool's form and any plugin's form. The question tool holds the run open, so it is never pending at a stop.                                                              | go                     |
-| 6. A question asked in plain text          | Its stop looks exactly like finished work.                                                                                                                                                                     | no-go, fallback (#23)  |
-| 7. `/goal`                                 | The goal plugin's `get` RPC returns the objective and its status. The goal's idle hook runs before OMH's, and a notice OMH posts then follows the goal's continuation in the same request.                     | go                     |
-| 8. Human gates                             | A `session.form` returns a typed answer, and the idle hook can await it. An interrupt leaves the form open until it is cancelled.                                                                              | go, port change        |
-| 9. A prompt's agent, the plan file's path  | The `prompt` hook carries no agent, but `session.get` returns the one the client selected just before. The plan agent's write call carries its agent and its path.                                             | go, port change        |
-| 10. Where the plan file sits               | In `~/.opencode/plan/`, outside every work tree and shared by every project. The plan agent writes one only when the user asks.                                                                                | go, gap (#29)          |
-| 11. A second stop while verification runs  | One session's idle hooks run one at a time. Input that arrives meanwhile waits, and the next stop comes after the hook returns. Different sessions' hooks overlap.                                             | go                     |
+| Question                                   | Answer                                                                                                                                                                                                                                                                                  | Verdict                |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| 1. When `experimental.idle` fires          | Once per run, after the step that ends on a reply and before the run completes. Not after a tool step, an interrupt or a failure. A Scout's session fires it too.                                                                                                                       | go, port change        |
+| 2. Background jobs at a stop               | The payload lists the session's jobs and its Scouts' jobs. Each one's end wakes the session again, a Scout's job through the Scout's next report. But a shell may be a server, which never ends, so only the reports count as pending.                                                  | go, port change        |
+| 3. A notice posted from the idle hook      | It continues the same run, as a user message that the agent reads verbatim. The user sees only the synthetic's `description`, as one line, at once, and nothing at all without one.                                                                                                     | go, port change        |
+| 4. A notice posted later, and a long await | Posted after the hook returns, a notice starts a new run, so it is not lost. The hook held 200 s with no timeout. An interrupt ends the run but not the hook, and a notice posted after it restarts the agent, on top of the user's next prompt. So an interrupt drops the stop's work. | go: await, port change |
+| 5. Whether a question is pending           | `session.form.list` lists the question tool's form and any plugin's form. The question tool holds the run open, so it is never pending at a stop.                                                                                                                                       | go                     |
+| 6. A question asked in plain text          | Its stop looks exactly like finished work.                                                                                                                                                                                                                                              | no-go, fallback (#23)  |
+| 7. `/goal`                                 | The goal plugin's `get` RPC returns the objective and its status. The goal's idle hook runs before OMH's, and a notice OMH posts then follows the goal's continuation in the same request.                                                                                              | go                     |
+| 8. Human gates                             | A `session.form` returns a typed answer, and the idle hook can await it. An interrupt leaves the form open until it is cancelled.                                                                                                                                                       | go, port change        |
+| 9. A prompt's agent, the plan file's path  | The `prompt` hook carries no agent, but `session.get` returns the one the client selected just before. The plan agent's write call carries its agent and its path.                                                                                                                      | go, port change        |
+| 10. Where the plan file sits               | In `~/.opencode/plan/`, outside every work tree and shared by every project. The plan agent writes one only when the user asks.                                                                                                                                                         | go, gap (#29)          |
+| 11. A second stop while verification runs  | Within a run, one session's idle hooks run one at a time. Input that arrives meanwhile waits, and the next stop comes after the hook returns. After an interrupt, the next run's hook can overlap the interrupted one's. Different sessions' hooks overlap.                             | go, port change        |
 
 ## How it was measured
 
@@ -25,6 +25,7 @@ This page records what spike #6 measured on OpenCode 2.5.1 on 2026-12-13, and wh
 - **A stub model**: the OpenAI-compatible stub from #5. Each scripted reply could match on the request's text, so the goal plugin's judge and a Scout's session each got their own reply.
 - **A probe plugin**: it logged the payloads of the `prompt`, `experimental.idle` and tool hooks, and the agent and parent that `session.get` returned at that moment. It also logged every session event, with timestamps. At each stop of a top-level session it ran the next step of a behaviour file: sleep, read the forms or the goal, open a form and await it, post a synthetic during or after the hook, or throw.
 - **The TUI**: `opencode --server <url> --session <id>` ran in a pseudo-terminal at 110 × 36 characters. Its screen was captured while the hook waited and after it posted.
+- **The review's scenarios**: the review of PR #38 reran the harness for seven more scenarios and one more TUI capture. They covered a shell that never ends, a command moved to the background by its timeout, a prompt sent right after an interrupt, and a status notice posted before the hook waits, with and without an interrupt and `resume: false`. For the last ones the probe posted a synthetic, then slept.
 
 Timelines below are in milliseconds from the scenario's start. The spike code is not committed. These are the parts the evidence rests on:
 
@@ -141,7 +142,19 @@ A Scout that leaves its own shell running shows how a descendant's job counts:
   5244  idle (Conductor)   background: []
 ```
 
-The shell's end woke the Scout, not the Conductor. But the Scout's first report said `state="running"`, and its next report woke the Conductor once the shell had finished. So a descendant's job is pending work too. A Conductor that counted only its own jobs would leave `build` at 1205, before reading what the Scout found at 5206, which is the hazard the architecture's pending guard exists for. The SDK calls a descendant's job "listed for information only", meaning that its end wakes the descendant. `Idle.background` therefore counts every job listed.
+The shell's end woke the Scout, not the Conductor. But the Scout's first report said `state="running"`, and its next report woke the Conductor once the shell had finished. So a descendant's job is pending work too. A Conductor that counted only its own jobs would leave `build` at 1205, before reading what the Scout found at 5206, which is the hazard the architecture's pending guard exists for. The SDK calls a descendant's job "listed for information only", meaning that its end wakes the descendant. It still counts here, because the descendant's next report is what wakes the Conductor.
+
+A shell the session itself leaves running is different: nothing says it will end. A dev server started in the background was listed at both stops of its session, and woke nothing:
+
+```text
+  1019  idle   background: shell "sleep 40", owned by the session
+        the user prompts again
+  3183  idle   background: shell "sleep 40", owned by the session
+```
+
+A foreground command that outlives its timeout looks the same. The host moved `sleep 3; echo long-done`, run with a 1 s timeout, to the background, and the agent read "Command moved to the background". The stop listed it as a plain shell, with nothing to tell it from a server. When it ended, its output woke the session as a `<background-result kind="shell">`.
+
+So `Idle.background` now holds two counts. `reports` counts the jobs whose end brings the session a report it has not read: its Scouts and other subagents, a job one of them left running, and its own jobs other than shells. `shells` counts the shells it left running. Only reports are pending work. A guard that also waited for shells would hold `build` for the rest of the quest once the Conductor started a server, so OMH would never verify. Not waiting costs at most an early verification. The check itself never goes to the background, because #16 raises its timeout, and a shell that ends later wakes the Conductor into another stop, which the graph handles like any other.
 
 ## 3. A notice posted from the idle hook
 
@@ -180,7 +193,24 @@ without one:
    Build · stub-model · 1.2s · 2000.0 tok/s
 ```
 
-So `postNotice` now takes a `Notice`: a one-line `label` for the user, and the `text` the agent reads.
+The label shows the moment the notice is posted, even while the hook still waits. A probe that posted a status notice, then slept 9 s before posting the result, showed this under the busy bar 4 s into the wait:
+
+```text
+   Done: I made the change.
+   Build · stub-model · 97ms · 1666.7 tok/s
+   ◈ OMH ▸ verifying 1a2b3c4: check ∥ Critic
+```
+
+Both notices then reached the agent in one request, in the order posted:
+
+```text
+request 2:  user: make the change
+            assistant: Done: I made the change.
+            user: OMH-STATUS: verifying tree 1a2b3c4.
+            user: OMH-NOTICE: the check failed on this tree. Fix the failing test.
+```
+
+So `postNotice` now takes a `Notice`: a one-line `label` for the user, and the `text` the agent reads. And a wait of minutes need not look like a hung agent, because OMH can post a status notice before it waits. Its text reaches the agent too, so it states a fact that stays true, such as the tree OMH started verifying.
 
 ## 4. A notice posted later, and a long await
 
@@ -208,11 +238,28 @@ So `postNotice` now takes a `Notice`: a one-line `label` for the user, and the `
   5890  session.text.ended   "Acting on a notice after the user interrupted."
 ```
 
-With `resume: false`, that notice instead waits for the next prompt, and still reaches the agent ahead of it, as a stale result. So `onIdle`'s handler now takes a `signal`, aborted when the user interrupts the run. Once it aborts, OMH posts nothing.
+With `resume: false`, that notice instead waits for the next prompt, and still reaches the agent ahead of it, as a stale result.
+
+A user who interrupts usually changes course at once. A prompt sent 300 ms after the interrupt started a new run while the first hook still slept. That run stopped, and its idle hook ran and returned inside the first hook's wait. The first hook's notice then started a third run, on top of the user's new direction:
+
+```text
+   751  idle 1, which sleeps 6,000 ms
+  2320  session.execution.interrupted   reason "user"
+  2628  prompt "USER-NEXT: do X instead", run 2 starts
+  2680  session.text.ended   "Doing X instead."
+  2694  idle 2, which sleeps 500 ms
+  3213  idle 2 returns
+  6764  idle 1 posts its notice, run 3 starts
+  6817  session.text.ended   "Read the old notice."
+```
+
+A notice posted before the interrupt, such as a status notice, behaves better. It started no run: it waited in the inbox and reached the agent with the user's next prompt, ahead of it. `resume: false` made no difference while the hook ran, since such a notice still continued the same run.
+
+So `onIdle`'s handler now takes a `signal`, aborted when the user interrupts the run. Once it aborts, OMH drops the stop's work and posts nothing.
 
 **A throw** in the hook fails the user's run (`session.execution.failed`). The next prompt works, but the adapter must catch every rejection (rule 7).
 
-This decides #15. OMH awaits the verification inside `onIdle`. The run stays open, a prompt the user types meanwhile is kept (section 11), and the notice continues the same run. Detached work is the fallback: its notice would start a second run, which the user would see as the agent stopping and then starting again.
+This decides #15. OMH awaits the verification inside `onIdle`. The run stays open, a status notice says why (section 3), a prompt the user types meanwhile is kept (section 11), and the result's notice continues the same run. Work left running detached would post into a run of its own, which the user sees as the agent stopping and starting again, even after an interrupt. So OMH never leaves verification running detached. An interrupt or a restart sends the quest back to `build`, and the next stop verifies, as [what OMH does at a stop](#what-omh-does-at-a-stop) sets out.
 
 ## 5. Whether a question is pending
 
@@ -278,7 +325,7 @@ A form OMH opens from the idle hook returns a typed answer, keyed by field, and 
   1743  OMH posts its notice, which continues the same run
 ```
 
-An interrupt leaves the form open. Two seconds after it, `form.list` still listed the form, until the driver cancelled it, and its state turned `{"status":"cancelled"}`. That is the same orphan spike #5 found in `execute.before`, and the same fix applies. The idle handler's `signal` aborts on the interrupt, and an `ask` given that signal cancels its form and resolves `dismissed`.
+An interrupt leaves the form open. Two seconds after it, `form.list` still listed the form, until the driver cancelled it, and its state turned `{"status":"cancelled"}`. That is the same orphan spike #5 found in `execute.before`, and the same fix applies. The idle handler's `signal` aborts on the interrupt, and an `ask` given that signal cancels its form and resolves `dismissed`. A dismissed question leaves the quest at `ask` with no answer, so the user's next prompt answers it.
 
 ## 9. The agent behind a prompt, and the plan file's path
 
@@ -323,7 +370,7 @@ So the plan file sits outside every work tree, and nothing about it needs a `.gi
 
 ## 11. A second stop while verification runs
 
-The host never runs two idle hooks of one session at once, and it drops none. A synthetic that arrived while the hook slept 3 s, as a Scout's report would, started no second stop. It was delivered after the hook returned, in the same run, and the next stop followed that step:
+Within a run, the host never runs two idle hooks of one session at once, and it drops none. A synthetic that arrived while the hook slept 3 s, as a Scout's report would, started no second stop. It was delivered after the hook returned, in the same run, and the next stop followed that step:
 
 ```text
    835  idle, which sleeps 3,000 ms
@@ -336,35 +383,50 @@ The host never runs two idle hooks of one session at once, and it drops none. A 
 
 A prompt the user typed while the hook waited behaved the same way. The `prompt` hook fired at once, but the prompt waited. After the hook returned, the prompt and OMH's notice reached the agent in one request, the user's prompt first.
 
-Two sessions' hooks overlap: one ran from 833 to 3846 ms and the other from 849 to 3864 ms. So the runner's queue for each session is enough, and a stop needs no id of its own: each one is a new stop, never a repeat.
+Two sessions' hooks overlap: one ran from 833 to 3846 ms and the other from 849 to 3864 ms. One session's hooks overlap too after an interrupt, since the next run can stop while the interrupted run's hook still runs (section 4). So the runner's queue for each session orders the dispatches, and a stop needs no id of its own: each one is a new stop, never a repeat.
+
+## What OMH does at a stop
+
+Put together, the answers give the runner (#15) one way to handle a stop, with no detached work:
+
+1. **Skip a helper's stop.** A session with a `parentID` never drives the graph.
+2. **Dispatch `idle`**, with `Idle.background` as a fact. `build` leaves only when no question is open, no report is still to come and no `/goal` runs (#12). A shell left running does not hold it (section 2).
+3. **Say why the session is busy.** The edge `build → verify` posts a status notice before the check and the Critic start, so the user sees which tree OMH is verifying (section 3).
+4. **Await the stop's work** under the handler's `signal`: the `verify` effect, the `joined` it dispatches, and what follows, such as `diagnose` or an `ask`. Their notices continue the same run once the handler returns.
+5. **On an interrupt, drop the stop.** Abort the check, the Critic and any open question, and post nothing. Dispatch `interrupted` as soon as the signal aborts, so it is queued ahead of the next run's stop. `interrupted` takes `verify` and `diagnose` back to `build`, spending no fix round, and the next stop verifies the tree as it is then. A receipt or a review that finished before the interrupt still counts for its tree. A status notice already queued reaches the agent with the user's next prompt, which is why its text only says what OMH started.
+6. **Let a prompt answer a question.** At `ask`, an interrupt or a closed form leaves no answer. The user's next prompt then answers `continue`, so `ask` always has an exit.
+7. **Resume the same way.** A restart that finds the quest at `verify` or `diagnose` dispatches `interrupted`, since the run that hosted the work is gone. So OMH never starts a run on its own after a reload.
+
+Dropping the stop's work, rather than finishing it in the background, is deliberate. A user who interrupts usually changes course at once (section 4). A check left running would race the Conductor's next edits in the same work tree, and its notice would land on top of the new direction. Esc should also stop what the session spends, the Critic's tokens included. The cost is the interrupted work, which the next stop repeats unless it had finished. Each `interrupted` edge is bounded by the user, since taking it needs an interrupt.
 
 ## Changes to `HostPort`
 
 Applied in `packages/core/src/host/` with this note:
 
-| Change                                                                      | Why                                                                                                                                                                                               |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onIdle`'s handler takes a `signal`, aborted if the user interrupts the run | An interrupt does not stop the hook, and a notice posted after it restarts the agent (section 4). An `ask` given the signal cancels its form (section 8). The fake's `emitIdle` takes the signal. |
-| `ScopedHost` also aborts that signal when the plugin stops                  | As for `onToolBefore`: a reload would leave the hook's form open.                                                                                                                                 |
-| `postNotice` takes a `Notice`: a one-line `label` and the `text`            | The user sees only the label, and the agent only the text (section 3). The fake refuses a label that is empty or spans lines.                                                                     |
-| `ToolCall.agent`: the agent that made the call                              | The plan file's path comes from the plan agent's edit, in the session it shares with the Conductor (section 9).                                                                                   |
-| Contracts of `onIdle`, `postNotice`, `Idle.background` and `UserPrompt`     | `onIdle` fires for helpers, never after an interrupt or a failure, and one stop at a time. A late notice starts a run. Scouts' jobs count. A helper's first message is a prompt.                  |
+| Change                                                                      | Why                                                                                                                                                                                                                                                            |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onIdle`'s handler takes a `signal`, aborted if the user interrupts the run | An interrupt does not stop the hook, and a notice posted after it restarts the agent, on top of the user's next prompt (section 4). An `ask` given the signal cancels its form (section 8). The fake's `emitIdle` takes the signal.                            |
+| `ScopedHost` also aborts that signal when the plugin stops                  | As for `onToolBefore`: a reload would leave the hook's form open.                                                                                                                                                                                              |
+| `Idle.background` counts `reports` apart from `shells`                      | A shell may be a server, which never ends, so only reports are pending work (section 2).                                                                                                                                                                       |
+| `postNotice` takes a `Notice`: a one-line `label` and the `text`            | The user sees only the label, and the agent only the text (section 3). The fake refuses a label that is empty or spans lines.                                                                                                                                  |
+| `ToolCall.agent`: the agent that made the call                              | The plan file's path comes from the plan agent's edit, in the session it shares with the Conductor (section 9).                                                                                                                                                |
+| Contracts of `onIdle`, `postNotice` and `UserPrompt`                        | `onIdle` fires for helpers, never after an interrupt or a failure, and one stop at a time within a run, but not across an interrupt (sections 4 and 11). A notice's label shows at once, and a late notice starts a run. A helper's first message is a prompt. |
 
 ## Notes for later issues
 
 - **#9, the adapter:**
   - Read `UserPrompt.agent` from `session.get` in the `prompt` hook. When it is unset, report the default agent: config's `default_agent`, else `build`.
-  - Read the stop's `parentID` from `session.get` too, and set `background` to the length of the list.
-  - Keep a controller per session for the idle hook in flight, and abort it on that session's `session.execution.interrupted`.
+  - Read the stop's `parentID` from `session.get` too. Count `background` by owner and kind: a shell the session owns is a shell, and any other job is a report. Leave out a job owned by a session that `createHelper` started, since nothing of it reaches the parent.
+  - Give each idle hook in flight its own controller, and abort every one a session holds on that session's `session.execution.interrupted`. After an interrupt, two can be in flight (section 4).
   - Post a notice with `session.synthetic`: `description` set to the label, `metadata.source` set to `omh`, and `delivery` and `resume` left at their defaults.
   - Answer `hasOpenQuestion` with `session.form.list`. Answer `activeGoal` with the `opencode.goal` RPC's `get`: `{ text: objective }` while `status` is `active`, else `undefined`.
   - Build `ask` on `session.form.create`. Wait for `form.replied` or `form.cancelled`, or poll `form.get`, and call `form.cancel` when the signal aborts.
   - Catch every rejection in the idle hook, since a throw fails the user's run.
   - Map `ToolCall.agent` from the tool hook's `agent`.
-- **#12 and #21, the edges:** keep `pending = asking ∨ background > 0`. At a stop, `asking` is true only for a form opened outside a tool call (section 5), but the guard costs one call. `goalActive` is read after the goal's own hook has judged the stop, so a goal that has just completed already reads as none.
-- **#15, the runner:** await the join in `onIdle`, and stop at its `signal`. Once it aborts, run no effect that posts, and pass it to `exec`, `createHelper` and `ask`. Ignore stops and prompts from sessions with a `parentID`. A prompt the user sends meanwhile reaches the agent before OMH's notice, in the same request.
-- **#19 and #26, the gates:** pass the idle handler's `signal` to `ask`, so an interrupt dismisses the question instead of orphaning it.
-- **#21, notices:** each notice needs a label the user can read in one line, since that line is all the TUI shows. While a goal runs, the goal's judge reads OMH's status line too, so keep it factual.
-- **#23, the Conductor:** the prompt line asking for the question tool is the only defence against a plain-text question (section 6). In the idle payload, a subagent job's `agent` is the display name, `Explore`, not the id.
+- **#12, #13 and #21, the graph:** `pending` is `asking ∨ background.reports > 0`, so shells never hold `build` (section 2). At a stop, `asking` is true only for a form opened outside a tool call (section 5), but the guard costs one call. Add the event `interrupted`, with two edges and no effects: `verify → build` and `diagnose → build`. #13 accepts the user's interrupt as their bound. Whether an interrupted diagnosis still counts as the one diagnosis is #12's call: the loop is bounded either way. `goalActive` is read after the goal's own hook has judged the stop, so a goal that has just completed already reads as none.
+- **#15, the runner:** handle a stop as [what OMH does at a stop](#what-omh-does-at-a-stop) says. `onIdle` awaits the effects its dispatch starts, and the joins they dispatch, without holding the dispatch queue. When its `signal` aborts, abort those effects, drop their results and dispatch `interrupted`. No effect runs detached. Resume at `verify` or `diagnose` dispatches `interrupted` instead of re-running the effect. A prompt at `ask` dispatches `answered` with `continue`, and a `dismissed` answer dispatches nothing. Ignore stops and prompts from sessions with a `parentID`. A prompt the user sends during a stop reaches the agent before OMH's notice, in the same request.
+- **#19 and #26, the gates:** pass the idle handler's `signal` to `ask`, so an interrupt dismisses the question instead of orphaning it. An interrupt OMH sends itself also aborts that signal, so the Time-Turner dispatches `budget` before it interrupts: `interrupted` then finds the quest at `ask` and does nothing.
+- **#21, notices:** each notice needs a label the user can read in one line, since that line is all the TUI shows. Add a `verifying` status on `build → verify`, rendered before the `verify` effect starts. Its text names the tree OMH started verifying, which stays true after an interrupt. While a goal runs, the goal's judge reads OMH's status line too, so keep it factual.
+- **#23, the Conductor:** the prompt line asking for the question tool is the only defence against a plain-text question (section 6). In the idle payload, a subagent job's `agent` is the display name, `Explore`, not the id. A job a Scout leaves running counts as a report, so a Scout that starts a server would hold `build`: deny Scouts background shell runs if a permission can.
 - **#29 and #30, the plan:** have OMH's transform of the plan agent ask it for a plan file named after the session, since the host's instructions say to write none unless asked. Take the path from the plan agent's last edit call (`ToolCall.agent` is `plan`, `kind` is `edit`).
-- **#8 and #20, helpers:** if the host lists a job left by a helper that `createHelper` started, as it lists a Scout's, nothing wakes the parent when the job ends, since only a Scout reports back. So deny helpers background shell runs, or `build` could wait for a wake that never comes.
+- **#8 and #20, helpers:** if the host lists a job left by a helper that `createHelper` started, as it lists a Scout's, nothing wakes the parent when the job ends, since only a Scout reports back. So deny helpers background shell runs, and #9 leaves such jobs out of `reports`.
