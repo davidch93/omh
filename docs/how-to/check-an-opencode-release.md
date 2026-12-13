@@ -1,0 +1,49 @@
+# Check OMH against an OpenCode release
+
+This guide runs the host check: one command that loads the adapter into a real OpenCode and checks each host behaviour OMH relies on. Run it after a change to `packages/opencode2`, on every OpenCode release, and before you widen the range of releases the adapter accepts.
+
+`bun run check` cannot do this job. Its tests use the fake host and a stub of the plugin context, so they prove the adapter against what the spikes measured, not against the host as it is now. Several hooks OMH needs are experimental, and a change there still compiles. A payload that stops parsing is dropped, and a guard stops holding without a word.
+
+You need Bun, this repo with `bun install` run, and the OpenCode binary to check. The check needs no model, no network and no login: a stub model answers on a local port, and OpenCode runs under a temp directory with its own home and config, so your own sessions and settings are untouched.
+
+## 1. Run it
+
+```sh
+bun run host-check
+```
+
+It runs the `opencode` on your `PATH`. To check another binary, such as a new release you unpacked, pass its path:
+
+```sh
+bun run host-check /path/to/opencode
+```
+
+It takes about five seconds and prints one line per check, then `All 14 checks passed.` A release outside the range in `packages/opencode2/src/version.ts` gets one more line: OMH would refuse to load on it, but the checks run anyway, so you can tell whether the range may widen.
+
+## 2. Read a failure
+
+A failed check prints `FAIL`, the check's name and what it found. The name says which `HostPort` methods it proves and which spike measured them first, such as `onIdle: the user's interrupt aborts a stop's signal (#6)`. The spike's note in `docs/explanation/spikes/` says what the adapter expects there.
+
+The command exits 1 and keeps the run's directory, whose path it prints last:
+
+| File          | Holds                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `probe.jsonl` | one line for each port call the probe module saw, with the payload as core received it                             |
+| `debug.log`   | the adapter's debug log, as `OMH_DEBUG=1` writes it. An `invalid` line names a host payload that failed its schema |
+| `server.log`  | OpenCode's own log                                                                                                 |
+| `project/`    | the git repo the sessions ran in                                                                                   |
+
+The last check fails on any `invalid` or `error` line in the debug log, even when every other check passed: a payload that no check reads can still drift.
+
+## 3. Widen the supported range
+
+Once the check passes on a new release:
+
+1. In `packages/opencode2/src/version.ts`, move `BELOW` past the release.
+2. Set `engines.opencode` in `packages/opencode2/package.json` to the same range. A test keeps the two in step.
+3. Pin `@opencode/plugin` and `@opencode/client` in the same file to the release, run `bun install`, and update the version the entry test expects. `tsc` then reports any type the release changed.
+4. Run `bun run check`, then [the smoke test](smoke-test.md) for what only a person can see in the TUI.
+
+## Add a check
+
+When a feature starts to rely on a host behaviour no check covers, add one in `packages/opencode2/host-check/checks.ts`. The probe plugin in `host-check/plugin/index.ts` acts on the `check:<name>` marker in a session's first prompt, and writes what each port call saw. A check scripts the stub model's replies, prompts a new session with its marker, and reads the probe's rows and the model's requests. Name the check for the port methods it proves.
