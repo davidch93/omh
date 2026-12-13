@@ -15,6 +15,8 @@ import {
   type Goal,
   type HelperOptions,
   type HelperResult,
+  type Idle,
+  IdleSchema,
   type ModelRequest,
   ModelRequestSchema,
   type Question,
@@ -67,16 +69,17 @@ export interface FakeDriver {
   readonly script: FakeScripts;
   /** Unreleased registrations, by method. */
   live(): Record<Registration, number>;
-  emitUserPrompt(session: SessionRef, prompt: UserPrompt): Promise<void>;
+  emitUserPrompt(prompt: UserPrompt): Promise<void>;
   /** Stops at the first handler that throws `ToolRefusal`. Any other throw rejects. */
   emitToolBefore(call: ToolCall): Promise<ToolBeforeOutcome>;
   emitToolAfter(call: ToolCall, result: ToolResult): Promise<void>;
-  emitIdle(session: SessionRef): Promise<void>;
+  emitIdle(idle: Idle): Promise<void>;
   /** Each handler gets the previous one's result. */
   emitContext(request: ModelRequest): ModelRequest;
   emitCompaction(session: SessionRef): Promise<void>;
-  emitUsage(usage: UsageUpdate): void;
-  runCommand(session: SessionRef, name: string, args?: string): Promise<void>;
+  emitUsage(usage: UsageUpdate): Promise<void>;
+  /** Resolves to the command's reply. */
+  runCommand(session: SessionRef, name: string, args?: string): Promise<string>;
   /** The agent OMH registered under `id`, else `base`, with every live transform applied in order. */
   agent(id: AgentId, base?: AgentDef): AgentDef | undefined;
   /** A question the agent asked the user, which `hasOpenQuestion` counts beside OMH's own. */
@@ -188,9 +191,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       return hold("transformAgent", [id, fn]);
     },
     postNotice: async (session, text) => log({ method: "postNotice", args: [session, text] }),
-    setPinned: async (session, key, text) => {
-      log({ method: "setPinned", args: [session, key, text] });
-    },
+    setPinned: async (session, key, text) =>
+      log({ method: "setPinned", args: [session, key, text] }),
+    clearPinned: async (session, key) => log({ method: "clearPinned", args: [session, key] }),
     ask: (session, question, options) => {
       log({ method: "ask", args: [session, question, options] });
       return ask(session, question, options.signal);
@@ -204,8 +207,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       log({ method: "exec", args: [command, options] });
       return exec(command, options);
     },
-    hasOpenQuestion: (session) => (asking.get(session.id) ?? 0) > 0 || agentAsking.has(session.id),
-    activeGoal: (session) => goals.get(session.id),
+    hasOpenQuestion: async (session) =>
+      (asking.get(session.id) ?? 0) > 0 || agentAsking.has(session.id),
+    activeGoal: async (session) => goals.get(session.id),
   };
 
   const driver: FakeDriver = {
@@ -215,9 +219,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       Object.fromEntries(
         Object.entries(live).map(([method, held]) => [method, held.size])
       ) as Record<Registration, number>,
-    emitUserPrompt: async (session, prompt) => {
-      const [s, p] = [SessionRefSchema.parse(session), UserPromptSchema.parse(prompt)];
-      for (const [fn] of [...live.onUserPrompt]) await fn(s, p);
+    emitUserPrompt: async (prompt) => {
+      const p = UserPromptSchema.parse(prompt);
+      for (const [fn] of [...live.onUserPrompt]) await fn(p);
     },
     emitToolBefore: async (input) => {
       const call = ToolCallSchema.parse(input);
@@ -235,9 +239,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       const [c, r] = [ToolCallSchema.parse(call), ToolResultSchema.parse(result)];
       for (const [fn] of [...live.onToolAfter]) await fn(c, r);
     },
-    emitIdle: async (session) => {
-      const s = SessionRefSchema.parse(session);
-      for (const [fn] of [...live.onIdle]) await fn(s);
+    emitIdle: async (idle) => {
+      const i = IdleSchema.parse(idle);
+      for (const [fn] of [...live.onIdle]) await fn(i);
     },
     emitContext: (input) => {
       let request = ModelRequestSchema.parse(input);
@@ -248,14 +252,14 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       const s = SessionRefSchema.parse(session);
       for (const [fn] of [...live.onCompaction]) await fn(s);
     },
-    emitUsage: (usage) => {
+    emitUsage: async (usage) => {
       const u = UsageUpdateSchema.parse(usage);
-      for (const [fn] of [...live.onUsage]) fn(u);
+      for (const [fn] of [...live.onUsage]) await fn(u);
     },
     runCommand: async (session, name, args = "") => {
       const command = [...live.registerCommand].find(([held]) => held.name === name);
       if (!command) throw new Error(`fake host: no live command /${name}`);
-      await command[1](SessionRefSchema.parse(session), args);
+      return command[1](SessionRefSchema.parse(session), args);
     },
     agent: (id, base) => {
       let agent = [...live.registerAgent].find(([held]) => held.id === id)?.[0] ?? base;

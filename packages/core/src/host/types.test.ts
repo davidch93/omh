@@ -4,24 +4,38 @@ import { AGENT, AgentIdSchema, ToolCallSchema } from "./types";
 const session = { id: "s1" };
 
 test("a tool call keeps only the fields of its kind", () => {
-  const call = { session, tool: "shell", kind: "shell", command: "ls", paths: ["/repo/a.ts"] };
-
-  expect(ToolCallSchema.parse(call)).toEqual({
+  const call = {
+    id: "call-1",
     session,
     tool: "shell",
     kind: "shell",
     command: "ls",
+    cwd: "/repo",
+    paths: ["/repo/a.ts"],
+  };
+
+  expect(ToolCallSchema.parse(call)).toEqual({
+    id: "call-1",
+    session,
+    tool: "shell",
+    kind: "shell",
+    command: "ls",
+    cwd: "/repo",
   });
 });
 
-test("a tool call of an unknown kind, or without its command or paths, is refused", () => {
+test("a tool call of an unknown kind, or without its id, command, cwd or paths, is refused", () => {
   const calls = [
-    { session, tool: "task", kind: "subagent" },
-    { session, tool: "shell", kind: "shell" },
-    { session, tool: "edit", kind: "edit" },
+    { id: "call-1", session, tool: "task", kind: "subagent" },
+    { session, tool: "web", kind: "other" },
+    { id: "call-1", session, tool: "shell", kind: "shell", cwd: "/repo" },
+    { id: "call-1", session, tool: "shell", kind: "shell", command: "ls" },
+    { id: "call-1", session, tool: "edit", kind: "edit" },
   ];
 
   expect(calls.map((call) => ToolCallSchema.safeParse(call).success)).toEqual([
+    false,
+    false,
     false,
     false,
     false,

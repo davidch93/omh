@@ -2,10 +2,34 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { createFakeHost } from "./fake";
 import { ToolRefusal } from "./port";
-import { AGENT, type AgentDef, type Answer, type HelperOptions, type ModelRequest } from "./types";
+import {
+  AGENT,
+  type AgentDef,
+  type Answer,
+  type HelperOptions,
+  type ModelRequest,
+  PIN,
+  type ToolCall,
+} from "./types";
 
 const session = { id: "s1" };
 const neverAborts = () => new AbortController().signal;
+const shell = (command: string): ToolCall => ({
+  id: "call-1",
+  session,
+  tool: "shell",
+  kind: "shell",
+  command,
+  cwd: "/repo",
+});
+const edit = (paths: string[]): ToolCall => ({
+  id: "call-2",
+  session,
+  tool: "patch",
+  kind: "edit",
+  paths,
+});
+const other: ToolCall = { id: "call-3", session, tool: "web", kind: "other" };
 const question = {
   text: "Budget spent. Extend it?",
   options: [
@@ -18,63 +42,60 @@ describe("inbound hooks", () => {
   test("each emit reaches every live handler, in registration order", async () => {
     const { host, driver } = createFakeHost();
     const seen: string[] = [];
-    await host.onUserPrompt(async (s, prompt) => {
-      seen.push(`prompt ${s.id} to ${prompt.agent}: ${prompt.text}`);
+    await host.onUserPrompt(async (prompt) => {
+      seen.push(`prompt ${prompt.session.id} to ${prompt.agent}: ${prompt.text}`);
     });
     await host.onToolAfter(async (call, result) => {
       seen.push(`after ${call.kind} exit ${result.exitCode}`);
     });
-    await host.onIdle(async (s) => {
-      seen.push(`idle ${s.id}`);
+    await host.onIdle(async (idle) => {
+      seen.push(`idle ${idle.session.id} with ${idle.background} running`);
     });
-    await host.onIdle(async (s) => {
-      seen.push(`idle again ${s.id}`);
+    await host.onIdle(async (idle) => {
+      seen.push(`idle again ${idle.session.id}`);
     });
     await host.onCompaction(async (s) => {
       seen.push(`compaction ${s.id}`);
     });
-    await host.onUsage((usage) => {
+    await host.onUsage(async (usage) => {
       seen.push(`usage ${usage.input}+${usage.output}`);
     });
 
-    await driver.emitUserPrompt(session, { text: "fix it", agent: AGENT.conductor });
-    await driver.emitToolAfter(
-      { session, tool: "shell", kind: "shell", command: "bun test" },
-      { exitCode: 1, output: "1 fail" }
-    );
-    await driver.emitIdle({ id: "s2", parentID: "s1" });
+    await driver.emitUserPrompt({ id: "m1", session, text: "fix it", agent: AGENT.conductor });
+    await driver.emitToolAfter(shell("bun test"), { exitCode: 1, output: "1 fail" });
+    await driver.emitIdle({ session: { id: "s2", parentID: "s1" }, background: 2 });
     await driver.emitCompaction(session);
-    driver.emitUsage({ session, input: 120, cacheRead: 900, output: 40 });
+    await driver.emitUsage({ session, input: 120, cacheRead: 900, output: 40 });
 
     expect(seen).toEqual([
       "prompt s1 to conductor: fix it",
       "after shell exit 1",
-      "idle s2",
+      "idle s2 with 2 running",
       "idle again s2",
       "compaction s1",
       "usage 120+40",
     ]);
   });
 
-  test("a tool call reaches its handlers by kind, with its command or paths", async () => {
+  test("a tool call reaches its handlers by kind, with its command and cwd or its paths", async () => {
     const { host, driver } = createFakeHost();
     const seen: unknown[] = [];
     await host.onToolBefore(async (call) => {
-      if (call.kind === "shell") seen.push(call.command);
+      if (call.kind === "shell") seen.push(`${call.cwd}$ ${call.command}`);
       else if (call.kind === "edit") seen.push(call.paths);
       else seen.push(call.tool);
     });
 
-    await driver.emitToolBefore({ session, tool: "shell", kind: "shell", command: "git push" });
-    await driver.emitToolBefore({ session, tool: "patch", kind: "edit", paths: ["/repo/a.ts"] });
-    await driver.emitToolBefore({ session, tool: "web", kind: "other" });
+    await driver.emitToolBefore(shell("git push"));
+    await driver.emitToolBefore(edit(["/repo/a.ts"]));
+    await driver.emitToolBefore(other);
 
-    expect(seen).toEqual(["git push", ["/repo/a.ts"], "web"]);
+    expect(seen).toEqual(["/repo$ git push", ["/repo/a.ts"], "web"]);
   });
 
   test("an emit refuses a payload its schema refuses, as the adapter does", async () => {
     const { driver } = createFakeHost();
-    const noCommand = { session, tool: "shell", kind: "shell" } as never;
+    const noCommand = { id: "call-1", session, tool: "shell", kind: "shell" } as never;
 
     await expect(driver.emitToolBefore(noCommand)).rejects.toThrow();
   });
@@ -93,15 +114,10 @@ describe("inbound hooks", () => {
       ran.push("last");
     });
 
-    const edit = await driver.emitToolBefore({ session, tool: "edit", kind: "edit", paths: [] });
-    const push = await driver.emitToolBefore({
-      session,
-      tool: "shell",
-      kind: "shell",
-      command: "git push",
-    });
+    const edited = await driver.emitToolBefore(edit([]));
+    const push = await driver.emitToolBefore(shell("git push"));
 
-    expect(edit).toEqual({ kind: "allowed" });
+    expect(edited).toEqual({ kind: "allowed" });
     expect(push).toEqual({ kind: "refused", reason: "OMH: no passing check on this commit" });
     expect(ran).toEqual(["first", "guard", "last", "first", "guard"]);
   });
@@ -112,9 +128,7 @@ describe("inbound hooks", () => {
       throw new Error("boom");
     });
 
-    await expect(driver.emitToolBefore({ session, tool: "web", kind: "other" })).rejects.toThrow(
-      "boom"
-    );
+    await expect(driver.emitToolBefore(other)).rejects.toThrow("boom");
   });
 
   test("emitContext hands each handler the last one's result", async () => {
@@ -124,7 +138,7 @@ describe("inbound hooks", () => {
       entries: [
         { id: "e1", turn: 1, kind: "user", text: "fix it" },
         { id: "e2", turn: 1, kind: "reasoning", text: "thinking" },
-        { id: "e3", turn: 1, kind: "tool", tool: "shell", output: "long output" },
+        { id: "e3", turn: 1, kind: "tool", callId: "call-1", tool: "shell", output: "long output" },
         { id: "e4", turn: 2, kind: "user", text: "and now?" },
       ],
     };
@@ -144,7 +158,14 @@ describe("inbound hooks", () => {
 
     expect(driver.emitContext(request).entries).toEqual([
       { id: "e1", turn: 1, kind: "user", text: "fix it" },
-      { id: "e3", turn: 1, kind: "tool", tool: "shell", output: "[masked, turn 1]" },
+      {
+        id: "e3",
+        turn: 1,
+        kind: "tool",
+        callId: "call-1",
+        tool: "shell",
+        output: "[masked, turn 1]",
+      },
       { id: "e4", turn: 2, kind: "user", text: "and now?" },
     ]);
   });
@@ -159,7 +180,7 @@ describe("inbound hooks", () => {
 
     await release();
     await release();
-    await driver.emitIdle(session);
+    await driver.emitIdle({ session, background: 0 });
 
     expect(idles).toBe(0);
     expect(driver.live().onIdle).toBe(0);
@@ -175,7 +196,7 @@ describe("outbound calls", () => {
     });
     const signal = neverAborts();
     const command = { name: "map", description: "Draw the quest graph" };
-    const runMap = async () => {};
+    const runMap = async () => "the graph";
     const critic: AgentDef = { id: AGENT.critic, mode: "subagent", permissions: { edit: "deny" } };
     const toScout = (agent: AgentDef) => agent;
     const review: HelperOptions<{ ok: boolean }> = {
@@ -194,20 +215,22 @@ describe("outbound calls", () => {
     await host.registerAgent(critic);
     await host.transformAgent(AGENT.explore, toScout);
     await host.postNotice(session, "OMH ✓ check passed");
-    await host.setPinned(session, "omh.plan", "# Plan");
+    await host.setPinned(session, PIN.plan, "# Plan");
+    await host.clearPinned(session, PIN.card);
     await host.ask(session, question, { signal });
     await host.interrupt(session, "budget spent");
     await host.createHelper(review);
     await host.exec("bun run check", run);
-    host.hasOpenQuestion(session);
-    host.activeGoal(session);
+    await host.hasOpenQuestion(session);
+    await host.activeGoal(session);
 
     expect(driver.calls).toEqual([
       { method: "registerCommand", args: [command, runMap] },
       { method: "registerAgent", args: [critic] },
       { method: "transformAgent", args: [AGENT.explore, toScout] },
       { method: "postNotice", args: [session, "OMH ✓ check passed"] },
-      { method: "setPinned", args: [session, "omh.plan", "# Plan"] },
+      { method: "setPinned", args: [session, PIN.plan, "# Plan"] },
+      { method: "clearPinned", args: [session, PIN.card] },
       { method: "ask", args: [session, question, { signal }] },
       { method: "interrupt", args: [session, "budget spent"] },
       { method: "createHelper", args: [review] },
@@ -279,11 +302,11 @@ describe("ask", () => {
     });
 
     const asked = host.ask(session, question, { signal: neverAborts() });
-    expect(host.hasOpenQuestion(session)).toBe(true);
+    expect(await host.hasOpenQuestion(session)).toBe(true);
     answer({ kind: "option", id: "extend" });
 
     expect(await asked).toEqual({ kind: "option", id: "extend" });
-    expect(host.hasOpenQuestion(session)).toBe(false);
+    expect(await host.hasOpenQuestion(session)).toBe(false);
   });
 
   test("an abort dismisses the question", async () => {
@@ -294,7 +317,7 @@ describe("ask", () => {
     controller.abort();
 
     expect(await asked).toEqual({ kind: "dismissed" });
-    expect(host.hasOpenQuestion(session)).toBe(false);
+    expect(await host.hasOpenQuestion(session)).toBe(false);
   });
 
   test("a scripted answer naming an option the question lacks rejects", async () => {
@@ -305,20 +328,20 @@ describe("ask", () => {
     );
   });
 
-  test("a question the agent asked counts as open, and a goal can be set", () => {
+  test("a question the agent asked counts as open, and a goal can be set", async () => {
     const { host, driver } = createFakeHost();
 
     driver.setOpenQuestion(session, true);
     driver.setGoal(session, { text: "ship the release" });
 
-    expect(host.hasOpenQuestion(session)).toBe(true);
-    expect(host.activeGoal(session)).toEqual({ text: "ship the release" });
+    expect(await host.hasOpenQuestion(session)).toBe(true);
+    expect(await host.activeGoal(session)).toEqual({ text: "ship the release" });
 
     driver.setOpenQuestion(session, false);
     driver.setGoal(session, undefined);
 
-    expect(host.hasOpenQuestion(session)).toBe(false);
-    expect(host.activeGoal(session)).toBeUndefined();
+    expect(await host.hasOpenQuestion(session)).toBe(false);
+    expect(await host.activeGoal(session)).toBeUndefined();
   });
 });
 
@@ -399,10 +422,10 @@ describe("agents and commands", () => {
     const map = { name: "map", description: "Draw the quest graph" };
     const critic: AgentDef = { id: AGENT.critic, mode: "subagent" };
 
-    await host.registerCommand(map, async () => {});
+    await host.registerCommand(map, async () => "the graph");
     await host.registerAgent(critic);
 
-    await expect(host.registerCommand(map, async () => {})).rejects.toThrow(
+    await expect(host.registerCommand(map, async () => "again")).rejects.toThrow(
       "/map is already registered"
     );
     await expect(host.registerAgent(critic)).rejects.toThrow(
@@ -411,19 +434,16 @@ describe("agents and commands", () => {
     expect(driver.live()).toMatchObject({ registerCommand: 1, registerAgent: 1 });
   });
 
-  test("runCommand runs the live command with its arguments", async () => {
+  test("runCommand runs the live command with its arguments, and returns its reply", async () => {
     const { host, driver } = createFakeHost();
-    const runs: string[] = [];
     await host.registerCommand(
       { name: "review", description: "Ask for a review" },
-      async (s, a) => {
-        runs.push(`${s.id}: ${a}`);
-      }
+      async (s, a) => `review for ${s.id}: ${a}`
     );
 
-    await driver.runCommand(session, "review", "--now");
+    const reply = await driver.runCommand(session, "review", "--now");
 
-    expect(runs).toEqual(["s1: --now"]);
+    expect(reply).toBe("review for s1: --now");
     await expect(driver.runCommand(session, "map")).rejects.toThrow("no live command /map");
   });
 });

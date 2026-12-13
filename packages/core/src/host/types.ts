@@ -24,18 +24,41 @@ export const SessionRefSchema = z.object({
 });
 export type SessionRef = z.infer<typeof SessionRefSchema>;
 
+/** The host's id for what a payload reports, so a hook that fires twice can be told apart. */
+const HostId = z.string().min(1);
+
 /** `agent` is the primary agent the prompt went to, which may be one OMH does not name. */
-export const UserPromptSchema = z.object({ text: z.string(), agent: z.string().min(1) });
+export const UserPromptSchema = z.object({
+  id: HostId,
+  session: SessionRefSchema,
+  text: z.string(),
+  agent: z.string().min(1),
+});
 export type UserPrompt = z.infer<typeof UserPromptSchema>;
 
+/** A session stopped, possibly with jobs it started still running, such as its Scouts. */
+export const IdleSchema = z.object({
+  session: SessionRefSchema,
+  /** Each job's end wakes the session again, so a stop with jobs running has not finished the work. */
+  background: z.number().int().nonnegative(),
+});
+export type Idle = z.infer<typeof IdleSchema>;
+
 const ToolCallBase = z.object({
+  /** The same in `onToolBefore` and `onToolAfter` for one call. */
+  id: HostId,
   session: SessionRefSchema,
   /** The host's name for the tool, for the trace and notices only. Code branches on `kind`. */
   tool: z.string().min(1),
 });
 
 export const ToolCallSchema = z.discriminatedUnion("kind", [
-  ToolCallBase.extend({ kind: z.literal("shell"), command: z.string() }),
+  ToolCallBase.extend({
+    kind: z.literal("shell"),
+    command: z.string(),
+    /** Absolute: where the command runs, which the call may set apart from the session's directory. */
+    cwd: z.string().min(1),
+  }),
   ToolCallBase.extend({
     kind: z.literal("edit"),
     /** Absolute. */
@@ -62,7 +85,13 @@ const EntryBase = z.object({
 export const ContextEntrySchema = z.discriminatedUnion("kind", [
   EntryBase.extend({ kind: z.literal("user"), text: z.string() }),
   EntryBase.extend({ kind: z.literal("assistant"), text: z.string() }),
-  EntryBase.extend({ kind: z.literal("tool"), tool: z.string().min(1), output: z.string() }),
+  EntryBase.extend({
+    kind: z.literal("tool"),
+    /** The `ToolCall.id` this output answers. */
+    callId: HostId,
+    tool: z.string().min(1),
+    output: z.string(),
+  }),
   EntryBase.extend({ kind: z.literal("reasoning"), text: z.string() }),
 ]);
 export type ContextEntry = z.infer<typeof ContextEntrySchema>;
@@ -79,11 +108,16 @@ export type ModelRequest = z.infer<typeof ModelRequestSchema>;
 
 const Tokens = z.number().int().nonnegative();
 
-/** One model request's usage. `input` excludes what was read from the cache. */
+/**
+ * What a session has spent since it opened: running totals, not one request's increment, so a
+ * repeated report changes nothing and a lost one is made up by the next. A meter books the difference.
+ */
 export const UsageUpdateSchema = z.object({
   session: SessionRefSchema,
+  /** Every input token not read from the cache, cache writes included. */
   input: Tokens,
   cacheRead: Tokens,
+  /** Reasoning tokens included. */
   output: Tokens,
   /** Present only when the host reports cost. */
   usd: z.number().nonnegative().optional(),
@@ -107,6 +141,12 @@ export type Answer = z.infer<typeof AnswerSchema>;
 
 export const GoalSchema = z.object({ text: z.string() });
 export type Goal = z.infer<typeof GoalSchema>;
+
+/** The key of each pinned entry OMH writes. The host keeps an entry across compaction. */
+export const PIN = { plan: "omh.plan", card: "omh.card" } as const;
+
+export const PinKeySchema = z.enum(PIN);
+export type PinKey = z.infer<typeof PinKeySchema>;
 
 /** A shell allowlist names commands by their first words, such as `git log`, and denies the rest. */
 export const PermissionsSchema = z.object({

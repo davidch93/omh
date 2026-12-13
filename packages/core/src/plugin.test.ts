@@ -203,10 +203,10 @@ test("start, stop, then start again leaves exactly one live registration of each
       await host.onIdle(async () => {});
       await host.onContext((request) => request);
       await host.onCompaction(async () => {});
-      await host.onUsage(() => {});
+      await host.onUsage(async () => {});
       await host.registerCommand(
         { name: "map", description: "Draw the quest graph" },
-        async () => {}
+        async () => "the graph"
       );
       await host.registerAgent({ id: AGENT.conductor, mode: "primary" });
       await host.transformAgent(AGENT.explore, (agent) => agent);
