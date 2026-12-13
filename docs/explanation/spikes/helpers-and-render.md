@@ -437,7 +437,7 @@ Put together, the answers give the adapter (#9) one way to run a helper:
 4. **Answer through one `submit` tool** for every helper: a loose input and `codemode: false`. The `context` hook removes it from each request outside a live helper's session, and shows each helper its own schema. `execute` refuses a call from any other session, parses with the helper's schema, returns the issues on a refusal and ends the helper at `maxInvalid` (section 3).
 5. **Refuse a background shell call** in the helper's session, in the adapter's own `execute.before` (section 8).
 6. **Settle once**: on the first accepted submit, on a stop or a failed run without one, at `timeoutMs`, or on the signal. Then remove the session, which kills any job it left and drops it from the session list (section 8).
-7. **Report its hooks as a child's**: the helper's prompt, tool calls and stops carry the parent from the session's `metadata` as `parentID`, so core never lets them drive the graph (#6).
+7. **Report its hooks as a child's**: the helper's prompt, tool calls, stops and usage updates carry the parent from the session's `metadata` as `parentID`, so core never lets them drive the graph (#6), and its tokens count toward the parent's quest (#26).
 
 Scouts differ in one way: the Conductor starts them, so OMH cannot put rules on their sessions. #23 narrows `explore` on the agent, the adapter keeps those rules over the project's, and the host's own reports bring a Scout's findings to the Conductor, which is what a Scout is for (sections 6, 7 and 12).
 
@@ -461,7 +461,7 @@ Applied in `packages/core/src/host/` with this note:
 
 - **#9, the adapter:**
   - Build `createHelper` as [what OMH does with a helper](#what-omh-does-with-a-helper) says. Map an allowlist entry `git log` to the rule `shell: git log *`, which also matches `git log` alone, a deny pattern to a `shell` deny as written, and add `*>*`. Map a model string `provider/model` to `{ providerID, id }`.
-  - Write the helper's parent into `metadata.omh.parentID` at `session.create`, and report it as `parentID` in each hook of that session, read with `session.get` as the other hooks read theirs.
+  - Write the helper's parent into `metadata.omh.parentID` at `session.create`, and report it as `parentID` in each hook and usage update of that session, read with `session.get` as the other hooks read theirs.
   - End a helper whose run fails with the host's message as its `failed` reason, such as `Model unavailable: stub/ghost-model`. Its `timeoutMs` bounds a provider that retries.
   - Keep `submit` out of every request but a live helper's, in the `context` hook, and refuse in `execute` a call from any other session.
   - Keep the rules of every agent OMH registers or transforms over the project's (section 12). Copy each one's rules in `agent.transform`, after OMH's changes. In `permission.evaluate`, for a call no rule denied, apply the copy and the session's rules again to each resource, the last match winning, with the host's wildcard. On a deny, set `effect` and a `message` that names the command. Test the match on the confined rules of [How it was measured](#how-it-was-measured).
