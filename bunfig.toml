@@ -2,3 +2,7 @@
 # Each package gets its own node_modules holding only what its package.json declares, so an
 # undeclared workspace or library import fails to resolve instead of borrowing a sibling's.
 linker = "isolated"
+
+[test]
+# So a test's git works on its temp repo, even when `bun test` runs from a git hook.
+preload = ["./test/clear-git-env.ts"]
