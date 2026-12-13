@@ -1,3 +1,4 @@
+import type { Config } from "../config";
 import type { ScopedHost } from "../host/scope";
 
 export type Cleanup = () => void | Promise<void>;
@@ -19,6 +20,8 @@ export interface ModuleContext {
    * `onToolBefore` handler's signal aborts with `signal` too, so it needs no second one.
    */
   host: ScopedHost;
+  /** The plugin's options, with every default filled in. */
+  config: Config;
 }
 
 /** What each feature exports, listed once in `plugin.ts`. */

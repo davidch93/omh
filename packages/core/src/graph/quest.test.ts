@@ -1,0 +1,178 @@
+import { describe, expect, test } from "bun:test";
+import { questState } from "../testing";
+import {
+  firstQuest,
+  newQuest,
+  QUEST_LIMITS,
+  type QuestStart,
+  type QuestState,
+  QuestStateSchema,
+  type Receipt,
+} from "./quest";
+
+const receipt = (tree: string, overrides: Partial<Receipt> = {}): Receipt => ({
+  command: "bun run check",
+  exit: 0,
+  tree,
+  tail: "12 pass\n0 fail\n",
+  ms: 4_210,
+  at: 1_000,
+  by: "agent",
+  callId: "m1/c1",
+  ...overrides,
+});
+
+/** Every field set, optional ones included. */
+const FULL = questState({
+  quest: 3,
+  followUps: ["Also keep the old flag working"],
+  depth: "deep",
+  node: "verify",
+  readyTree: "t2",
+  plan: {
+    file: "/home/me/.opencode/plan/fix-login.md",
+    inTree: false,
+    steps: [
+      { text: "Reproduce the bug", accept: "a failing test", done: true },
+      { text: "Fix it", done: false },
+    ],
+    approved: true,
+    stops: 1,
+  },
+  outcome: "ready",
+  receipts: [receipt("t1"), receipt("t2", { exit: null, by: "omh", tail: "" })],
+  guardFlags: [{ kind: "test-skipped", path: "src/login.test.ts", detail: "+1 skip" }],
+  reviews: [
+    {
+      tree: "t1",
+      verdict: "fix",
+      defects: [{ path: "src/login.ts", line: 12, severity: "blocking", why: "Drops the flag" }],
+    },
+  ],
+  forceReview: true,
+  nudged: true,
+  attempts: { fix: 2, diagnosed: true, lastFailure: "9f1c" },
+  found: [{ session: "scout-1", text: "Login reads the flag once.", anchors: ["src/login.ts:4"] }],
+  budget: {
+    tokens: 120_000,
+    usd: 1.25,
+    ms: 300_000,
+    warned: true,
+    extended: 1,
+    seen: { s1: { input: 90_000, cacheRead: 400_000, output: 30_000, usd: 1.25 } },
+  },
+  stats: { startedAt: 1, toolCalls: 40, editCalls: 6, firstEditAt: 2, inputTokens: [41_000] },
+  pending: { kind: "escalation", question: "The check still fails. Continue or stop?" },
+});
+
+/** `state` with the value at `path` replaced. */
+function withValue(state: QuestState, path: readonly (string | number)[], value: unknown): unknown {
+  const copy: unknown = structuredClone(state);
+  let target = copy as Record<string | number, unknown>;
+  for (const key of path.slice(0, -1)) target = target[key] as Record<string | number, unknown>;
+  target[path.at(-1) as string | number] = value;
+  return copy;
+}
+
+describe("QuestStateSchema", () => {
+  test("parses a full state unchanged", () => {
+    expect(QuestStateSchema.parse(FULL)).toEqual(FULL);
+  });
+
+  test("rejects an unknown node", () => {
+    expect(QuestStateSchema.safeParse({ ...FULL, node: "review" }).success).toBe(false);
+  });
+
+  test("rejects another version", () => {
+    expect(QuestStateSchema.safeParse({ ...FULL, v: 2 }).success).toBe(false);
+  });
+
+  const COUNTS = [
+    ["attempts", "fix"],
+    ["plan", "stops"],
+    ["budget", "tokens"],
+    ["budget", "extended"],
+    ["budget", "seen", "s1", "input"],
+    ["stats", "toolCalls"],
+    ["stats", "inputTokens", 0],
+    ["receipts", 0, "ms"],
+    ["reviews", 0, "defects", 0, "line"],
+  ];
+
+  test.each(COUNTS.map((path) => [path]))("rejects a negative count at %p", (path) => {
+    expect(QuestStateSchema.safeParse(withValue(FULL, path, -1)).success).toBe(false);
+  });
+
+  test("rejects a quest number below 1", () => {
+    expect(QuestStateSchema.safeParse({ ...FULL, quest: 0 }).success).toBe(false);
+  });
+
+  test("keeps a tail of 4 KB and rejects a longer one", () => {
+    const tail = (chars: number) => withValue(FULL, ["receipts", 0, "tail"], "x".repeat(chars));
+
+    expect(QuestStateSchema.safeParse(tail(QUEST_LIMITS.tailChars)).success).toBe(true);
+    expect(QuestStateSchema.safeParse(tail(QUEST_LIMITS.tailChars + 1)).success).toBe(false);
+  });
+
+  test.each([
+    [["followUps"], Array(QUEST_LIMITS.followUps + 1).fill("more")],
+    [["followUps", 0], "x".repeat(QUEST_LIMITS.followUpChars + 1)],
+    [["found"], Array(QUEST_LIMITS.found + 1).fill(FULL.found[0])],
+    [["stats", "inputTokens"], Array(QUEST_LIMITS.inputTokenSamples + 1).fill(1)],
+  ])("rejects %p past its cap", (path, value) => {
+    expect(QuestStateSchema.safeParse(withValue(FULL, path, value)).success).toBe(false);
+  });
+
+  test("rejects a plan with no step", () => {
+    expect(QuestStateSchema.safeParse(withValue(FULL, ["plan", "steps"], [])).success).toBe(false);
+  });
+});
+
+const START: QuestStart = { ask: "Add a logout button", tree: "t9", node: "plan", at: 5_000 };
+
+describe("firstQuest", () => {
+  test("starts quest 1 at the given node and tree, on the caller's clock, and parses", () => {
+    const state = firstQuest("s7", START);
+
+    expect(state).toMatchObject({
+      v: 1,
+      session: "s7",
+      quest: 1,
+      ask: "Add a logout button",
+      node: "plan",
+      depth: "direct",
+      startTree: "t9",
+      stats: { startedAt: 5_000, toolCalls: 0, editCalls: 0, inputTokens: [] },
+    });
+    expect(QuestStateSchema.parse(state)).toEqual(state);
+  });
+});
+
+describe("newQuest", () => {
+  test("counts up and starts afresh, keeping the session, receipts and usage booked", () => {
+    const next = newQuest(deepFreeze(structuredClone(FULL)), START);
+
+    expect(next).toEqual({
+      ...firstQuest(FULL.session, START),
+      quest: 4,
+      receipts: FULL.receipts,
+      budget: { ...firstQuest(FULL.session, START).budget, seen: FULL.budget.seen },
+    });
+  });
+
+  test("carries over the latest 20 receipts", () => {
+    const receipts = Array.from({ length: 25 }, (_, n) => receipt(`t${n}`));
+
+    const next = newQuest(questState({ receipts }), START);
+
+    expect(next.receipts.map((r) => r.tree)).toEqual(receipts.slice(5).map((r) => r.tree));
+  });
+});
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null) {
+    for (const inner of Object.values(value)) deepFreeze(inner);
+    Object.freeze(value);
+  }
+  return value;
+}

@@ -1,3 +1,4 @@
+import { parseConfig } from "./config";
 import type { HostPort } from "./host/port";
 import { scopeHost } from "./host/scope";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
@@ -7,14 +8,18 @@ export type Stop = () => Promise<void>;
 export const MODULES: readonly OmhModule[] = [];
 
 /**
- * Registers each module in list order. OpenCode re-runs `setup` on every reload after awaiting the
- * previous `stop()`. If a module fails, everything deferred so far is released and `start()` rejects:
- * the host lists a `setup` that throws as failed and carries on without OMH.
+ * Registers each module in list order, with `options` parsed into `ctx.config`. OpenCode re-runs
+ * `setup` on every reload after awaiting the previous `stop()`. Invalid options reject before any
+ * module registers. If a module fails, everything deferred so far is released and `start()` rejects.
+ * The host lists a `setup` that throws as failed, with its message, and carries on without OMH.
  */
 export async function start(
   host: HostPort,
+  options: unknown = {},
   modules: readonly OmhModule[] = MODULES
 ): Promise<Stop> {
+  const parsed = parseConfig(options);
+  if (parsed.kind === "invalid") throw new Error(parsed.error);
   const controller = new AbortController();
   const cleanups: Cleanup[] = [];
   let stopped = false;
@@ -27,6 +32,7 @@ export async function start(
     signal: controller.signal,
     defer,
     host: scopeHost(host, defer, controller.signal),
+    config: parsed.config,
   };
   const stop: Stop = async () => {
     // Set before anything runs, so a stop() from an abort listener or a cleanup does nothing.

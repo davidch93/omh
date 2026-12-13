@@ -1,0 +1,149 @@
+import { expect, test } from "bun:test";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { QuestState } from "../graph/quest";
+import { questState, tempDir } from "../testing";
+import { createStore } from "./store";
+
+const runsOf = (dir: string) => join(dir, "runs");
+const listRuns = async (dir: string) => (await readdir(runsOf(dir))).sort();
+
+/** A state that uses every kind of field, so a round trip that drops one fails. */
+const STATE = questState({
+  node: "ready",
+  readyTree: "t1",
+  followUps: ['Keep "quotes", `ticks` and\nnewlines'],
+  receipts: [
+    { command: "bun run check", exit: 0, tree: "t1", tail: "ok\n", ms: 1.5, at: 9, by: "agent" },
+  ],
+  budget: {
+    tokens: 10,
+    usd: 0.01,
+    ms: 20,
+    warned: false,
+    extended: 0,
+    seen: { s1: { input: 8, cacheRead: 100, output: 2, usd: 0.01 } },
+  },
+});
+
+async function writeRun(dir: string, name: string, text: string): Promise<void> {
+  await mkdir(runsOf(dir), { recursive: true });
+  await writeFile(join(runsOf(dir), name), text);
+}
+
+test("a session with no file loads as nothing", async () => {
+  await using dir = await tempDir();
+
+  expect(await createStore(dir.path).load("s1")).toBeUndefined();
+});
+
+test("save then load gives an equal state, from a fresh store too", async () => {
+  await using dir = await tempDir();
+  await createStore(dir.path).save(STATE);
+
+  expect(await createStore(dir.path).load("s1")).toEqual(STATE);
+});
+
+test("a save replaces the session's file and leaves no temp file behind", async () => {
+  await using dir = await tempDir();
+  const store = createStore(dir.path);
+
+  await store.save(STATE);
+  await store.save({ ...STATE, node: "done", outcome: "shipped" });
+
+  expect(await store.load("s1")).toMatchObject({ node: "done", outcome: "shipped" });
+  expect(await listRuns(dir.path)).toEqual(["s1.json"]);
+});
+
+test("each session has its own file", async () => {
+  await using dir = await tempDir();
+  const store = createStore(dir.path);
+
+  await store.save(STATE);
+  await store.save({ ...STATE, session: "s2", ask: "Another task" });
+
+  expect(await store.load("s1")).toEqual(STATE);
+  expect(await store.load("s2")).toMatchObject({ session: "s2", ask: "Another task" });
+});
+
+test("a crash between the write and the rename leaves the previous file intact", async () => {
+  await using dir = await tempDir();
+  await createStore(dir.path).save(STATE);
+  const crashing = createStore(dir.path, {
+    rename: async () => {
+      throw new Error("crashed before the rename");
+    },
+  });
+
+  await expect(crashing.save({ ...STATE, node: "done" })).rejects.toThrow("crashed");
+
+  expect(await createStore(dir.path).load("s1")).toEqual(STATE);
+  expect(await listRuns(dir.path)).toEqual(["s1.json"]);
+});
+
+test("a temp file a crash left behind changes nothing", async () => {
+  await using dir = await tempDir();
+  const store = createStore(dir.path);
+  await store.save(STATE);
+  await writeRun(dir.path, "s1.json.0b1c.tmp", '{"v":1,"sess');
+
+  expect(await store.load("s1")).toEqual(STATE);
+  await store.save({ ...STATE, node: "done" });
+  expect(await store.load("s1")).toMatchObject({ node: "done" });
+});
+
+test("a file from another version is set aside as .v<N>.bak, and the session starts afresh", async () => {
+  await using dir = await tempDir();
+  const store = createStore(dir.path);
+  const future = JSON.stringify({ ...STATE, v: 2, renamed: true });
+  await writeRun(dir.path, "s1.json", future);
+
+  expect(await store.load("s1")).toBeUndefined();
+  expect(await listRuns(dir.path)).toEqual(["s1.v2.bak"]);
+  expect(await readFile(join(runsOf(dir.path), "s1.v2.bak"), "utf8")).toBe(future);
+
+  await store.save(STATE);
+  expect(await store.load("s1")).toEqual(STATE);
+});
+
+test.each([
+  ["JSON cut short", '{"v":1,"session":"s1","que'],
+  ["a state that breaks the schema", JSON.stringify({ ...STATE, node: "review" })],
+  ["no version", JSON.stringify({ session: "s1" })],
+])("%s is set aside as .invalid.bak, and load does not throw", async (_, text) => {
+  await using dir = await tempDir();
+  await writeRun(dir.path, "s1.json", text);
+
+  expect(await createStore(dir.path).load("s1")).toBeUndefined();
+  expect(await listRuns(dir.path)).toEqual(["s1.invalid.bak"]);
+});
+
+test("load does not throw when the file cannot be read", async () => {
+  await using dir = await tempDir();
+  await mkdir(join(runsOf(dir.path), "s1.json"), { recursive: true });
+
+  expect(await createStore(dir.path).load("s1")).toBeUndefined();
+});
+
+test("save refuses a state that breaks the schema, and keeps the previous file", async () => {
+  await using dir = await tempDir();
+  const store = createStore(dir.path);
+  await store.save(STATE);
+  const broken = { ...STATE, attempts: { fix: -1, diagnosed: false } } satisfies QuestState;
+
+  await expect(store.save(broken)).rejects.toThrow();
+
+  expect(await store.load("s1")).toEqual(STATE);
+});
+
+test("a session id cannot name a path outside runs/", async () => {
+  await using dir = await tempDir();
+  const store = createStore(dir.path);
+  const state = { ...STATE, session: "../../escaped" };
+
+  await store.save(state);
+
+  expect(await store.load("../../escaped")).toEqual(state);
+  expect(await readdir(dir.path)).toEqual(["runs"]);
+  expect(await listRuns(dir.path)).toEqual(["..%2F..%2Fescaped.json"]);
+});
