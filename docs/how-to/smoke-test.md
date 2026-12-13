@@ -37,7 +37,7 @@ Wait for the agent to stop.
 ## 4. Read the debug log
 
 ```sh
-cat "$(git rev-parse --path-format=absolute --git-common-dir)/omh/debug.log"
+cat "$(git rev-parse --git-common-dir)/omh/debug.log"
 ```
 
 Each line is `<ISO time> <hook> <JSON fields>`. The session above logs, in order:
