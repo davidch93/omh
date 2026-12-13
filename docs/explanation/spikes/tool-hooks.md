@@ -165,7 +165,9 @@ So the ship guard can ask the user before it decides (#19), and it never needs t
 - the run ended with `outcome: "interrupted"`
 - the form stayed `pending`, still listed for the session
 
-An orphaned question would keep `hasOpenQuestion` true, which holds `build` at every stop (#6). So `onToolBefore` now gives its handler a `signal`, aborted if the host drops the call. The adapter can abort it on the session's `session.execution.interrupted` event. An `ask` given that signal then cancels its form and resolves `dismissed`.
+An orphaned question would keep `hasOpenQuestion` true, which holds `build` at every stop (#6). So `onToolBefore` now gives its handler a `signal`, aborted if the host drops the call. The adapter can abort it on the session's `session.execution.interrupted` event, whose `reason` is `user`, `shutdown`, `superseded` or `inactivity`. An `ask` given that signal then cancels its form and resolves `dismissed`.
+
+A reload would orphan the form the same way, since nothing else cancels it. So the host a module receives (`ScopedHost`) also aborts that signal when the plugin stops, and no handler has to merge it with `ctx.signal` itself.
 
 ## 6. Tool names, arguments and the working directory
 
@@ -259,6 +261,7 @@ Applied in `packages/core/src/host/` with this note:
 | Change                                                                        | Why                                                                                                                                          |
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `onToolBefore`'s handler takes a `signal`, aborted if the host drops the call | An interrupt leaves a pending question open, and the hook is never told (section 5). The fake's `emitToolBefore` takes the signal.           |
+| `ScopedHost` also aborts that signal when the plugin stops                    | A reload would orphan the question too (section 5). One place merges the two signals, instead of every handler.                              |
 | `ToolResult.ms`: the run time the host reports, `null` for other tools        | The host times the run, while the time between the hooks overstates it (section 1). #16 then needs no clock and no map from before to after. |
 | `ToolCall.id` is unique within its session                                    | The host's id is the provider's, which can repeat (section 2).                                                                               |
 | `onToolAfter` never sees a refused call                                       | Measured in section 4.                                                                                                                       |
@@ -275,6 +278,6 @@ Applied in `packages/core/src/host/` with this note:
 - **#11, the tree hash:** keep the copied index, never an empty one where an index exists. Weigh an index OMH keeps per worktree (section 7) against a full hash per stop whenever the user's stat cache is stale.
 - **#15, the runner:** a failed edit still fires `onToolAfter`, with `status: "error"` on the host's side, and a refused one fires nothing. So raise `edited` from the tree, not from the call.
 - **#16, receipts:** take `ms` from `ToolResult`. `output` keeps its last 1,000 lines, which covers the 4 KB tail. A check past the shell's 2-minute default is never a receipt, so OMH runs it once at the stop.
-- **#19, the ship guard:** `ask` works inside `onToolBefore`. Pass the handler's `signal` to it, and refuse when the answer is `dismissed`.
+- **#19, the ship guard:** `ask` works inside `onToolBefore`. Pass the handler's `signal` to it, and refuse when the answer is `dismissed`. The signal also aborts when the plugin stops, so the guard needs no `ctx.signal` of its own.
 - **#23, the Conductor:** deny it the automation tools through its permissions. That closes the shell path that bypasses the hooks (section 6). Confirm which permission key covers `automation_create`.
 - **#32, packaging:** a directory spec resolves through `package.json` `exports` when the manifest has `name`. A path to a file is dropped with a log line only.
