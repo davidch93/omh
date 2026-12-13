@@ -38,8 +38,9 @@ import {
   UserPromptSchema,
 } from "./types";
 
-/** Hooks are counted by `live()` instead, and the two queries are not logged. */
-type Logged = Exclude<keyof HostPort, `on${string}` | "hasOpenQuestion" | "activeGoal">;
+/** Hooks are counted by `live()` instead, and queries are not logged. */
+type Query = "hasOpenQuestion" | "activeGoal" | "lastReply";
+type Logged = Exclude<keyof HostPort, `on${string}` | Query>;
 export type FakeCall = { [M in Logged]: { method: M; args: Parameters<HostPort[M]> } }[Logged];
 
 /** What a scripted command did. Left out: exit 0, no output, 0 ms. */
@@ -96,6 +97,8 @@ export interface FakeDriver {
   /** A question the agent asked the user, which `hasOpenQuestion` counts beside OMH's own. */
   setOpenQuestion(session: SessionRef, open: boolean): void;
   setGoal(session: SessionRef, goal: Goal | undefined): void;
+  /** What `lastReply` returns for the session: "" until set. */
+  setReply(session: SessionRef, text: string): void;
 }
 
 export interface FakeHost {
@@ -122,6 +125,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
   const asking = new Map<string, number>();
   const agentAsking = new Set<string>();
   const goals = new Map<string, Goal>();
+  const replies = new Map<string, string>();
 
   const hold = <K extends Registration>(method: K, args: Parameters<HostPort[K]>): Release => {
     const held = live[method];
@@ -229,6 +233,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     hasOpenQuestion: async (session) =>
       (asking.get(session.id) ?? 0) > 0 || agentAsking.has(session.id),
     activeGoal: async (session) => goals.get(session.id),
+    lastReply: async (session) => replies.get(session.id) ?? "",
   };
 
   const driver: FakeDriver = {
@@ -300,6 +305,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     setGoal: (session, goal) => {
       if (goal) goals.set(session.id, goal);
       else goals.delete(session.id);
+    },
+    setReply: (session, text) => {
+      replies.set(session.id, text);
     },
   };
 
