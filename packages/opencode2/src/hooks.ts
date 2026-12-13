@@ -152,23 +152,24 @@ export function createInbound(host: Host, deps: InboundDeps): Inbound {
       throw new ToolRefusal(BACKGROUND_REFUSAL);
     }
     if (handlers.before.size === 0) return;
-    const call = await readCall(p);
-    if (!call) return;
-    raiseTimeout(p, args, await timeoutsFor(call));
-    if (handlers.after.size > 0) remember(ran, ranKey(p), call, CALLS_KEPT);
+    // Started before the call is read, so an interrupt during the read still reaches the handlers.
+    const { signal, end } = toolCalls.start(p.sessionID);
+    try {
+      const call = await readCall(p);
+      if (!call) return;
+      raiseTimeout(p, args, await timeoutsFor(call, signal));
+      if (handlers.after.size > 0) remember(ran, ranKey(p), call, CALLS_KEPT);
+    } finally {
+      end();
+    }
   };
 
   /** Each handler in turn, under a signal the session's interrupt aborts: the timeouts they ask. */
-  const timeoutsFor = async (call: ToolCall): Promise<number[]> => {
-    const { signal, end } = toolCalls.start(call.session.id);
+  const timeoutsFor = async (call: ToolCall, signal: AbortSignal): Promise<number[]> => {
     const timeouts: number[] = [];
-    try {
-      for (const fn of [...handlers.before]) {
-        const change = await changeFrom(fn, call, signal);
-        if (change) timeouts.push(change.timeoutMs);
-      }
-    } finally {
-      end();
+    for (const fn of [...handlers.before]) {
+      const change = await changeFrom(fn, call, signal);
+      if (change) timeouts.push(change.timeoutMs);
     }
     return timeouts;
   };

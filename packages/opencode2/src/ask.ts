@@ -41,6 +41,8 @@ export function createAsk(forms: Forms, listen: (listener: Listener) => Promise<
     const abort = () => settle(DISMISSED);
     signal.addEventListener("abort", abort, { once: true });
     try {
+      // An abort while the listener was added fired no listener of ours.
+      if (signal.aborted) return DISMISSED;
       const form = await forms.create({
         sessionID: session.id,
         title: question.text,
