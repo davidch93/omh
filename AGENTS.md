@@ -16,6 +16,8 @@ Three Bun workspaces, all private. Dependencies point one way, `opencode2 → co
 
 A dependency goes in the package that imports it (`bun add <pkg> --cwd packages/<name>`). The root holds only dev tooling.
 
+In the adapter, `host.ts` only wires `HostPort` from one module per concern. `hooks/` holds the seven `on*` hooks, one file per host hook family, and `vocabulary.ts` is the one map from OpenCode's tool names and argument keys to OMH's words.
+
 Core is layered. A file imports only from its own layer or a lower one.
 
 | Layer          | Under `packages/core/src/`                                                                                          | May import                                                             |
