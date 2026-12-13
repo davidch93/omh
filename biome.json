@@ -24,7 +24,11 @@
       "linter": { "rules": { "suspicious": { "noConsole": "error" } } }
     },
     {
-      "includes": ["packages/opencode2/src/index.ts", "packages/assets/src/markdown.d.ts"],
+      "includes": [
+        "packages/opencode2/src/index.ts",
+        "packages/opencode2/host-check/plugin/index.ts",
+        "packages/assets/src/markdown.d.ts"
+      ],
       "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
     }
   ]
