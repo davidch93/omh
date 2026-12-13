@@ -63,7 +63,7 @@ export interface FakeScripts {
   createHelper?: (options: HelperOptions<unknown>) => FakeHelper | Promise<FakeHelper>;
 }
 
-/** `timeoutMs` is the longest one any handler returned, as the adapter passes it to the host. */
+/** `timeoutMs` is the longest one any handler returned. The adapter raises the call's own to it. */
 export type ToolBeforeOutcome =
   { kind: "allowed"; timeoutMs?: number } | { kind: "refused"; reason: string };
 
