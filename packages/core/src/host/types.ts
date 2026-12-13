@@ -81,6 +81,16 @@ export const ToolResultSchema = z.object({
 });
 export type ToolResult = z.infer<typeof ToolResultSchema>;
 
+/** What an `onToolBefore` handler may change about a shell call it lets run. */
+export const ToolChangeSchema = z.object({
+  /**
+   * Keeps the command in the foreground at least this long. Past its timeout the host moves it to
+   * the background, and its exit code then reaches no hook.
+   */
+  timeoutMs: z.number().int().positive(),
+});
+export type ToolChange = z.infer<typeof ToolChangeSchema>;
+
 const EntryBase = z.object({
   /** The adapter's handle for writing the entry back. */
   id: z.string().min(1),
