@@ -1,6 +1,6 @@
 # AGENTS.md
 
-OMH is an OpenCode 2 plugin that runs a coding agent's work as one declared graph: build, verify, review, ask. These rules cover the whole repo. Before you edit under `packages/<name>/`, read its `AGENTS.md`: it maps the package and adds its own rules.
+OMH is an OpenCode 2 plugin that routes a coding agent's work through one graph declared in code: plan, build, verify, ask. Before you edit under `packages/<name>/`, read its `AGENTS.md`: it maps the package and adds its own rules.
 
 ## Checks
 
@@ -8,7 +8,7 @@ OMH is an OpenCode 2 plugin that runs a coding agent's work as one declared grap
 bun run check
 ```
 
-CI runs exactly this: Biome, `tsc --noEmit` and `bun test`. `bun run fix` applies Biome's safe fixes, `bun test <path>` runs one suite, and `bun test -u` rewrites inline snapshots after a wording change you meant. Bun is pinned once, in `package.json`'s `packageManager`.
+CI runs exactly this: Biome, `tsc --noEmit` and `bun test`. `bun run fix` applies Biome's safe fixes, `bun test <path>` runs one suite, and `bun test -u <path>` rewrites that suite's inline snapshots after a wording change you meant. Bun is pinned once, in `package.json`'s `packageManager`.
 
 ## Before you change code
 
@@ -29,7 +29,7 @@ A dependency goes in the package that imports it (`bun add <pkg> --cwd packages/
 
 Code, docs and issues cite rules and invariants by number: never renumber one.
 
-1. Every host call goes through `HostPort`, which speaks OMH's words: only the adapter names an OpenCode tool, argument key or message part. Core's tests use the fake host from `@omh/core/testing`, never a running OpenCode. _(the `host/` seal is tested)_
+1. Every host call goes through `HostPort`, which speaks OMH's words: only the adapter names an OpenCode tool, argument key or message part, and core's `host/` imports only its own files and `zod`. Core's tests use the fake host from `@omh/core/testing`, never a running OpenCode. _(the `host/` seal is tested)_
 2. Dependencies point one way, `opencode2 → core → assets`, through each package's `exports` only. _(tested, and the isolated install refuses an undeclared import)_
 3. Core is layered, and its kernel, `graph/` and `config.ts`, is pure. _(tested)_
 4. Only the runner writes state: nothing outside `runtime/` imports the store. _(tested)_
@@ -66,7 +66,7 @@ What OMH does at runtime, in the user's project. Section 7 of `architecture.md` 
   - Each stands alone: no shared mutable state, no sleeps, no `mock.module` (inject the dependency or use a fake). Real `git` in a temp directory is fine; a live OpenCode, a model or the network never is.
   - A helper several suites share goes in the package's `src/testing.ts` (or `src/testing/`), never in production code or an imported `*.test.ts`.
   - Every string a user or the Conductor sees, such as a notice, a question or `/map` output, is snapshot-tested, so its wording changes only on purpose.
-- **Docs** follow [Diátaxis](https://diataxis.fr): each page is a tutorial, how-to guide, reference or explanation, in that folder under `docs/`, with a row in `docs/README.md`.
+- **Docs** follow [Diátaxis](https://diataxis.fr): each page is a tutorial, how-to guide, reference or explanation, in that folder under `docs/`, and listed in `docs/README.md`.
 
 ## Workflow
 
