@@ -3,6 +3,7 @@
 // probe plugin recorded. A check throws to fail.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { AGENT } from "@omh/core";
 import { BACKGROUND_REFUSAL } from "../src/hooks";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
@@ -17,12 +18,11 @@ export const CHECKS: readonly Check[] = [
   {
     name: "onToolBefore, onToolAfter: a shell call and an edit, with exit code and paths (#5)",
     run: async (env) => {
-      env.model.script(
+      const { session, since } = await prompt(env, "check:tools", [
         shell("echo probe-tools; exit 3"),
         { tools: [{ name: "write", args: { path: "probe-edit.txt", content: "x" } }] },
-        { text: "done" }
-      );
-      const { session, since } = await prompt(env, "check:tools");
+        { text: "done" },
+      ]);
       await stopOf(env, session, since);
       const project = realpathSync(env.project);
       const ran = only(env, "toolAfter", session, since, (r) => callOf(r).kind === "shell");
@@ -49,8 +49,10 @@ export const CHECKS: readonly Check[] = [
     run: async (env) => {
       // Past its own 1 s timeout the host would move the call to the background, with no exit code.
       const command = `sleep 2; echo ${PROBE.raiseMarker}`;
-      env.model.script(shell(command, { timeout: 1_000 }), { text: "done" });
-      const { session, since } = await prompt(env, "check:timeout");
+      const { session, since } = await prompt(env, "check:timeout", [
+        shell(command, { timeout: 1_000 }),
+        { text: "done" },
+      ]);
       await stopOf(env, session, since);
       const after = only(env, "toolAfter", session, since, (r) => callOf(r).kind === "shell");
       const result = after.result as { exitCode: unknown };
@@ -61,8 +63,10 @@ export const CHECKS: readonly Check[] = [
     name: "onToolBefore: ToolRefusal refuses the call, and the agent reads why (#5)",
     run: async (env) => {
       const command = `touch probe-refused.txt # ${PROBE.refuseMarker}`;
-      env.model.script(shell(command), { text: "done" });
-      const { session, since } = await prompt(env, "check:refuse");
+      const { session, since } = await prompt(env, "check:refuse", [
+        shell(command),
+        { text: "done" },
+      ]);
       await stopOf(env, session, since);
       expect(!existsSync(join(env.project, "probe-refused.txt")), "the refused command ran");
       expect(
@@ -78,8 +82,10 @@ export const CHECKS: readonly Check[] = [
   {
     name: "onIdle, postNotice, lastReply: a notice posted at a stop wakes the agent (#6, #8)",
     run: async (env) => {
-      env.model.script({ when: PROBE.notice, text: PROBE.afterNotice }, { text: "first stop" });
-      const { session, since } = await prompt(env, "check:notice");
+      const { session, since } = await prompt(env, "check:notice", [
+        { when: PROBE.notice, text: PROBE.afterNotice },
+        { text: "first stop" },
+      ]);
       const first = await stopOf(env, session, since);
       expect(first.lastReply === "first stop", `lastReply is ${JSON.stringify(first.lastReply)}`);
       const second = await env.waitFor(
@@ -100,8 +106,7 @@ export const CHECKS: readonly Check[] = [
   {
     name: "onIdle: the user's interrupt aborts a stop's signal (#6)",
     run: async (env) => {
-      env.model.script({ text: "stop" });
-      const { session, since } = await prompt(env, "check:hold");
+      const { session, since } = await prompt(env, "check:hold", [{ text: "stop" }]);
       await env.waitFor((r) => r.event === "holding" && r.session === session, since);
       await env.client.session.interrupt({ sessionID: session });
       const released = await env.waitFor(
@@ -115,8 +120,7 @@ export const CHECKS: readonly Check[] = [
   {
     name: "ask, hasOpenQuestion: a question as a form, answered by the user (#6)",
     run: async (env) => {
-      env.model.script({ text: "stop" });
-      const { session, since } = await prompt(env, "check:ask");
+      const { session, since } = await prompt(env, "check:ask", [{ text: "stop" }]);
       const asking = await env.waitFor((r) => r.event === "asking" && r.session === session, since);
       expect(asking.open === true, "hasOpenQuestion was false while OMH asked");
       const [form] = await env.client.session.form.list({ sessionID: session });
@@ -140,11 +144,10 @@ export const CHECKS: readonly Check[] = [
   {
     name: "createHelper: a read-only session answers through submit, unseen by its parent (#8)",
     run: async (env) => {
-      env.model.script(
+      const { session, since } = await prompt(env, "check:helper", [
         { when: PROBE.helperPrompt, tools: [{ name: "submit", args: { verdict: "ship" } }] },
-        { text: "parent stop" }
-      );
-      const { session, since } = await prompt(env, "check:helper");
+        { text: "parent stop" },
+      ]);
       const helper = await env.waitFor(
         (r) => r.event === "helper" && r.session === session,
         since,
@@ -158,9 +161,10 @@ export const CHECKS: readonly Check[] = [
       const [first] = env.model.requests(PROBE.helperPrompt);
       const offered = first?.tools.join(",");
       expect(offered === "glob,grep,read,submit", `the helper was offered ${offered}`);
-      const parent = env.model
-        .requests("check:helper")
-        .filter((r) => !r.raw.includes(PROBE.helperPrompt));
+      // A child session posts its last message into its parent, which then runs again (#8).
+      await inactive(env, session);
+      expect(rows(env, "idle", session, since).length === 1, "the helper's report woke its parent");
+      const parent = env.model.requests("check:helper");
       expect(
         parent.length > 0 && parent.every((r) => !r.tools.includes("submit")),
         "the parent was offered submit"
@@ -174,7 +178,7 @@ export const CHECKS: readonly Check[] = [
       const agents = listed.data.map(
         (a) => a as { id: string; name?: string; color?: string; hidden?: boolean }
       );
-      const conductor = agents.find((a) => a.id === "conductor");
+      const conductor = agents.find((a) => a.id === AGENT.conductor);
       expect(
         conductor?.name === PROBE.conductorName,
         `the conductor is listed as ${conductor?.name}`
@@ -183,19 +187,23 @@ export const CHECKS: readonly Check[] = [
         conductor?.color === PROBE.conductorColor,
         `the conductor's colour is ${conductor?.color}`
       );
-      const scout = agents.find((a) => a.id === "explore");
+      const scout = agents.find((a) => a.id === AGENT.explore);
       expect(scout?.name === PROBE.scoutName, `explore is named ${scout?.name}`);
       // The pickers and the subagent tool skip a hidden agent (#8).
-      const critic = agents.find((a) => a.id === "critic");
+      const critic = agents.find((a) => a.id === AGENT.critic);
       expect(critic?.hidden === true, "the internal critic is not hidden");
 
-      env.model.script(
-        shell("touch probe-written.txt"),
-        shell("echo probe-allowed"),
-        shell("echo probe-bg", { background: true }),
-        { text: "done" }
+      const { session, since } = await prompt(
+        env,
+        "check:rules",
+        [
+          shell("touch probe-written.txt"),
+          shell("echo probe-allowed"),
+          shell("echo probe-bg", { background: true }),
+          { text: "done" },
+        ],
+        AGENT.conductor
       );
-      const { session, since } = await prompt(env, "check:rules", "conductor");
       await stopOf(env, session, since);
       expect(
         !existsSync(join(env.project, "probe-written.txt")),
@@ -222,8 +230,10 @@ export const CHECKS: readonly Check[] = [
   {
     name: "onContext: a replaced tool output is what the model receives (#7)",
     run: async (env) => {
-      env.model.script(shell(`echo ${PROBE.secret}`), { text: "done" });
-      const { session, since } = await prompt(env, "check:context");
+      const { session, since } = await prompt(env, "check:context", [
+        shell(`echo ${PROBE.secret}`),
+        { text: "done" },
+      ]);
       await stopOf(env, session, since);
       const outputs = toolOutputs(env.model.requests("check:context"));
       expect(
@@ -239,14 +249,17 @@ export const CHECKS: readonly Check[] = [
   {
     name: "setPinned, onCompaction: a pinned entry reaches the model, and one set at compaction too (#7)",
     run: async (env) => {
-      env.model.script(shell("echo pinned"), { text: "done" });
-      const { session, since } = await prompt(env, "check:pin");
+      const { session, since } = await prompt(env, "check:pin", [
+        shell("echo pinned"),
+        { text: "done" },
+      ]);
       await stopOf(env, session, since);
       expect(env.model.requests(PROBE.pin).length > 0, "no request carried the pinned text");
       await env.client.session.compact({ sessionID: session });
       await env.waitFor((r) => r.event === "compaction" && r.session === session, since);
       await inactive(env, session);
-      env.model.script({ text: "after" });
+      // The summary replaced the history, marker included.
+      env.model.script({ when: "after the compaction", text: "after" });
       const after = Date.now();
       await env.client.session.prompt({ sessionID: session, text: "after the compaction" });
       await stopOf(env, session, after);
@@ -260,8 +273,11 @@ export const CHECKS: readonly Check[] = [
   {
     name: "interrupt, onUsage: an interrupt from a usage report ends the run with no stop (#7)",
     run: async (env) => {
-      env.model.script(shell("echo one"), shell("echo two"), { text: "done" });
-      const { session, since } = await prompt(env, "check:interrupt");
+      const { session, since } = await prompt(env, "check:interrupt", [
+        shell("echo one"),
+        shell("echo two"),
+        { text: "done" },
+      ]);
       await env.waitFor((r) => r.event === "interrupted" && r.session === session, since);
       await inactive(env, session);
       expect(rows(env, "idle", session, since).length === 0, "a stop followed the interrupt");
@@ -269,6 +285,7 @@ export const CHECKS: readonly Check[] = [
   },
   {
     name: "onUsage: each session's totals only grow (#7)",
+    // Reads the usage of every session the checks above ran.
     run: async (env) => {
       const totals = new Map<string, number>();
       for (const row of env.rows().filter((r) => r.event === "usage")) {
@@ -315,11 +332,16 @@ function shell(command: string, args: Record<string, unknown> = {}): Reply {
   return { tools: [{ name: "shell", args: { command, ...args } }] };
 }
 
-/** A new session running `agent`, prompted with `text`, and when the prompt was sent. */
-async function prompt(env: Env, text: string, agent?: string) {
+/**
+ * A new session running `agent`, prompted with its check's marker, and when the prompt was sent.
+ * A reply serves only a request that carries the marker, unless it names its own `when`, so a
+ * session an earlier check left running cannot take it and fail the wrong check.
+ */
+async function prompt(env: Env, marker: string, replies: Reply[], agent?: string) {
+  env.model.script(...replies.map((reply) => ({ when: marker, ...reply })));
   const session = await env.session(agent);
   const since = Date.now();
-  await env.client.session.prompt({ sessionID: session, text });
+  await env.client.session.prompt({ sessionID: session, text: marker });
   return { session, since };
 }
 

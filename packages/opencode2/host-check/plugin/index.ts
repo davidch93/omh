@@ -40,6 +40,8 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
   const checks = new Map<string, string>();
   const checkOf = (session: SessionRef) => checks.get(session.parentID ?? session.id);
   const interrupted = new Set<string>();
+  /** A parent woken by its helper's report would start another at each stop, without end. */
+  const helped = new Set<string>();
 
   await host.registerAgent({
     id: AGENT.conductor,
@@ -90,7 +92,10 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
       write({ event: "released", session: idle.session.id, aborted: signal.aborted });
     }
     if (check === "ask") await probeAsk(host, idle.session, signal, write);
-    if (check === "helper") await probeHelper(host, idle.session, signal, write);
+    if (check === "helper" && !helped.has(idle.session.id)) {
+      helped.add(idle.session.id);
+      await probeHelper(host, idle.session, signal, write);
+    }
   });
 
   await host.onContext((request) => ({
@@ -123,7 +128,8 @@ async function probeAsk(host: Host, session: SessionRef, signal: AbortSignal, wr
     { id: "no", label: "No" },
   ];
   const answer = host.ask(session, { text: "OMH host check: continue?", options }, { signal });
-  // The form opens once `ask` has created it: asked of the host until then, as a feature would.
+  // `ask` resolves on the answer, and the form opens some time before: poll the host, as a
+  // feature would.
   let open = false;
   for (let i = 0; i < 100 && !open; i++) {
     open = await host.hasOpenQuestion(session);
