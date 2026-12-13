@@ -1,0 +1,177 @@
+// What crosses the port, in OMH's words: each payload is a Zod schema with its type inferred, so the
+// adapter parses host data where it enters. Options that carry a signal or a caller's schema are
+// plain interfaces, at the end of the file.
+import { z } from "zod";
+
+/** Every agent id OMH names. `plan` and `explore` are the host's own agents, which OMH transforms. */
+export const AGENT = {
+  conductor: "conductor",
+  critic: "critic",
+  plan: "plan",
+  explore: "explore",
+} as const;
+
+export const AgentIdSchema = z.enum(AGENT);
+export type AgentId = z.infer<typeof AgentIdSchema>;
+
+/** Ends one registration. A second call does nothing. */
+export type Release = () => Promise<void>;
+
+/** A helper's session, the Critic's or a Scout's, carries the id of the session that started it. */
+export const SessionRefSchema = z.object({
+  id: z.string().min(1),
+  parentID: z.string().min(1).optional(),
+});
+export type SessionRef = z.infer<typeof SessionRefSchema>;
+
+/** `agent` is the primary agent the prompt went to, which may be one OMH does not name. */
+export const UserPromptSchema = z.object({ text: z.string(), agent: z.string().min(1) });
+export type UserPrompt = z.infer<typeof UserPromptSchema>;
+
+const ToolCallBase = z.object({
+  session: SessionRefSchema,
+  /** The host's name for the tool, for the trace and notices only. Code branches on `kind`. */
+  tool: z.string().min(1),
+});
+
+export const ToolCallSchema = z.discriminatedUnion("kind", [
+  ToolCallBase.extend({ kind: z.literal("shell"), command: z.string() }),
+  ToolCallBase.extend({
+    kind: z.literal("edit"),
+    /** Absolute. */
+    paths: z.array(z.string().min(1)),
+  }),
+  ToolCallBase.extend({ kind: z.literal("other") }),
+]);
+export type ToolCall = z.infer<typeof ToolCallSchema>;
+
+/** `exitCode` is what the host reported for a shell call: `null` if none, as for other tools. */
+export const ToolResultSchema = z.object({
+  exitCode: z.number().int().nullable(),
+  output: z.string(),
+});
+export type ToolResult = z.infer<typeof ToolResultSchema>;
+
+const EntryBase = z.object({
+  /** The adapter's handle for writing the entry back. */
+  id: z.string().min(1),
+  /** How many user messages the session holds up to and including this entry. */
+  turn: z.number().int().nonnegative(),
+});
+
+export const ContextEntrySchema = z.discriminatedUnion("kind", [
+  EntryBase.extend({ kind: z.literal("user"), text: z.string() }),
+  EntryBase.extend({ kind: z.literal("assistant"), text: z.string() }),
+  EntryBase.extend({ kind: z.literal("tool"), tool: z.string().min(1), output: z.string() }),
+  EntryBase.extend({ kind: z.literal("reasoning"), text: z.string() }),
+]);
+export type ContextEntry = z.infer<typeof ContextEntrySchema>;
+
+/**
+ * One model request, oldest entry first. A handler may change an entry's text or output, or drop
+ * the entry, and the adapter writes that back; host parts it did not translate stay as they were.
+ */
+export const ModelRequestSchema = z.object({
+  session: SessionRefSchema,
+  entries: z.array(ContextEntrySchema),
+});
+export type ModelRequest = z.infer<typeof ModelRequestSchema>;
+
+const Tokens = z.number().int().nonnegative();
+
+/** One model request's usage. `input` excludes what was read from the cache. */
+export const UsageUpdateSchema = z.object({
+  session: SessionRefSchema,
+  input: Tokens,
+  cacheRead: Tokens,
+  output: Tokens,
+  /** Present only when the host reports cost. */
+  usd: z.number().nonnegative().optional(),
+});
+export type UsageUpdate = z.infer<typeof UsageUpdateSchema>;
+
+/** An answer carries the chosen option's `id`; the user sees its `label`. */
+export const QuestionSchema = z.object({
+  text: z.string().min(1),
+  options: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })).min(1),
+});
+export type Question = z.infer<typeof QuestionSchema>;
+
+/** `dismissed` covers every way no answer came: the user closed the question, or the call aborted. */
+export const AnswerSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("option"), id: z.string().min(1) }),
+  z.object({ kind: z.literal("text"), text: z.string() }),
+  z.object({ kind: z.literal("dismissed") }),
+]);
+export type Answer = z.infer<typeof AnswerSchema>;
+
+export const GoalSchema = z.object({ text: z.string() });
+export type Goal = z.infer<typeof GoalSchema>;
+
+/** A shell allowlist names commands by their first words, such as `git log`, and denies the rest. */
+export const PermissionsSchema = z.object({
+  edit: z.enum(["allow", "deny"]).optional(),
+  shell: z
+    .union([z.enum(["allow", "deny"]), z.object({ allow: z.array(z.string().min(1)) })])
+    .optional(),
+});
+export type Permissions = z.infer<typeof PermissionsSchema>;
+
+/** A field left out keeps the host's value. `name` and `color` come from the cast in `@omh/assets`. */
+export const AgentDefSchema = z.object({
+  id: AgentIdSchema,
+  mode: z.enum(["primary", "subagent"]),
+  prompt: z.string().optional(),
+  model: z.string().min(1).optional(),
+  name: z.string().min(1).optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
+  permissions: PermissionsSchema.optional(),
+});
+export type AgentDef = z.infer<typeof AgentDefSchema>;
+
+/** `name` is typed without its slash: `map` for `/map`. */
+export const CommandSchema = z.object({
+  name: z.string().regex(/^[a-z][a-z0-9-]*$/),
+  description: z.string().min(1),
+});
+export type Command = z.infer<typeof CommandSchema>;
+
+/** `exitCode` is `null` when the run timed out, was aborted or never started. */
+export const ExecResultSchema = z.object({
+  exitCode: z.number().int().nullable(),
+  /** Both streams, as the command wrote them. A long output keeps its end. */
+  output: z.string(),
+  ms: z.number().nonnegative(),
+  timedOut: z.boolean(),
+});
+export type ExecResult = z.infer<typeof ExecResultSchema>;
+
+export interface ExecOptions {
+  cwd: string;
+  timeoutMs: number;
+  signal: AbortSignal;
+}
+
+export interface HelperOptions<T> {
+  parent: SessionRef;
+  agent: AgentId;
+  /** The helper's first message. */
+  prompt: string;
+  /** Left out, the helper runs on its parent's model. */
+  model?: string;
+  permissions: Permissions;
+  /** The one tool the helper answers through. The host returns a schema error to the helper. */
+  submit: { description: string; schema: z.ZodType<T> };
+  timeoutMs: number;
+  signal: AbortSignal;
+}
+
+/** `failed` is a helper that ended without a submit its schema accepts. */
+export type HelperResult<T> =
+  | { kind: "submitted"; value: T }
+  | { kind: "timedOut" }
+  | { kind: "aborted" }
+  | { kind: "failed"; reason: string };
