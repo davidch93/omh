@@ -39,6 +39,7 @@ const other: ToolCall = {
   agent: AGENT.conductor,
   kind: "other",
 };
+const nothing = { reports: 0, shells: 0 };
 const notice = { label: "OMH ✓ check passed", text: "The check passed on this tree." };
 const question = {
   text: "Budget spent. Extend it?",
@@ -59,7 +60,8 @@ describe("inbound hooks", () => {
       seen.push(`after ${call.kind} exit ${result.exitCode}`);
     });
     await host.onIdle(async (idle) => {
-      seen.push(`idle ${idle.session.id} with ${idle.background} running`);
+      const { reports, shells } = idle.background;
+      seen.push(`idle ${idle.session.id} awaiting ${reports} reports, ${shells} shell running`);
     });
     await host.onIdle(async (idle) => {
       seen.push(`idle again ${idle.session.id}`);
@@ -73,14 +75,17 @@ describe("inbound hooks", () => {
 
     await driver.emitUserPrompt({ id: "m1", session, text: "fix it", agent: AGENT.conductor });
     await driver.emitToolAfter(shell("bun test"), { exitCode: 1, output: "1 fail", ms: 1_200 });
-    await driver.emitIdle({ session: { id: "s2", parentID: "s1" }, background: 2 });
+    await driver.emitIdle({
+      session: { id: "s2", parentID: "s1" },
+      background: { reports: 2, shells: 1 },
+    });
     await driver.emitCompaction(session);
     await driver.emitUsage({ session, input: 120, cacheRead: 900, output: 40 });
 
     expect(seen).toEqual([
       "prompt s1 to conductor: fix it",
       "after shell exit 1",
-      "idle s2 with 2 running",
+      "idle s2 awaiting 2 reports, 1 shell running",
       "idle again s2",
       "compaction s1",
       "usage 120+40",
@@ -157,13 +162,38 @@ describe("inbound hooks", () => {
     });
     const interrupted = new AbortController();
 
-    const pending = driver.emitIdle({ session, background: 0 }, interrupted.signal);
+    const pending = driver.emitIdle({ session, background: nothing }, interrupted.signal);
     expect(await host.hasOpenQuestion(session)).toBe(true);
     interrupted.abort();
     await pending;
 
     expect(answers).toEqual([{ kind: "dismissed" }]);
     expect(await host.hasOpenQuestion(session)).toBe(false);
+  });
+
+  test("the run after an interrupt can stop while the interrupted stop's handler still runs", async () => {
+    const { host, driver } = createFakeHost();
+    const { promise: lingering, resolve: finish } = Promise.withResolvers<void>();
+    const seen: string[] = [];
+    await host.onIdle(async (_idle, signal) => {
+      if (seen.length > 0) return void seen.push("the next stop runs");
+      seen.push("the first stop waits");
+      await lingering;
+      seen.push(`the first stop ends, ${signal.aborted ? "aborted" : "not aborted"}`);
+    });
+    const interrupted = new AbortController();
+
+    const first = driver.emitIdle({ session, background: nothing }, interrupted.signal);
+    interrupted.abort();
+    await driver.emitIdle({ session, background: nothing });
+    finish();
+    await first;
+
+    expect(seen).toEqual([
+      "the first stop waits",
+      "the next stop runs",
+      "the first stop ends, aborted",
+    ]);
   });
 
   test("a shell call runs with the longest timeout its handlers return", async () => {
@@ -278,7 +308,7 @@ describe("inbound hooks", () => {
 
     await release();
     await release();
-    await driver.emitIdle({ session, background: 0 });
+    await driver.emitIdle({ session, background: nothing });
 
     expect(idles).toBe(0);
     expect(driver.live().onIdle).toBe(0);
