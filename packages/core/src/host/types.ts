@@ -155,8 +155,8 @@ export type ContextEntry = z.infer<typeof ContextEntrySchema>;
  * request an agent's step limit forces, which ends on the host's own text, with tools withdrawn.
  * A handler may replace a tool entry's output and drop reasoning entries, oldest first; the adapter
  * writes that back, and leaves everything else as the host built it. A reasoning entry is signed by
- * the provider, and recent Claude models bind it to every entry before it, so once an output before
- * it changes, the entry has to go (#7).
+ * the provider, and recent Claude models bind it to every entry before it as the request that wrote
+ * it sent them: once an output before it differs from that, the entry has to go (#7).
  */
 export const ModelRequestSchema = z.object({
   session: SessionRefSchema,
