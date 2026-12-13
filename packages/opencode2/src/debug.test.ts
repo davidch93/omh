@@ -69,3 +69,20 @@ test("debug mode holds every inbound hook, and its cleanup releases them, then s
   expect(stub.live()).toEqual({});
   expect(stopped).toBe(true);
 });
+
+test("a hook the host refuses releases what debug mode held, and stops OMH", async () => {
+  const { stub, host } = stubHost();
+  let stopped = false;
+  const refusing = {
+    ...host,
+    onCompaction: async () => {
+      throw new Error("refused");
+    },
+  };
+  const observed = observeHooks(refusing, async () => {
+    stopped = true;
+  });
+  await expect(observed).rejects.toThrow("refused");
+  expect(stub.live()).toEqual({});
+  expect(stopped).toBe(true);
+});

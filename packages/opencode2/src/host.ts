@@ -32,6 +32,11 @@ const GOAL_RPC = {
 
 const GoalSchema = z.object({ objective: z.string(), status: z.string() }).nullable();
 
+/** What the user sees when a command's handler throws, rather than nothing at all. */
+export function commandFailure(name: string): string {
+  return `OMH: /${name} failed. With OMH_DEBUG=1, the debug log says why.`;
+}
+
 /** The message types after which the agent's last message is no longer a reply. */
 const NOT_A_REPLY = new Set(["user", "synthetic"]);
 
@@ -74,7 +79,8 @@ export function createOpenCodeHost(ctx: Plugin.Context, { log }: { log: Log }): 
           description: command.description,
           execute: async (invocation) => {
             log("command", { session: invocation.sessionID, name: command.name });
-            const reply = await withHostSafety(log, `/${command.name}`, "", async () =>
+            const failure = commandFailure(command.name);
+            const reply = await withHostSafety(log, `/${command.name}`, failure, async () =>
               fn(await sessions.ref(invocation.sessionID), invocation.prompt.text.trim())
             );
             // The host's own `/goal` shows its status the same way: the TUI shows a command's
