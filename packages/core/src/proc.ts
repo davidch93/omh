@@ -5,54 +5,71 @@ export interface RunOptions {
   env?: Record<string, string>;
   /** Without it the child's stdin is closed, so it never reads from the host's terminal. */
   stdin?: string;
+  /** Aborting kills the process and its group, as a timeout does, but `timedOut` stays false. */
+  signal?: AbortSignal;
+  /** Per stream; past it the oldest bytes are dropped and `truncated` is set. `Infinity` keeps all. */
+  maxOutputBytes?: number;
 }
 
 export interface RunResult {
-  /** `null` when the process did not exit by itself: it timed out, was killed, or never started. */
+  /** `null` when the process did not exit by itself: it timed out, was aborted, or never started. */
   exitCode: number | null;
   stdout: string;
   stderr: string;
   ms: number;
   timedOut: boolean;
+  /** A stream passed `maxOutputBytes` and lost its start. Its end, where a check's summary is, stays. */
+  truncated: boolean;
 }
 
 /** The longest delay a timer takes; a longer one, or `NaN`, would fire at once with a warning. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 /** How long output is still read once the process group is gone. */
 const DRAIN_MS = 200;
+/** OMH runs inside the host's process, so a check that floods its output must not exhaust it. */
+const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 
 /**
  * Starts `argv` without a shell; a caller that needs one passes `["sh", "-c", script]` itself.
- * Once the process exits or times out, anything it left running in its process group is killed.
- * A process that left the group may still hold the pipes, so reading stops `DRAIN_MS` later.
+ * Once the process exits, times out or is aborted, anything it left running in its process group is
+ * killed. A process that left the group may still hold the pipes, so reading stops `DRAIN_MS` later.
  */
 export async function run(argv: readonly string[], options: RunOptions): Promise<RunResult> {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
-  const child = spawn(argv, options);
+  const { signal } = options;
+  const child = signal?.aborted ? new Error("aborted before it started") : spawn(argv, options);
   if (child instanceof Error) {
-    return { exitCode: null, stdout: "", stderr: child.message, ms: elapsed(), timedOut: false };
+    const stderr = child.message;
+    return { exitCode: null, stdout: "", stderr, ms: elapsed(), timedOut: false, truncated: false };
   }
 
-  const stdout = drain(child.stdout);
-  const stderr = drain(child.stderr);
+  const limit = options.maxOutputBytes ?? MAX_OUTPUT_BYTES;
+  const stdout = capture(child.stdout, limit);
+  const stderr = capture(child.stderr, limit);
   let fired = false;
   const timer = setTimeout(() => {
     fired = true;
     killGroup(child);
   }, Math.min(options.timeoutMs, MAX_TIMER_MS) || 0);
+  const abort = () => killGroup(child);
+  signal?.addEventListener("abort", abort, { once: true });
   await child.exited;
   clearTimeout(timer);
+  signal?.removeEventListener("abort", abort);
   killGroup(child);
   await within(DRAIN_MS, Promise.all([stdout.done, stderr.done]));
+  const out = stdout.stop();
+  const err = stderr.stop();
 
   return {
     exitCode: child.exitCode,
-    stdout: stdout.stop(),
-    stderr: stderr.stop(),
+    stdout: out.text,
+    stderr: err.text,
     ms: elapsed(),
     // A process that exited just as the timer fired did not time out.
     timedOut: fired && child.exitCode === null,
+    truncated: out.truncated || err.truncated,
   };
 }
 
@@ -83,23 +100,50 @@ function killGroup(child: Child): void {
   }
 }
 
+interface Captured {
+  text: string;
+  truncated: boolean;
+}
+
 /** Reads a stream as it arrives, so `stop()` can return what came before the pipe closed. */
-function drain(stream: ReadableStream<Uint8Array>): { done: Promise<void>; stop: () => string } {
+function capture(
+  stream: ReadableStream<Uint8Array>,
+  limit: number
+): { done: Promise<void>; stop: () => Captured } {
   const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
+  const chunks: Uint8Array[] = [];
+  let kept = 0;
+  let truncated = false;
   const read = async () => {
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-      text += decoder.decode(chunk.value, { stream: true });
+      chunks.push(chunk.value);
+      kept += chunk.value.byteLength;
+      if (kept > limit) {
+        dropOldest(chunks, kept - limit);
+        kept = limit;
+        truncated = true;
+      }
     }
   };
   return {
     done: read().catch(() => undefined),
     stop: () => {
       reader.cancel().catch(() => undefined);
-      return text + decoder.decode();
+      return { text: Buffer.concat(chunks).toString("utf8"), truncated };
     },
   };
+}
+
+function dropOldest(chunks: Uint8Array[], bytes: number): void {
+  let left = bytes;
+  for (let first = chunks[0]; first && left > 0; first = chunks[0]) {
+    if (first.byteLength > left) {
+      chunks[0] = first.subarray(left);
+      return;
+    }
+    chunks.shift();
+    left -= first.byteLength;
+  }
 }
 
 async function within(ms: number, work: Promise<unknown>): Promise<void> {

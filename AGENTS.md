@@ -32,7 +32,7 @@ A new top-level module goes in this table and in `LAYERS` in `test/architecture.
 2. Dependencies point one way, `opencode2 → core → assets`, through public entries only. _(tested, and the isolated install refuses an undeclared one)_
 3. Core is layered, and `graph/` and `config.ts` are pure. _(tested)_
 4. Only the runner writes state: nothing outside `runtime/` imports the store. _(tested)_
-5. Only `proc.ts` starts a process, always from an argv array and with a timeout. Only the adapter's entry reads the environment, and it passes typed values down. _(tested)_
+5. Only `proc.ts` starts a process, always from an argv array, with a timeout and with its output bounded. Only the adapter's entry reads the environment, and it passes typed values down. _(tested)_
 6. Each feature exports one `OmhModule` (the contract in `runtime/module.ts`), listed once in `packages/core/src/plugin.ts`. OpenCode re-runs `setup` on reload, so `register` hands each resource to `ctx.defer` as soon as it holds it, and long work, such as a check run, takes `ctx.signal`. An adapter only creates its host and calls `start()`.
 7. OMH never breaks the host's session. The adapter catches and logs every handler's error, and only `ToolRefusal` reaches OpenCode, on purpose.
 8. No new runtime dependency without a line in the PR saying why.
