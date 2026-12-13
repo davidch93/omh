@@ -9,7 +9,8 @@ export type Registration = {
 /**
  * The port as a module sees it. Each registration resolves once the host holds it, and its release
  * is deferred to the plugin's stop, so a module never holds a `Release` it could run early or twice.
- * An `onToolBefore` handler's signal also aborts at the stop, so a pending `ask` closes on a reload.
+ * An `onToolBefore` or `onIdle` handler's signal also aborts at the stop, so a pending `ask` closes
+ * on a reload.
  */
 export type ScopedHost = Omit<HostPort, Registration> & {
   [K in Registration]: (...args: Parameters<HostPort[K]>) => Promise<void>;
@@ -36,14 +37,15 @@ export function scopeHost(
     onToolBefore: (fn) =>
       hold(host.onToolBefore((call, dropped) => fn(call, AbortSignal.any([dropped, stopped])))),
     onToolAfter: (fn) => hold(host.onToolAfter(fn)),
-    onIdle: (fn) => hold(host.onIdle(fn)),
+    onIdle: (fn) =>
+      hold(host.onIdle((idle, interrupted) => fn(idle, AbortSignal.any([interrupted, stopped])))),
     onContext: (fn) => hold(host.onContext(fn)),
     onCompaction: (fn) => hold(host.onCompaction(fn)),
     onUsage: (fn) => hold(host.onUsage(fn)),
     registerCommand: (command, fn) => hold(host.registerCommand(command, fn)),
     registerAgent: (agent) => hold(host.registerAgent(agent)),
     transformAgent: (id, fn) => hold(host.transformAgent(id, fn)),
-    postNotice: (session, text) => host.postNotice(session, text),
+    postNotice: (session, notice) => host.postNotice(session, notice),
     setPinned: (session, key, text) => host.setPinned(session, key, text),
     clearPinned: (session, key) => host.clearPinned(session, key),
     ask: (session, question, options) => host.ask(session, question, options),

@@ -102,7 +102,13 @@ test("stop() also aborts the signal each onToolBefore handler got", async () => 
         }),
     },
   ]);
-  await driver.emitToolBefore({ id: "m1/c1", session: { id: "s1" }, tool: "web", kind: "other" });
+  await driver.emitToolBefore({
+    id: "m1/c1",
+    session: { id: "s1" },
+    tool: "web",
+    agent: AGENT.conductor,
+    kind: "other",
+  });
   expect(aborted()).toEqual([false]);
 
   await stop();

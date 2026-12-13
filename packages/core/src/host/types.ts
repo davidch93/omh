@@ -27,7 +27,10 @@ export type SessionRef = z.infer<typeof SessionRefSchema>;
 /** The host's id for what a payload reports, so a hook that fires twice can be told apart. */
 const HostId = z.string().min(1);
 
-/** `agent` is the primary agent the prompt went to, which may be one OMH does not name. */
+/**
+ * `agent` is the agent the session runs, which may be one OMH does not name. A helper's first message
+ * comes here too, its session carrying `parentID`.
+ */
 export const UserPromptSchema = z.object({
   id: HostId,
   session: SessionRefSchema,
@@ -39,7 +42,10 @@ export type UserPrompt = z.infer<typeof UserPromptSchema>;
 /** A session stopped, possibly with jobs it started still running, such as its Scouts. */
 export const IdleSchema = z.object({
   session: SessionRefSchema,
-  /** Each job's end wakes the session again, so a stop with jobs running has not finished the work. */
+  /**
+   * Jobs running in this session or in a Scout it started. Each one's end wakes this session again,
+   * a Scout's through its next report, so a stop with jobs running has not finished the work.
+   */
   background: z.number().int().nonnegative(),
 });
 export type Idle = z.infer<typeof IdleSchema>;
@@ -50,6 +56,8 @@ const ToolCallBase = z.object({
   session: SessionRefSchema,
   /** The host's name for the tool, for the trace and notices only. Code branches on `kind`. */
   tool: z.string().min(1),
+  /** The agent that made the call, which may be one OMH does not name. */
+  agent: z.string().min(1),
 });
 
 export const ToolCallSchema = z.discriminatedUnion("kind", [
@@ -155,6 +163,13 @@ export const AnswerSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("dismissed") }),
 ]);
 export type Answer = z.infer<typeof AnswerSchema>;
+
+/** What `postNotice` posts: the user sees `label` as one line, and the agent reads only `text`. */
+export const NoticeSchema = z.object({
+  label: z.string().regex(/^[^\r\n]+$/),
+  text: z.string().min(1),
+});
+export type Notice = z.infer<typeof NoticeSchema>;
 
 export const GoalSchema = z.object({ text: z.string() });
 export type Goal = z.infer<typeof GoalSchema>;

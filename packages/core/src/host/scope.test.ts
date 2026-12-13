@@ -10,6 +10,7 @@ const push: ToolCall = {
   id: "m1/c1",
   session,
   tool: "shell",
+  agent: AGENT.conductor,
   kind: "shell",
   command: "git push",
   cwd: "/repo",
@@ -62,7 +63,7 @@ test("every other call reaches the host as it is", async () => {
   const scoped = scopeHost(host, () => {}, running());
   driver.setOpenQuestion(session, true);
 
-  await scoped.postNotice(session, "OMH ✓");
+  await scoped.postNotice(session, { label: "OMH ✓", text: "The check passed." });
   const result = await scoped.exec("bun test", {
     cwd: "/repo",
     timeoutMs: 1_000,
@@ -88,6 +89,27 @@ test.each(["the host drops the call", "the plugin stops"])(
     const pending = driver.emitToolBefore(push, dropped.signal);
     expect(await host.hasOpenQuestion(session)).toBe(true);
     (cause === "the plugin stops" ? stop : dropped).abort();
+    await pending;
+
+    expect(answers).toEqual([{ kind: "dismissed" }]);
+    expect(await host.hasOpenQuestion(session)).toBe(false);
+  }
+);
+
+test.each(["the user interrupts", "the plugin stops"])(
+  "an idle handler's signal aborts when %s, so a pending ask closes",
+  async (cause) => {
+    const { host, driver } = createFakeHost({ ask: () => new Promise(() => {}) });
+    const [interrupted, stop] = [new AbortController(), new AbortController()];
+    const scoped = scopeHost(host, () => {}, stop.signal);
+    const answers: Answer[] = [];
+    await scoped.onIdle(async (idle, signal) => {
+      answers.push(await scoped.ask(idle.session, question, { signal }));
+    });
+
+    const pending = driver.emitIdle({ session, background: 0 }, interrupted.signal);
+    expect(await host.hasOpenQuestion(session)).toBe(true);
+    (cause === "the plugin stops" ? stop : interrupted).abort();
     await pending;
 
     expect(answers).toEqual([{ kind: "dismissed" }]);

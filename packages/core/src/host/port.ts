@@ -10,6 +10,7 @@ import type {
   HelperResult,
   Idle,
   ModelRequest,
+  Notice,
   PinKey,
   Question,
   Release,
@@ -27,25 +28,25 @@ import type {
  *
  * | Method            | OpenCode 2.5 primitive                                                    |
  * | ----------------- | ------------------------------------------------------------------------- |
- * | `onUserPrompt`    | not in the table: #6 confirms that a prompt carries the primary agent     |
+ * | `onUserPrompt`    | the `prompt` hook, plus the session's agent, read at that moment (#6)     |
  * | `onToolBefore`    | tool `execute.before`, awaited: a throw refuses, an input edit runs (#5)  |
  * | `onToolAfter`     | tool `execute.after`: a shell result carries its exit code and time (#5)  |
- * | `onIdle`          | `experimental.idle`, which lists the session's background jobs (#6)       |
+ * | `onIdle`          | `experimental.idle`, awaited without a timeout (#6)                       |
  * | `onContext`       | the `context` hook, which changes a request's messages                    |
  * | `onCompaction`    | the `compaction` hook                                                     |
  * | `onUsage`         | `session.usage.updated` events, which carry the session's totals (#7)     |
  * | `registerCommand` | not in the table: #9 confirms how a plugin adds one and shows its reply   |
  * | `registerAgent`   | not in the table: #8 confirms how a plugin adds an agent                  |
  * | `transformAgent`  | `agent.transform`                                                         |
- * | `postNotice`      | `session.synthetic`: posted from idle, it continues the same execution    |
+ * | `postNotice`      | `session.synthetic`: the user sees only its `description` (#6)            |
  * | `setPinned`       | keyed instruction entries, which survive compaction and revert            |
  * | `clearPinned`     | keyed instruction entries: #7 confirms removal, else the entry is emptied |
  * | `ask`             | the `question` tool, built on forms, or `session.form` in plugin context  |
  * | `interrupt`       | `session.interrupt`                                                       |
  * | `createHelper`    | `session.create({ parentID, agent, model, permissions })` + `submit` tool |
  * | `exec`            | none: the adapter runs the command through `run` in `proc.ts`             |
- * | `hasOpenQuestion` | a pending `question` tool call or `session.form` (#6)                     |
- * | `activeGoal`      | `/goal`, which a plugin can read but not set                              |
+ * | `hasOpenQuestion` | `session.form.list`: the `question` tool is built on forms (#6)           |
+ * | `activeGoal`      | the goal plugin's `get` RPC: OMH reads `/goal` and never sets it (#6)     |
  *
  * Every handler but `onContext`'s returns a promise, so the adapter can catch a rejection.
  */
@@ -62,8 +63,14 @@ export interface HostPort {
   ): Promise<Release>;
   /** Not for a call that `onToolBefore` refused. */
   onToolAfter(fn: (call: ToolCall, result: ToolResult) => Promise<void>): Promise<Release>;
-  /** Fires at every stop, including a turn that ends on a question or leaves a job running. */
-  onIdle(fn: (idle: Idle) => Promise<void>): Promise<Release>;
+  /**
+   * Fires when a session's run ends on the agent's reply, including a reply that asks a question or
+   * leaves a job running, and for helper sessions too. Not after an interrupt or a failure. The run
+   * stays open until `fn` settles, however long, and one session's stops reach `fn` one at a time.
+   * `signal` aborts if the user interrupts meanwhile: from then on post nothing, since a notice would
+   * start a run the user stopped.
+   */
+  onIdle(fn: (idle: Idle, signal: AbortSignal) => Promise<void>): Promise<Release>;
   /** Runs on every model request, so `fn` stays pure and deterministic, or the prompt cache breaks. */
   onContext(fn: (request: ModelRequest) => ModelRequest): Promise<Release>;
   onCompaction(fn: (session: SessionRef) => Promise<void>): Promise<Release>;
@@ -76,8 +83,11 @@ export interface HostPort {
   registerAgent(agent: AgentDef): Promise<Release>;
   transformAgent(id: AgentId, fn: (agent: AgentDef) => AgentDef): Promise<Release>;
 
-  /** Posted while an `onIdle` handler runs, the notice continues that run instead of ending it. */
-  postNotice(session: SessionRef, text: string): Promise<void>;
+  /**
+   * Posted while an `onIdle` handler runs, the notice continues that run instead of ending it, after
+   * any prompt the user sent meanwhile. Posted later, it starts a new run.
+   */
+  postNotice(session: SessionRef, notice: Notice): Promise<void>;
   /** Replaces the entry already under `key`, if any. */
   setPinned(session: SessionRef, key: PinKey, text: string): Promise<void>;
   /** Removes the entry under `key`, so a finished quest's plan or card leaves the agent's context. */

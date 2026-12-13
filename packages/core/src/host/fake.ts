@@ -20,6 +20,7 @@ import {
   IdleSchema,
   type ModelRequest,
   ModelRequestSchema,
+  NoticeSchema,
   type Question,
   QuestionSchema,
   type Release,
@@ -82,7 +83,8 @@ export interface FakeDriver {
    */
   emitToolBefore(call: ToolCall, signal?: AbortSignal): Promise<ToolBeforeOutcome>;
   emitToolAfter(call: ToolCall, result: ToolResult): Promise<void>;
-  emitIdle(idle: Idle): Promise<void>;
+  /** Aborting `signal` is the user interrupting the run; left out, it never aborts. */
+  emitIdle(idle: Idle, signal?: AbortSignal): Promise<void>;
   /** Each handler gets the previous one's result. One that adds, moves or reshapes an entry throws. */
   emitContext(request: ModelRequest): ModelRequest;
   emitCompaction(session: SessionRef): Promise<void>;
@@ -199,7 +201,10 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       log({ method: "transformAgent", args: [id, fn] });
       return hold("transformAgent", [id, fn]);
     },
-    postNotice: async (session, text) => log({ method: "postNotice", args: [session, text] }),
+    postNotice: async (session, notice) => {
+      log({ method: "postNotice", args: [session, notice] });
+      NoticeSchema.parse(notice);
+    },
     setPinned: async (session, key, text) =>
       log({ method: "setPinned", args: [session, key, text] }),
     clearPinned: async (session, key) => log({ method: "clearPinned", args: [session, key] }),
@@ -252,9 +257,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       const [c, r] = [ToolCallSchema.parse(call), ToolResultSchema.parse(result)];
       for (const [fn] of [...live.onToolAfter]) await fn(c, r);
     },
-    emitIdle: async (idle) => {
+    emitIdle: async (idle, signal = new AbortController().signal) => {
       const i = IdleSchema.parse(idle);
-      for (const [fn] of [...live.onIdle]) await fn(i);
+      for (const [fn] of [...live.onIdle]) await fn(i, signal);
     },
     emitContext: (input) => {
       let request = ModelRequestSchema.parse(input);
