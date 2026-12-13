@@ -89,7 +89,7 @@ Within one node and event, the first edge whose flag is on and whose edge guard 
 
 Green means the check did not fail and the Critic asked for no fix. So a project with no check, or a Critic that ended in `error`, still counts as green, and the ship guard asks the user before such a push (#19).
 
-`idle` fires at every stop, including a turn that ends on a question and one that leaves a background job running, such as a Scout, whose end wakes the Conductor again. So `build` leaves on `idle` only when nothing is pending: no question or form is open and no background job runs. Otherwise a quest could end at `done`, or run the Critic, before the Conductor has read its Scouts. `build → verify` also waits while a `/goal` runs, and the Conductor's prompt asks it to use the question tool rather than end a turn with a question (#6, #23).
+`idle` fires at every stop, including a turn that ends on a question and one that leaves a background job running, such as a Scout, whose end wakes the Conductor again. So `build` leaves on `idle` only when nothing is pending: no question or form is open and no background job runs. Otherwise a quest could end at `done`, or run the Critic, before the Conductor has read its Scouts. `build → verify` also waits while a `/goal` runs, and the Conductor's prompt asks it to use the question tool rather than end a turn with a question: the tool holds the turn open, while a question in plain text stops like finished work (#6, #23).
 
 #13 checks the table in CI: every node is reachable, `done` is reachable from every node, `verify` and `diagnose` always leave, every edge from a code node back to `build` is bounded, and the human nodes never move on `idle`. All of it must also hold with each flag off, and with every flag off.
 
@@ -170,7 +170,7 @@ Why a ladder: a failure that repeats unchanged is not converging, and more round
 - **Why at every transition**: a quest resumes after a restart, and the bench can replay it. Writes are atomic (a temp file, fsync, then rename). State carries a version `v`, and a file with an unknown one is set aside as `*.v<N>.bak` while a fresh state starts, so an upgrade never fails on old state.
 - **Why append-only rows**: the trace is a log, not a database. Each row is capped at 4 KB, so concurrent sessions never interleave a line.
 
-The plan file belongs to OpenCode's plan agent, not to OMH. If it sits in the work tree, OMH leaves it out of the tree hash and the diffs, and the pinned plan tells the Conductor not to commit it.
+The plan file belongs to OpenCode's plan agent, not to OMH. OpenCode 2.5.1 keeps it in `~/.opencode/plan/`, outside every work tree, and OMH learns its path from the plan agent's write (#6). If a user's config lets it sit in the work tree, OMH leaves it out of the tree hash and the diffs, and the pinned plan tells the Conductor not to commit it.
 
 ## 7. Invariants
 
