@@ -4,7 +4,7 @@ import { type Config, MAX_TIMEOUT_MS, parseConfig } from "./config";
 const DEFAULTS: Config = {
   checkTimeoutMs: 600_000,
   small: { files: 3, lines: 100 },
-  riskPaths: ["**/auth/**", "**/migrations/**", "**/infra/**", "**/payments/**"],
+  riskPaths: [],
   fix: { maxRounds: 3 },
   review: { maxPerQuest: 2 },
   nudge: { files: 8, dirs: 2 },
@@ -46,7 +46,7 @@ describe("parseConfig", () => {
     });
   });
 
-  test("a list replaces its default", () => {
+  test("a list holds only the user's patterns, which the feature adds to its built-ins", () => {
     expect(configOf({ riskPaths: ["**/billing/**"] }).riskPaths).toEqual(["**/billing/**"]);
   });
 

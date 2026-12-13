@@ -142,7 +142,7 @@ The depth comes from the diff that exists, not from a guess at the request. The 
 | Standard | no plan was approved, and review is needed    | the check and the Critic, in parallel                                                |
 | Deep     | a plan was approved                           | the check after each step, and the Critic once the plan is done, if review is needed |
 
-A small diff has at most 3 files and 100 lines, added plus deleted, against the base. It touches no risk path and raises no guard flag. The limits and patterns are config: `small`, `riskPaths` and `guards` (`config.ts`, #10). With no plan, a diff of more than 8 files across at least 2 top-level directories gets one notice suggesting the plan agent, and needs review.
+A small diff has at most 3 files and 100 lines, added plus deleted, against the base. It touches no risk path and raises no guard flag. The limits are config (`small`), and `riskPaths` and `guards` add patterns to the built-ins, so a user's list never drops one (`config.ts`, #10). With no plan, a diff of more than 8 files across at least 2 top-level directories gets one notice suggesting the plan agent, and needs review.
 
 **A review covers a tree, plus a small change after it.** While the `critic` flag is on, review is needed when the diff is not small, or after `/review`. A review counts for the tree it read, and for any later tree whose change since that one is small. A review that ended in `error` counts for no tree. So a `fix` verdict followed by a small fix goes back through the check only. A larger change runs the Critic again, at most `review.maxPerQuest` (2) times per quest. Past that, the ship guard asks the user.
 
@@ -158,7 +158,7 @@ A red `verify` sends the Conductor back with one notice. It carries the check's 
 
 With the defaults that is three fix rounds, then the fourth red goes to `diagnose`, one more fix follows, and the next red asks the user. Every green resets the count, so each red streak gets its own ladder. With `escalate` off, a spent cap goes straight to the user.
 
-The Time-Turner sits above the ladder and caps the whole quest. At 80% of its token, cost or time budget it warns the Conductor once. At 100% it interrupts the session and asks the user to extend the budget by half, or to stop.
+The Time-Turner sits above the ladder and caps the whole quest. Its time counts each run, from its start to its stop, so a quest that waits on the user overnight spends none. At 80% of its token, cost or time budget it warns the Conductor once. At 100% it interrupts the session and asks the user to extend the budget by half, or to stop.
 
 Why a ladder: a failure that repeats unchanged is not converging, and more rounds of the same writer spend time without progress. A separate read of the cause is the cheaper next step, and the user is the last resort, not the first.
 
