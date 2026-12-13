@@ -37,6 +37,16 @@ A new top-level module goes in this table and in `LAYERS` in `test/architecture.
 7. OMH never breaks the host's session. The adapter catches and logs every handler's error, and only `ToolRefusal` reaches OpenCode, on purpose.
 8. No new runtime dependency without a line in the PR saying why.
 
+## Invariants
+
+The design holds on top of the rules. [`docs/explanation/architecture.md`](docs/explanation/architecture.md) explains the graph and why each invariant holds, and [`docs/reference/glossary.md`](docs/reference/glossary.md) defines its terms. Read both before your first change.
+
+1. Only the Conductor edits the project. The plan agent writes only its plan file. Every helper is read-only through host permissions, or through a code check on helper sessions where permissions fall short, never through its prompt.
+2. The Conductor gets no OMH tools and no rule prose. Anything that must hold every time is an edge or a guard in code.
+3. Routing happens only in `packages/core/src/graph/edges.ts`, and effects run only in the runner.
+4. A receipt is an exit code reported by the host for the exact tree. An agent's claim never counts.
+5. Every loop has a cap and an exit. Every optional edge has a flag, and the graph stays well-formed with any flag off.
+
 ## Conventions
 
 - **Errors**: an expected failure is a value, a union tagged by `kind`, never a throw. Throw only for a bug, or a `ToolRefusal`.
@@ -49,7 +59,7 @@ A new top-level module goes in this table and in `LAYERS` in `test/architecture.
   - Named exports only.
   - No `index.ts` inside a folder: import the file you need. Each package's `src/index.ts`, and its `src/testing.ts` if it has one, are its only barrels.
 - **Names** say what the code does:
-  - Themed names (Sorting Hat, Time-Turner, Obliviate) belong in docs and user-facing text, and the glossary maps each one to its file.
+  - Themed names (Sorting Hat, Time-Turner, Obliviate) belong in docs and user-facing text, and the [glossary](docs/reference/glossary.md) maps each one to its file.
   - An agent's id is its plain role word: `conductor` and `critic` for the agents OMH registers. A host agent OMH transforms keeps the host's id (`plan`, `explore`). Every id is a constant in `host/types.ts`, never a string literal elsewhere.
   - An agent's persona appears only in its display name, written `<Character> — <Role>`. The names live in the cast in `@omh/assets`, keyed by role. The feature that registers or transforms an agent maps its role to the agent id (`scouts.ts` puts the Scout on `explore`), so assets never spells a host id. A persona never appears in an id, a file name or a prompt, because ids appear in `@mentions`, the subagent tool and the user's config.
 - **TSDoc**: none on a function whose name and types already say what it does. Otherwise one or two lines on what the code cannot say: why, a contract, a unit, a side effect. Never restate the code in prose; it goes stale.
