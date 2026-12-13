@@ -38,7 +38,7 @@ import type {
  * | `registerCommand` | not in the table: #9 confirms how a plugin adds one and shows its reply   |
  * | `registerAgent`   | not in the table: #8 confirms how a plugin adds an agent                  |
  * | `transformAgent`  | `agent.transform`                                                         |
- * | `postNotice`      | `session.synthetic`: the user sees only its `description` (#6)            |
+ * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6)   |
  * | `setPinned`       | keyed instruction entries, which survive compaction and revert            |
  * | `clearPinned`     | keyed instruction entries: #7 confirms removal, else the entry is emptied |
  * | `ask`             | the `question` tool, built on forms, or `session.form` in plugin context  |
@@ -66,9 +66,10 @@ export interface HostPort {
   /**
    * Fires when a session's run ends on the agent's reply, including a reply that asks a question or
    * leaves a job running, and for helper sessions too. Not after an interrupt or a failure. The run
-   * stays open until `fn` settles, however long, and one session's stops reach `fn` one at a time.
-   * `signal` aborts if the user interrupts meanwhile: from then on post nothing, since a notice would
-   * start a run the user stopped.
+   * stays open until `fn` settles, however long. `signal` aborts if the user interrupts meanwhile:
+   * then drop the stop's work and post nothing, since a notice would start a run the user stopped.
+   * One run's stops reach `fn` one at a time, but the run after an interrupt can stop while the
+   * interrupted run's `fn` still runs.
    */
   onIdle(fn: (idle: Idle, signal: AbortSignal) => Promise<void>): Promise<Release>;
   /** Runs on every model request, so `fn` stays pure and deterministic, or the prompt cache breaks. */
@@ -84,8 +85,10 @@ export interface HostPort {
   transformAgent(id: AgentId, fn: (agent: AgentDef) => AgentDef): Promise<Release>;
 
   /**
-   * Posted while an `onIdle` handler runs, the notice continues that run instead of ending it, after
-   * any prompt the user sent meanwhile. Posted later, it starts a new run.
+   * The label shows at once, even while an `onIdle` handler still waits. Posted while that handler
+   * runs, the notice continues the run once the handler settles, behind input already queued, such
+   * as a prompt the user typed; if the user interrupts first, it waits for their next prompt. Posted
+   * once the handler has returned, or after the interrupt, it starts a new run.
    */
   postNotice(session: SessionRef, notice: Notice): Promise<void>;
   /** Replaces the entry already under `key`, if any. */

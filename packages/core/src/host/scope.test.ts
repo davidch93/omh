@@ -107,7 +107,10 @@ test.each(["the user interrupts", "the plugin stops"])(
       answers.push(await scoped.ask(idle.session, question, { signal }));
     });
 
-    const pending = driver.emitIdle({ session, background: 0 }, interrupted.signal);
+    const pending = driver.emitIdle(
+      { session, background: { reports: 0, shells: 0 } },
+      interrupted.signal
+    );
     expect(await host.hasOpenQuestion(session)).toBe(true);
     (cause === "the plugin stops" ? stop : interrupted).abort();
     await pending;

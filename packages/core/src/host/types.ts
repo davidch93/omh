@@ -39,14 +39,23 @@ export const UserPromptSchema = z.object({
 });
 export type UserPrompt = z.infer<typeof UserPromptSchema>;
 
-/** A session stopped, possibly with jobs it started still running, such as its Scouts. */
+const Count = z.number().int().nonnegative();
+
+/** A session stopped, possibly with jobs still running. Each job's end wakes the session again. */
 export const IdleSchema = z.object({
   session: SessionRefSchema,
-  /**
-   * Jobs running in this session or in a Scout it started. Each one's end wakes this session again,
-   * a Scout's through its next report, so a stop with jobs running has not finished the work.
-   */
-  background: z.number().int().nonnegative(),
+  background: z.object({
+    /**
+     * Jobs whose end brings this session a report it has not read: its Scouts and other subagents, a
+     * job one of them left running (that Scout reports again), and its own jobs other than shells.
+     */
+    reports: Count,
+    /**
+     * Shells this session left running, sent to the background by the agent or by their timeout.
+     * Their end wakes the session too, but a server's never comes.
+     */
+    shells: Count,
+  }),
 });
 export type Idle = z.infer<typeof IdleSchema>;
 
