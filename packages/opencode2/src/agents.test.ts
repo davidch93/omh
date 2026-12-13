@@ -1,0 +1,225 @@
+import { describe, expect, test } from "bun:test";
+import { AGENT, type AgentDef, ToolRefusal } from "@omh/core";
+import { BACKGROUND_REFUSAL } from "./hooks";
+import { hostAgent, logged, stubHost, stubSession } from "./testing";
+
+const projectRules = [
+  { action: "edit", resource: "*", effect: "deny" as const },
+  { action: "edit", resource: ".opencode/plans/*.md", effect: "allow" as const },
+];
+
+const agents = () => [
+  hostAgent("build"),
+  hostAgent("plan", {
+    instructions: { selected: "Plan only.", unselected: "Plan mode is off." },
+    permissions: projectRules,
+    color: "#ff8800",
+    model: { providerID: "anthropic", id: "claude-opus-5-5" },
+  }),
+  hostAgent("explore", { mode: "subagent", system: "Search.", instructions: "Find things." }),
+];
+
+const sessions = [
+  stubSession("ses_1"),
+  stubSession("ses_strict", {
+    permissions: [{ action: "shell", resource: "git log *", effect: "deny" }],
+  }),
+];
+
+describe("a registered agent", () => {
+  test("an internal agent is a hidden primary one, with OMH's prompt, model and rules", async () => {
+    const { stub, host } = stubHost({ agents: agents() });
+    await host.registerAgent({
+      id: AGENT.critic,
+      mode: "internal",
+      name: "Moody — Critic",
+      color: "#336699",
+      model: "anthropic/claude-sonnet-5-5",
+      prompt: "Review the diff.",
+      permissions: { edit: "deny", shell: { allow: ["git diff"] } },
+    });
+    expect(stub.agents().find((agent) => agent.id === AGENT.critic)).toEqual({
+      id: AGENT.critic,
+      name: "Moody — Critic",
+      mode: "primary",
+      hidden: true,
+      color: "#336699",
+      model: { providerID: "anthropic", id: "claude-sonnet-5-5" },
+      system: "Review the diff.",
+      permissions: [
+        { action: "edit", resource: "*", effect: "deny" },
+        { action: "shell", resource: "*", effect: "deny" },
+        { action: "shell", resource: "git diff *", effect: "allow" },
+        { action: "shell", resource: "*>*", effect: "deny" },
+      ],
+    });
+    expect(stub.callsOf("agent.reload")).toHaveLength(1);
+  });
+
+  test("its release removes it, and the host reloads", async () => {
+    const { stub, host } = stubHost({ agents: agents() });
+    const release = await host.registerAgent({ id: AGENT.conductor, mode: "primary" });
+    expect(stub.agents().map((agent) => agent.id)).toContain(AGENT.conductor);
+    await release();
+    expect(stub.agents()).toEqual(agents());
+    expect(stub.callsOf("agent.reload")).toHaveLength(2);
+    expect(stub.live()).toEqual({});
+  });
+
+  test("the same id twice is a bug", async () => {
+    const { host } = stubHost();
+    await host.registerAgent({ id: AGENT.critic, mode: "internal" });
+    expect(host.registerAgent({ id: AGENT.critic, mode: "internal" })).rejects.toThrow(
+      'agent "critic" is already registered'
+    );
+  });
+});
+
+describe("a transformed host agent", () => {
+  test("the transform sees the host's name, colour, model and mode, but no prompt or rules", async () => {
+    const { stub, host } = stubHost({ agents: agents() });
+    const seen: AgentDef[] = [];
+    await host.transformAgent(AGENT.plan, (agent) => {
+      seen.push(agent);
+      return agent;
+    });
+    await host.transformAgent(AGENT.explore, (agent) => {
+      seen.push(agent);
+      return agent;
+    });
+    stub.agents();
+    expect(seen).toEqual([
+      {
+        id: AGENT.plan,
+        mode: "primary",
+        name: "plan",
+        color: "#ff8800",
+        model: "anthropic/claude-opus-5-5",
+      },
+      { id: AGENT.explore, mode: "subagent", name: "explore" },
+    ]);
+  });
+
+  test("a transform that changes nothing leaves the agent as the host built it", async () => {
+    const { stub, host } = stubHost({ agents: agents() });
+    await host.transformAgent(AGENT.plan, (agent) => agent);
+    expect(stub.agents()).toEqual(agents());
+  });
+
+  test("its prompt follows the agent's instructions, and its rules follow the agent's", async () => {
+    const { stub, host } = stubHost({ agents: agents() });
+    await host.transformAgent(AGENT.plan, (agent) => ({
+      ...agent,
+      prompt: "Write the plan file.",
+      permissions: { shell: { allow: ["git log"], deny: ["* --output*"] } },
+    }));
+    await host.transformAgent(AGENT.explore, (agent) => ({
+      ...agent,
+      name: "Hedwig — Scout",
+      prompt: "Report what you find.",
+    }));
+    const [, plan, explore] = stub.agents();
+    expect(plan?.instructions).toEqual({
+      selected: "Plan only.\n\nWrite the plan file.",
+      unselected: "Plan mode is off.",
+    });
+    expect(plan?.permissions).toEqual([
+      ...projectRules,
+      { action: "shell", resource: "*", effect: "deny" },
+      { action: "shell", resource: "git log *", effect: "allow" },
+      { action: "shell", resource: "*>*", effect: "deny" },
+      { action: "shell", resource: "* --output*", effect: "deny" },
+    ]);
+    expect(explore).toMatchObject({
+      name: "Hedwig — Scout",
+      system: "Search.",
+      instructions: "Find things.\n\nReport what you find.",
+      permissions: [],
+    });
+  });
+
+  test("a transform that throws or breaks the schema is skipped", async () => {
+    const { stub, host, lines } = stubHost({ agents: agents() });
+    await host.transformAgent(AGENT.plan, () => {
+      throw new Error("boom");
+    });
+    await host.transformAgent(AGENT.plan, (agent) => ({ ...agent, color: "orange" }));
+    expect(stub.agents()).toEqual(agents());
+    expect(logged(lines, "error")).toHaveLength(2);
+  });
+});
+
+describe("rules over the project's", () => {
+  async function evaluating() {
+    const { stub, host } = stubHost({ agents: agents(), sessions });
+    await host.transformAgent(AGENT.explore, (agent) => ({
+      ...agent,
+      permissions: { edit: "deny", shell: { allow: ["git log", "rg"] } },
+    }));
+    stub.agents();
+    const evaluate = async (check: Record<string, unknown>) =>
+      stub.fire<Record<string, unknown>>("permission:evaluate", {
+        sessionID: "ses_1",
+        agent: AGENT.explore,
+        effect: "allow",
+        ...check,
+      });
+    return { stub, evaluate };
+  }
+
+  test.each([
+    [["git log"], "allow", undefined],
+    [["git log --oneline -5"], "allow", undefined],
+    [["git logs"], "deny", "OMH: the explore agent may not run git logs."],
+    [["rg TODO", "git push"], "deny", "OMH: the explore agent may not run git push."],
+    [["git log > out.txt"], "deny", "OMH: the explore agent may not run git log > out.txt."],
+  ])("shell %j is %s", async (resources, effect, message) => {
+    const { evaluate } = await evaluating();
+    const check = await evaluate({ action: "shell", resources });
+    expect(check.effect).toBe(effect);
+    expect(check.message).toBe(message);
+  });
+
+  test("an edit the project allowed is refused", async () => {
+    const { evaluate } = await evaluating();
+    const check = await evaluate({ action: "edit", resources: ["src/a.ts"] });
+    expect(check).toMatchObject({
+      effect: "deny",
+      message: "OMH: the explore agent may not use edit on src/a.ts.",
+    });
+  });
+
+  test("the session's own rules come last", async () => {
+    const { evaluate } = await evaluating();
+    const check = await evaluate({
+      sessionID: "ses_strict",
+      action: "shell",
+      resources: ["git log"],
+    });
+    expect(check.effect).toBe("deny");
+  });
+
+  test("a check already denied, or for an agent OMH does not name, is left alone", async () => {
+    const { evaluate } = await evaluating();
+    const denied = await evaluate({ action: "shell", resources: ["git log"], effect: "deny" });
+    expect(denied).not.toHaveProperty("message");
+    const build = await evaluate({ agent: "build", action: "shell", resources: ["git push"] });
+    expect(build.effect).toBe("allow");
+  });
+
+  test("an agent whose shell is an allowlist may not run one in the background", async () => {
+    const { stub } = await evaluating();
+    const call = (agent: string) => ({
+      tool: "shell",
+      sessionID: "ses_1",
+      agent,
+      messageID: "m",
+      id: "c",
+      input: { command: "rg x", background: true },
+    });
+    expect(stub.fire("tool:execute.before", call(AGENT.explore))).rejects.toThrow(
+      new ToolRefusal(BACKGROUND_REFUSAL)
+    );
+    await stub.fire("tool:execute.before", call("build"));
+  });
+});

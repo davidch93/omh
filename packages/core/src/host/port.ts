@@ -35,7 +35,7 @@ import type {
  * | `onContext`       | the `context` hook: a change reaches that request only (#7)               |
  * | `onCompaction`    | the `compaction` hook, before each attempt at the summary (#7)            |
  * | `onUsage`         | `session.usage.updated`: the session's totals after each request (#7)     |
- * | `registerCommand` | a plugin command: #9 confirms how a plugin adds one and shows its reply   |
+ * | `registerCommand` | `command.transform`: the reply is the command's error, as `/goal`'s (#9)  |
  * | `registerAgent`   | `agent.transform`: an `internal` agent is a hidden primary one (#8)       |
  * | `transformAgent`  | `agent.transform`: `name` shows only on a subagent's report line (#8)     |
  * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6)   |

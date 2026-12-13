@@ -1,0 +1,184 @@
+// The one place that reads OpenCode's tool names and argument keys into OMH's words (rule 1).
+import { resolve } from "node:path";
+import {
+  type Idle,
+  type SessionRef,
+  type ToolCall,
+  ToolCallSchema,
+  type ToolKind,
+} from "@omh/core";
+import { z } from "zod";
+import type { Validate } from "./safety";
+
+/**
+ * Every tool OpenCode 2.5.1 offers, and what it does (#5, #7). The host repairs a model's alias,
+ * such as `bash`, before any hook runs, so only these names arrive.
+ */
+const TOOLS: Readonly<Record<string, ToolKind>> = {
+  shell: "shell",
+  edit: "edit",
+  write: "edit",
+  // Offered to GPT-family models instead of `edit` and `write`.
+  patch: "edit",
+  // Repeating one brings its output back.
+  read: "read",
+  glob: "read",
+  grep: "read",
+  webfetch: "read",
+  websearch: "read",
+  // A skill's body is followed for the rest of the session, and a question's output is the user's
+  // own answer, so neither is a read.
+  question: "other",
+  skill: "other",
+  subagent: "other",
+  execute: "other",
+};
+
+/** OMH's own tool, the one a helper answers through (#8). */
+export const SUBMIT_TOOL = "submit";
+
+/** A name not on the list is `other`: `known` is false, so the caller can log it. */
+export function kindOf(tool: string): { kind: ToolKind; known: boolean } {
+  const kind = TOOLS[tool];
+  return kind ? { kind, known: true } : { kind: "other", known: false };
+}
+
+/** The host's call id is the model provider's, which can repeat in a session; the pair is unique. */
+export function callId(messageID: string, id: string): string {
+  return `${messageID}/${id}`;
+}
+
+/** A model as OMH names it, `provider/model`, as the host names it. The model id may hold a `/`. */
+export function modelRef(model: string): { providerID: string; id: string } | undefined {
+  const slash = model.indexOf("/");
+  if (slash <= 0 || slash === model.length - 1) return undefined;
+  return { providerID: model.slice(0, slash), id: model.slice(slash + 1) };
+}
+
+export const DEFAULT_SHELL_TIMEOUT_MS = 120_000;
+
+const ShellArgsSchema = z.looseObject({
+  command: z.string(),
+  workdir: z.string().optional(),
+  timeout: z.number().optional(),
+  background: z.boolean().optional(),
+});
+export type ShellArgs = z.infer<typeof ShellArgsSchema>;
+
+const PathArgsSchema = z.looseObject({ path: z.string().min(1) });
+const PatchArgsSchema = z.looseObject({ patchText: z.string() });
+
+/** What the tool hooks carry about a call. */
+export interface ToolSite {
+  tool: string;
+  messageID: string;
+  id: string;
+  agent: string;
+  input: unknown;
+}
+
+/** `directory` is the session's at the time of the call: relative paths and `workdir` resolve there. */
+export function toToolCall(
+  site: ToolSite,
+  session: SessionRef,
+  directory: string,
+  validate: Validate
+): ToolCall | undefined {
+  const base = { id: callId(site.messageID, site.id), session, tool: site.tool, agent: site.agent };
+  const { kind } = kindOf(site.tool);
+  if (kind === "shell") {
+    const args = validate("shell call", ShellArgsSchema, site.input);
+    if (!args) return undefined;
+    const cwd = resolve(directory, args.workdir ?? ".");
+    return validate("tool call", ToolCallSchema, { ...base, kind, command: args.command, cwd });
+  }
+  if (kind === "edit") {
+    const paths = editedPaths(site, validate)?.map((path) => resolve(directory, path));
+    if (!paths) return undefined;
+    return validate("tool call", ToolCallSchema, { ...base, kind, paths });
+  }
+  return validate("tool call", ToolCallSchema, { ...base, kind });
+}
+
+/** A shell call's arguments, or undefined for any other call. */
+export function shellArgs(site: Pick<ToolSite, "tool" | "input">): ShellArgs | undefined {
+  if (kindOf(site.tool).kind !== "shell") return undefined;
+  const parsed = ShellArgsSchema.safeParse(site.input);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function editedPaths(site: ToolSite, validate: Validate): string[] | undefined {
+  if (site.tool !== "patch") {
+    const args = validate("edit call", PathArgsSchema, site.input);
+    return args && [args.path];
+  }
+  const patch = validate("patch call", PatchArgsSchema, site.input);
+  return patch && patchPaths(patch.patchText);
+}
+
+const PATCH_HEADER = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
+
+/** Every path a patch names, once each, in order: a move names the old path and the new. */
+export function patchPaths(patchText: string): string[] {
+  const paths = [...patchText.matchAll(PATCH_HEADER)].map((match) => (match[1] ?? "").trim());
+  return [...new Set(paths.filter((path) => path !== ""))];
+}
+
+const ShellOutputSchema = z.object({
+  exitCode: z.number().int().nullable(),
+  wallTimeSeconds: z.number().nonnegative(),
+  output: z.string(),
+});
+
+/** What `execute.after` carries for a call, as #5 measured it on 2.5.1. */
+export type ToolOutcome =
+  | { status: "completed"; result: { output?: unknown; content?: unknown } }
+  | { status: "error"; error: { message: string } };
+
+/**
+ * A shell call reports its exit code, output and run time. A failed call, such as one the user
+ * interrupted, and every other tool report only their text.
+ */
+export function toToolResult(
+  kind: ToolKind,
+  outcome: ToolOutcome,
+  validate: Validate
+): { exitCode: number | null; output: string; ms: number | null } | undefined {
+  if (outcome.status === "error")
+    return { exitCode: null, output: outcome.error.message, ms: null };
+  if (kind !== "shell") return { exitCode: null, output: textOf(outcome.result.content), ms: null };
+  const shell = validate("shell result", ShellOutputSchema, outcome.result.output);
+  if (!shell) return undefined;
+  const ms = Math.round(shell.wallTimeSeconds * 1000);
+  return { exitCode: shell.exitCode, output: shell.output, ms };
+}
+
+const ContentSchema = z.union([
+  z.string(),
+  z.array(z.looseObject({ type: z.string(), text: z.string().optional() })),
+]);
+
+function textOf(content: unknown): string {
+  const parsed = ContentSchema.safeParse(content);
+  if (!parsed.success) return "";
+  if (typeof parsed.data === "string") return parsed.data;
+  return parsed.data
+    .flatMap((part) => (part.type === "text" && part.text ? [part.text] : []))
+    .join("\n");
+}
+
+/** A job still running at a stop, as `experimental.idle` lists it: `sessionID` owns it. */
+export interface Job {
+  readonly kind: string;
+  readonly sessionID: string;
+}
+
+/**
+ * A shell the stopped session owns may be a server that never ends, so it is only a shell. Every
+ * other job brings the session a report: its Scouts and other subagents, and a job one of them left
+ * running, since that Scout reports again once it ends (#6).
+ */
+export function countJobs(session: string, jobs: readonly Job[]): Idle["background"] {
+  const shells = jobs.filter((job) => job.kind === "shell" && job.sessionID === session).length;
+  return { reports: jobs.length - shells, shells };
+}

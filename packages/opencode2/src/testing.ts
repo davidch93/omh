@@ -1,0 +1,363 @@
+// Test-only: a stub of OpenCode 2.5.1's plugin context, holding what the adapter registers and calls,
+// so its tests drive hooks and events as the host would, with no running OpenCode.
+import type { HostPort } from "@omh/core";
+import type { Plugin } from "@opencode/plugin";
+import { createOpenCodeHost } from "./host";
+import type { Rule } from "./rules";
+
+// biome-ignore lint/suspicious/noExplicitAny: a hook's payload is the host's to type, per hook.
+type Callback = (payload: any) => unknown;
+
+export interface StubSession {
+  id: string;
+  parentID?: string;
+  agent?: string;
+  metadata?: Record<string, unknown>;
+  permissions?: Rule[];
+  location: { directory: string };
+}
+
+export interface StubAgent {
+  id: string;
+  name: string;
+  mode: "subagent" | "primary" | "all";
+  hidden: boolean;
+  color?: string;
+  model?: { providerID: string; id: string };
+  system?: string;
+  instructions?: string | { selected: string; unselected: string };
+  permissions: Rule[];
+}
+
+export interface StubTool {
+  name: string;
+  description: string;
+  options?: { codemode?: boolean };
+  execute(input: unknown, context: { sessionID: string }): Promise<unknown>;
+}
+
+export interface StubCommand {
+  name: string;
+  description?: string;
+  execute(input: { sessionID: string; prompt: { text: string } }): Promise<void>;
+}
+
+interface StubForm {
+  id: string;
+  sessionID: string;
+  input: unknown;
+  state: { status: "pending" } | { status: "answered"; answer: unknown } | { status: "cancelled" };
+}
+
+export interface StubCall {
+  method: string;
+  input: unknown;
+}
+
+export interface StubEvent {
+  type: string;
+  data: Record<string, unknown> & { sessionID: string };
+}
+
+export interface StubInit {
+  directory?: string;
+  options?: unknown;
+  sessions?: StubSession[];
+  /** The host's agents, before any transform; `agent.list` lists them in this order. */
+  agents?: StubAgent[];
+}
+
+export interface Stub {
+  context: Plugin.Context;
+  /** Every host call the adapter made, in order. */
+  calls: StubCall[];
+  callsOf(method: string): unknown[];
+  sessions: Map<string, StubSession>;
+  /** `session.context`'s messages, by session. */
+  messages: Map<string, unknown[]>;
+  /** The goal plugin's `get` result, by session. */
+  goals: Map<string, unknown>;
+  forms: Map<string, StubForm>;
+  /** Runs when the adapter prompts a session, as the host would start the run. */
+  onPrompt: (input: { sessionID: string; text: string }) => Promise<void> | void;
+  /** Live registrations, by hook (`session:prompt`, `tool:execute.before`) or transform kind. */
+  live(): Record<string, number>;
+  /** Runs every callback registered on `hook` in turn, as the host does, and returns `payload`. */
+  fire<T>(hook: string, payload: T): Promise<T>;
+  /** Pushes an event to every subscriber that asked for its type. */
+  emit(event: StubEvent): void;
+  /** Lets every listener and handler the last call started run to its end. */
+  settle(): Promise<void>;
+  /** The host's agents after every agent transform, as a `reload` builds them. */
+  agents(): StubAgent[];
+  tools(): StubTool[];
+  commands(): StubCommand[];
+}
+
+export function createStub(init: StubInit = {}): Stub {
+  const directory = init.directory ?? "/repo";
+  const sessions = new Map((init.sessions ?? []).map((session) => [session.id, session]));
+  const baseAgents = init.agents ?? [];
+  const hooks = new Map<string, Set<Callback>>();
+  const subscribers = new Set<{ types: ReadonlySet<string>; push(event: StubEvent): void }>();
+  const calls: StubCall[] = [];
+  const forms = new Map<string, StubForm>();
+  let ids = 0;
+
+  const record = (method: string, input?: unknown) => calls.push({ method, input });
+  const set = (key: string) => {
+    const existing = hooks.get(key) ?? new Set<Callback>();
+    hooks.set(key, existing);
+    return existing;
+  };
+  const register = async (key: string, callback: Callback) => {
+    set(key).add(callback);
+    return {
+      dispose: async () => {
+        set(key).delete(callback);
+      },
+    };
+  };
+  const session = (id: string) => {
+    const found = sessions.get(id);
+    if (!found) throw new Error(`no session ${id}`);
+    return structuredClone(found);
+  };
+
+  const agents = (): StubAgent[] => {
+    const list = structuredClone(baseAgents);
+    const editor = {
+      list: () => list,
+      get: (id: string) => list.find((agent) => agent.id === id),
+      default: () => {},
+      update: (id: string, update: (agent: StubAgent) => void) => {
+        let agent = list.find((a) => a.id === id);
+        if (!agent) {
+          agent = { id, name: id, mode: "all", hidden: false, permissions: [] };
+          list.push(agent);
+        }
+        update(agent);
+      },
+      remove: (id: string) => {
+        const at = list.findIndex((agent) => agent.id === id);
+        if (at >= 0) list.splice(at, 1);
+      },
+    };
+    for (const transform of set("agent.transform")) transform(editor);
+    return list;
+  };
+
+  const collect = <T>(key: string): T[] => {
+    const added: T[] = [];
+    for (const transform of set(key)) transform({ add: (item: T) => added.push(item) });
+    return added;
+  };
+
+  const stub: Stub = {
+    calls,
+    callsOf: (method) => calls.filter((call) => call.method === method).map((call) => call.input),
+    sessions,
+    messages: new Map(),
+    goals: new Map(),
+    forms,
+    onPrompt: () => {},
+    live: () => {
+      const counts: Record<string, number> = {};
+      for (const [key, callbacks] of hooks) if (callbacks.size > 0) counts[key] = callbacks.size;
+      const streams = subscribers.size;
+      return streams > 0 ? { ...counts, events: streams } : counts;
+    },
+    fire: async (hook, payload) => {
+      for (const callback of [...set(hook)]) await callback(payload);
+      return payload;
+    },
+    emit: (event) => {
+      for (const subscriber of [...subscribers]) {
+        if (subscriber.types.has(event.type)) subscriber.push(event);
+      }
+    },
+    settle: () => new Promise((resolve) => setImmediate(resolve)),
+    agents,
+    tools: () => collect<StubTool>("tool.transform"),
+    commands: () => collect<StubCommand>("command.transform"),
+    context: undefined as unknown as Plugin.Context,
+  };
+
+  const context = {
+    id: "omh",
+    options: init.options,
+    location: { directory },
+    session: {
+      hook: (name: string, callback: Callback) => register(`session:${name}`, callback),
+      get: async ({ sessionID }: { sessionID: string }) => session(sessionID),
+      create: async (input: Omit<StubSession, "id" | "location"> & StubSession["location"]) => {
+        record("session.create", input);
+        const id = `ses_helper${++ids}`;
+        sessions.set(id, { location: { directory }, ...structuredClone(input), id });
+        return session(id);
+      },
+      prompt: async (input: { sessionID: string; text: string }) => {
+        record("session.prompt", input);
+        await stub.onPrompt(input);
+        return {};
+      },
+      remove: async (input: { sessionID: string }) => {
+        record("session.remove", input);
+        sessions.delete(input.sessionID);
+      },
+      synthetic: async (input: unknown) => {
+        record("session.synthetic", input);
+        return {};
+      },
+      interrupt: async (input: unknown) => {
+        record("session.interrupt", input);
+        return {};
+      },
+      context: async ({ sessionID }: { sessionID: string }) => stub.messages.get(sessionID) ?? [],
+      form: {
+        create: async (input: { sessionID: string }) => {
+          record("session.form.create", input);
+          const id = `frm_${++ids}`;
+          forms.set(id, { id, sessionID: input.sessionID, input, state: { status: "pending" } });
+          return { id };
+        },
+        get: async ({ formID }: { formID: string }) => {
+          const form = forms.get(formID);
+          if (!form) throw new Error(`no form ${formID}`);
+          return { id: form.id, state: form.state };
+        },
+        cancel: async (input: { formID: string }) => {
+          record("session.form.cancel", input);
+          const form = forms.get(input.formID);
+          if (form) form.state = { status: "cancelled" };
+        },
+        list: async ({ sessionID }: { sessionID: string }) =>
+          [...forms.values()].filter(
+            (form) => form.sessionID === sessionID && form.state.status === "pending"
+          ),
+      },
+      instructions: {
+        entry: {
+          put: async (input: unknown) => {
+            record("session.instructions.entry.put", input);
+          },
+          remove: async (input: unknown) => {
+            record("session.instructions.entry.remove", input);
+          },
+        },
+      },
+    },
+    tool: {
+      hook: (name: string, callback: Callback) => register(`tool:${name}`, callback),
+      transform: (callback: Callback) => register("tool.transform", callback),
+    },
+    agent: {
+      transform: (callback: Callback) => register("agent.transform", callback),
+      list: async () => ({ data: agents().filter((agent) => !agent.hidden) }),
+      reload: async () => {
+        record("agent.reload");
+      },
+    },
+    permission: {
+      hook: (name: string, callback: Callback) => register(`permission:${name}`, callback),
+    },
+    command: {
+      transform: (callback: Callback) => register("command.transform", callback),
+    },
+    event: {
+      subscribe: ({ types, signal }: { types: readonly string[]; signal?: AbortSignal }) => {
+        const queue: StubEvent[] = [];
+        let wake = () => {};
+        const subscriber = {
+          types: new Set(types),
+          push: (event: StubEvent) => {
+            queue.push(event);
+            wake();
+          },
+        };
+        // Subscribed at the call, as the host's stream is, not at the first read.
+        subscribers.add(subscriber);
+        return (async function* () {
+          try {
+            while (!signal?.aborted) {
+              const event = queue.shift();
+              if (event) {
+                yield event;
+                continue;
+              }
+              await new Promise<void>((resolve) => {
+                wake = resolve;
+                signal?.addEventListener("abort", () => resolve(), { once: true });
+              });
+            }
+          } finally {
+            subscribers.delete(subscriber);
+          }
+        })();
+      },
+    },
+    rpc: (definition: { id: string }) => ({
+      get: async (input: { sessionID: string }) => {
+        record(`rpc ${definition.id}.get`, input);
+        return stub.goals.get(input.sessionID) ?? null;
+      },
+    }),
+  };
+  stub.context = context as unknown as Plugin.Context;
+  return stub;
+}
+
+/** Answers or closes the form the adapter created, and tells the event stream, as the host does. */
+export function replyForm(stub: Stub, formID: string, answer: unknown): void {
+  const form = stub.forms.get(formID);
+  if (!form) throw new Error(`no form ${formID}`);
+  form.state = { status: "answered", answer };
+  stub.emit({ type: "form.replied", data: { id: formID, sessionID: form.sessionID, answer } });
+}
+
+/** A primary agent as the host lists it. */
+export function hostAgent(id: string, overrides: Partial<StubAgent> = {}): StubAgent {
+  return { id, name: id, mode: "primary", hidden: false, permissions: [], ...overrides };
+}
+
+/** A session in `directory`, by default the stub's. */
+export function stubSession(id: string, overrides: Partial<StubSession> = {}): StubSession {
+  return { id, location: { directory: "/repo" }, ...overrides };
+}
+
+export interface LogLine {
+  event: string;
+  fields?: Record<string, unknown> | undefined;
+}
+
+/** The adapter on a stub context, with every line it logged. */
+export function stubHost(init: StubInit = {}): { stub: Stub; host: HostPort; lines: LogLine[] } {
+  const stub = createStub(init);
+  const lines: LogLine[] = [];
+  const host = createOpenCodeHost(stub.context, {
+    log: (event, fields) => lines.push({ event, fields }),
+  });
+  return { stub, host, lines };
+}
+
+/** The lines logged as `event`. */
+export function logged(lines: readonly LogLine[], event: string): LogLine[] {
+  return lines.filter((line) => line.event === event);
+}
+
+/** A promise and the function that resolves it, for a handler a test holds open. */
+export function gate<T = void>(): { promise: Promise<T>; open(value: T): void } {
+  let open = (_: T) => {};
+  const promise = new Promise<T>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+}
+
+/** Resolves once `signal` aborts. */
+export function aborted(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) resolve();
+    signal.addEventListener("abort", () => resolve(), { once: true });
+  });
+}

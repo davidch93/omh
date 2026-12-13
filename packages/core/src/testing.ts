@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { firstQuest, type QuestState } from "./graph/quest";
+import { run } from "./proc";
 
 export type {
   FakeCall,
@@ -25,4 +26,15 @@ export function questState(overrides: Partial<QuestState> = {}): QuestState {
 export async function tempDir(): Promise<AsyncDisposable & { path: string }> {
   const path = await mkdtemp(join(tmpdir(), "omh-"));
   return { path, [Symbol.asyncDispose]: () => rm(path, { recursive: true, force: true }) };
+}
+
+/** A new empty git repo, removed with its contents when its `await using` binding ends. */
+export async function gitRepo(): Promise<AsyncDisposable & { path: string }> {
+  const dir = await tempDir();
+  const init = await run(["git", "init", "-q"], { cwd: dir.path, timeoutMs: 10_000 });
+  if (init.exitCode !== 0) {
+    await dir[Symbol.asyncDispose]();
+    throw new Error(`git init failed: ${init.stderr}`);
+  }
+  return dir;
 }

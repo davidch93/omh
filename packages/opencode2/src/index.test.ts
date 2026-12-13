@@ -1,9 +1,39 @@
 import { expect, test } from "bun:test";
+import { gitRepo, tempDir } from "@omh/core/testing";
+import manifest from "../package.json";
 import plugin from "./index";
+import { createStub } from "./testing";
 
-test("setup returns a cleanup that is safe to call twice", async () => {
-  const cleanup = await plugin.setup();
+test("the plugin is omh, built against the one OpenCode version it supports", () => {
+  expect(plugin.id).toBe("omh");
+  // Types only: the host provides the package at run time.
+  expect(manifest.devDependencies["@opencode/plugin"]).toBe("2.5.1");
+  expect(manifest.dependencies).not.toHaveProperty("@opencode/plugin");
+});
 
-  await cleanup();
-  await expect(cleanup()).resolves.toBeUndefined();
+test("setup starts OMH in the plugin's location, and its cleanup stops it", async () => {
+  await using repo = await gitRepo();
+  const stub = createStub({ directory: repo.path, options: { small: { files: 5 } } });
+  const stop = await plugin.setup(stub.context);
+  expect(typeof stop).toBe("function");
+  await stop();
+  expect(stub.live()).toEqual({});
+});
+
+test("outside a git repo setup registers nothing and resolves", async () => {
+  await using dir = await tempDir();
+  const stub = createStub({ directory: dir.path });
+  const stop = await plugin.setup(stub.context);
+  expect(stub.live()).toEqual({});
+  expect(stub.calls).toEqual([]);
+  await stop();
+});
+
+test("invalid options reject with one line", async () => {
+  await using repo = await gitRepo();
+  const stub = createStub({ directory: repo.path, options: { small: { files: -1 } } });
+  const error = await plugin.setup(stub.context).catch((e: Error) => e);
+  expect(error).toBeInstanceOf(Error);
+  expect((error as Error).message).not.toContain("\n");
+  expect((error as Error).message).toContain("small.files");
 });

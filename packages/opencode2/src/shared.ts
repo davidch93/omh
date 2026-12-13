@@ -1,0 +1,56 @@
+import type { Release } from "@omh/core";
+
+/** `fn` runs on the first call only; every later call resolves once that run has. */
+export function once(fn: () => Promise<void>): Release {
+  let ran: Promise<void> | undefined;
+  return () => {
+    ran ??= fn();
+    return ran;
+  };
+}
+
+/**
+ * A host registration held while anything needs it: `open` runs at the first acquire, and its
+ * release once the last acquirer has released. So the plugin's stop, which releases every
+ * registration, leaves nothing of the adapter behind, and a reload starts with one of each.
+ */
+export function shared(open: () => Promise<Release>): () => Promise<Release> {
+  let holders = 0;
+  let opened: Promise<Release> | undefined;
+  return async () => {
+    holders += 1;
+    const current = opened ?? open();
+    opened = current;
+    try {
+      await current;
+    } catch (error) {
+      holders -= 1;
+      if (opened === current) opened = undefined;
+      throw error;
+    }
+    return once(async () => {
+      holders -= 1;
+      if (holders > 0 || opened !== current) return;
+      opened = undefined;
+      await (await current)();
+    });
+  };
+}
+
+/** Holds `first`, then `second`; releases them in reverse, and `first` alone if `second` fails. */
+export async function both(
+  first: () => Promise<Release>,
+  second: () => Promise<Release>
+): Promise<Release> {
+  const one = await first();
+  try {
+    const two = await second();
+    return once(async () => {
+      await two();
+      await one();
+    });
+  } catch (error) {
+    await one();
+    throw error;
+  }
+}
