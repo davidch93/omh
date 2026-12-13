@@ -47,11 +47,11 @@ import type {
  * | `exec`            | none: the adapter runs the command through `run` in `proc.ts`             |
  * | `hasOpenQuestion` | `session.form.list`: the `question` tool is built on forms (#6)           |
  * | `activeGoal`      | the goal plugin's `get` RPC: OMH reads `/goal` and never sets it (#6)     |
- * | `lastReply`       | `session.context`'s last message, read when asked (#8)                    |
+ * | `lastReply`       | the agent's last message in `session.context`, read when asked (#8)       |
  *
  * Every handler but `onContext`'s returns a promise, so the adapter can catch a rejection. The
  * rules of an agent OMH registers or transforms hold over the project's through the host's
- * `permission.evaluate` hook, and a helper's through its session's rules (#8).
+ * `permission.evaluate` hook, and those of a `createHelper` session through its own rules (#8).
  */
 export interface HostPort {
   onUserPrompt(fn: (prompt: UserPrompt) => Promise<void>): Promise<Release>;
