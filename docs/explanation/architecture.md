@@ -168,7 +168,7 @@ Why a ladder: a failure that repeats unchanged is not converging, and more round
 | ------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------ |
 | `<git-common-dir>/omh/runs/<session>.json` | the session's quest state, saved at every transition                                    | `runtime/store.ts` (#10) |
 | `<git-common-dir>/omh/events.jsonl`        | the trace: one row per transition, receipt, refusal, review, budget event and quest end | `trace.ts` (#14)         |
-| `<git-common-dir>/omh/debug.log`           | one line per host hook, only with `OMH_DEBUG=1`                                         | the adapter's entry (#9) |
+| `<git-common-dir>/omh/debug.log`           | one line per host hook, only with `OMH_DEBUG=1`                                         | the adapter's `debug.ts` |
 
 `<git-common-dir>` is what `git rev-parse --git-common-dir` prints, made absolute and resolved through links (`paths.ts`), so every worktree names it the same way. `docs/reference/files.md` (#32) will list each file in full.
 
