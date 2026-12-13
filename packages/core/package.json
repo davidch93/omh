@@ -1,0 +1,12 @@
+{
+  "name": "@omh/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "dependencies": {
+    "@omh/assets": "workspace:*"
+  }
+}

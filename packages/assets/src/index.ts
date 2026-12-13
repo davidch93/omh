@@ -1,0 +1,8 @@
+import conductor from "../prompts/conductor.md" with { type: "text" };
+import critic from "../prompts/critic.md" with { type: "text" };
+import diagnose from "../prompts/diagnose.md" with { type: "text" };
+
+export type { Persona, Role } from "./cast";
+export { CAST } from "./cast";
+
+export const PROMPTS = { conductor, critic, diagnose } as const;
