@@ -580,7 +580,7 @@ describe("agents and commands", () => {
   test("a live command or agent registered twice is refused, as a leaked reload would be", async () => {
     const { host, driver } = createFakeHost();
     const map = { name: "map", description: "Draw the quest graph" };
-    const critic: AgentDef = { id: AGENT.critic, mode: "subagent" };
+    const critic: AgentDef = { id: AGENT.critic, mode: "internal" };
 
     await host.registerCommand(map, async () => "the graph");
     await host.registerAgent(critic);
