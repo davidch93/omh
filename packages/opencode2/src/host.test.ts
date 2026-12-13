@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AGENT, start } from "@omh/core";
 import { gitRepo, tempDir } from "@omh/core/testing";
-import { createOpenCodeHost } from "./host";
+import { commandFailure, createOpenCodeHost } from "./host";
 import { createStub, logged, replyForm, stubHost, stubSession } from "./testing";
 
 const session = { id: "ses_1" };
@@ -122,16 +122,30 @@ describe("a command", () => {
     expect(seen).toEqual([[{ id: "ses_1" }, "now"]]);
   });
 
-  test("an empty reply, or a handler that throws, shows nothing", async () => {
-    const { stub, host, lines } = stubHost({ sessions: [stubSession("ses_1")] });
+  test("an empty reply shows nothing", async () => {
+    const { stub, host } = stubHost({ sessions: [stubSession("ses_1")] });
     await host.registerCommand({ name: "quiet", description: "q" }, async () => "");
+    const [command] = stub.commands();
+    await command?.execute({ sessionID: "ses_1", prompt: { text: "" } });
+  });
+
+  test("a handler that throws is logged, and the user sees that the command failed", async () => {
+    const { stub, host, lines } = stubHost({ sessions: [stubSession("ses_1")] });
     await host.registerCommand({ name: "broken", description: "b" }, async () => {
       throw new Error("boom");
     });
-    for (const command of stub.commands()) {
-      await command.execute({ sessionID: "ses_1", prompt: { text: "" } });
-    }
+    const [command] = stub.commands();
+    expect(command?.execute({ sessionID: "ses_1", prompt: { text: "" } })).rejects.toThrow(
+      commandFailure("broken")
+    );
+    await stub.settle();
     expect(logged(lines, "error").map((line) => line.fields?.hook)).toEqual(["/broken"]);
+  });
+
+  test("the failure's wording", () => {
+    expect(commandFailure("map")).toMatchInlineSnapshot(
+      `"OMH: /map failed. With OMH_DEBUG=1, the debug log says why."`
+    );
   });
 
   test("its release removes it", async () => {

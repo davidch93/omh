@@ -44,20 +44,30 @@ function stringify(fields: Record<string, unknown>): string {
 
 /**
  * Holds every inbound hook with a handler that does nothing, so the log shows each one the host
- * sends even where no feature listens. The returned cleanup releases them, then runs `stop`.
+ * sends even where no feature listens. The returned cleanup releases them, then runs `stop`. If the
+ * host refuses one, what was held is released and `stop` runs before the refusal is thrown, since
+ * the host never calls the cleanup of a `setup` that failed.
  */
 export async function observeHooks(host: HostPort, stop: () => Promise<void>): Promise<Release> {
-  const released = await Promise.all([
-    host.onUserPrompt(async () => {}),
-    host.onToolBefore(async () => undefined),
-    host.onToolAfter(async () => {}),
-    host.onIdle(async () => {}),
-    host.onContext((request) => request),
-    host.onCompaction(async () => {}),
-    host.onUsage(async () => {}),
-  ]);
-  return async () => {
-    for (const release of released) await release();
+  const held: Release[] = [];
+  const cleanup = async () => {
+    for (const release of held.toReversed()) await release();
     await stop();
   };
+  const registrations = [
+    () => host.onUserPrompt(async () => {}),
+    () => host.onToolBefore(async () => undefined),
+    () => host.onToolAfter(async () => {}),
+    () => host.onIdle(async () => {}),
+    () => host.onContext((request) => request),
+    () => host.onCompaction(async () => {}),
+    () => host.onUsage(async () => {}),
+  ];
+  try {
+    for (const register of registrations) held.push(await register());
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+  return cleanup;
 }
