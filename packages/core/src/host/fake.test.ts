@@ -164,6 +164,33 @@ describe("inbound hooks", () => {
     expect(await host.hasOpenQuestion(session)).toBe(false);
   });
 
+  test("a shell call runs with the longest timeout its handlers return", async () => {
+    const { host, driver } = createFakeHost();
+    const check = (call: ToolCall) => call.kind === "shell" && call.command === "bun run check";
+    await host.onToolBefore(async (call) => (check(call) ? { timeoutMs: 600_000 } : undefined));
+    await host.onToolBefore(async (call) =>
+      call.kind === "shell" ? { timeoutMs: 300_000 } : undefined
+    );
+
+    expect(await driver.emitToolBefore(shell("bun run check"))).toEqual({
+      kind: "allowed",
+      timeoutMs: 600_000,
+    });
+    expect(await driver.emitToolBefore(shell("ls"))).toEqual({
+      kind: "allowed",
+      timeoutMs: 300_000,
+    });
+  });
+
+  test("a timeout returned for a call that is not a shell call rejects", async () => {
+    const { host, driver } = createFakeHost();
+    await host.onToolBefore(async () => ({ timeoutMs: 600_000 }));
+
+    await expect(driver.emitToolBefore(edit(["/repo/a.ts"]))).rejects.toThrow(
+      'only a shell call takes a timeout, not "patch"'
+    );
+  });
+
   test("any other throw from a tool hook rejects, so the test sees the bug", async () => {
     const { host, driver } = createFakeHost();
     await host.onToolBefore(async () => {

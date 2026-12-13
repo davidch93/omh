@@ -6,7 +6,7 @@ This page records what spike #5 measured on OpenCode 2.5.1 on 2026-12-13, and wh
 
 | Question                          | Answer                                                                                                                                                                        | Verdict         |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `execute.after` on the shell tool | It carries the exit code, the combined output and the run time. A timeout, a signal, an interrupt or a background run reports no exit code.                                   | go              |
+| `execute.after` on the shell tool | It carries the exit code, the combined output and the run time. A timeout, a signal, an interrupt or a background run reports none, but a hook can raise the timeout.         | go, port change |
 | Call ids                          | One id runs from `execute.before` to `execute.after`, but it is the model provider's id, which can repeat in a session. The id and the message id together are unique.        | go, port change |
 | Pipes                             | `cmd 2>&1 \| tail -40` reports `tail`'s exit code, and nothing marks the pipe. A piped run never counts as a receipt.                                                         | no-go           |
 | A throw in `execute.before`       | It fails only that call. The model reads the message verbatim and the session carries on.                                                                                     | go              |
@@ -21,7 +21,7 @@ This page records what spike #5 measured on OpenCode 2.5.1 on 2026-12-13, and wh
 - **Host**: OpenCode 2.5.1, the Homebrew `opencode-v2` formula, which installs the binary as `opencode`. Hardware: macOS on an Apple M1 Pro with an APFS SSD. Tools: git 2.56.1 and Bun 1.4.5.
 - **A private server**: each run started `opencode serve --hostname 127.0.0.1 --port 0`. Its data, state, cache and config homes (`XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `OPENCODE_CONFIG_DIR`) sat in a temp root, so the user's own OpenCode was never touched.
 - **A stub model**: a local OpenAI-compatible server answered each request with the next scripted tool call, the same approach as 4.13's end-to-end tests. No real model was called, and every run was repeatable.
-- **A probe plugin**: it logged every payload that the two tool hooks received, with timestamps. It could also throw, sleep or ask the user, depending on a marker in the command.
+- **A probe plugin**: it logged every payload that the two tool hooks received, with timestamps. It could also throw, sleep, ask the user or raise the call's timeout, depending on a marker in the command. The timeout runs in section 1 used `opencode run --standalone` with the same private homes.
 - **Tree-hash runs**: on generated and cloned repos in a temp directory, never in the user's checkout.
 
 The spike code is not committed. These are the parts the evidence rests on:
@@ -62,6 +62,7 @@ export default {
       if (p.input.command?.includes("probe:throw"))
         throw new Error("PROBE REFUSAL: a push needs a receipt for this tree");
       if (p.input.command?.includes("probe:sleep")) await sleep(1500);
+      if (p.input.command?.includes("probe:raise")) p.input = { ...p.input, timeout: 5000 };
       if (p.input.command?.includes("probe:form")) {
         const form = await ctx.session.form.create({
           sessionID: p.sessionID,
@@ -107,7 +108,20 @@ The shell tool's input is `{ command, workdir?, timeout?, background? }`. Its ti
 | The user interrupts (`sleep 20`)              | `status: "error"`, `error.metadata.interrupted: true`, and no exit code.                                                                                                                                                                                                    |
 | `background: true`                            | It fires at once with `exitCode: null` and a `shellID`. The exit code (4) arrives later, in the same kind of notice.                                                                                                                                                        |
 
-So a receipt can rest on `execute.after` alone: an exit code, an output whose end is intact, and a duration. A timeout, a background run, a signal or an interrupt reports no exit code, so none of them is ever a receipt. When a check outlives the default 2 minutes, the Conductor's run gives no receipt, and OMH runs the check itself at the stop (#16).
+So a receipt can rest on `execute.after` alone: an exit code, an output whose end is intact, and a duration. A timeout, a background run, a signal or an interrupt reports no exit code, so none of them is ever a receipt.
+
+**A hook can raise the timeout.** The plugin layer hands the hook a copy of the call, then copies its `tool` and `input` back once the hook resolves (`Promise.resolve(hook(t)).then(() => { n.tool = t.tool; n.input = t.input })` in the 2.5.1 bundle), and the tool runs with the input the hooks leave. The host's own plugins rely on this: the one that repairs `bash` to `shell` (section 6) rewrites `tool` in the same hook. The shell reads `input.timeout || 120000` and does not cap it. The probe raised the timeout of one call and left a second call as the model sent it:
+
+```text
+execute.before shell stubcall_1  timeout 1000, probe sets 5000  sleep 2; echo raised; exit 7
+execute.after  shell stubcall_1  timeout 5000  exitCode 7     wallTimeSeconds 2.032
+execute.before shell stubcall_2  timeout 1000, left alone       sleep 2; echo control; exit 7
+execute.after  shell stubcall_2  timeout 1000  exitCode null  wallTimeSeconds 1.016  shellID sh_26dca2c61…
+```
+
+The model read "Exit code: 7" for the first call, and "Command moved to the background" for the second.
+
+Without this, a check that outlives the default 2 minutes gives no receipt, and OMH runs it a second time at the stop. That costs the check's whole run again on every round, and breaks M1's exit test that no check runs twice on one tree (#1). So `onToolBefore` now lets a handler return a `timeoutMs` for a shell call, and #16 returns `checkTimeoutMs` for the Conductor's run of the check, the limit OMH's own run has anyway. Only a check past that limit, or one the agent sends to the background, still gives no receipt.
 
 The time between the two hooks overstates the run. For a session's first call it was 184 ms against a reported 9 ms, and for the next call 9 ms against 4 ms. So the host's `wallTimeSeconds` is the run time to record.
 
@@ -258,13 +272,14 @@ The common dir is the shared one, and the main checkout resolves it the same way
 
 Applied in `packages/core/src/host/` with this note:
 
-| Change                                                                        | Why                                                                                                                                          |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onToolBefore`'s handler takes a `signal`, aborted if the host drops the call | An interrupt leaves a pending question open, and the hook is never told (section 5). The fake's `emitToolBefore` takes the signal.           |
-| `ScopedHost` also aborts that signal when the plugin stops                    | A reload would orphan the question too (section 5). One place merges the two signals, instead of every handler.                              |
-| `ToolResult.ms`: the run time the host reports, `null` for other tools        | The host times the run, while the time between the hooks overstates it (section 1). #16 then needs no clock and no map from before to after. |
-| `ToolCall.id` is unique within its session                                    | The host's id is the provider's, which can repeat (section 2).                                                                               |
-| `onToolAfter` never sees a refused call                                       | Measured in section 4.                                                                                                                       |
+| Change                                                                        | Why                                                                                                                                           |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onToolBefore`'s handler takes a `signal`, aborted if the host drops the call | An interrupt leaves a pending question open, and the hook is never told (section 5). The fake's `emitToolBefore` takes the signal.            |
+| `ScopedHost` also aborts that signal when the plugin stops                    | A reload would orphan the question too (section 5). One place merges the two signals, instead of every handler.                               |
+| `onToolBefore`'s handler may return `{ timeoutMs }` for a shell call          | A check past 2 minutes moves to the background and reports no exit code, so OMH would run it again (section 1). The fake returns the longest. |
+| `ToolResult.ms`: the run time the host reports, `null` for other tools        | The host times the run, while the time between the hooks overstates it (section 1). #16 then needs no clock and no map from before to after.  |
+| `ToolCall.id` is unique within its session                                    | The host's id is the provider's, which can repeat (section 2).                                                                                |
+| `onToolAfter` never sees a refused call                                       | Measured in section 4.                                                                                                                        |
 
 ## Notes for later issues
 
@@ -273,11 +288,14 @@ Applied in `packages/core/src/host/` with this note:
   - Map the names in section 6, and parse `patch` headers for paths.
   - Resolve `workdir` and relative paths against the session's directory at the time of the call.
   - Abort the `onToolBefore` signals of a session when it is interrupted, and cancel the form when an aborted `ask` is dismissed.
-  - Convert `wallTimeSeconds` to `ms`, and turn `status: "error"` into `exitCode: null` with the error message as `output`.
+  - Convert `wallTimeSeconds` to whole `ms`, and turn `status: "error"` into `exitCode: null` with the error message as `output`.
+  - When handlers return `timeoutMs` for a shell call that does not run in the background, set `input.timeout` to the longest one, unless the call's own timeout, or the default 120,000 ms, is longer.
   - Pin `@opencode/plugin` 2.5.1.
 - **#11, the tree hash:** keep the copied index, never an empty one where an index exists. Weigh an index OMH keeps per worktree (section 7) against a full hash per stop whenever the user's stat cache is stale.
 - **#15, the runner:** a failed edit still fires `onToolAfter`, with `status: "error"` on the host's side, and a refused one fires nothing. So raise `edited` from the tree, not from the call.
-- **#16, receipts:** take `ms` from `ToolResult`. `output` keeps its last 1,000 lines, which covers the 4 KB tail. A check past the shell's 2-minute default is never a receipt, so OMH runs it once at the stop.
+- **#16, receipts:** take `ms` from `ToolResult`. `output` keeps its last 1,000 lines, which covers the 4 KB tail.
+  - From `onToolBefore`, return `{ timeoutMs: checkTimeoutMs }` for a call that `matches` the check in the repo root, so a long check stays in the foreground and gives a receipt. Only a check past that limit, or one sent to the background, gives none, and OMH then runs it once at the stop.
+  - Record a receipt only from the quest's own session, never a helper's. Scouts run while the Conductor edits, so the tree hashed after a helper's run may not be the tree it tested.
 - **#19, the ship guard:** `ask` works inside `onToolBefore`. Pass the handler's `signal` to it, and refuse when the answer is `dismissed`. The signal also aborts when the plugin stops, so the guard needs no `ctx.signal` of its own.
-- **#23, the Conductor:** deny it the automation tools through its permissions. That closes the shell path that bypasses the hooks (section 6). Confirm which permission key covers `automation_create`.
+- **#23, the Conductor:** deny it the automation tools through its permissions. That closes the shell path that bypasses the hooks (section 6). Confirm which permission key covers `automation_create`. If none does, the nested `automation_create` call still reaches `execute.before` with its command in `input.action.command`, so a hook can refuse it.
 - **#32, packaging:** a directory spec resolves through `package.json` `exports` when the manifest has `name`. A path to a file is dropped with a log line only.

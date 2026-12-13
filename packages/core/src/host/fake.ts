@@ -27,6 +27,8 @@ import {
   SessionRefSchema,
   type ToolCall,
   ToolCallSchema,
+  type ToolChange,
+  ToolChangeSchema,
   type ToolResult,
   ToolResultSchema,
   type UsageUpdate,
@@ -61,7 +63,9 @@ export interface FakeScripts {
   createHelper?: (options: HelperOptions<unknown>) => FakeHelper | Promise<FakeHelper>;
 }
 
-export type ToolBeforeOutcome = { kind: "allowed" } | { kind: "refused"; reason: string };
+/** `timeoutMs` is the longest one any handler returned, as the adapter passes it to the host. */
+export type ToolBeforeOutcome =
+  { kind: "allowed"; timeoutMs?: number } | { kind: "refused"; reason: string };
 
 export interface FakeDriver {
   /** Every outbound call so far, in order. */
@@ -72,8 +76,9 @@ export interface FakeDriver {
   live(): Record<Registration, number>;
   emitUserPrompt(prompt: UserPrompt): Promise<void>;
   /**
-   * Stops at the first handler that throws `ToolRefusal`. Any other throw rejects. Aborting
-   * `signal` is the host dropping the call; left out, it never aborts.
+   * Stops at the first handler that throws `ToolRefusal`. Any other throw rejects, as does a
+   * timeout returned for a call that is not a shell call. Aborting `signal` is the host dropping
+   * the call; left out, it never aborts.
    */
   emitToolBefore(call: ToolCall, signal?: AbortSignal): Promise<ToolBeforeOutcome>;
   emitToolAfter(call: ToolCall, result: ToolResult): Promise<void>;
@@ -229,15 +234,19 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     },
     emitToolBefore: async (input, signal = new AbortController().signal) => {
       const call = ToolCallSchema.parse(input);
+      const timeouts: number[] = [];
       for (const [fn] of [...live.onToolBefore]) {
+        let change: ToolChange | undefined;
         try {
-          await fn(call, signal);
+          change = await fn(call, signal);
         } catch (error) {
           if (error instanceof ToolRefusal) return { kind: "refused", reason: error.message };
           throw error;
         }
+        if (change) timeouts.push(timeoutOf(call, change));
       }
-      return { kind: "allowed" };
+      if (timeouts.length === 0) return { kind: "allowed" };
+      return { kind: "allowed", timeoutMs: Math.max(...timeouts) };
     },
     emitToolAfter: async (call, result) => {
       const [c, r] = [ToolCallSchema.parse(call), ToolResultSchema.parse(result)];
@@ -291,6 +300,14 @@ function scripted<F>(fn: F | undefined, method: string): F {
   if (!fn)
     throw new Error(`fake host: ${method}() is not scripted: pass a script to createFakeHost`);
   return fn;
+}
+
+/** The adapter writes a timeout into a shell call's input only, so any other call is a bug. */
+function timeoutOf(call: ToolCall, change: ToolChange): number {
+  if (call.kind !== "shell") {
+    throw new Error(`fake host: only a shell call takes a timeout, not "${call.tool}"`);
+  }
+  return ToolChangeSchema.parse(change).timeoutMs;
 }
 
 /** The adapter writes back by entry id, and only a changed text or output, or a dropped entry. */
