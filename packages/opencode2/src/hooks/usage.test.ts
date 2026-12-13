@@ -55,4 +55,19 @@ describe("usage", () => {
     await stub.settle();
     expect(seen).toEqual(["ses_2"]);
   });
+
+  test("a session that moves is asked again where it runs", async () => {
+    const { stub, host } = stubHost({ sessions });
+    const seen: string[] = [];
+    await host.onUsage(async (update) => {
+      seen.push(update.session.id);
+    });
+    stub.emit(usage("ses_away", 1));
+    await stub.settle();
+    stub.sessions.set("ses_away", stubSession("ses_away"));
+    stub.emit({ type: "session.moved", data: { sessionID: "ses_away" } });
+    stub.emit(usage("ses_away", 2));
+    await stub.settle();
+    expect(seen).toEqual(["ses_away"]);
+  });
 });
