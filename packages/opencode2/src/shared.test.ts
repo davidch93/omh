@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { both, once, remember, shared } from "./shared";
+import { both, type FanOut, fanOut, once, remember, shared } from "./shared";
 
 test("once runs its release a single time", async () => {
   let runs = 0;
@@ -41,6 +41,36 @@ test("a registration that fails to open is tried again at the next hold", async 
   await expect(hold()).rejects.toThrow("host refused");
   await (await hold())();
   expect(attempts).toBe(2);
+});
+
+test("a fan-out lists its members in the order they came, and removes each before letting go", async () => {
+  const log: string[] = [];
+  const fan: FanOut<string> = fanOut(async () => {
+    log.push("open");
+    return async () => {
+      log.push(`close with ${fan.list().length} members`);
+    };
+  });
+  const first = await fan.add("first");
+  const second = await fan.add("second");
+  expect(fan.list()).toEqual(["first", "second"]);
+  await first();
+  expect(fan.list()).toEqual(["second"]);
+  await second();
+  expect(log).toEqual(["open", "close with 0 members"]);
+});
+
+test("a member whose hold fails is not kept", async () => {
+  let attempts = 0;
+  const fan = fanOut<string>(async () => {
+    attempts += 1;
+    if (attempts === 1) throw new Error("host refused");
+    return async () => {};
+  });
+  await expect(fan.add("refused")).rejects.toThrow("host refused");
+  const release = await fan.add("kept");
+  expect(fan.list()).toEqual(["kept"]);
+  await release();
 });
 
 test("both releases in reverse, and the first alone when the second fails", async () => {
