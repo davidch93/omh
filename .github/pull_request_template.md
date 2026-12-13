@@ -19,6 +19,7 @@ Closes #
 <!-- The tests that prove each criterion, and anything checked by hand. -->
 
 - [ ] `bun run check`
+- [ ] `bun run host-check`, if `packages/opencode2` changed
 
 ## Docs
 
