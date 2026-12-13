@@ -27,8 +27,8 @@ import type {
  * | Method            | OpenCode 2.5 primitive                                                    |
  * | ----------------- | ------------------------------------------------------------------------- |
  * | `onUserPrompt`    | not in the table: #6 confirms that a prompt carries the primary agent     |
- * | `onToolBefore`    | tool `execute.before`: a throw fails that one call as `Tool.Error`        |
- * | `onToolAfter`     | tool `execute.after`: a shell result carries `exitCode` and the output    |
+ * | `onToolBefore`    | tool `execute.before`, awaited: a throw fails only that call (#5)         |
+ * | `onToolAfter`     | tool `execute.after`: a shell result carries its exit code and time (#5)  |
  * | `onIdle`          | `experimental.idle`, which lists the session's background jobs (#6)       |
  * | `onContext`       | the `context` hook, which changes a request's messages                    |
  * | `onCompaction`    | the `compaction` hook                                                     |
@@ -50,8 +50,12 @@ import type {
  */
 export interface HostPort {
   onUserPrompt(fn: (prompt: UserPrompt) => Promise<void>): Promise<Release>;
-  /** A handler refuses the call by throwing `ToolRefusal`. */
-  onToolBefore(fn: (call: ToolCall) => Promise<void>): Promise<Release>;
+  /**
+   * The call waits for `fn`, which may `ask` before it refuses by throwing `ToolRefusal`. `signal`
+   * aborts if the host drops the call meanwhile, as when the user interrupts the session.
+   */
+  onToolBefore(fn: (call: ToolCall, signal: AbortSignal) => Promise<void>): Promise<Release>;
+  /** Not for a call that `onToolBefore` refused. */
   onToolAfter(fn: (call: ToolCall, result: ToolResult) => Promise<void>): Promise<Release>;
   /** Fires at every stop, including a turn that ends on a question or leaves a job running. */
   onIdle(fn: (idle: Idle) => Promise<void>): Promise<Release>;
