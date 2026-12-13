@@ -2,14 +2,20 @@ export type Cleanup = () => void | Promise<void>;
 
 export interface ModuleContext {
   /**
-   * Aborts when the plugin stops, so a long effect ends instead of writing for a stale instance.
-   * An abort listener must not throw: its error surfaces as uncaught, outside any cleanup.
+   * Aborts when the plugin stops. Pass it to long work, such as `run`, so the work ends instead of
+   * writing for a stale instance. Release resources with `defer`: an abort listener that throws
+   * surfaces as uncaught.
    */
   signal: AbortSignal;
+  /**
+   * Releases `cleanup` when the plugin stops, after everything deferred later. Defer each resource as
+   * soon as it is held, so a `register` that fails halfway still releases what it took.
+   */
+  defer(cleanup: Cleanup): void;
 }
 
-/** What each feature exports, listed once in `plugin.ts`. Whatever `register` acquires, its cleanup releases. */
+/** What each feature exports, listed once in `plugin.ts`. */
 export interface OmhModule {
   name: string;
-  register(ctx: ModuleContext): Cleanup | undefined;
+  register(ctx: ModuleContext): void | Promise<void>;
 }
