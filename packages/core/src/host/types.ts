@@ -195,6 +195,12 @@ export interface ExecOptions {
   signal: AbortSignal;
 }
 
+/** A helper only reads (invariant 1). Both fields are required: one left out keeps the host's. */
+export type HelperPermissions = Permissions & {
+  edit: "deny";
+  shell: "deny" | { allow: string[] };
+};
+
 export interface HelperOptions<T> {
   parent: SessionRef;
   agent: AgentId;
@@ -202,7 +208,7 @@ export interface HelperOptions<T> {
   prompt: string;
   /** Left out, the helper runs on its parent's model. */
   model?: string;
-  permissions: Permissions;
+  permissions: HelperPermissions;
   /** The one tool the helper answers through. The host returns a schema error to the helper. */
   submit: { description: string; schema: z.ZodType<T> };
   timeoutMs: number;

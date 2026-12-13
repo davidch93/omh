@@ -10,6 +10,7 @@ import {
   type Answer,
   AnswerSchema,
   CommandSchema,
+  type ContextEntry,
   type ExecOptions,
   type ExecResult,
   type Goal,
@@ -57,7 +58,7 @@ export interface FakeHelper {
 export interface FakeScripts {
   ask?: (session: SessionRef, question: Question) => Answer | Promise<Answer>;
   exec?: (command: string, options: ExecOptions) => FakeExec | Promise<FakeExec>;
-  helper?: (options: HelperOptions<unknown>) => FakeHelper | Promise<FakeHelper>;
+  createHelper?: (options: HelperOptions<unknown>) => FakeHelper | Promise<FakeHelper>;
 }
 
 export type ToolBeforeOutcome = { kind: "allowed" } | { kind: "refused"; reason: string };
@@ -74,7 +75,7 @@ export interface FakeDriver {
   emitToolBefore(call: ToolCall): Promise<ToolBeforeOutcome>;
   emitToolAfter(call: ToolCall, result: ToolResult): Promise<void>;
   emitIdle(idle: Idle): Promise<void>;
-  /** Each handler gets the previous one's result. */
+  /** Each handler gets the previous one's result. One that adds, moves or reshapes an entry throws. */
   emitContext(request: ModelRequest): ModelRequest;
   emitCompaction(session: SessionRef): Promise<void>;
   emitUsage(usage: UsageUpdate): Promise<void>;
@@ -151,7 +152,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
   };
 
   const createHelper = async <T>(options: HelperOptions<T>): Promise<HelperResult<T>> => {
-    const run = scripted(script.helper, "createHelper");
+    const run = scripted(script.createHelper, "createHelper");
     const done = await unlessAborted(options.signal, () => run(options));
     if (done === ABORTED) return { kind: "aborted" };
     if ((done.ms ?? 0) > options.timeoutMs) return { kind: "timedOut" };
@@ -245,7 +246,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     },
     emitContext: (input) => {
       let request = ModelRequestSchema.parse(input);
-      for (const [fn] of [...live.onContext]) request = ModelRequestSchema.parse(fn(request));
+      for (const [fn] of [...live.onContext]) {
+        request = writtenBack(request, ModelRequestSchema.parse(fn(request)));
+      }
       return request;
     },
     emitCompaction: async (session) => {
@@ -285,6 +288,29 @@ function scripted<F>(fn: F | undefined, method: string): F {
   if (!fn)
     throw new Error(`fake host: ${method}() is not scripted: pass a script to createFakeHost`);
   return fn;
+}
+
+/** The adapter writes back by entry id, and only a changed text or output, or a dropped entry. */
+function writtenBack(before: ModelRequest, after: ModelRequest): ModelRequest {
+  let from = 0;
+  for (const entry of after.entries) {
+    const at = before.entries.findIndex((kept, i) => i >= from && kept.id === entry.id);
+    const kept = before.entries[at];
+    if (!kept || !sameShape(kept, entry)) {
+      throw new Error(
+        `fake host: an onContext handler added, moved or reshaped entry "${entry.id}"`
+      );
+    }
+    from = at + 1;
+  }
+  return after;
+}
+
+function sameShape(a: ContextEntry, b: ContextEntry): boolean {
+  if (a.kind === "tool" && b.kind === "tool") {
+    return a.turn === b.turn && a.callId === b.callId && a.tool === b.tool;
+  }
+  return a.kind === b.kind && a.turn === b.turn;
 }
 
 /** Settles with `work`, or with `ABORTED` once `signal` aborts, whichever comes first. */
