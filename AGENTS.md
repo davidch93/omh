@@ -39,11 +39,11 @@ A new top-level module goes in this table and in `LAYERS` in `test/architecture.
 
 ## Invariants
 
-The design holds on top of the rules. [`docs/explanation/architecture.md`](docs/explanation/architecture.md) explains the graph and why each invariant holds, and [`docs/reference/glossary.md`](docs/reference/glossary.md) defines its terms. Read both before your first change.
+These describe what OMH does at runtime, in the user's project, and hold on top of the rules. [`docs/explanation/architecture.md`](docs/explanation/architecture.md) explains the graph and why each invariant holds, and [`docs/reference/glossary.md`](docs/reference/glossary.md) defines its terms. Read both before your first change.
 
-1. Only the Conductor edits the project. The plan agent writes only its plan file. Every helper is read-only through host permissions, or through a code check on helper sessions where permissions fall short, never through its prompt.
-2. The Conductor gets no OMH tools and no rule prose. Anything that must hold every time is an edge or a guard in code.
-3. Routing happens only in `packages/core/src/graph/edges.ts`, and effects run only in the runner.
+1. Only the Conductor edits the user's project. The plan agent writes only its plan file. Every helper is read-only through host permissions, or through a code check on helper sessions where permissions fall short, never through its prompt.
+2. The Conductor gets no OMH tools and no rule prose. Anything that must hold every time is code: an edge, an edge guard, or a hook such as the ship guard.
+3. Routing happens only in `packages/core/src/graph/edges.ts`: a feature dispatches an event and never sets the node. The effects the table declares run only in the runner.
 4. A receipt is an exit code reported by the host for the exact tree. An agent's claim never counts.
 5. Every loop has a cap and an exit. Every optional edge has a flag, and the graph stays well-formed with any flag off.
 
