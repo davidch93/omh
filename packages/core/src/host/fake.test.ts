@@ -83,7 +83,7 @@ describe("inbound hooks", () => {
       background: { reports: 2, shells: 1 },
     });
     await driver.emitCompaction(session);
-    await driver.emitUsage({ session, input: 120, cacheRead: 900, output: 40 });
+    await driver.emitUsage({ session, input: 120, cacheRead: 900, output: 40, usd: 0.02 });
 
     expect(seen).toEqual([
       "prompt s1 to conductor: fix it",
@@ -302,6 +302,58 @@ describe("inbound hooks", () => {
     }
   );
 
+  const history: ContextEntry[] = [
+    { id: "u1", turn: 1, kind: "user", text: "fix it" },
+    { id: "r1", turn: 1, kind: "reasoning", text: "read the test first" },
+    { id: "t1", turn: 1, kind: "tool", callId: "call-1", tool: "shell", output: "1 fail" },
+    { id: "a1", turn: 1, kind: "assistant", text: "fixed" },
+    { id: "u2", turn: 2, kind: "user", text: "and now?" },
+    { id: "r2", turn: 2, kind: "reasoning", text: "run it again" },
+    { id: "t2", turn: 2, kind: "tool", callId: "call-2", tool: "shell", output: "0 fail" },
+  ];
+  const without =
+    (...ids: string[]) =>
+    (entries: ContextEntry[]) =>
+      entries.filter((entry) => !ids.includes(entry.id));
+  const breaks: Record<string, [(entries: ContextEntry[]) => ContextEntry[], string]> = {
+    "drops a tool output": [without("t1"), 'dropped tool entry "t1": only reasoning can go'],
+    "drops the request's last entry": [without("t2"), 'dropped tool entry "t2"'],
+    "drops a user message": [without("u2"), 'dropped user entry "u2"'],
+    "drops newer reasoning but keeps older": [without("r2"), 'dropped reasoning entry "r2"'],
+    "changes reasoning": [
+      (entries) => entries.map((e) => (e.kind === "reasoning" ? { ...e, text: "[cut]" } : e)),
+      'changed reasoning entry "r1"',
+    ],
+  };
+
+  test.each(Object.entries(breaks))(
+    "a context handler that %s throws, since the request would break",
+    async (_, [rewrite, message]) => {
+      const { host, driver } = createFakeHost();
+      await host.onContext((request) => ({ ...request, entries: rewrite(request.entries) }));
+
+      expect(() => driver.emitContext({ session, entries: history })).toThrow(message);
+    }
+  );
+
+  test("a context handler may mask any output and drop reasoning, oldest first", async () => {
+    const { host, driver } = createFakeHost();
+    await host.onContext((request) => ({
+      ...request,
+      entries: request.entries
+        .filter((entry) => entry.kind !== "reasoning" || entry.turn > 1)
+        .map((entry) => (entry.kind === "tool" ? { ...entry, output: "[masked]" } : entry)),
+    }));
+
+    const entries = driver.emitContext({ session, entries: history }).entries;
+
+    expect(entries.map((entry) => entry.id)).toEqual(["u1", "t1", "a1", "u2", "r2", "t2"]);
+    expect(entries.filter((entry) => entry.kind === "tool").map((entry) => entry.output)).toEqual([
+      "[masked]",
+      "[masked]",
+    ]);
+  });
+
   test("a release removes its handler, and a second release does nothing", async () => {
     const { host, driver } = createFakeHost();
     let idles = 0;
@@ -350,7 +402,7 @@ describe("outbound calls", () => {
     await host.setPinned(session, PIN.plan, "# Plan");
     await host.clearPinned(session, PIN.card);
     await host.ask(session, question, { signal });
-    await host.interrupt(session, "budget spent");
+    await host.interrupt(session);
     await host.createHelper(review);
     await host.exec("bun run check", run);
     await host.hasOpenQuestion(session);
@@ -365,7 +417,7 @@ describe("outbound calls", () => {
       { method: "setPinned", args: [session, PIN.plan, "# Plan"] },
       { method: "clearPinned", args: [session, PIN.card] },
       { method: "ask", args: [session, question, { signal }] },
-      { method: "interrupt", args: [session, "budget spent"] },
+      { method: "interrupt", args: [session] },
       { method: "createHelper", args: [review] },
       { method: "exec", args: ["bun run check", run] },
     ]);

@@ -49,7 +49,7 @@ export function scopeHost(
     setPinned: (session, key, text) => host.setPinned(session, key, text),
     clearPinned: (session, key) => host.clearPinned(session, key),
     ask: (session, question, options) => host.ask(session, question, options),
-    interrupt: (session, reason) => host.interrupt(session, reason),
+    interrupt: (session) => host.interrupt(session),
     createHelper: (options) => host.createHelper(options),
     exec: (command, options) => host.exec(command, options),
     hasOpenQuestion: (session) => host.hasOpenQuestion(session),

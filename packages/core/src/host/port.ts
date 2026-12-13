@@ -32,17 +32,17 @@ import type {
  * | `onToolBefore`    | tool `execute.before`, awaited: a throw refuses, an input edit runs (#5)  |
  * | `onToolAfter`     | tool `execute.after`: a shell result carries its exit code and time (#5)  |
  * | `onIdle`          | `experimental.idle`, awaited without a timeout, + the agent (#6, #8)      |
- * | `onContext`       | the `context` hook, which changes a request's messages                    |
- * | `onCompaction`    | the `compaction` hook                                                     |
- * | `onUsage`         | `session.usage.updated` events, which carry the session's totals (#7)     |
+ * | `onContext`       | the `context` hook: a change reaches that request only (#7)               |
+ * | `onCompaction`    | the `compaction` hook, before each attempt at the summary (#7)            |
+ * | `onUsage`         | `session.usage.updated`: the session's totals after each request (#7)     |
  * | `registerCommand` | a plugin command: #9 confirms how a plugin adds one and shows its reply   |
  * | `registerAgent`   | `agent.transform`: an `internal` agent is a hidden primary one (#8)       |
  * | `transformAgent`  | `agent.transform`: `name` shows only on a subagent's report line (#8)     |
  * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6)   |
- * | `setPinned`       | keyed instruction entries, which survive compaction and revert            |
- * | `clearPinned`     | keyed instruction entries: #7 confirms removal, else the entry is emptied |
+ * | `setPinned`       | `instructions.entry.put`: kept across compaction, revert and fork (#7)    |
+ * | `clearPinned`     | `instructions.entry.remove` (#7)                                          |
  * | `ask`             | the `question` tool, built on forms, or `session.form` in plugin context  |
- * | `interrupt`       | `session.interrupt`                                                       |
+ * | `interrupt`       | `session.interrupt`, which takes no reason (#7)                           |
  * | `createHelper`    | `session.create` without `parentID`, + a `submit` tool, then removal (#8) |
  * | `exec`            | none: the adapter runs the command through `run` in `proc.ts`             |
  * | `hasOpenQuestion` | `session.form.list`: the `question` tool is built on forms (#6)           |
@@ -76,9 +76,20 @@ export interface HostPort {
    * while the interrupted run's `fn` still runs.
    */
   onIdle(fn: (idle: Idle, signal: AbortSignal) => Promise<void>): Promise<Release>;
-  /** Runs on every model request, so `fn` stays pure and deterministic, or the prompt cache breaks. */
+  /**
+   * Runs on every model request, the mid-run ones that end on a tool output included. The host
+   * keeps its history as it was, so `fn` stays pure and deterministic, or the prompt cache breaks.
+   */
   onContext(fn: (request: ModelRequest) => ModelRequest): Promise<Release>;
+  /**
+   * Runs before the host asks for the summary, once per attempt, and the summary runs either way.
+   * An entry pinned here reaches the agent right after the summary.
+   */
   onCompaction(fn: (session: SessionRef) => Promise<void>): Promise<Release>;
+  /**
+   * A report follows each model request, a compaction's included, but not one that was
+   * interrupted.
+   */
   onUsage(fn: (usage: UsageUpdate) => Promise<void>): Promise<Release>;
   /** `fn` resolves to the reply the user sees, which reaches no agent and starts no turn. */
   registerCommand(
@@ -95,12 +106,23 @@ export interface HostPort {
    * once the handler has returned, or after the interrupt, it starts a new run.
    */
   postNotice(session: SessionRef, notice: Notice): Promise<void>;
-  /** Replaces the entry already under `key`, if any. */
+  /**
+   * Replaces the entry already under `key`, if any. The agent reads the change at its next step,
+   * after its history, which keeps the old text until a compaction. The same text again does
+   * nothing.
+   */
   setPinned(session: SessionRef, key: PinKey, text: string): Promise<void>;
-  /** Removes the entry under `key`, so a finished quest's plan or card leaves the agent's context. */
+  /**
+   * Removes the entry under `key`, so a finished quest's plan or card stops applying. The agent
+   * reads that at its next step, and a compaction drops the old text from its history.
+   */
   clearPinned(session: SessionRef, key: PinKey): Promise<void>;
   ask(session: SessionRef, question: Question, options: { signal: AbortSignal }): Promise<Answer>;
-  interrupt(session: SessionRef, reason: string): Promise<void>;
+  /**
+   * Stops the session's run, if one is running: the request in flight ends with no usage report, a
+   * running tool is killed, and no `onIdle` stop follows. The session takes the user's next prompt.
+   */
+  interrupt(session: SessionRef): Promise<void>;
   createHelper<T>(options: HelperOptions<T>): Promise<HelperResult<T>>;
   /** OMH's own run of a shell command line, such as the check when no receipt matches the tree. */
   exec(command: string, options: ExecOptions): Promise<ExecResult>;

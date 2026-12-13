@@ -136,8 +136,11 @@ export const ContextEntrySchema = z.discriminatedUnion("kind", [
 export type ContextEntry = z.infer<typeof ContextEntrySchema>;
 
 /**
- * One model request, oldest entry first. A handler may change an entry's text or output, or drop
- * the entry, and the adapter writes that back; host parts it did not translate stay as they were.
+ * One model request, oldest entry first, ending on the user's prompt or a tool output. A handler
+ * may change a user, assistant or tool entry's text or output, and drop reasoning entries, oldest
+ * first; the adapter writes that back, and host parts it did not translate stay as they were.
+ * Reasoning is signed by the provider, so it is never changed. Recent Claude models also reject a
+ * reasoning entry once an entry before it has changed since it was written, so drop it then (#7).
  */
 export const ModelRequestSchema = z.object({
   session: SessionRefSchema,
@@ -158,8 +161,8 @@ export const UsageUpdateSchema = z.object({
   cacheRead: Tokens,
   /** Reasoning tokens included. */
   output: Tokens,
-  /** Present only when the host reports cost. */
-  usd: z.number().nonnegative().optional(),
+  /** Priced from the model's configured cost, so 0 for a model the config gives none. */
+  usd: z.number().nonnegative(),
 });
 export type UsageUpdate = z.infer<typeof UsageUpdateSchema>;
 
@@ -188,7 +191,7 @@ export type Notice = z.infer<typeof NoticeSchema>;
 export const GoalSchema = z.object({ text: z.string() });
 export type Goal = z.infer<typeof GoalSchema>;
 
-/** The key of each pinned entry OMH writes. The host keeps an entry across compaction. */
+/** The key of each pinned entry OMH writes, kept by the host across compaction, revert and fork. */
 export const PIN = { plan: "omh.plan", card: "omh.card" } as const;
 
 export const PinKeySchema = z.enum(PIN);

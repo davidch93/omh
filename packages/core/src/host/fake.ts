@@ -86,7 +86,11 @@ export interface FakeDriver {
   emitToolAfter(call: ToolCall, result: ToolResult): Promise<void>;
   /** Aborting `signal` is the user interrupting the run; left out, it never aborts. */
   emitIdle(idle: Idle, signal?: AbortSignal): Promise<void>;
-  /** Each handler gets the previous one's result. One that adds, moves or reshapes an entry throws. */
+  /**
+   * Each handler gets the previous one's result. One that writes back what `ModelRequest` forbids
+   * throws: an entry added, moved or reshaped, reasoning changed, or anything dropped but
+   * reasoning, oldest first.
+   */
   emitContext(request: ModelRequest): ModelRequest;
   emitCompaction(session: SessionRef): Promise<void>;
   emitUsage(usage: UsageUpdate): Promise<void>;
@@ -221,7 +225,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       log({ method: "ask", args: [session, question, options] });
       return ask(session, question, options.signal);
     },
-    interrupt: async (session, reason) => log({ method: "interrupt", args: [session, reason] }),
+    interrupt: async (session) => log({ method: "interrupt", args: [session] }),
     createHelper: (options) => {
       log({ method: "createHelper", args: [options] });
       return createHelper(options);
@@ -328,20 +332,47 @@ function timeoutOf(call: ToolCall, change: ToolChange): number {
   return ToolChangeSchema.parse(change).timeoutMs;
 }
 
-/** The adapter writes back by entry id, and only a changed text or output, or a dropped entry. */
+/** The adapter writes back by entry id: a changed text or output, or reasoning dropped oldest first. */
 function writtenBack(before: ModelRequest, after: ModelRequest): ModelRequest {
+  const kept = new Map<string, ContextEntry>();
   let from = 0;
   for (const entry of after.entries) {
-    const at = before.entries.findIndex((kept, i) => i >= from && kept.id === entry.id);
-    const kept = before.entries[at];
-    if (!kept || !sameShape(kept, entry)) {
+    const at = before.entries.findIndex((held, i) => i >= from && held.id === entry.id);
+    const held = before.entries[at];
+    if (!held || !sameShape(held, entry)) {
       throw new Error(
         `fake host: an onContext handler added, moved or reshaped entry "${entry.id}"`
       );
     }
+    kept.set(held.id, entry);
     from = at + 1;
   }
+  let reasoningKept = false;
+  for (const held of before.entries) {
+    const entry = kept.get(held.id);
+    if (!entry) {
+      dropped(held, reasoningKept);
+    } else if (held.kind === "reasoning") {
+      if (entry.kind === "reasoning" && entry.text !== held.text) {
+        throw new Error(`fake host: an onContext handler changed reasoning entry "${held.id}"`);
+      }
+      reasoningKept = true;
+    }
+  }
   return after;
+}
+
+function dropped(entry: ContextEntry, reasoningKept: boolean): void {
+  if (entry.kind !== "reasoning") {
+    throw new Error(
+      `fake host: an onContext handler dropped ${entry.kind} entry "${entry.id}": only reasoning can go`
+    );
+  }
+  if (reasoningKept) {
+    throw new Error(
+      `fake host: an onContext handler dropped reasoning entry "${entry.id}" but kept older reasoning`
+    );
+  }
 }
 
 function sameShape(a: ContextEntry, b: ContextEntry): boolean {
