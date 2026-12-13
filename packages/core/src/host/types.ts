@@ -64,6 +64,14 @@ export const IdleSchema = z.object({
 });
 export type Idle = z.infer<typeof IdleSchema>;
 
+/**
+ * What a tool does, read from the host's tool name by the adapter's one map. A `read` call only reads
+ * or searches, so repeating it brings its output back.
+ */
+export const ToolKindSchema = z.enum(["shell", "edit", "read", "other"]);
+export type ToolKind = z.infer<typeof ToolKindSchema>;
+const KIND = ToolKindSchema.enum;
+
 const ToolCallBase = z.object({
   /** The same in `onToolBefore` and `onToolAfter` for one call, and unique within its session. */
   id: HostId,
@@ -76,17 +84,18 @@ const ToolCallBase = z.object({
 
 export const ToolCallSchema = z.discriminatedUnion("kind", [
   ToolCallBase.extend({
-    kind: z.literal("shell"),
+    kind: z.literal(KIND.shell),
     command: z.string(),
     /** Absolute: where the command runs, which the call may set apart from the session's directory. */
     cwd: z.string().min(1),
   }),
   ToolCallBase.extend({
-    kind: z.literal("edit"),
+    kind: z.literal(KIND.edit),
     /** Absolute. */
     paths: z.array(z.string().min(1)),
   }),
-  ToolCallBase.extend({ kind: z.literal("other") }),
+  ToolCallBase.extend({ kind: z.literal(KIND.read) }),
+  ToolCallBase.extend({ kind: z.literal(KIND.other) }),
 ]);
 export type ToolCall = z.infer<typeof ToolCallSchema>;
 
@@ -117,8 +126,12 @@ export type ToolChange = z.infer<typeof ToolChangeSchema>;
 const EntryBase = z.object({
   /** The adapter's handle for writing the entry back. */
   id: z.string().min(1),
-  /** How many user messages the session holds up to and including this entry. */
-  turn: z.number().int().nonnegative(),
+  /**
+   * How many model responses the request holds up to this entry: a tool output counts the response
+   * that called it, and a user entry the responses before it. One prompt can run hundreds of steps,
+   * so age is counted in steps, not prompts (#7).
+   */
+  step: z.number().int().nonnegative(),
 });
 
 export const ContextEntrySchema = z.discriminatedUnion("kind", [
@@ -128,6 +141,8 @@ export const ContextEntrySchema = z.discriminatedUnion("kind", [
     kind: z.literal("tool"),
     /** The `ToolCall.id` this output answers. */
     callId: HostId,
+    /** The `ToolCall.kind` of that call. */
+    callKind: ToolKindSchema,
     tool: z.string().min(1),
     output: z.string(),
   }),
@@ -136,11 +151,12 @@ export const ContextEntrySchema = z.discriminatedUnion("kind", [
 export type ContextEntry = z.infer<typeof ContextEntrySchema>;
 
 /**
- * One model request, oldest entry first, ending on the user's prompt or a tool output. A handler
- * may change a user, assistant or tool entry's text or output, and drop reasoning entries, oldest
- * first; the adapter writes that back, and host parts it did not translate stay as they were.
- * Reasoning is signed by the provider, so it is never changed. Recent Claude models also reject a
- * reasoning entry once an entry before it has changed since it was written, so drop it then (#7).
+ * One model request, oldest entry first. It ends on the user's prompt or a tool output, except the
+ * request an agent's step limit forces, which ends on the host's own text, with tools withdrawn.
+ * A handler may replace a tool entry's output and drop reasoning entries, oldest first; the adapter
+ * writes that back, and leaves everything else as the host built it. A reasoning entry is signed by
+ * the provider, and recent Claude models bind it to every entry before it, so once an output before
+ * it changes, the entry has to go (#7).
  */
 export const ModelRequestSchema = z.object({
   session: SessionRefSchema,

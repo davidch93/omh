@@ -241,10 +241,18 @@ describe("inbound hooks", () => {
     const request: ModelRequest = {
       session,
       entries: [
-        { id: "e1", turn: 1, kind: "user", text: "fix it" },
-        { id: "e2", turn: 1, kind: "reasoning", text: "thinking" },
-        { id: "e3", turn: 1, kind: "tool", callId: "call-1", tool: "shell", output: "long output" },
-        { id: "e4", turn: 2, kind: "user", text: "and now?" },
+        { id: "e1", step: 0, kind: "user", text: "fix it" },
+        { id: "e2", step: 1, kind: "reasoning", text: "thinking" },
+        {
+          id: "e3",
+          step: 1,
+          kind: "tool",
+          callId: "call-1",
+          callKind: "read",
+          tool: "read",
+          output: "long output",
+        },
+        { id: "e4", step: 1, kind: "user", text: "and now?" },
       ],
     };
 
@@ -257,30 +265,32 @@ describe("inbound hooks", () => {
     await host.onContext((r) => ({
       ...r,
       entries: r.entries.map((entry) =>
-        entry.kind === "tool" ? { ...entry, output: `[masked, turn ${entry.turn}]` } : entry
+        entry.kind === "tool" ? { ...entry, output: `[masked, step ${entry.step}]` } : entry
       ),
     }));
 
     expect(driver.emitContext(request).entries).toEqual([
-      { id: "e1", turn: 1, kind: "user", text: "fix it" },
+      { id: "e1", step: 0, kind: "user", text: "fix it" },
       {
         id: "e3",
-        turn: 1,
+        step: 1,
         kind: "tool",
         callId: "call-1",
-        tool: "shell",
-        output: "[masked, turn 1]",
+        callKind: "read",
+        tool: "read",
+        output: "[masked, step 1]",
       },
-      { id: "e4", turn: 2, kind: "user", text: "and now?" },
+      { id: "e4", step: 1, kind: "user", text: "and now?" },
     ]);
   });
 
-  const user = { id: "e1", turn: 1, kind: "user", text: "fix it" } satisfies ContextEntry;
+  const user = { id: "e1", step: 0, kind: "user", text: "fix it" } satisfies ContextEntry;
   const tool = {
     id: "e2",
-    turn: 1,
+    step: 1,
     kind: "tool",
     callId: "call-1",
+    callKind: "shell",
     tool: "shell",
     output: "long output",
   } satisfies ContextEntry;
@@ -288,6 +298,8 @@ describe("inbound hooks", () => {
     "adds an entry": (entries) => [...entries, { ...user, id: "e3", text: "[2 outputs masked]" }],
     "moves an entry": () => [tool, user],
     "points a tool entry at another call": () => [user, { ...tool, callId: "call-2" }],
+    "gives a tool entry another kind of call": () => [user, { ...tool, callKind: "read" }],
+    "moves an entry to another step": () => [user, { ...tool, step: 2 }],
   };
 
   test.each(Object.entries(rewrites))(
@@ -303,13 +315,29 @@ describe("inbound hooks", () => {
   );
 
   const history: ContextEntry[] = [
-    { id: "u1", turn: 1, kind: "user", text: "fix it" },
-    { id: "r1", turn: 1, kind: "reasoning", text: "read the test first" },
-    { id: "t1", turn: 1, kind: "tool", callId: "call-1", tool: "shell", output: "1 fail" },
-    { id: "a1", turn: 1, kind: "assistant", text: "fixed" },
-    { id: "u2", turn: 2, kind: "user", text: "and now?" },
-    { id: "r2", turn: 2, kind: "reasoning", text: "run it again" },
-    { id: "t2", turn: 2, kind: "tool", callId: "call-2", tool: "shell", output: "0 fail" },
+    { id: "u1", step: 0, kind: "user", text: "fix it" },
+    { id: "r1", step: 1, kind: "reasoning", text: "read the test first" },
+    {
+      id: "t1",
+      step: 1,
+      kind: "tool",
+      callId: "call-1",
+      callKind: "shell",
+      tool: "shell",
+      output: "1 fail",
+    },
+    { id: "a1", step: 2, kind: "assistant", text: "fixed" },
+    { id: "u2", step: 2, kind: "user", text: "and now?" },
+    { id: "r2", step: 3, kind: "reasoning", text: "run it again" },
+    {
+      id: "t2",
+      step: 3,
+      kind: "tool",
+      callId: "call-2",
+      callKind: "shell",
+      tool: "shell",
+      output: "0 fail",
+    },
   ];
   const without =
     (...ids: string[]) =>
@@ -323,6 +351,14 @@ describe("inbound hooks", () => {
     "changes reasoning": [
       (entries) => entries.map((e) => (e.kind === "reasoning" ? { ...e, text: "[cut]" } : e)),
       'changed reasoning entry "r1"',
+    ],
+    "changes a user message": [
+      (entries) => entries.map((e) => (e.id === "u1" ? { ...e, text: "[cut]" } : e)),
+      'changed user entry "u1": only a tool output can change',
+    ],
+    "changes the agent's reply": [
+      (entries) => entries.map((e) => (e.id === "a1" ? { ...e, text: "[cut]" } : e)),
+      'changed assistant entry "a1"',
     ],
   };
 
@@ -341,7 +377,7 @@ describe("inbound hooks", () => {
     await host.onContext((request) => ({
       ...request,
       entries: request.entries
-        .filter((entry) => entry.kind !== "reasoning" || entry.turn > 1)
+        .filter((entry) => entry.kind !== "reasoning" || entry.step > 1)
         .map((entry) => (entry.kind === "tool" ? { ...entry, output: "[masked]" } : entry)),
     }));
 

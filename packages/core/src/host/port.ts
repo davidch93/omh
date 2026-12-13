@@ -78,12 +78,15 @@ export interface HostPort {
   onIdle(fn: (idle: Idle, signal: AbortSignal) => Promise<void>): Promise<Release>;
   /**
    * Runs on every model request, the mid-run ones that end on a tool output included. The host
-   * keeps its history as it was, so `fn` stays pure and deterministic, or the prompt cache breaks.
+   * keeps its history as it was, so `fn` reapplies its change each time, and the same history must
+   * give the same result: a change to an earlier entry breaks the prompt cache from there, and the
+   * reasoning after it.
    */
   onContext(fn: (request: ModelRequest) => ModelRequest): Promise<Release>;
   /**
    * Runs before the host asks for the summary, once per attempt, and the summary runs either way.
-   * An entry pinned here reaches the agent right after the summary.
+   * An entry pinned here reaches the agent right after the summary, as an update to the text the
+   * agent read last, which the compaction keeps in the system prompt.
    */
   onCompaction(fn: (session: SessionRef) => Promise<void>): Promise<Release>;
   /**
@@ -108,13 +111,13 @@ export interface HostPort {
   postNotice(session: SessionRef, notice: Notice): Promise<void>;
   /**
    * Replaces the entry already under `key`, if any. The agent reads the change at its next step,
-   * after its history, which keeps the old text until a compaction. The same text again does
-   * nothing.
+   * after its history, which keeps the old text until a compaction; the compaction moves the text
+   * the agent read last into the system prompt. The same text again does nothing.
    */
   setPinned(session: SessionRef, key: PinKey, text: string): Promise<void>;
   /**
    * Removes the entry under `key`, so a finished quest's plan or card stops applying. The agent
-   * reads that at its next step, and a compaction drops the old text from its history.
+   * reads that at its next step, and a compaction after that drops the old text.
    */
   clearPinned(session: SessionRef, key: PinKey): Promise<void>;
   ask(session: SessionRef, question: Question, options: { signal: AbortSignal }): Promise<Answer>;

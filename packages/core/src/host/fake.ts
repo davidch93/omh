@@ -88,8 +88,8 @@ export interface FakeDriver {
   emitIdle(idle: Idle, signal?: AbortSignal): Promise<void>;
   /**
    * Each handler gets the previous one's result. One that writes back what `ModelRequest` forbids
-   * throws: an entry added, moved or reshaped, reasoning changed, or anything dropped but
-   * reasoning, oldest first.
+   * throws: an entry added, moved or reshaped, any text changed but a tool's output, or anything
+   * dropped but reasoning, oldest first.
    */
   emitContext(request: ModelRequest): ModelRequest;
   emitCompaction(session: SessionRef): Promise<void>;
@@ -332,7 +332,7 @@ function timeoutOf(call: ToolCall, change: ToolChange): number {
   return ToolChangeSchema.parse(change).timeoutMs;
 }
 
-/** The adapter writes back by entry id: a changed text or output, or reasoning dropped oldest first. */
+/** The adapter writes back by entry id: a tool entry's new output, or reasoning dropped oldest first. */
 function writtenBack(before: ModelRequest, after: ModelRequest): ModelRequest {
   const kept = new Map<string, ContextEntry>();
   let from = 0;
@@ -352,11 +352,13 @@ function writtenBack(before: ModelRequest, after: ModelRequest): ModelRequest {
     const entry = kept.get(held.id);
     if (!entry) {
       dropped(held, reasoningKept);
-    } else if (held.kind === "reasoning") {
-      if (entry.kind === "reasoning" && entry.text !== held.text) {
-        throw new Error(`fake host: an onContext handler changed reasoning entry "${held.id}"`);
-      }
-      reasoningKept = true;
+      continue;
+    }
+    if (held.kind === "reasoning") reasoningKept = true;
+    if (held.kind !== "tool" && "text" in entry && entry.text !== held.text) {
+      throw new Error(
+        `fake host: an onContext handler changed ${held.kind} entry "${held.id}": only a tool output can change`
+      );
     }
   }
   return after;
@@ -377,9 +379,11 @@ function dropped(entry: ContextEntry, reasoningKept: boolean): void {
 
 function sameShape(a: ContextEntry, b: ContextEntry): boolean {
   if (a.kind === "tool" && b.kind === "tool") {
-    return a.turn === b.turn && a.callId === b.callId && a.tool === b.tool;
+    return (
+      a.step === b.step && a.callId === b.callId && a.callKind === b.callKind && a.tool === b.tool
+    );
   }
-  return a.kind === b.kind && a.turn === b.turn;
+  return a.kind === b.kind && a.step === b.step;
 }
 
 /** Settles with `work`, or with `ABORTED` once `signal` aborts, whichever comes first. */
