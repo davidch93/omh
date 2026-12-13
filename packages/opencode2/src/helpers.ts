@@ -19,18 +19,41 @@ export interface SubmitTool {
   input: Record<string, unknown>;
 }
 
-interface Live {
+export interface Live {
   submit: SubmitTool;
   /** Parses a submit: accepted, or the issues to show the helper and whether that was its last. */
   take(input: unknown): { kind: "accepted" } | { kind: "refused"; issues: string; spent: boolean };
 }
 
-export interface Helpers {
-  create<T>(options: HelperOptions<T>): Promise<HelperResult<T>>;
+/**
+ * The helpers alive now, by session. `createHelpers` adds and removes them; the hooks read them, to
+ * show `submit` and to refuse a background shell.
+ */
+export interface LiveHelpers {
   /** The `submit` tool a live helper's session sees; no other session sees one. */
   submitFor(session: string): SubmitTool | undefined;
   isLive(session: string): boolean;
+  get(session: string): Live | undefined;
+  add(session: string, helper: Live): void;
+  delete(session: string): void;
 }
+
+export function createLiveHelpers(): LiveHelpers {
+  const live = new Map<string, Live>();
+  return {
+    submitFor: (session) => live.get(session)?.submit,
+    isLive: (session) => live.has(session),
+    get: (session) => live.get(session),
+    add: (session, helper) => {
+      live.set(session, helper);
+    },
+    delete: (session) => {
+      live.delete(session);
+    },
+  };
+}
+
+export type CreateHelper = <T>(options: HelperOptions<T>) => Promise<HelperResult<T>>;
 
 /** The longest delay a timer takes; a longer one would fire at once. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -38,14 +61,15 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 export function createHelpers(
   host: Host,
   deps: {
+    live: LiveHelpers;
     sessions: Pick<Sessions, "rememberHelper">;
     listen: (listener: Listener) => Promise<Release>;
     /** The hooks a helper needs while it lives: `context` for its `submit`, `execute.before`. */
     holdHooks: () => Promise<Release>;
     log: Log;
   }
-): Helpers {
-  const live = new Map<string, Live>();
+): CreateHelper {
+  const { live } = deps;
 
   const holdTool = shared(async () => {
     const registration = await host.tool.transform((editor) =>
@@ -97,7 +121,7 @@ export function createHelpers(
       });
       session = created.id;
       deps.sessions.rememberHelper(session, options.parent.id);
-      live.set(session, liveHelper(options, ready.input, run.settle));
+      live.add(session, liveHelper(options, ready.input, run.settle));
       await host.session.prompt({ sessionID: session, text: options.prompt });
     } catch (error) {
       run.settle({ kind: "failed", reason: describe(error) });
@@ -111,11 +135,7 @@ export function createHelpers(
     }
   };
 
-  return {
-    create,
-    submitFor: (session) => live.get(session)?.submit,
-    isLive: (session) => live.has(session),
-  };
+  return create;
 }
 
 /** What the host needs from the options before a session exists, or why it cannot have it. */
