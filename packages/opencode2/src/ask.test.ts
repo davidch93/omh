@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Answer, Question } from "@omh/core";
-import { replyForm, type Stub, stubHost } from "./testing";
+import { createAsk } from "./ask";
+import { createEvents } from "./events";
+import { createStub, replyForm, type Stub, stubHost } from "./testing";
 
 const question: Question = {
   text: "Ship without the check?",
@@ -74,6 +76,21 @@ test("a signal already aborted asks nothing", async () => {
   const answer: Answer = await host.ask({ id: "ses_1" }, question, { signal: controller.signal });
   expect(answer).toEqual({ kind: "dismissed" });
   expect(stub.calls).toEqual([]);
+});
+
+test("a signal that aborts while the answer's listener is added asks nothing", async () => {
+  const stub = createStub();
+  const listen = createEvents(stub.context, () => {});
+  const controller = new AbortController();
+  const ask = createAsk(stub.context.session.form, async (listener) => {
+    const release = await listen(listener);
+    controller.abort();
+    return release;
+  });
+  const answer = await ask({ id: "ses_1" }, question, { signal: controller.signal });
+  expect(answer).toEqual({ kind: "dismissed" });
+  expect(stub.calls).toEqual([]);
+  expect(stub.live()).toEqual({});
 });
 
 test("an answer given before the stream saw the form still counts", async () => {

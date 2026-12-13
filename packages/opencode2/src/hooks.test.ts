@@ -158,6 +158,27 @@ describe("tool calls before they run", () => {
     expect(signals[0]?.aborted).toBe(true);
   });
 
+  test("an interrupt while the call is read still aborts the signal", async () => {
+    const { stub, host } = stubHost({ sessions });
+    const get = stub.context.session.get;
+    (stub.context.session as { get: unknown }).get = async (input: { sessionID: string }) => {
+      stub.emit({
+        type: "session.execution.interrupted",
+        data: { sessionID: "ses_1", reason: "user" },
+      });
+      await stub.settle();
+      return get(input);
+    };
+    const signals: AbortSignal[] = [];
+    await host.onToolBefore(async (_, signal) => {
+      signals.push(signal);
+      await aborted(signal);
+      return undefined;
+    });
+    await stub.fire("tool:execute.before", before({ command: "ls" }));
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
   test("a shell gets the longest timeout a handler asked for, when that is longer", async () => {
     const { stub, host, lines } = stubHost({ sessions });
     await host.onToolBefore(async () => ({ timeoutMs: 300_000 }));
