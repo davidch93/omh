@@ -3,12 +3,22 @@ import { gitRepo, tempDir } from "@omh/core/testing";
 import manifest from "../package.json";
 import plugin from "./index";
 import { createStub } from "./testing";
+import { hostRefusal } from "./version";
 
 test("the plugin is omh, built against the one OpenCode version it supports", () => {
   expect(plugin.id).toBe("omh");
   // Types only: the host provides the package at run time.
   expect(manifest.devDependencies["@opencode/plugin"]).toBe("2.5.1");
   expect(manifest.dependencies).not.toHaveProperty("@opencode/plugin");
+});
+
+test("on an OpenCode outside the supported range setup fails before it registers anything", async () => {
+  await using repo = await gitRepo();
+  const stub = createStub({ directory: repo.path, version: "2.6.0" });
+  const error = await plugin.setup(stub.context).catch((e: Error) => e);
+  expect((error as Error).message).toBe(hostRefusal("2.6.0") as string);
+  expect(stub.live()).toEqual({});
+  expect(stub.calls).toEqual([]);
 });
 
 test("setup starts OMH in the plugin's location, and its cleanup stops it", async () => {

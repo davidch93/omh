@@ -5,6 +5,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "engines": {
+    "opencode": ">=2.5.1 <2.6.0"
+  },
   "dependencies": {
     "@omh/core": "workspace:*",
     "zod": "^4.6.7"

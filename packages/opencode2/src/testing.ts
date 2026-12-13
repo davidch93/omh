@@ -60,6 +60,8 @@ export interface StubEvent {
 }
 
 export interface StubInit {
+  /** The release `app.version` reports: 2.5.1 unless a test says otherwise. */
+  version?: string;
   directory?: string;
   options?: unknown;
   sessions?: StubSession[];
@@ -185,6 +187,7 @@ export function createStub(init: StubInit = {}): Stub {
 
   const context = {
     id: "omh",
+    app: { name: "opencode", version: init.version ?? "2.5.1", channel: "latest" },
     options: init.options,
     location: { directory },
     session: {

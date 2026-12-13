@@ -2,7 +2,7 @@
 
 This guide checks that OpenCode 2.5.1 loads OMH from a local checkout and that the adapter sees a session's hooks. Run it after a change to `packages/opencode2`, and before a release.
 
-You need OpenCode 2.5.1 (`opencode --version` prints `opencode v2.5.1`), Bun, and this repo with `bun install` run. Try it in a throwaway git repo, not in a project you care about, since the model edits files there.
+You need OpenCode 2.5.1 or a later 2.5 release (`opencode --version` prints `opencode v2.5.1`), Bun, and this repo with `bun install` run. Try it in a throwaway git repo, not in a project you care about, since the model edits files there.
 
 ## 1. Point OpenCode at the checkout
 
@@ -24,7 +24,7 @@ OMH_DEBUG=1 opencode --standalone
 
 `--standalone` starts a private server that inherits `OMH_DEBUG`. Without it, the TUI connects to OpenCode's background service, which never sees the variable.
 
-`opencode plugin list` in the repo lists `omh`. OpenCode lists a plugin whose setup failed as failed, with its message: for invalid options, one line that names each wrong key.
+`opencode plugin list` in the repo lists `omh`. OpenCode lists a plugin whose setup failed as failed, with its message: for invalid options, one line that names each wrong key. On a release outside `engines.opencode` in `packages/opencode2/package.json`, the message names the supported range and the release it found, and sessions run without OMH.
 
 ## 3. Run one short session
 
