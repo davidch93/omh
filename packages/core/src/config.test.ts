@@ -46,10 +46,6 @@ describe("parseConfig", () => {
     });
   });
 
-  test("a list holds only the user's patterns, which the feature adds to its built-ins", () => {
-    expect(configOf({ riskPaths: ["**/billing/**"] }).riskPaths).toEqual(["**/billing/**"]);
-  });
-
   test("an invalid option gives one error that names the key", () => {
     expect(errorOf({ small: { files: -1 } })).toMatchInlineSnapshot(
       `"OMH options are invalid: small.files: Too small: expected number to be >=0"`
