@@ -20,8 +20,10 @@ flowchart LR
   verify{{"verify · check ∥ Critic, then join"}} -->|"green, plan steps left"| build
   verify -->|green| ready(["ready · you push"])
   verify -->|"red · ≤ 3 rounds, stops on no progress"| build
+  verify -->|"you interrupt"| build
   verify -.->|"cap spent · flag: escalate"| diagnose["diagnose · Critic, read-only"]
   diagnose -.->|"one more fix"| build
+  diagnose -.->|"you interrupt"| build
   verify -->|"still red"| ask(["ask you"])
   diagnose -.->|"diagnosis failed"| ask
   build -.->|"budget spent · flag: budget"| ask
@@ -43,8 +45,8 @@ All routing lives in one table, `graph/edges.ts` (#12), which the runtime, the t
 | ---------- | ------------------------------------------------------ | -------------------------------------------------------------- | ----------------------------------------------- |
 | `plan`     | agent: OpenCode's plan agent, which waits for the user | none                                                           | `approved`                                      |
 | `build`    | agent: the Conductor                                   | none                                                           | `idle`, `budget`                                |
-| `verify`   | code                                                   | runs the check and, when a review is due, the Critic, together | `joined`, `budget`                              |
-| `diagnose` | code                                                   | runs the Critic in diagnose mode                               | `joined`, `budget`                              |
+| `verify`   | code                                                   | runs the check and, when a review is due, the Critic, together | `joined`, `budget`, `interrupted`               |
+| `diagnose` | code                                                   | runs the Critic in diagnose mode                               | `joined`, `budget`, `interrupted`               |
 | `ready`    | human                                                  | none                                                           | `edited`, `shipped`                             |
 | `ask`      | human                                                  | none                                                           | `answered`                                      |
 | `done`     | human: the quest is over                               | none                                                           | none: the user's next prompt starts a new quest |
@@ -53,45 +55,50 @@ A review is due when the diff needs one, the plan is done (there is none, every 
 
 ### Events
 
-| Event      | Raised by                                                                                             |
-| ---------- | ----------------------------------------------------------------------------------------------------- |
-| `approved` | a user prompt to the Conductor while the quest is at `plan` (#15). The plan file is read first (#29). |
-| `idle`     | the host, when the Conductor stops (#15)                                                              |
-| `joined`   | the `verify` or `diagnose` effect, when it finishes (#21, #22)                                        |
-| `edited`   | an edit while the quest is at `ready`, or a stop after the tree changed since `ready` (#15)           |
-| `shipped`  | a push or PR command that exits 0 (#19)                                                               |
-| `answered` | the user's answer to a question from OMH (#15)                                                        |
-| `budget`   | the Time-Turner, at 100% of a limit (#26)                                                             |
+| Event         | Raised by                                                                                                                  |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `approved`    | a user prompt to the Conductor while the quest is at `plan` (#15). The plan file is read first (#29).                      |
+| `idle`        | the host, when the Conductor stops (#15)                                                                                   |
+| `joined`      | the `verify` or `diagnose` effect, when it finishes (#21, #22)                                                             |
+| `edited`      | an edit while the quest is at `ready`, or a stop after the tree changed since `ready` (#15)                                |
+| `shipped`     | a push or PR command that exits 0 (#19)                                                                                    |
+| `answered`    | the user's answer to a question from OMH, or their next prompt while it waits for one (#15)                                |
+| `interrupted` | the user, by interrupting the run while OMH verifies or diagnoses at a stop, or a restart that finds the quest there (#15) |
+| `budget`      | the Time-Turner, at 100% of a limit (#26)                                                                                  |
 
 ### Edges
 
 Within one node and event, the first edge whose flag is on and whose edge guard passes wins. With no match the quest stays where it is, so a second `idle` that arrives while `verify` runs does nothing.
 
-| From       | On         | Edge guard                                        | To         | Flag or bound   | Effects                          |
-| ---------- | ---------- | ------------------------------------------------- | ---------- | --------------- | -------------------------------- |
-| `plan`     | `approved` |                                                   | `build`    |                 | pin the plan, if one was written |
-| `build`    | `budget`   |                                                   | `ask`      | flag `budget`   | ask about the budget             |
-| `build`    | `idle`     | tree changed, nothing pending, no `/goal` running | `verify`   |                 |                                  |
-| `build`    | `idle`     | tree unchanged, nothing pending                   | `done`     |                 |                                  |
-| `verify`   | `budget`   |                                                   | `ask`      | flag `budget`   | ask about the budget             |
-| `verify`   | `joined`   | green, plan steps left                            | `build`    | bound: steps    | notice `step`                    |
-| `verify`   | `joined`   | green                                             | `ready`    |                 | notice `green`                   |
-| `verify`   | `joined`   | red, rounds left, progress made                   | `build`    | bound: fix      | notice `red`                     |
-| `verify`   | `joined`   | not yet diagnosed                                 | `diagnose` | flag `escalate` | notice `diagnosing`              |
-| `verify`   | `joined`   |                                                   | `ask`      |                 | ask about the failure            |
-| `diagnose` | `budget`   |                                                   | `ask`      | flag `budget`   | ask about the budget             |
-| `diagnose` | `joined`   | the diagnosis failed                              | `ask`      |                 | ask about the failure            |
-| `diagnose` | `joined`   |                                                   | `build`    | bound: diagnose | notice `diagnosis`               |
-| `ready`    | `edited`   |                                                   | `build`    |                 |                                  |
-| `ready`    | `shipped`  |                                                   | `done`     |                 |                                  |
-| `ask`      | `answered` | the user chose to stop                            | `done`     |                 |                                  |
-| `ask`      | `answered` |                                                   | `build`    |                 |                                  |
+| From       | On            | Edge guard                                        | To         | Flag or bound   | Effects                          |
+| ---------- | ------------- | ------------------------------------------------- | ---------- | --------------- | -------------------------------- |
+| `plan`     | `approved`    |                                                   | `build`    |                 | pin the plan, if one was written |
+| `build`    | `budget`      |                                                   | `ask`      | flag `budget`   | ask about the budget             |
+| `build`    | `idle`        | tree changed, nothing pending, no `/goal` running | `verify`   |                 |                                  |
+| `build`    | `idle`        | tree unchanged, nothing pending                   | `done`     |                 |                                  |
+| `verify`   | `budget`      |                                                   | `ask`      | flag `budget`   | ask about the budget             |
+| `verify`   | `interrupted` |                                                   | `build`    | bound: the user |                                  |
+| `verify`   | `joined`      | green, plan steps left                            | `build`    | bound: steps    | notice `step`                    |
+| `verify`   | `joined`      | green                                             | `ready`    |                 | notice `green`                   |
+| `verify`   | `joined`      | red, rounds left, progress made                   | `build`    | bound: fix      | notice `red`                     |
+| `verify`   | `joined`      | not yet diagnosed                                 | `diagnose` | flag `escalate` | notice `diagnosing`              |
+| `verify`   | `joined`      |                                                   | `ask`      |                 | ask about the failure            |
+| `diagnose` | `budget`      |                                                   | `ask`      | flag `budget`   | ask about the budget             |
+| `diagnose` | `interrupted` |                                                   | `build`    | bound: the user |                                  |
+| `diagnose` | `joined`      | the diagnosis failed                              | `ask`      |                 | ask about the failure            |
+| `diagnose` | `joined`      |                                                   | `build`    | bound: diagnose | notice `diagnosis`               |
+| `ready`    | `edited`      |                                                   | `build`    |                 |                                  |
+| `ready`    | `shipped`     |                                                   | `done`     |                 |                                  |
+| `ask`      | `answered`    | the user chose to stop                            | `done`     |                 |                                  |
+| `ask`      | `answered`    |                                                   | `build`    |                 |                                  |
 
 Green means the check did not fail and the Critic asked for no fix. So a project with no check, or a Critic that ended in `error`, still counts as green, and the ship guard asks the user before such a push (#19).
 
-`idle` fires at every stop, including a turn that ends on a question and one that leaves a background job running, such as a Scout, whose end wakes the Conductor again. So `build` leaves on `idle` only when nothing is pending: no question or form is open and no background job runs. Otherwise a quest could end at `done`, or run the Critic, before the Conductor has read its Scouts. `build → verify` also waits while a `/goal` runs, and the Conductor's prompt asks it to use the question tool rather than end a turn with a question: the tool holds the turn open, while a question in plain text stops like finished work (#6, #23).
+`idle` fires at every stop, including a turn that ends on a question and one that leaves a background job running, such as a Scout, whose end wakes the Conductor again. So `build` leaves on `idle` only when nothing is pending: no question or form is open and no report is still to come, from a Scout or another job. Otherwise a quest could end at `done`, or run the Critic, before the Conductor has read its Scouts. A shell the Conductor left running does not count, because a dev server never ends and would hold `build` for good. `build → verify` also waits while a `/goal` runs, and the Conductor's prompt asks it to use the question tool rather than end a turn with a question: the tool holds the turn open, while a question in plain text stops like finished work (#6, #23).
 
-#13 checks the table in CI: every node is reachable, `done` is reachable from every node, `verify` and `diagnose` always leave, every edge from a code node back to `build` is bounded, and the human nodes never move on `idle`. All of it must also hold with each flag off, and with every flag off.
+OMH does a stop's work inside the stop. The idle hook holds the Conductor's run open while `verify` runs, and a status notice tells the user which tree OMH is verifying. The result's notice then continues the same run. If the user interrupts, OMH drops that work and posts nothing, and `interrupted` takes the quest back to `build`, so the next stop verifies the tree as it is then. A restart that finds the quest at `verify` or `diagnose` does the same, so no work runs detached from a stop and OMH never starts a run on its own (#6, #15).
+
+#13 checks the table in CI: every node is reachable, `done` is reachable from every node, `verify` and `diagnose` always leave, every edge from a code node back to `build` is bounded, by a counter or by the user's interrupt, and the human nodes never move on `idle`. All of it must also hold with each flag off, and with every flag off.
 
 ## 3. Components
 
@@ -194,4 +201,4 @@ These hold for every change. [`AGENTS.md`](../../AGENTS.md) lists them as instru
 
 5. **Every loop has a cap and an exit. Every optional edge has a flag, and the graph stays well-formed with any flag off.**
 
-   Why: unbounded loops and dead ends are the classic state-machine bugs, and switching off a flag, for the bench or by the user, must not strand a quest. The caps are the fix rounds, the one diagnosis, `plan.maxStopsPerStep`, `review.maxPerQuest` and the budget. `graph/validate.ts` checks the rules in section 2 with each flag off, and with every flag off (#13).
+   Why: unbounded loops and dead ends are the classic state-machine bugs, and switching off a flag, for the bench or by the user, must not strand a quest. The caps are the fix rounds, the one diagnosis, `plan.maxStopsPerStep`, `review.maxPerQuest` and the budget. An `interrupted` edge needs the user's interrupt each time, and no edge guard waits on a job that may never end, such as a dev server (#6). `graph/validate.ts` checks the rules in section 2 with each flag off, and with every flag off (#13).
