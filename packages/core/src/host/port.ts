@@ -31,19 +31,19 @@ import type {
  * | `onUserPrompt`    | the `prompt` hook, plus the session's agent, read at that moment (#6)     |
  * | `onToolBefore`    | tool `execute.before`, awaited: a throw refuses, an input edit runs (#5)  |
  * | `onToolAfter`     | tool `execute.after`: a shell result carries its exit code and time (#5)  |
- * | `onIdle`          | `experimental.idle`, awaited without a timeout (#6)                       |
+ * | `onIdle`          | `experimental.idle`, awaited without a timeout, + its reply (#6, #8)      |
  * | `onContext`       | the `context` hook, which changes a request's messages                    |
  * | `onCompaction`    | the `compaction` hook                                                     |
  * | `onUsage`         | `session.usage.updated` events, which carry the session's totals (#7)     |
  * | `registerCommand` | a plugin command: #9 confirms how a plugin adds one and shows its reply   |
- * | `registerAgent`   | a plugin agent: #8 confirms how a plugin adds one                         |
- * | `transformAgent`  | `agent.transform`                                                         |
+ * | `registerAgent`   | `agent.transform`: an `internal` agent is a hidden primary one (#8)       |
+ * | `transformAgent`  | `agent.transform`: `name` shows only on a subagent's report line (#8)     |
  * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6)   |
  * | `setPinned`       | keyed instruction entries, which survive compaction and revert            |
  * | `clearPinned`     | keyed instruction entries: #7 confirms removal, else the entry is emptied |
  * | `ask`             | the `question` tool, built on forms, or `session.form` in plugin context  |
  * | `interrupt`       | `session.interrupt`                                                       |
- * | `createHelper`    | `session.create({ parentID, agent, model, permissions })` + `submit` tool |
+ * | `createHelper`    | `session.create` without `parentID`, + a `submit` tool, then removal (#8) |
  * | `exec`            | none: the adapter runs the command through `run` in `proc.ts`             |
  * | `hasOpenQuestion` | `session.form.list`: the `question` tool is built on forms (#6)           |
  * | `activeGoal`      | the goal plugin's `get` RPC: OMH reads `/goal` and never sets it (#6)     |

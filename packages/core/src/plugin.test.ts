@@ -266,8 +266,8 @@ test("a registration the host refuses fails the start, which releases what was h
     name: "twice",
     register: async ({ host }) => {
       await host.onIdle(async () => {});
-      await host.registerAgent({ id: AGENT.critic, mode: "subagent" });
-      await host.registerAgent({ id: AGENT.critic, mode: "subagent" });
+      await host.registerAgent({ id: AGENT.critic, mode: "internal" });
+      await host.registerAgent({ id: AGENT.critic, mode: "internal" });
     },
   };
 

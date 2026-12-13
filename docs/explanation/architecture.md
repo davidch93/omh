@@ -185,7 +185,7 @@ These hold for every change. [`AGENTS.md`](../../AGENTS.md) lists them as instru
 
 1. **Only the Conductor edits the project.** The plan agent writes only its plan file. Every helper is read-only through host permissions, or through a code check on helper sessions where permissions fall short (#8, #20), never through its prompt.
 
-   Why: one writer means no merges and no conflicting edits, which is what makes fanning out reads safe. A prompt asks, and a permission holds. #20 asserts the Critic's permissions on the fake host's call log.
+   Why: one writer means no merges and no conflicting edits, which is what makes fanning out reads safe. A prompt asks, and a permission holds. #20 asserts the Critic's permissions on the fake host's call log. Permissions fall short where OMH does not create the session: a project's rules beat an agent's, and the host's `explore` and `plan` agents allow any shell. So OMH narrows both agents and also checks their shell calls in code (#23, #29).
 
 2. **The Conductor gets no OMH tools and no rule prose.** Anything that must hold every time is code: an edge, an edge guard, or a hook such as the ship guard.
 

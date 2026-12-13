@@ -41,9 +41,16 @@ export type UserPrompt = z.infer<typeof UserPromptSchema>;
 
 const Count = z.number().int().nonnegative();
 
-/** A session stopped, possibly with jobs still running. Each job's end wakes the session again. */
+/**
+ * A session stopped, possibly with jobs still running. Each job's end wakes the session again. A
+ * Scout's stop comes here too, its session carrying `parentID`, and `reply` is its findings.
+ */
 export const IdleSchema = z.object({
   session: SessionRefSchema,
+  /** The agent the session runs, which may be one OMH does not name. */
+  agent: z.string().min(1),
+  /** The agent's last message, its text parts joined. Empty when it had none. */
+  reply: z.string(),
   background: z.object({
     /**
      * Jobs whose end brings this session a report it has not read: its Scouts and other subagents, a
@@ -75,6 +82,8 @@ export const ToolCallSchema = z.discriminatedUnion("kind", [
     command: z.string(),
     /** Absolute: where the command runs, which the call may set apart from the session's directory. */
     cwd: z.string().min(1),
+    /** The agent sent the command to the background: the call returns at once, with no exit code. */
+    background: z.boolean(),
   }),
   ToolCallBase.extend({
     kind: z.literal("edit"),
@@ -189,19 +198,33 @@ export const PIN = { plan: "omh.plan", card: "omh.card" } as const;
 export const PinKeySchema = z.enum(PIN);
 export type PinKey = z.infer<typeof PinKeySchema>;
 
-/** A shell allowlist names commands by their first words, such as `git log`, and denies the rest. */
+/**
+ * A shell allowlist names commands by their first words, such as `git log`, and denies the rest. A
+ * line runs only when each command in it is allowed, and none may redirect its output to a file.
+ * A `deny` pattern refuses a command that `allow` names, `*` matching any text: `*--output*`.
+ */
 export const PermissionsSchema = z.object({
   edit: z.enum(["allow", "deny"]).optional(),
   shell: z
-    .union([z.enum(["allow", "deny"]), z.object({ allow: z.array(z.string().min(1)) })])
+    .union([
+      z.enum(["allow", "deny"]),
+      z.object({
+        allow: z.array(z.string().min(1)),
+        deny: z.array(z.string().min(1)).optional(),
+      }),
+    ])
     .optional(),
 });
 export type Permissions = z.infer<typeof PermissionsSchema>;
 
-/** A field left out keeps the host's value. `name` and `color` come from the cast in `@omh/assets`. */
+/**
+ * A field left out keeps the host's value. `name` and `color` come from the cast in `@omh/assets`.
+ * An `internal` agent is started only by `createHelper`: no picker lists it, and the subagent tool
+ * refuses it.
+ */
 export const AgentDefSchema = z.object({
   id: AgentIdSchema,
-  mode: z.enum(["primary", "subagent"]),
+  mode: z.enum(["primary", "subagent", "internal"]),
   prompt: z.string().optional(),
   model: z.string().min(1).optional(),
   name: z.string().min(1).optional(),
@@ -236,27 +259,40 @@ export interface ExecOptions {
   signal: AbortSignal;
 }
 
-/** A helper only reads (invariant 1). Both fields are required: one left out keeps the host's. */
+/**
+ * A helper only reads (invariant 1): besides reading, searching and `submit`, it may use only the
+ * shell these allow, and it may not send a command to the background. Both fields are required.
+ */
 export type HelperPermissions = Permissions & {
   edit: "deny";
-  shell: "deny" | { allow: string[] };
+  shell: "deny" | { allow: string[]; deny?: string[] };
 };
 
 export interface HelperOptions<T> {
+  /**
+   * The helper's session reports it as `parentID`, but the host never links the two: nothing the
+   * helper says or leaves running reaches the parent's context, its stops or its jobs.
+   */
   parent: SessionRef;
   agent: AgentId;
   /** The helper's first message. */
   prompt: string;
-  /** Left out, the helper runs on its parent's model. */
+  /** Left out, the helper runs on its agent's model, else on the user's default. */
   model?: string;
   permissions: HelperPermissions;
-  /** The one tool the helper answers through. The host returns a schema error to the helper. */
-  submit: { description: string; schema: z.ZodType<T> };
+  /**
+   * The one tool the helper answers through. The host returns each schema error to the helper but
+   * caps none, so the adapter ends the helper at `maxInvalid` refused submits.
+   */
+  submit: { description: string; schema: z.ZodType<T>; maxInvalid: number };
   timeoutMs: number;
   signal: AbortSignal;
 }
 
-/** `failed` is a helper that ended without a submit its schema accepts. */
+/**
+ * When the result comes, the helper's session is gone, with any job it left running. `failed` is a
+ * helper that ended without a submit its schema accepts, such as one whose model is unavailable.
+ */
 export type HelperResult<T> =
   | { kind: "submitted"; value: T }
   | { kind: "timedOut" }
