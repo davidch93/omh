@@ -1,0 +1,199 @@
+// One session's quest state: the graph's memory, saved at every transition by `runtime/store.ts`.
+import { z } from "zod";
+import { NodeSchema } from "./types";
+
+/** Bump it, with a migration in the store, when a saved state would no longer parse. */
+export const QUEST_VERSION = 1;
+
+/** The caps a writer keeps the state within: the store refuses to save a state past one. */
+export const QUEST_LIMITS = {
+  followUps: 5,
+  followUpChars: 1_000,
+  /** A receipt keeps the end of the check's output, where its summary is. */
+  tailChars: 4_096,
+  found: 10,
+  inputTokenSamples: 500,
+  guardDetailChars: 200,
+} as const;
+
+/**
+ * A new quest carries over this many receipts, the latest. Dropping an older one is safe: a tree
+ * with no receipt is checked again, so only a repeat run is lost, never a verdict.
+ */
+const CARRIED_RECEIPTS = 20;
+
+const Count = z.number().int().nonnegative();
+const Tree = z.string().min(1);
+const EpochMs = z.number().int().nonnegative();
+
+export const ReceiptSchema = z.object({
+  command: z.string().min(1),
+  /** `null` when OMH's own run timed out or a signal ended it, which fails like a non-zero exit. */
+  exit: z.number().int().nullable(),
+  /** Hashed after the run, so a check that fixes files records the fixed tree. */
+  tree: Tree,
+  tail: z.string().max(QUEST_LIMITS.tailChars),
+  /** As the host timed the run. */
+  ms: z.number().nonnegative(),
+  at: EpochMs,
+  by: z.enum(["agent", "omh"]),
+  /** The agent's `ToolCall.id`, so a hook that fires twice records one receipt. */
+  callId: z.string().min(1).optional(),
+});
+export type Receipt = z.infer<typeof ReceiptSchema>;
+
+export const GuardFlagSchema = z.object({
+  kind: z.enum([
+    "test-deleted",
+    "test-skipped",
+    "assertions-weakened",
+    "threshold-lowered",
+    "gate-edited",
+  ]),
+  path: z.string().min(1).optional(),
+  detail: z.string().max(QUEST_LIMITS.guardDetailChars),
+});
+export type GuardFlag = z.infer<typeof GuardFlagSchema>;
+
+export const DefectSchema = z.object({
+  path: z.string().min(1),
+  line: Count,
+  severity: z.enum(["blocking", "minor"]),
+  why: z.string().min(1).max(400),
+});
+export type Defect = z.infer<typeof DefectSchema>;
+
+export const ReviewSchema = z.object({
+  /** The tree the Critic read. */
+  tree: Tree,
+  /** Code derives it: `fix` when a defect blocks. An `error` review covers no tree. */
+  verdict: z.enum(["ship", "fix", "error"]),
+  defects: z.array(DefectSchema).max(20),
+});
+export type Review = z.infer<typeof ReviewSchema>;
+
+export const PlanSchema = z.object({
+  /** Absolute. */
+  file: z.string().min(1),
+  /** The file sits in the work tree, so every tree hash and diff leaves it out. */
+  inTree: z.boolean(),
+  /** A file with no step is no plan. */
+  steps: z
+    .array(z.object({ text: z.string().min(1), accept: z.string().optional(), done: z.boolean() }))
+    .min(1),
+  approved: z.boolean(),
+  /** `verify → build` step loops, which `plan.maxStopsPerStep` bounds when no step is ticked. */
+  stops: Count,
+});
+export type Plan = z.infer<typeof PlanSchema>;
+
+/** One session's usage as the host last reported it: running totals since the session opened. */
+const UsageTotalsSchema = z.object({
+  input: Count,
+  cacheRead: Count,
+  output: Count,
+  usd: z.number().nonnegative(),
+});
+
+export const QuestStateSchema = z.object({
+  v: z.literal(QUEST_VERSION),
+  session: z.string().min(1),
+  /** The session's first quest is 1. */
+  quest: z.number().int().positive(),
+  /** The quest's first prompt, verbatim. */
+  ask: z.string(),
+  followUps: z.array(z.string().max(QUEST_LIMITS.followUpChars)).max(QUEST_LIMITS.followUps),
+  /** Rises during a quest, never falls. */
+  depth: z.enum(["direct", "standard", "deep"]),
+  node: NodeSchema,
+  startTree: Tree,
+  /** The tree that went green on entering `ready`. */
+  readyTree: Tree.optional(),
+  plan: PlanSchema.optional(),
+  outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
+  receipts: z.array(ReceiptSchema),
+  guardFlags: z.array(GuardFlagSchema),
+  reviews: z.array(ReviewSchema),
+  /** Set by `/review`. */
+  forceReview: z.boolean(),
+  /** The plan nudge was shown. */
+  nudged: z.boolean(),
+  /** The escalation ladder of the current red streak. Every green resets it. */
+  attempts: z.object({ fix: Count, diagnosed: z.boolean(), lastFailure: z.string().optional() }),
+  /** One entry per Scout session, so a Scout's later stop replaces its own. */
+  found: z
+    .array(z.object({ session: z.string().min(1), text: z.string(), anchors: z.array(z.string()) }))
+    .max(QUEST_LIMITS.found),
+  budget: z.object({
+    /** Non-cached input plus output. Cache reads count only in USD. */
+    tokens: Count,
+    usd: z.number().nonnegative(),
+    ms: z.number().nonnegative(),
+    warned: z.boolean(),
+    extended: Count,
+    /** By session id, the totals already booked, so only the difference of a report is booked. */
+    seen: z.record(z.string().min(1), UsageTotalsSchema),
+  }),
+  stats: z.object({
+    startedAt: EpochMs,
+    toolCalls: Count,
+    editCalls: Count,
+    firstEditAt: EpochMs.optional(),
+    /** The context size of each model request, for the trace's p90. */
+    inputTokens: z.array(Count).max(QUEST_LIMITS.inputTokenSamples),
+  }),
+  /** The question OMH asked the user and still waits on. */
+  pending: z
+    .object({
+      kind: z.enum(["escalation", "budget", "unverified-ship", "unreviewed-ship"]),
+      question: z.string().min(1),
+    })
+    .optional(),
+});
+export type QuestState = z.infer<typeof QuestStateSchema>;
+
+export interface QuestStart {
+  ask: string;
+  /** The tree hash when the quest starts. */
+  tree: string;
+  /** `plan` when the first prompt goes to the plan agent. */
+  node: "plan" | "build";
+  /** Epoch ms, from the caller's clock. */
+  at: number;
+}
+
+export function firstQuest(session: string, start: QuestStart): QuestState {
+  return {
+    v: QUEST_VERSION,
+    session,
+    quest: 1,
+    ask: start.ask,
+    followUps: [],
+    depth: "direct",
+    node: start.node,
+    startTree: start.tree,
+    receipts: [],
+    guardFlags: [],
+    reviews: [],
+    forceReview: false,
+    nudged: false,
+    attempts: { fix: 0, diagnosed: false },
+    found: [],
+    budget: { tokens: 0, usd: 0, ms: 0, warned: false, extended: 0, seen: {} },
+    stats: { startedAt: start.at, toolCalls: 0, editCalls: 0, inputTokens: [] },
+  };
+}
+
+/**
+ * The session's next quest, fresh but for the receipts, which are keyed by tree and so still hold,
+ * and the usage already booked, since the host goes on reporting totals for the whole session.
+ */
+export function newQuest(prev: QuestState, start: QuestStart): QuestState {
+  const next = firstQuest(prev.session, start);
+  return {
+    ...next,
+    quest: prev.quest + 1,
+    receipts: prev.receipts.slice(-CARRIED_RECEIPTS),
+    budget: { ...next.budget, seen: prev.budget.seen },
+  };
+}
