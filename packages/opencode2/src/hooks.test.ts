@@ -242,6 +242,28 @@ describe("tool results", () => {
     expect(seen[0]?.[1]).toEqual({ exitCode: null, output: "code", ms: null });
   });
 
+  test("carry the call as it was before it ran, read once", async () => {
+    const { stub, host } = stubHost({ sessions });
+    const calls: ToolCall[][] = [[], []];
+    await host.onToolBefore(async (call) => {
+      calls[0]?.push(call);
+      return undefined;
+    });
+    await host.onToolAfter(async (call) => {
+      calls[1]?.push(call);
+    });
+    await stub.fire("tool:execute.before", before({ command: "ls", workdir: "src" }));
+    // A parallel call in the same step moves the session before this one ends.
+    stub.sessions.set("ses_1", stubSession("ses_1", { location: { directory: "/moved" } }));
+    await stub.fire(
+      "tool:execute.after",
+      after(shellOutput(0, "", 0), { input: { command: "ls" } })
+    );
+    expect(calls[1]).toEqual(calls[0] as ToolCall[]);
+    expect(calls[1]?.[0]).toMatchObject({ cwd: "/repo/src" });
+    expect(stub.callsOf("session.get")).toHaveLength(1);
+  });
+
   test("a result that fails its schema is dropped, and logged once for its type", async () => {
     const bad = after({ status: "completed", result: { output: { exitCode: "0" } } });
     const { seen, lines } = await results(bad, bad);
@@ -416,6 +438,17 @@ describe("usage", () => {
       { session: { id: "ses_1" }, input: 140, cacheRead: 300, output: 25, usd: 0.25 },
       { session: { id: "ses_1" }, input: 240, cacheRead: 300, output: 25, usd: 0.25 },
     ]);
+  });
+
+  test("read a session's parent once, since it never changes", async () => {
+    const { stub, host } = stubHost({ sessions });
+    await host.onUsage(async () => {});
+    await host.onContext((req) => req);
+    stub.emit(usage("ses_1", 100));
+    stub.emit(usage("ses_1", 200));
+    await stub.settle();
+    await stub.fire("session:context", { sessionID: "ses_1", messages: [], tools: {} });
+    expect(stub.callsOf("session.get")).toHaveLength(1);
   });
 
   test("only the sessions of this location count", async () => {

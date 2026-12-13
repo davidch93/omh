@@ -1,18 +1,18 @@
-// What OMH reads of a session, asked of the host when it is needed: the agent and the directory can
-// change at any time, so only a parent, which never changes, is kept.
+// What OMH reads of a session, asked of the host when it is needed: the agent, the directory and the
+// rules can change at any time, so only a session's ref, whose parent never changes, is kept.
 import type { SessionRef } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import type { Rule } from "./rules";
+import { remember } from "./shared";
 
 type Host = Pick<Plugin.Context, "session" | "agent" | "location">;
 
 /** OpenCode's own default when config names none (#6). */
 const DEFAULT_AGENT = "build";
 
-/** Bounds on what is kept per session: past one, the oldest is asked of the host again. */
-const PARENTS_KEPT = 1_024;
-const OWNERS_KEPT = 4_096;
+/** Sessions kept per map: past it, the oldest is asked of the host again. */
+const SESSIONS_KEPT = 4_096;
 
 const HelperMetadataSchema = z.object({ omh: z.object({ parentID: z.string().min(1) }) });
 
@@ -38,7 +38,10 @@ export interface Sessions {
   facts(id: string): Promise<SessionFacts>;
   /** The agent the session runs: its own, else the host's default. */
   agentOf(facts: SessionFacts): Promise<string>;
-  /** A session's ref, with no host call for a helper this instance started. */
+  /**
+   * A session's ref, asked of the host the first time only, since a parent never changes. The
+   * context, usage and compaction hooks read nothing else, so they cost no host call after that.
+   */
   ref(id: string): Promise<SessionRef>;
   /** Kept past the helper's removal, so a usage report that arrives late still finds the parent. */
   rememberHelper(id: string, parentID: string): void;
@@ -49,7 +52,7 @@ export interface Sessions {
 }
 
 export function createSessions(host: Host): Sessions {
-  const parents = new Map<string, string>();
+  const refs = new Map<string, SessionRef>();
   const owners = new Map<string, boolean>();
   const here = host.location.directory;
 
@@ -64,8 +67,10 @@ export function createSessions(host: Host): Sessions {
     const info = await host.session.get({ sessionID: id });
     const parentID =
       info.parentID ?? HelperMetadataSchema.safeParse(info.metadata).data?.omh.parentID;
+    const ref = parentID ? { id, parentID } : { id };
+    remember(refs, id, ref, SESSIONS_KEPT);
     return {
-      ref: parentID ? { id, parentID } : { id },
+      ref,
       agent: info.agent,
       directory: info.location.directory,
       rules: info.permissions ?? [],
@@ -75,32 +80,22 @@ export function createSessions(host: Host): Sessions {
   return {
     facts,
     agentOf: async (session) => session.agent ?? (await defaultAgent()),
-    ref: async (id) => {
-      const parentID = parents.get(id);
-      return parentID ? { id, parentID } : (await facts(id)).ref;
+    ref: async (id) => refs.get(id) ?? (await facts(id)).ref,
+    rememberHelper: (id, parentID) => {
+      remember(refs, id, { id, parentID }, SESSIONS_KEPT);
+      remember(owners, id, true, SESSIONS_KEPT);
     },
-    rememberHelper: (id, parentID) => keep(parents, id, parentID, PARENTS_KEPT),
     owns: async (id) => {
-      if (parents.has(id)) return true;
       const known = owners.get(id);
       if (known !== undefined) return known;
-      const info = await host.session.get({ sessionID: id });
-      const owned = info.location.directory === here;
-      keep(owners, id, owned, OWNERS_KEPT);
+      const owned = (await facts(id)).directory === here;
+      remember(owners, id, owned, SESSIONS_KEPT);
       return owned;
     },
     moved: (id) => {
       owners.delete(id);
     },
   };
-}
-
-function keep<V>(map: Map<string, V>, key: string, value: V, limit: number): void {
-  map.delete(key);
-  map.set(key, value);
-  if (map.size <= limit) return;
-  const oldest = map.keys().next().value;
-  if (oldest !== undefined) map.delete(oldest);
 }
 
 /** The signals of hooks still running, by session, so the session's interrupt aborts each one. */
