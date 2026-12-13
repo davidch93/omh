@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { AGENT, IdleSchema, ToolCallSchema } from "./types";
+import { AGENT, type AgentDef, AgentDefSchema, IdleSchema, ToolCallSchema } from "./types";
 
 const session = { id: "s1" };
 
@@ -57,4 +57,14 @@ test("a stop without the session's agent is refused", () => {
   ];
 
   expect(stops.map((stop) => IdleSchema.safeParse(stop).success)).toEqual([true, false, false]);
+});
+
+test("an agent's shell allowlist keeps its deny patterns", () => {
+  const scout: AgentDef = {
+    id: AGENT.explore,
+    mode: "subagent",
+    permissions: { shell: { allow: ["git diff"], deny: ["*--output*"] } },
+  };
+
+  expect(AgentDefSchema.parse(scout)).toEqual(scout);
 });
