@@ -9,6 +9,7 @@ export interface Store {
   /**
    * Never throws. A file this version cannot read is set aside, as `<session>.v<N>.bak` when
    * another version wrote it and `<session>.invalid.bak` otherwise, and the session starts afresh.
+   * So no save overwrites a file the store could not read.
    */
   load(session: string): Promise<QuestState | undefined>;
   /**
@@ -64,9 +65,8 @@ async function readState(path: string): Promise<Read> {
   let text: string;
   try {
     text = await readFile(path, "utf8");
-  } catch {
-    // Missing, or unreadable where it stands: a save replaces it.
-    return { kind: "none" };
+  } catch (failure) {
+    return isMissing(failure) ? { kind: "none" } : { kind: "unreadable", backup: ".invalid.bak" };
   }
   const json = parseJson(text);
   const v = typeof json === "object" && json !== null && "v" in json ? json.v : undefined;
@@ -78,6 +78,9 @@ async function readState(path: string): Promise<Read> {
     ? { kind: "state", state: parsed.data }
     : { kind: "unreadable", backup: ".invalid.bak" };
 }
+
+const isMissing = (failure: unknown) =>
+  typeof failure === "object" && failure !== null && "code" in failure && failure.code === "ENOENT";
 
 function parseJson(text: string): unknown {
   try {

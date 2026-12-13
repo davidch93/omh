@@ -118,11 +118,16 @@ test.each([
   expect(await listRuns(dir.path)).toEqual(["s1.invalid.bak"]);
 });
 
-test("load does not throw when the file cannot be read", async () => {
+test("a file that cannot be read is set aside too, so no save overwrites it", async () => {
   await using dir = await tempDir();
   await mkdir(join(runsOf(dir.path), "s1.json"), { recursive: true });
+  const store = createStore(dir.path);
 
-  expect(await createStore(dir.path).load("s1")).toBeUndefined();
+  expect(await store.load("s1")).toBeUndefined();
+  expect(await listRuns(dir.path)).toEqual(["s1.invalid.bak"]);
+
+  await store.save(STATE);
+  expect(await store.load("s1")).toEqual(STATE);
 });
 
 test("save refuses a state that breaks the schema, and keeps the previous file", async () => {
