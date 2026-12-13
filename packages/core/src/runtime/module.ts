@@ -1,3 +1,5 @@
+import type { ScopedHost } from "../host/scope";
+
 export type Cleanup = () => void | Promise<void>;
 
 export interface ModuleContext {
@@ -12,6 +14,8 @@ export interface ModuleContext {
    * soon as it is held, so a `register` that fails halfway still releases what it took.
    */
   defer(cleanup: Cleanup): void;
+  /** Defers each registration's release itself, so a reload never leaves a hook behind. */
+  host: ScopedHost;
 }
 
 /** What each feature exports, listed once in `plugin.ts`. */

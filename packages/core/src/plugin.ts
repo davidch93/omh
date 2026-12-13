@@ -1,3 +1,5 @@
+import type { HostPort } from "./host/port";
+import { scopeHost } from "./host/scope";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
 
 export type Stop = () => Promise<void>;
@@ -9,18 +11,19 @@ export const MODULES: readonly OmhModule[] = [];
  * previous `stop()`. If a module fails, everything deferred so far is released and `start()` rejects:
  * the host lists a `setup` that throws as failed and carries on without OMH.
  */
-export async function start(modules: readonly OmhModule[] = MODULES): Promise<Stop> {
+export async function start(
+  host: HostPort,
+  modules: readonly OmhModule[] = MODULES
+): Promise<Stop> {
   const controller = new AbortController();
   const cleanups: Cleanup[] = [];
   let stopped = false;
-  const ctx: ModuleContext = {
-    signal: controller.signal,
-    defer: (cleanup) => {
-      // A bug: the caller held a resource for an instance that has stopped, without checking `signal`.
-      if (stopped) throw new Error("OMH has stopped: release the resource instead of deferring it");
-      cleanups.push(cleanup);
-    },
+  const defer = (cleanup: Cleanup) => {
+    // A bug: the caller held a resource for an instance that has stopped, without checking `signal`.
+    if (stopped) throw new Error("OMH has stopped: release the resource instead of deferring it");
+    cleanups.push(cleanup);
   };
+  const ctx: ModuleContext = { signal: controller.signal, defer, host: scopeHost(host, defer) };
   const stop: Stop = async () => {
     // Set before anything runs, so a stop() from an abort listener or a cleanup does nothing.
     if (stopped) return;
