@@ -5,22 +5,27 @@ import { NodeSchema } from "./types";
 /** Bump it, with a migration in the store, when a saved state would no longer parse. */
 export const QUEST_VERSION = 1;
 
-/** The caps a writer keeps the state within: the store refuses to save a state past one. */
+/**
+ * The caps a writer keeps the state within: the store refuses to save a state past one. The runner
+ * rewrites the whole state at every update, tool calls included, so no list grows with the work.
+ */
 export const QUEST_LIMITS = {
-  followUps: 5,
-  followUpChars: 1_000,
+  /**
+   * A writer keeps the latest. Dropping an older one is safe: a tree with no receipt is checked
+   * again, so only a repeat run is lost, never a verdict.
+   */
+  receipts: 20,
   /** A receipt keeps the end of the check's output, where its summary is. */
   tailChars: 4_096,
+  followUps: 5,
+  followUpChars: 1_000,
   found: 10,
-  inputTokenSamples: 500,
+  foundChars: 500,
+  anchors: 10,
+  guardFlags: 20,
   guardDetailChars: 200,
+  inputTokenSamples: 500,
 } as const;
-
-/**
- * A new quest carries over this many receipts, the latest. Dropping an older one is safe: a tree
- * with no receipt is checked again, so only a repeat run is lost, never a verdict.
- */
-const CARRIED_RECEIPTS = 20;
 
 const Count = z.number().int().nonnegative();
 const Tree = z.string().min(1);
@@ -111,8 +116,8 @@ export const QuestStateSchema = z.object({
   readyTree: Tree.optional(),
   plan: PlanSchema.optional(),
   outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
-  receipts: z.array(ReceiptSchema),
-  guardFlags: z.array(GuardFlagSchema),
+  receipts: z.array(ReceiptSchema).max(QUEST_LIMITS.receipts),
+  guardFlags: z.array(GuardFlagSchema).max(QUEST_LIMITS.guardFlags),
   reviews: z.array(ReviewSchema),
   /** Set by `/review`. */
   forceReview: z.boolean(),
@@ -122,7 +127,13 @@ export const QuestStateSchema = z.object({
   attempts: z.object({ fix: Count, diagnosed: z.boolean(), lastFailure: z.string().optional() }),
   /** One entry per Scout session, so a Scout's later stop replaces its own. */
   found: z
-    .array(z.object({ session: z.string().min(1), text: z.string(), anchors: z.array(z.string()) }))
+    .array(
+      z.object({
+        session: z.string().min(1),
+        text: z.string().max(QUEST_LIMITS.foundChars),
+        anchors: z.array(z.string().min(1)).max(QUEST_LIMITS.anchors),
+      })
+    )
     .max(QUEST_LIMITS.found),
   budget: z.object({
     /** Non-cached input plus output. Cache reads count only in USD. */
@@ -131,7 +142,10 @@ export const QuestStateSchema = z.object({
     ms: z.number().nonnegative(),
     warned: z.boolean(),
     extended: Count,
-    /** By session id, the totals already booked, so only the difference of a report is booked. */
+    /**
+     * By session id, the totals already booked, so only the difference of a report is booked. The
+     * quest's own session, and each helper session this quest started.
+     */
     seen: z.record(z.string().min(1), UsageTotalsSchema),
   }),
   stats: z.object({
@@ -186,14 +200,17 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
 
 /**
  * The session's next quest, fresh but for the receipts, which are keyed by tree and so still hold,
- * and the usage already booked, since the host goes on reporting totals for the whole session.
+ * and the session's own usage totals, which the host goes on reporting for the whole session.
  */
 export function newQuest(prev: QuestState, start: QuestStart): QuestState {
   const next = firstQuest(prev.session, start);
+  // A helper's totals stay with its quest, or `seen` would grow by one per Critic and Scout run
+  // for the session's life. A helper still running books its earlier usage again: an overcount.
+  const own = prev.budget.seen[prev.session];
   return {
     ...next,
     quest: prev.quest + 1,
-    receipts: prev.receipts.slice(-CARRIED_RECEIPTS),
-    budget: { ...next.budget, seen: prev.budget.seen },
+    receipts: prev.receipts,
+    budget: { ...next.budget, seen: own ? { [prev.session]: own } : {} },
   };
 }

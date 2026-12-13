@@ -22,6 +22,9 @@ const receipt = (tree: string, overrides: Partial<Receipt> = {}): Receipt => ({
   ...overrides,
 });
 
+/** The usage totals the host last reported for the quest's own session. */
+const OWN_USAGE = { input: 90_000, cacheRead: 400_000, output: 30_000, usd: 1.25 };
+
 /** Every field set, optional ones included. */
 const FULL = questState({
   quest: 3,
@@ -59,7 +62,10 @@ const FULL = questState({
     ms: 300_000,
     warned: true,
     extended: 1,
-    seen: { s1: { input: 90_000, cacheRead: 400_000, output: 30_000, usd: 1.25 } },
+    seen: {
+      s1: OWN_USAGE,
+      "critic-1": { input: 20_000, cacheRead: 0, output: 1_500, usd: 0.1 },
+    },
   },
   stats: { startedAt: 1, toolCalls: 40, editCalls: 6, firstEditAt: 2, inputTokens: [41_000] },
   pending: { kind: "escalation", question: "The check still fails. Continue or stop?" },
@@ -115,9 +121,13 @@ describe("QuestStateSchema", () => {
   });
 
   test.each([
+    [["receipts"], Array(QUEST_LIMITS.receipts + 1).fill(FULL.receipts[0])],
     [["followUps"], Array(QUEST_LIMITS.followUps + 1).fill("more")],
     [["followUps", 0], "x".repeat(QUEST_LIMITS.followUpChars + 1)],
+    [["guardFlags"], Array(QUEST_LIMITS.guardFlags + 1).fill(FULL.guardFlags[0])],
     [["found"], Array(QUEST_LIMITS.found + 1).fill(FULL.found[0])],
+    [["found", 0, "text"], "x".repeat(QUEST_LIMITS.foundChars + 1)],
+    [["found", 0, "anchors"], Array(QUEST_LIMITS.anchors + 1).fill("src/a.ts:1")],
     [["stats", "inputTokens"], Array(QUEST_LIMITS.inputTokenSamples + 1).fill(1)],
   ])("rejects %p past its cap", (path, value) => {
     expect(QuestStateSchema.safeParse(withValue(FULL, path, value)).success).toBe(false);
@@ -149,23 +159,22 @@ describe("firstQuest", () => {
 });
 
 describe("newQuest", () => {
-  test("counts up and starts afresh, keeping the session, receipts and usage booked", () => {
+  test("counts up and starts afresh, keeping the receipts and the session's own usage", () => {
     const next = newQuest(deepFreeze(structuredClone(FULL)), START);
 
     expect(next).toEqual({
       ...firstQuest(FULL.session, START),
       quest: 4,
       receipts: FULL.receipts,
-      budget: { ...firstQuest(FULL.session, START).budget, seen: FULL.budget.seen },
+      budget: { ...firstQuest(FULL.session, START).budget, seen: { s1: OWN_USAGE } },
     });
   });
 
-  test("carries over the latest 20 receipts", () => {
-    const receipts = Array.from({ length: 25 }, (_, n) => receipt(`t${n}`));
+  test("a session with no usage of its own booked starts the next quest with none", () => {
+    const seen = { "scout-1": { input: 5, cacheRead: 0, output: 1, usd: 0 } };
+    const prev = questState({ budget: { ...questState().budget, seen } });
 
-    const next = newQuest(questState({ receipts }), START);
-
-    expect(next.receipts.map((r) => r.tree)).toEqual(receipts.slice(5).map((r) => r.tree));
+    expect(newQuest(prev, START).budget.seen).toEqual({});
   });
 });
 
