@@ -1,1 +1,1 @@
-Placeholder: #29 writes the planning skill for OpenCode's plan agent.
+Placeholder: #29 writes the planning instructions that OMH adds to OpenCode's plan agent.
