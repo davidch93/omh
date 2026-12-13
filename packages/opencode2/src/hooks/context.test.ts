@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
-import type { ContextEntry } from "@omh/core";
+import { describe, expect, test } from "bun:test";
+import type { ContextEntry, ModelRequest } from "@omh/core";
+import { logged, stubHost, stubSession } from "../testing";
 import { type HostMessage, readRequest } from "./context";
 
 const session = { id: "ses_1" };
@@ -132,4 +133,87 @@ test("a tool result with no assistant message before it is not an entry", () => 
     },
   ];
   expect(readRequest(messages, session).entries).toEqual([]);
+});
+
+const sessions = [stubSession("ses_1")];
+
+describe("model requests", () => {
+  const hostMessages = () => [
+    { role: "system", content: "rules" },
+    { id: "u1", role: "user", content: [{ type: "text", text: "hi" }] },
+    {
+      id: "a1",
+      role: "assistant",
+      content: [
+        { type: "reasoning", text: "think" },
+        { type: "tool-call", id: "c1", name: "read", input: {} },
+      ],
+    },
+    {
+      id: "t1",
+      role: "tool",
+      content: [
+        { type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "x" } },
+      ],
+    },
+  ];
+  const hookInput = (sessionID = "ses_1") => ({
+    sessionID,
+    agent: "build",
+    model: { providerID: "p", id: "m" },
+    system: [],
+    options: {},
+    messages: hostMessages(),
+    tools: {
+      read: { description: "Read", input: {} },
+      submit: { description: "Submit", input: {} },
+    },
+  });
+
+  test("a handler's change to a tool output reaches that request", async () => {
+    const { stub, host } = stubHost({ sessions });
+    const seen: ModelRequest[] = [];
+    await host.onContext((req) => {
+      seen.push(req);
+      return {
+        ...req,
+        entries: req.entries.map((entry) =>
+          entry.kind === "tool" ? { ...entry, output: "[masked]" } : entry
+        ),
+      };
+    });
+    const sent = await stub.fire("session:context", hookInput());
+    expect(seen[0]?.entries.map((entry) => entry.id)).toEqual(["u1:0", "a1:0", "a1/c1"]);
+    expect(sent.messages[3]?.content).toEqual([
+      { type: "tool-result", id: "c1", name: "read", result: { type: "text", value: "[masked]" } },
+    ]);
+  });
+
+  test("a handler that throws leaves the request as the host built it", async () => {
+    const { stub, host, lines } = stubHost({ sessions });
+    await host.onContext((req) => ({ ...req, entries: [] }));
+    await host.onContext(() => {
+      throw new Error("boom");
+    });
+    const sent = await stub.fire("session:context", hookInput());
+    expect(sent.messages).toEqual(hostMessages());
+    expect(logged(lines, "error").map((line) => line.fields?.hook)).toEqual(["context"]);
+  });
+
+  test("submit is not offered outside a helper's session", async () => {
+    const { stub, host } = stubHost({ sessions });
+    await host.onContext((req) => req);
+    const sent = await stub.fire("session:context", hookInput());
+    expect(Object.keys(sent.tools)).toEqual(["read"]);
+  });
+});
+
+test("a compaction reaches its handlers with the session", async () => {
+  const { stub, host } = stubHost({ sessions });
+  const seen: unknown[] = [];
+  await host.onCompaction(async (session) => {
+    seen.push(session);
+  });
+  await stub.fire("session:compaction", { sessionID: "ses_1" });
+  expect(seen).toEqual([{ id: "ses_1" }]);
 });

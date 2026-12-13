@@ -1,8 +1,8 @@
 // `ask` on OpenCode 2.5.1: a form in the session, answered by the user or closed (#5, #6).
-import type { Answer, Question, Release, SessionRef } from "@omh/core";
+import type { Answer, Question, SessionRef } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
-import type { Listener } from "./events";
+import type { Listen } from "./events";
 
 type Forms = Pick<Plugin.Context["session"]["form"], "create" | "get" | "cancel">;
 
@@ -23,7 +23,7 @@ export type Ask = (
  * Resolves on the form's `form.replied` or `form.cancelled`. When `signal` aborts first, the form is
  * cancelled: the host leaves an abandoned form pending, which would keep `hasOpenQuestion` true.
  */
-export function createAsk(forms: Forms, listen: (listener: Listener) => Promise<Release>): Ask {
+export function createAsk(forms: Forms, listen: Listen): Ask {
   return async (session, question, { signal }) => {
     if (signal.aborted) return DISMISSED;
     let formID: string | undefined;

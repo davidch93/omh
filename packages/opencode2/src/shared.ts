@@ -43,6 +43,42 @@ export async function released(registration: PromiseLike<{ dispose(): Promise<vo
   return once(() => held.dispose());
 }
 
+/** Members kept in the order they were added, each while `hold` holds what serves them. */
+export interface FanOut<F> {
+  /** Adds `fn` and holds; the release removes `fn`, then lets go. A failed hold removes it too. */
+  add(fn: F): Promise<Release>;
+  hold(): Promise<Release>;
+  /** The members now: one added meanwhile waits for the next round. */
+  list(): F[];
+  readonly size: number;
+}
+
+/** A shared registration, `open`, that serves a set of members, such as a hook's handlers. */
+export function fanOut<F>(open: () => Promise<Release>): FanOut<F> {
+  const members = new Set<F>();
+  const hold = shared(open);
+  return {
+    add: async (fn) => {
+      members.add(fn);
+      try {
+        const release = await hold();
+        return once(async () => {
+          members.delete(fn);
+          await release();
+        });
+      } catch (error) {
+        members.delete(fn);
+        throw error;
+      }
+    },
+    hold,
+    list: () => [...members],
+    get size() {
+      return members.size;
+    },
+  };
+}
+
 /** Sets `key` as the newest entry, and drops the oldest once `map` holds more than `limit`. */
 export function remember<K, V>(map: Map<K, V>, key: K, value: V, limit: number): void {
   map.delete(key);

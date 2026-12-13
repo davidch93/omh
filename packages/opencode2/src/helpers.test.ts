@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AGENT, type HelperOptions, type Idle, ToolRefusal, type UsageUpdate } from "@omh/core";
 import { z } from "zod";
-import { BACKGROUND_REFUSAL } from "./hooks";
+import { BACKGROUND_REFUSAL } from "./hooks/tools";
 import { createOpenCodeHost } from "./host";
 import { createStub, type Stub, stubHost, stubSession } from "./testing";
 

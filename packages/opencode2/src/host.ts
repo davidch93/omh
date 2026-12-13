@@ -1,5 +1,6 @@
-// `HostPort` on OpenCode 2.5.1. Every registration holds its host hooks only while it lives, so the
-// plugin's stop leaves nothing behind and a reload starts with exactly one of each.
+// `HostPort` on OpenCode 2.5.1, wired from one piece per concern. Every registration holds its host
+// hooks only while it lives, so the plugin's stop leaves nothing behind and a reload starts with
+// exactly one of each.
 import { type HostPort, type Release, run } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { createAgents } from "./agents";
@@ -8,45 +9,46 @@ import { createCommands } from "./commands";
 import type { Log } from "./debug";
 import { createEvents } from "./events";
 import { putEntry, removeEntry } from "./experimental";
-import { createHelpers, createLiveHelpers } from "./helpers";
-import { createInbound } from "./hooks";
+import { createHelpers, type LiveHelpers } from "./helpers";
+import { createContextHooks } from "./hooks/context";
+import { createIdleHook } from "./hooks/idle";
+import { createPromptHook } from "./hooks/prompt";
+import { createToolHooks } from "./hooks/tools";
+import { createUsageHook } from "./hooks/usage";
 import { createQueries } from "./queries";
+import { createValidator } from "./safety";
 import { createSessions } from "./sessions";
 import { both } from "./shared";
 
 export function createOpenCodeHost(ctx: Plugin.Context, { log }: { log: Log }): HostPort {
   const listen = createEvents(ctx, log);
   const sessions = createSessions(ctx);
-  const live = createLiveHelpers();
+  const live: LiveHelpers = new Map();
   const agents = createAgents(ctx, async (id) => (await sessions.facts(id)).rules, log);
-  const hooks = createInbound(ctx, {
-    sessions,
-    listen,
-    helpers: live,
-    allowlisted: agents.allowlisted,
-    log,
+  const deps = { sessions, listen, validate: createValidator(log), log };
+  const prompts = createPromptHook(ctx, deps);
+  const tools = createToolHooks(ctx, {
+    ...deps,
+    refusesBackground: (session, agent) => live.has(session) || agents.allowlisted(agent),
   });
-  const createHelper = createHelpers(ctx, {
-    live,
-    sessions,
-    listen,
-    // A live helper needs `context` for its `submit`, and `execute.before` for its shell (#8).
-    holdHooks: () => both(hooks.holdToolBefore, hooks.holdContext),
-    log,
+  const idle = createIdleHook(ctx, deps);
+  const context = createContextHooks(ctx, {
+    ...deps,
+    submitFor: (session) => live.get(session)?.submit,
   });
-  const ask = createAsk(ctx.session.form, listen);
+  const usage = createUsageHook(deps);
   const queries = createQueries(ctx, log);
   /** An agent OMH names holds `execute.before` too, which refuses a background shell (#8). */
-  const withToolBefore = (register: () => Promise<Release>) => both(hooks.holdToolBefore, register);
+  const withToolBefore = (register: () => Promise<Release>) => both(tools.holdBefore, register);
 
   return {
-    onUserPrompt: hooks.onUserPrompt,
-    onToolBefore: hooks.onToolBefore,
-    onToolAfter: hooks.onToolAfter,
-    onIdle: hooks.onIdle,
-    onContext: hooks.onContext,
-    onCompaction: hooks.onCompaction,
-    onUsage: hooks.onUsage,
+    onUserPrompt: prompts.onUserPrompt,
+    onToolBefore: tools.onToolBefore,
+    onToolAfter: tools.onToolAfter,
+    onIdle: idle.onIdle,
+    onContext: context.onContext,
+    onCompaction: context.onCompaction,
+    onUsage: usage.onUsage,
     registerCommand: createCommands(ctx, sessions, log),
     registerAgent: (agent) => withToolBefore(() => agents.register(agent)),
     transformAgent: (id, fn) => withToolBefore(() => agents.transform(id, fn)),
@@ -60,11 +62,18 @@ export function createOpenCodeHost(ctx: Plugin.Context, { log }: { log: Log }): 
     },
     setPinned: (session, key, text) => putEntry(ctx.session, session.id, key, text),
     clearPinned: (session, key) => removeEntry(ctx.session, session.id, key),
-    ask,
+    ask: createAsk(ctx.session.form, listen),
     interrupt: async (session) => {
       await ctx.session.interrupt({ sessionID: session.id });
     },
-    createHelper,
+    createHelper: createHelpers(ctx, {
+      live,
+      sessions,
+      listen,
+      // A live helper needs `context` for its `submit`, and `execute.before` for its shell (#8).
+      holdHooks: () => both(tools.holdBefore, context.holdContext),
+      log,
+    }),
     exec: async (command, { cwd, timeoutMs, signal }) => {
       // One stream, in the order the command wrote it: `run` keeps stdout and stderr apart.
       const result = await run(["sh", "-c", `exec 2>&1\n${command}`], { cwd, timeoutMs, signal });

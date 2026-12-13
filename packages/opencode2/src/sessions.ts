@@ -98,30 +98,3 @@ export function createSessions(host: Host): Sessions {
     },
   };
 }
-
-/** The signals of hooks still running, by session, so the session's interrupt aborts each one. */
-export interface InFlight {
-  start(session: string): { signal: AbortSignal; end(): void };
-  abort(session: string): void;
-}
-
-export function createInFlight(): InFlight {
-  const running = new Map<string, Set<AbortController>>();
-  return {
-    start: (session) => {
-      const controller = new AbortController();
-      const held = running.get(session) ?? new Set();
-      running.set(session, held.add(controller));
-      const end = () => {
-        held.delete(controller);
-        if (held.size === 0 && running.get(session) === held) running.delete(session);
-      };
-      return { signal: controller.signal, end };
-    },
-    abort: (session) => {
-      const held = running.get(session);
-      running.delete(session);
-      for (const controller of held ?? []) controller.abort();
-    },
-  };
-}

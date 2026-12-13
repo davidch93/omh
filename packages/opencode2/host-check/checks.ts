@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT } from "@omh/core";
-import { BACKGROUND_REFUSAL } from "../src/hooks";
+import { BACKGROUND_REFUSAL } from "../src/hooks/tools";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
 import type { Env } from "./server";

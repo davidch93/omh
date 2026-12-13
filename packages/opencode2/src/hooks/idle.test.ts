@@ -1,0 +1,69 @@
+import { describe, expect, test } from "bun:test";
+import type { Answer, Idle, Question } from "@omh/core";
+import { aborted, interruptedEvent, stubHost, stubSession } from "../testing";
+
+const sessions = [stubSession("ses_1", { agent: "plan" }), stubSession("ses_2")];
+
+const question: Question = {
+  text: "Ship without the check?",
+  options: [{ id: "y", label: "Yes" }],
+};
+
+describe("stops", () => {
+  const idle = (sessionID: string, background: unknown[] = []) => ({ sessionID, background });
+
+  test("carry the agent and the jobs still running", async () => {
+    const { stub, host } = stubHost({ sessions });
+    const seen: Idle[] = [];
+    await host.onIdle(async (stop) => {
+      seen.push(stop);
+    });
+    await stub.fire(
+      "session:experimental.idle",
+      idle("ses_1", [
+        { kind: "shell", sessionID: "ses_1", jobID: "j1" },
+        { kind: "subagent", sessionID: "ses_child", jobID: "j2" },
+        { kind: "shell", sessionID: "ses_child", jobID: "j3" },
+      ])
+    );
+    expect(seen).toEqual([
+      { session: { id: "ses_1" }, agent: "plan", background: { reports: 2, shells: 1 } },
+    ]);
+  });
+
+  test("the session's interrupt aborts the signal, and cancels an ask waiting on it", async () => {
+    const { stub, host } = stubHost({ sessions });
+    const answers: Answer[] = [];
+    await host.onIdle(async (stop, signal) => {
+      answers.push(await host.ask(stop.session, question, { signal }));
+    });
+    const fired = stub.fire("session:experimental.idle", idle("ses_1"));
+    await stub.settle();
+    stub.emit(interruptedEvent("ses_1"));
+    await fired;
+    expect(answers).toEqual([{ kind: "dismissed" }]);
+    expect(stub.callsOf("session.form.cancel")).toHaveLength(1);
+  });
+
+  test("a new stop aborts the session's older hook before its handlers run", async () => {
+    const { stub, host } = stubHost({ sessions });
+    const log: string[] = [];
+    const signals: AbortSignal[] = [];
+    await host.onIdle(async (_, signal) => {
+      const n = signals.push(signal);
+      log.push(`start ${n} (older aborted: ${signals[0]?.aborted})`);
+      if (n === 1) await aborted(signal);
+    });
+    const first = stub.fire("session:experimental.idle", idle("ses_1"));
+    await stub.settle();
+    await stub.fire("session:experimental.idle", idle("ses_2"));
+    await stub.fire("session:experimental.idle", idle("ses_1"));
+    await first;
+    expect(log).toEqual([
+      "start 1 (older aborted: false)",
+      "start 2 (older aborted: false)",
+      "start 3 (older aborted: true)",
+    ]);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false, false]);
+  });
+});
