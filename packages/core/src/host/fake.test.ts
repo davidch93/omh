@@ -63,7 +63,7 @@ describe("inbound hooks", () => {
     });
 
     await driver.emitUserPrompt({ id: "m1", session, text: "fix it", agent: AGENT.conductor });
-    await driver.emitToolAfter(shell("bun test"), { exitCode: 1, output: "1 fail" });
+    await driver.emitToolAfter(shell("bun test"), { exitCode: 1, output: "1 fail", ms: 1_200 });
     await driver.emitIdle({ session: { id: "s2", parentID: "s1" }, background: 2 });
     await driver.emitCompaction(session);
     await driver.emitUsage({ session, input: 120, cacheRead: 900, output: 40 });
@@ -121,6 +121,47 @@ describe("inbound hooks", () => {
     expect(edited).toEqual({ kind: "allowed" });
     expect(push).toEqual({ kind: "refused", reason: "OMH: no passing check on this commit" });
     expect(ran).toEqual(["first", "guard", "last", "first", "guard"]);
+  });
+
+  test("a tool call waits for a handler that asks the user before it decides", async () => {
+    const { host, driver } = createFakeHost({
+      ask: (_, asked) => ({ kind: "option", id: asked.text.includes("main") ? "no" : "yes" }),
+    });
+    await host.onToolBefore(async (call, signal) => {
+      if (call.kind !== "shell") return;
+      const confirm = {
+        text: `Push unverified: ${call.command}?`,
+        options: [
+          { id: "yes", label: "Push" },
+          { id: "no", label: "Stop" },
+        ],
+      };
+      const answer = await host.ask(call.session, confirm, { signal });
+      if (answer.kind !== "option" || answer.id !== "yes") throw new ToolRefusal("OMH: not pushed");
+    });
+
+    const branch = await driver.emitToolBefore(shell("git push origin fix"));
+    const main = await driver.emitToolBefore(shell("git push origin main"));
+
+    expect(branch).toEqual({ kind: "allowed" });
+    expect(main).toEqual({ kind: "refused", reason: "OMH: not pushed" });
+  });
+
+  test("a call the host drops aborts its handler's signal, so a pending ask closes", async () => {
+    const { host, driver } = createFakeHost({ ask: () => new Promise(() => {}) });
+    const answers: Answer[] = [];
+    await host.onToolBefore(async (call, signal) => {
+      answers.push(await host.ask(call.session, question, { signal }));
+    });
+    const dropped = new AbortController();
+
+    const pending = driver.emitToolBefore(shell("git push"), dropped.signal);
+    expect(await host.hasOpenQuestion(session)).toBe(true);
+    dropped.abort();
+    await pending;
+
+    expect(answers).toEqual([{ kind: "dismissed" }]);
+    expect(await host.hasOpenQuestion(session)).toBe(false);
   });
 
   test("any other throw from a tool hook rejects, so the test sees the bug", async () => {

@@ -71,8 +71,11 @@ export interface FakeDriver {
   /** Unreleased registrations, by method. */
   live(): Record<Registration, number>;
   emitUserPrompt(prompt: UserPrompt): Promise<void>;
-  /** Stops at the first handler that throws `ToolRefusal`. Any other throw rejects. */
-  emitToolBefore(call: ToolCall): Promise<ToolBeforeOutcome>;
+  /**
+   * Stops at the first handler that throws `ToolRefusal`. Any other throw rejects. Aborting
+   * `signal` is the host dropping the call; left out, it never aborts.
+   */
+  emitToolBefore(call: ToolCall, signal?: AbortSignal): Promise<ToolBeforeOutcome>;
   emitToolAfter(call: ToolCall, result: ToolResult): Promise<void>;
   emitIdle(idle: Idle): Promise<void>;
   /** Each handler gets the previous one's result. One that adds, moves or reshapes an entry throws. */
@@ -224,11 +227,11 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       const p = UserPromptSchema.parse(prompt);
       for (const [fn] of [...live.onUserPrompt]) await fn(p);
     },
-    emitToolBefore: async (input) => {
+    emitToolBefore: async (input, signal = new AbortController().signal) => {
       const call = ToolCallSchema.parse(input);
       for (const [fn] of [...live.onToolBefore]) {
         try {
-          await fn(call);
+          await fn(call, signal);
         } catch (error) {
           if (error instanceof ToolRefusal) return { kind: "refused", reason: error.message };
           throw error;

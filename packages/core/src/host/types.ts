@@ -45,7 +45,7 @@ export const IdleSchema = z.object({
 export type Idle = z.infer<typeof IdleSchema>;
 
 const ToolCallBase = z.object({
-  /** The same in `onToolBefore` and `onToolAfter` for one call. */
+  /** The same in `onToolBefore` and `onToolAfter` for one call, and unique within its session. */
   id: HostId,
   session: SessionRefSchema,
   /** The host's name for the tool, for the trace and notices only. Code branches on `kind`. */
@@ -68,10 +68,16 @@ export const ToolCallSchema = z.discriminatedUnion("kind", [
 ]);
 export type ToolCall = z.infer<typeof ToolCallSchema>;
 
-/** `exitCode` is what the host reported for a shell call: `null` if none, as for other tools. */
+/**
+ * What the host reported for a shell call. `exitCode` and `ms` are `null` for other tools, and
+ * `exitCode` also when the call failed, a signal ended the command, or it moved to the background.
+ */
 export const ToolResultSchema = z.object({
   exitCode: z.number().int().nullable(),
+  /** Both streams. A long output keeps its start and its end. */
   output: z.string(),
+  /** How long the command ran, as the host timed it. */
+  ms: z.number().nonnegative().nullable(),
 });
 export type ToolResult = z.infer<typeof ToolResultSchema>;
 
