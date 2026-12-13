@@ -5,14 +5,22 @@ export type Stop = () => Promise<void>;
 export const MODULES: readonly OmhModule[] = [];
 
 /**
- * Registers each module in list order. OpenCode re-runs `setup` on every reload after calling the
- * previous `stop()`, so whatever a module registers, its cleanup must release.
+ * Registers each module in list order. OpenCode re-runs `setup` on every reload after awaiting the
+ * previous `stop()`. If a module fails, everything deferred so far is released and `start()` rejects:
+ * the host lists a `setup` that throws as failed and carries on without OMH.
  */
 export async function start(modules: readonly OmhModule[] = MODULES): Promise<Stop> {
   const controller = new AbortController();
-  const ctx: ModuleContext = { signal: controller.signal };
   const cleanups: Cleanup[] = [];
   let stopped = false;
+  const ctx: ModuleContext = {
+    signal: controller.signal,
+    defer: (cleanup) => {
+      // A bug: the caller held a resource for an instance that has stopped, without checking `signal`.
+      if (stopped) throw new Error("OMH has stopped: release the resource instead of deferring it");
+      cleanups.push(cleanup);
+    },
+  };
   const stop: Stop = async () => {
     // Set before anything runs, so a stop() from an abort listener or a cleanup does nothing.
     if (stopped) return;
@@ -22,10 +30,9 @@ export async function start(modules: readonly OmhModule[] = MODULES): Promise<St
 
   for (const mod of modules) {
     try {
-      const cleanup = mod.register(ctx);
-      if (cleanup) cleanups.push(cleanup);
+      await mod.register(ctx);
     } catch (cause) {
-      // The host never receives a stop() for a failed start, so release the earlier modules here.
+      // The host never receives a stop() for a failed start, so release what was deferred here.
       const failure = new Error(`OMH module "${mod.name}" failed to register`, { cause });
       try {
         await stop();

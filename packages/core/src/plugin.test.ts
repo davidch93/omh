@@ -1,18 +1,18 @@
 import { expect, test } from "bun:test";
 import { start } from "./plugin";
-import type { Cleanup, OmhModule } from "./runtime/module";
+import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
 
 function recorder() {
   const log: string[] = [];
   const mod = (name: string, cleanup?: Cleanup): OmhModule => ({
     name,
-    register: () => {
+    register: (ctx) => {
       log.push(`register ${name}`);
-      return (
+      ctx.defer(
         cleanup ??
-        (() => {
-          log.push(`cleanup ${name}`);
-        })
+          (() => {
+            log.push(`cleanup ${name}`);
+          })
       );
     },
   });
@@ -38,6 +38,24 @@ test("each start registers every module once, and stop releases them in reverse 
   ]);
 });
 
+test("an async register finishes before the next module registers", async () => {
+  const { log, mod } = recorder();
+  const slow: OmhModule = {
+    name: "slow",
+    register: async (ctx) => {
+      await Promise.resolve();
+      log.push("register slow");
+      ctx.defer(() => {
+        log.push("cleanup slow");
+      });
+    },
+  };
+
+  await (await start([slow, mod("b")]))();
+
+  expect(log).toEqual(["register slow", "register b", "cleanup b", "cleanup slow"]);
+});
+
 test("a second stop() does nothing", async () => {
   const { log, mod } = recorder();
   const stop = await start([mod("a")]);
@@ -53,11 +71,11 @@ test("stop() aborts the signal before any cleanup runs", async () => {
   const stop = await start([
     {
       name: "watcher",
-      register: ({ signal }) => {
+      register: ({ signal, defer }) => {
         seen.push(signal.aborted);
-        return () => {
+        defer(() => {
           seen.push(signal.aborted);
-        };
+        });
       },
     },
   ]);
@@ -67,17 +85,20 @@ test("stop() aborts the signal before any cleanup runs", async () => {
   expect(seen).toEqual([false, true]);
 });
 
-test("a module that registers nothing needs no cleanup", async () => {
+test("a module that defers nothing needs no cleanup", async () => {
   const stop = await start([{ name: "quiet", register: () => undefined }]);
 
   await expect(stop()).resolves.toBeUndefined();
 });
 
-test("a module that fails to register releases the modules before it", async () => {
+test("a module that fails halfway releases what it deferred, and the modules before it", async () => {
   const { log, mod } = recorder();
   const broken: OmhModule = {
     name: "broken",
-    register: () => {
+    register: (ctx) => {
+      ctx.defer(() => {
+        log.push("cleanup broken's first hook");
+      });
       throw new Error("boom");
     },
   };
@@ -85,7 +106,7 @@ test("a module that fails to register releases the modules before it", async () 
   const started = start([mod("a"), broken, mod("c")]);
 
   await expect(started).rejects.toThrow('OMH module "broken" failed to register');
-  expect(log).toEqual(["register a", "cleanup a"]);
+  expect(log).toEqual(["register a", "cleanup broken's first hook", "cleanup a"]);
 });
 
 test("a failing cleanup does not skip the others, and stop() reports every failure", async () => {
@@ -113,7 +134,6 @@ test("a stop() from inside an abort listener does nothing", async () => {
       name: "eager",
       register: ({ signal }) => {
         signal.addEventListener("abort", () => void stop());
-        return undefined;
       },
     },
   ]);
@@ -127,12 +147,30 @@ test("a second stop() after a failed cleanup resolves", async () => {
   const stop = await start([
     {
       name: "broken",
-      register: () => () => {
-        throw new Error("cleanup failed");
+      register: ({ defer }) => {
+        defer(() => {
+          throw new Error("cleanup failed");
+        });
       },
     },
   ]);
 
   await expect(stop()).rejects.toBeInstanceOf(AggregateError);
   await expect(stop()).resolves.toBeUndefined();
+});
+
+test("deferring after stop() is refused, so nothing is left unreleased", async () => {
+  let ctx: ModuleContext | undefined;
+  const stop = await start([
+    {
+      name: "late",
+      register: (context) => {
+        ctx = context;
+      },
+    },
+  ]);
+
+  await stop();
+
+  expect(() => ctx?.defer(() => undefined)).toThrow("OMH has stopped");
 });
