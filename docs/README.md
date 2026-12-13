@@ -2,11 +2,11 @@
 
 These docs follow [Diátaxis](https://diataxis.fr). Each page is one of four kinds and lives in that kind's folder, which appears with its first page.
 
-| Kind          | Folder         | A page here                                                                 | Planned                                                                 |
-| ------------- | -------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Tutorials     | `tutorials/`   | teaches a newcomer by walking through one success                           | none in v0                                                              |
-| How-to guides | `how-to/`      | gets one task done for someone who knows OMH                                | `smoke-test.md` (#9, #32)                                               |
-| Reference     | `reference/`   | states facts to look up, checked against the code by a test where it can be | `glossary.md` (#3); `configuration.md`, `commands.md`, `files.md` (#32) |
-| Explanation   | `explanation/` | says why OMH is built this way                                              | `architecture.md` (#3), `spikes/<name>.md` (#5–#8)                      |
+| Kind          | Folder         | A page here                                                                 | Pages                                                                                       |
+| ------------- | -------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Tutorials     | `tutorials/`   | teaches a newcomer by walking through one success                           | none in v0                                                                                  |
+| How-to guides | `how-to/`      | gets one task done for someone who knows OMH                                | `smoke-test.md` (#9, #32)                                                                   |
+| Reference     | `reference/`   | states facts to look up, checked against the code by a test where it can be | [`glossary.md`](reference/glossary.md); `configuration.md`, `commands.md`, `files.md` (#32) |
+| Explanation   | `explanation/` | says why OMH is built this way                                              | [`architecture.md`](explanation/architecture.md); `spikes/<name>.md` (#5–#8)                |
 
-A page that does two jobs becomes two pages. When a planned page lands, its PR turns its entry here into a link.
+A page that does two jobs becomes two pages. An entry with no link is planned, and names the issue that writes it. When it lands, its PR turns the entry into a link.
