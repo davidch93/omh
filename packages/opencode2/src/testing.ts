@@ -351,15 +351,6 @@ export function logged(lines: readonly LogLine[], event: string): LogLine[] {
   return lines.filter((line) => line.event === event);
 }
 
-/** A promise and the function that resolves it, for a handler a test holds open. */
-export function gate<T = void>(): { promise: Promise<T>; open(value: T): void } {
-  let open = (_: T) => {};
-  const promise = new Promise<T>((resolve) => {
-    open = resolve;
-  });
-  return { promise, open };
-}
-
 /** Resolves once `signal` aborts. */
 export function aborted(signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {

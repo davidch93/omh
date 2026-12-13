@@ -69,7 +69,7 @@ describe("a registered agent", () => {
   test("the same id twice is a bug", async () => {
     const { host } = stubHost();
     await host.registerAgent({ id: AGENT.critic, mode: "internal" });
-    expect(host.registerAgent({ id: AGENT.critic, mode: "internal" })).rejects.toThrow(
+    await expect(host.registerAgent({ id: AGENT.critic, mode: "internal" })).rejects.toThrow(
       'agent "critic" is already registered'
     );
   });
@@ -227,7 +227,7 @@ describe("rules over the project's", () => {
       id: "c",
       input: { command: "rg x", background: true },
     });
-    expect(stub.fire("tool:execute.before", call(AGENT.explore))).rejects.toThrow(
+    await expect(stub.fire("tool:execute.before", call(AGENT.explore))).rejects.toThrow(
       new ToolRefusal(BACKGROUND_REFUSAL)
     );
     await stub.fire("tool:execute.before", call("build"));

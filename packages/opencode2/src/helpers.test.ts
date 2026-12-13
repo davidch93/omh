@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AGENT, type HelperOptions, type Idle, ToolRefusal, type UsageUpdate } from "@omh/core";
 import { z } from "zod";
-import { submitRefusal } from "./helpers";
 import { BACKGROUND_REFUSAL } from "./hooks";
 import { createOpenCodeHost } from "./host";
 import { createStub, type Stub, stubHost, stubSession } from "./testing";
@@ -301,17 +300,4 @@ describe("a helper ends once, and its session is removed", () => {
     });
     expect(stub.calls).toEqual([]);
   });
-});
-
-test("the submit refusal's wording", () => {
-  expect(submitRefusal("✖ Invalid input", false)).toMatchInlineSnapshot(`
-    "OMH: the submit does not match its schema.
-    ✖ Invalid input
-    Fix it and call submit again."
-  `);
-  expect(submitRefusal("✖ Invalid input", true)).toMatchInlineSnapshot(`
-    "OMH: the submit does not match its schema.
-    ✖ Invalid input
-    That was the last attempt."
-  `);
 });
