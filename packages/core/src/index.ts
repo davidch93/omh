@@ -10,6 +10,7 @@ export type {
   ExecResult,
   Goal,
   HelperOptions,
+  HelperPermissions,
   HelperResult,
   Idle,
   ModelRequest,

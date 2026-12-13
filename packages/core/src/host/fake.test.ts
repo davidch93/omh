@@ -6,6 +6,7 @@ import {
   AGENT,
   type AgentDef,
   type Answer,
+  type ContextEntry,
   type HelperOptions,
   type ModelRequest,
   PIN,
@@ -170,6 +171,33 @@ describe("inbound hooks", () => {
     ]);
   });
 
+  const user = { id: "e1", turn: 1, kind: "user", text: "fix it" } satisfies ContextEntry;
+  const tool = {
+    id: "e2",
+    turn: 1,
+    kind: "tool",
+    callId: "call-1",
+    tool: "shell",
+    output: "long output",
+  } satisfies ContextEntry;
+  const rewrites: Record<string, (entries: ContextEntry[]) => ContextEntry[]> = {
+    "adds an entry": (entries) => [...entries, { ...user, id: "e3", text: "[2 outputs masked]" }],
+    "moves an entry": () => [tool, user],
+    "points a tool entry at another call": () => [user, { ...tool, callId: "call-2" }],
+  };
+
+  test.each(Object.entries(rewrites))(
+    "a context handler that %s throws, since the adapter cannot write it back",
+    async (_, rewrite) => {
+      const { host, driver } = createFakeHost();
+      await host.onContext((request) => ({ ...request, entries: rewrite(request.entries) }));
+
+      expect(() => driver.emitContext({ session, entries: [user, tool] })).toThrow(
+        "added, moved or reshaped"
+      );
+    }
+  );
+
   test("a release removes its handler, and a second release does nothing", async () => {
     const { host, driver } = createFakeHost();
     let idles = 0;
@@ -192,7 +220,7 @@ describe("outbound calls", () => {
     const { host, driver } = createFakeHost({
       ask: () => ({ kind: "option", id: "stop" }),
       exec: () => ({ exitCode: 0 }),
-      helper: () => ({ submits: [{ ok: true }] }),
+      createHelper: () => ({ submits: [{ ok: true }] }),
     });
     const signal = neverAborts();
     const command = { name: "map", description: "Draw the quest graph" };
@@ -359,7 +387,7 @@ describe("createHelper", () => {
 
   test("the first submit the schema accepts is the result", async () => {
     const { host } = createFakeHost({
-      helper: () => ({ submits: [{ defects: "one" }, { defects: ["one"] }] }),
+      createHelper: () => ({ submits: [{ defects: "one" }, { defects: ["one"] }] }),
     });
 
     const result = await host.createHelper(review(neverAborts()));
@@ -368,7 +396,7 @@ describe("createHelper", () => {
   });
 
   test("a helper with no accepted submit fails", async () => {
-    const { host } = createFakeHost({ helper: () => ({ submits: [{ defects: "one" }] }) });
+    const { host } = createFakeHost({ createHelper: () => ({ submits: [{ defects: "one" }] }) });
 
     const result = await host.createHelper(review(neverAborts()));
 
@@ -376,13 +404,15 @@ describe("createHelper", () => {
   });
 
   test("a scripted duration past the timeout is a timeout", async () => {
-    const { host } = createFakeHost({ helper: () => ({ submits: [{ defects: [] }], ms: 90_000 }) });
+    const { host } = createFakeHost({
+      createHelper: () => ({ submits: [{ defects: [] }], ms: 90_000 }),
+    });
 
     expect(await host.createHelper(review(neverAborts()))).toEqual({ kind: "timedOut" });
   });
 
   test("an abort ends a running helper", async () => {
-    const { host } = createFakeHost({ helper: () => new Promise(() => {}) });
+    const { host } = createFakeHost({ createHelper: () => new Promise(() => {}) });
     const controller = new AbortController();
 
     const running = host.createHelper(review(controller.signal));

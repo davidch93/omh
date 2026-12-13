@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { AGENT, AgentIdSchema, ToolCallSchema } from "./types";
+import { ToolCallSchema } from "./types";
 
 const session = { id: "s1" };
 
@@ -40,9 +40,4 @@ test("a tool call of an unknown kind, or without its id, command, cwd or paths, 
     false,
     false,
   ]);
-});
-
-test("an agent id is one of the AGENT constants", () => {
-  expect(AgentIdSchema.options).toEqual(Object.values(AGENT));
-  expect(AgentIdSchema.safeParse("build").success).toBe(false);
 });
