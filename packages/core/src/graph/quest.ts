@@ -139,6 +139,7 @@ export const QuestStateSchema = z.object({
     /** Non-cached input plus output. Cache reads count only in USD. */
     tokens: Count,
     usd: z.number().nonnegative(),
+    /** Each run's time, from its start to its stop, so a quest waiting on the user spends none. */
     ms: z.number().nonnegative(),
     warned: z.boolean(),
     extended: Count,

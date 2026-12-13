@@ -23,15 +23,13 @@ const wholePositive = (fallback: number) => z.number().int().positive().default(
 const positive = (fallback: number) => z.number().positive().default(fallback);
 const flag = z.boolean().default(true);
 const model = z.string().min(1).optional();
-const patterns = (fallback: readonly string[] = []) =>
-  z.array(z.string().min(1)).default(() => [...fallback]);
+/** Each pattern is added to the feature's built-ins, so the user's list never drops one. */
+const patterns = z.array(z.string().min(1)).default(() => []);
 const section = <Shape extends z.ZodRawShape>(shape: Shape) => {
   const schema = z.strictObject(shape);
   // Each key of a section has a default or may be left out, so `{}` parses to the defaults.
   return schema.prefault({} as z.input<typeof schema>);
 };
-
-const RISK_PATHS = ["**/auth/**", "**/migrations/**", "**/infra/**", "**/payments/**"];
 
 const ConfigSchema = z.strictObject({
   /** The project's check command. Left out, OMH looks for it in the project's `AGENTS.md`. */
@@ -46,7 +44,7 @@ const ConfigSchema = z.strictObject({
   /** The ref diffs are measured against. Left out, the merge-base with the default branch. */
   base: z.string().min(1).optional(),
   small: section({ files: count(3), lines: count(100) }),
-  riskPaths: patterns(RISK_PATHS),
+  riskPaths: patterns,
   fix: section({ maxRounds: count(3) }),
   review: section({ maxPerQuest: count(2) }),
   /** With no plan, a diff over `files` files across at least `dirs` top-level directories. */
@@ -56,10 +54,8 @@ const ConfigSchema = z.strictObject({
   scout: section({ model }),
   budget: section({ tokens: wholePositive(2_000_000), usd: positive(20), minutes: positive(120) }),
   mask: section({ minChars: count(2_000), minAgeTurns: count(10), batchTurns: wholePositive(20) }),
-  /** Each added to the built-in ship commands. */
-  ship: section({ patterns: patterns() }),
-  /** Each added to the built-in globs. */
-  guards: section({ testGlobs: patterns(), gateFiles: patterns() }),
+  ship: section({ patterns }),
+  guards: section({ testGlobs: patterns, gateFiles: patterns }),
   flags: section({ escalate: flag, critic: flag, mask: flag, card: flag, budget: flag }),
 });
 export type Config = z.infer<typeof ConfigSchema>;
