@@ -74,20 +74,31 @@ test("every other call reaches the host as it is", async () => {
   expect(await scoped.hasOpenQuestion(session)).toBe(true);
 });
 
-test("a tool handler's signal aborts when the plugin stops, so a pending ask closes", async () => {
-  const { host, driver } = createFakeHost({ ask: () => new Promise(() => {}) });
-  const stop = new AbortController();
-  const scoped = scopeHost(host, () => {}, stop.signal);
-  const answers: Answer[] = [];
-  await scoped.onToolBefore(async (call, signal) => {
-    answers.push(await scoped.ask(call.session, question, { signal }));
-  });
+test.each(["the host drops the call", "the plugin stops"])(
+  "a tool handler's signal aborts when %s, so a pending ask closes",
+  async (cause) => {
+    const { host, driver } = createFakeHost({ ask: () => new Promise(() => {}) });
+    const [dropped, stop] = [new AbortController(), new AbortController()];
+    const scoped = scopeHost(host, () => {}, stop.signal);
+    const answers: Answer[] = [];
+    await scoped.onToolBefore(async (call, signal) => {
+      answers.push(await scoped.ask(call.session, question, { signal }));
+    });
 
-  const pending = driver.emitToolBefore(push);
-  expect(await host.hasOpenQuestion(session)).toBe(true);
-  stop.abort();
-  await pending;
+    const pending = driver.emitToolBefore(push, dropped.signal);
+    expect(await host.hasOpenQuestion(session)).toBe(true);
+    (cause === "the plugin stops" ? stop : dropped).abort();
+    await pending;
 
-  expect(answers).toEqual([{ kind: "dismissed" }]);
-  expect(await host.hasOpenQuestion(session)).toBe(false);
+    expect(answers).toEqual([{ kind: "dismissed" }]);
+    expect(await host.hasOpenQuestion(session)).toBe(false);
+  }
+);
+
+test("a tool handler's change reaches the host", async () => {
+  const { host, driver } = createFakeHost();
+  const scoped = scopeHost(host, () => {}, running());
+  await scoped.onToolBefore(async () => ({ timeoutMs: 600_000 }));
+
+  expect(await driver.emitToolBefore(push)).toEqual({ kind: "allowed", timeoutMs: 600_000 });
 });

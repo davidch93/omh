@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { AGENT, type Answer } from "./host/types";
+import { AGENT } from "./host/types";
 import { start } from "./plugin";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
 import { createFakeHost } from "./testing";
@@ -89,33 +89,25 @@ test("stop() aborts the signal before any cleanup runs", async () => {
   expect(seen).toEqual([false, true]);
 });
 
-test("stop() closes a question that an onToolBefore handler is waiting on", async () => {
-  const { host, driver } = createFakeHost({ ask: () => new Promise(() => {}) });
-  const answers: Answer[] = [];
-  const guard: OmhModule = {
-    name: "guard",
-    register: ({ host: scoped }) =>
-      scoped.onToolBefore(async (call, signal) => {
-        const question = { text: "Push unverified?", options: [{ id: "yes", label: "Push" }] };
-        answers.push(await scoped.ask(call.session, question, { signal }));
-      }),
-  };
-  const stop = await start(host, [guard]);
-  const session = { id: "s1" };
+test("stop() also aborts the signal each onToolBefore handler got", async () => {
+  const { host, driver } = createFakeHost();
+  const signals: AbortSignal[] = [];
+  const aborted = () => signals.map((signal) => signal.aborted);
+  const stop = await start(host, [
+    {
+      name: "hook",
+      register: ({ host }) =>
+        host.onToolBefore(async (_, signal) => {
+          signals.push(signal);
+        }),
+    },
+  ]);
+  await driver.emitToolBefore({ id: "m1/c1", session: { id: "s1" }, tool: "web", kind: "other" });
+  expect(aborted()).toEqual([false]);
 
-  const pending = driver.emitToolBefore({
-    id: "m1/c1",
-    session,
-    tool: "shell",
-    kind: "shell",
-    command: "git push",
-    cwd: "/repo",
-  });
   await stop();
-  await pending;
 
-  expect(answers).toEqual([{ kind: "dismissed" }]);
-  expect(await host.hasOpenQuestion(session)).toBe(false);
+  expect(aborted()).toEqual([true]);
 });
 
 test("a module that fails halfway releases what it deferred, and the modules before it", async () => {
