@@ -104,12 +104,12 @@ OMH does a stop's work inside the stop. The idle hook holds the Conductor's run 
 
 ### Agents
 
-| Role       | Agent id                  | Display name                      | Registered by                                        | Writes                          |
-| ---------- | ------------------------- | --------------------------------- | ---------------------------------------------------- | ------------------------------- |
-| Conductor  | `conductor`               | Headmaster Dumbledore — Conductor | `conductor.ts` (#23)                                 | the project, as its only writer |
-| Critic     | `critic`                  | Professor Snape — Critic          | `review/critic.ts` (#20)                             | nothing                         |
-| Scout      | `explore`, the host's own | Hermione Granger — Scout          | `scouts.ts`, which transforms it (#23)               | nothing                         |
-| Plan agent | `plan`, the host's own    | the host's own                    | `plan/skill.ts`, which adds the planning skill (#29) | only its plan file              |
+| Role       | Agent id                  | Display name                      | Registered by                                           | Writes                          |
+| ---------- | ------------------------- | --------------------------------- | ------------------------------------------------------- | ------------------------------- |
+| Conductor  | `conductor`               | Headmaster Dumbledore — Conductor | `conductor.ts` (#23)                                    | the project, as its only writer |
+| Critic     | `critic`                  | Professor Snape — Critic          | `review/critic.ts` (#20)                                | nothing                         |
+| Scout      | `explore`, the host's own | Hermione Granger — Scout          | `scouts.ts`, which transforms it (#23)                  | nothing                         |
+| Plan agent | `plan`, the host's own    | the host's own                    | `plan/agent.ts`, which adds planning instructions (#29) | only its plan file              |
 
 Each id is a constant in `host/types.ts` (#4). Each display name comes from the cast in `packages/assets/src/cast.ts`, keyed by role.
 
@@ -120,7 +120,7 @@ Each id is a constant in `host/types.ts` (#4). Each display name comes from the 
 | Conductor                      | The user's primary agent. It works its own way with the host's tools and permissions, and gets a short prompt from OMH and nothing else.                                                   | `conductor.ts`, `packages/assets/prompts/conductor.md` (#23)                                           |
 | Scouts                         | OpenCode's `explore` subagent, narrowed to a cheap model and one return format: a conclusion, `path:line` anchors, then gaps. Their findings go on the card.                               | `scouts.ts` (#23)                                                                                      |
 | Critic                         | One clean-context, read-only pass over a diff that needs review, beside the check. It answers through a schema-checked `submit`, and code derives the verdict. Diagnose mode reuses it.    | `review/critic.ts`, `review/checklist.ts`, `review/diagnose.ts`, `packages/assets/prompts/` (#20, #22) |
-| Plan agent                     | OpenCode's own planner, with OMH's planning skill. Switching to the Conductor approves the plan, which OMH pins. OMH reads the Conductor's `- [x]` ticks at each stop.                     | `plan/`, `packages/assets/skills/omh-planning/SKILL.md` (#29, #30)                                     |
+| Plan agent                     | OpenCode's own planner, with OMH's planning instructions. Switching to the Conductor approves the plan, which OMH pins. OMH reads the Conductor's `- [x]` ticks at each stop.              | `plan/`, `packages/assets/prompts/planning.md` (#29, #30)                                              |
 | Graph and state                | The edge table, the pure `step`, its checks and Mermaid export. The runner that executes effects and alone writes state. The facts, effect and notices around `verify`.                    | `graph/`, `runtime/`, `verify/` (#10, #12, #13, #15, #21)                                              |
 | Receipt gate (Prior Incantato) | Resolves the project's check and records each unpiped run of it as a receipt. It runs the check itself only when no receipt matches the tree. The ship guard refuses a push without one.   | `gate/check.ts`, `gate/receipts.ts`, `gate/ship.ts` (#16, #19)                                         |
 | Diff guards                    | Pure reads of the diff that raise a guard flag when tests are deleted or skipped, assertions weakened, a threshold lowered or a gate file edited. A flag never blocks.                     | `gate/diff-guards.ts` (#18)                                                                            |
@@ -185,7 +185,7 @@ These hold for every change. [`AGENTS.md`](../../AGENTS.md) lists them as instru
 
 1. **Only the Conductor edits the project.** The plan agent writes only its plan file. Every helper is read-only through host permissions, or through a code check on helper sessions where permissions fall short (#8, #20), never through its prompt.
 
-   Why: one writer means no merges and no conflicting edits, which is what makes fanning out reads safe. A prompt asks, and a permission holds. #20 asserts the Critic's permissions on the fake host's call log. Permissions fall short where OMH does not create the session: a project's rules beat an agent's, and the host's `explore` and `plan` agents allow any shell. So OMH narrows both agents and also checks their shell calls in code (#23, #29).
+   Why: one writer means no merges and no conflicting edits, which is what makes fanning out reads safe. A prompt asks, and a permission holds. #20 asserts the Critic's permissions on the fake host's call log. On the host, a project's rules beat an agent's, so a project that allows everything would undo every agent rule. The adapter keeps the rules of each agent OMH registers or transforms over the project's, through the host's `permission.evaluate` hook, which sees each command of a line as the host split it, and it refuses a background shell to an agent limited to an allowlist (#9). OMH narrows the shell of the host's `explore` and `plan` agents, which allow any shell (#23, #29), and a helper's rules sit on its own session, which beats the project's (#20).
 
 2. **The Conductor gets no OMH tools and no rule prose.** Anything that must hold every time is code: an edge, an edge guard, or a hook such as the ship guard.
 
