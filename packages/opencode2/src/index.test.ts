@@ -9,6 +9,8 @@ test("the plugin is omh, and takes only its types from OpenCode's package", () =
   expect(plugin.id).toBe("omh");
   // Types only: the host provides the package at run time.
   expect(manifest.devDependencies["@opencode/plugin"]).toBe("2.5.1");
+  // The host check drives OpenCode with the client of the same release.
+  expect(manifest.devDependencies["@opencode/client"]).toBe("2.5.1");
   expect(manifest.dependencies).not.toHaveProperty("@opencode/plugin");
 });
 

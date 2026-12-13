@@ -1,0 +1,159 @@
+// A private OpenCode server for the host check: its own HOME and XDG directories under a temp root,
+// one git project whose config names the stub model and the probe plugin, and a client for it.
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { OpenCode } from "@opencode/client/promise";
+import { type Model, startModel } from "./model";
+import type { Row } from "./probe";
+
+export type Client = ReturnType<typeof OpenCode.make>;
+
+export interface Env {
+  /** What `opencode --version` printed. */
+  version: string;
+  /** Holds every file of the run: the project, the probe's rows, the debug and server logs. */
+  root: string;
+  project: string;
+  /** The adapter's debug log, as `OMH_DEBUG=1` writes it. */
+  debugLog: string;
+  model: Model;
+  client: Client;
+  /** Every row the probe has written so far, oldest first. */
+  rows(): Row[];
+  /** A new session in the project, running `agent` or the default one. */
+  session(agent?: string): Promise<string>;
+  /** Resolves to the first row since `since` that `match` accepts, or throws after `timeoutMs`. */
+  waitFor(match: (row: Row) => boolean, since: number, timeoutMs?: number): Promise<Row>;
+  stop(): Promise<void>;
+}
+
+const PASSWORD = "host-check";
+const PLUGIN = join(import.meta.dir, "plugin");
+const STARTUP_MS = 30_000;
+
+export async function startEnv(opencode: string): Promise<Env> {
+  const version = Bun.spawnSync([opencode, "--version"]).stdout.toString().trim();
+  const root = mkdtempSync(join(tmpdir(), "omh-host-check-"));
+  const dir = (name: string) => {
+    const path = join(root, name);
+    mkdirSync(path, { recursive: true });
+    return path;
+  };
+  const project = dir("project");
+  const out = join(root, "probe.jsonl");
+  const debugLog = join(root, "debug.log");
+  writeFileSync(out, "");
+  const model = startModel();
+  let server: Bun.Subprocess<"ignore", "pipe", Bun.BunFile> | undefined;
+  const stop = async () => {
+    server?.kill();
+    await server?.exited;
+    model.stop();
+  };
+
+  try {
+    initProject(project, model.url, { out, debug: debugLog });
+    server = Bun.spawn([opencode, "serve", "--hostname", "127.0.0.1", "--port", "0"], {
+      cwd: project,
+      env: {
+        ...inherited(),
+        HOME: dir("home"),
+        XDG_DATA_HOME: dir("xdg-data"),
+        XDG_STATE_HOME: dir("xdg-state"),
+        XDG_CACHE_HOME: dir("xdg-cache"),
+        OPENCODE_CONFIG_DIR: dir("config"),
+        OPENCODE_SERVER_PASSWORD: PASSWORD,
+      },
+      stdout: "pipe",
+      stderr: Bun.file(join(root, "server.log")),
+    });
+    const url = await firstMatch(server.stdout, /(http:\/\/127\.0\.0\.1:\d+)/);
+    const client = OpenCode.make({
+      baseUrl: url,
+      headers: { authorization: `Basic ${btoa(`opencode:${PASSWORD}`)}` },
+    });
+    const rows = (): Row[] =>
+      readFileSync(out, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as Row);
+    const waitFor = async (match: (row: Row) => boolean, since: number, timeoutMs = 20_000) => {
+      const deadline = Date.now() + timeoutMs;
+      for (;;) {
+        const row = rows().find((r) => r.t >= since && match(r));
+        if (row) return row;
+        if (Date.now() > deadline) throw new Error("timed out waiting for the probe");
+        await Bun.sleep(50);
+      }
+    };
+    // A location, and its plugins, load on first use.
+    await client.plugin.list({ location: { directory: project } }).catch(() => {});
+    await waitFor((row) => row.event === "ready", 0, STARTUP_MS).catch(() => {
+      throw new Error(`the probe plugin never registered: read ${root}/server.log`);
+    });
+    const session = async (agent?: string) => {
+      const location = { directory: project };
+      return (await client.session.create(agent ? { location, agent } : { location })).id;
+    };
+    return { version, root, project, debugLog, model, client, rows, session, waitFor, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+/** A git repo with one commit, whose config every agent reads: allow everything, as many do. */
+function initProject(project: string, modelUrl: string, probe: { out: string; debug: string }) {
+  const limits = { capabilities: { tools: true }, limit: { context: 200_000, output: 32_000 } };
+  const config = {
+    model: "probe/probe-model",
+    providers: {
+      probe: {
+        package: "@opencode/ai/providers/openai-compatible",
+        settings: { baseURL: modelUrl, apiKey: "probe" },
+        models: { "probe-model": limits },
+      },
+    },
+    // The hardest case for OMH's own rules, which must hold over the project's (invariant 1).
+    permissions: [{ action: "*", resource: "*", effect: "allow" }],
+    plugins: [{ package: `file://${PLUGIN}`, options: probe }],
+  };
+  writeFileSync(join(project, "opencode.json"), JSON.stringify(config, null, 2));
+  writeFileSync(join(project, "README.md"), "host check project\n");
+  const git = (...args: string[]) => {
+    const identity = ["-c", "user.name=probe", "-c", "user.email=probe@example.invalid"];
+    const result = Bun.spawnSync(["git", ...identity, ...args], { cwd: project, env: inherited() });
+    if (result.exitCode !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr}`);
+  };
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "init");
+}
+
+/**
+ * The environment without git's own variables: one set by a git hook, such as `GIT_DIR`, would turn
+ * the project's git, and the plugin's, onto the repo the check runs from.
+ */
+function inherited(): Record<string, string | undefined> {
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+}
+
+/** The first capture of `pattern` in what `stream` prints, within `STARTUP_MS`. */
+async function firstMatch(stream: ReadableStream<Uint8Array>, pattern: RegExp): Promise<string> {
+  const reader = stream.getReader();
+  const timer = setTimeout(() => reader.cancel(), STARTUP_MS);
+  const decoder = new TextDecoder();
+  let text = "";
+  try {
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      text += decoder.decode(chunk.value);
+      const match = pattern.exec(text)?.[1];
+      if (match) return match;
+    }
+  } finally {
+    clearTimeout(timer);
+    reader.releaseLock();
+  }
+  throw new Error(`opencode serve printed no URL: ${text}`);
+}

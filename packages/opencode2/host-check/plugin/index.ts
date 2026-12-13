@@ -1,0 +1,164 @@
+// The plugin the host check loads into OpenCode: the adapter's real host, started by core's real
+// `start`, with one probe module in place of OMH's features. The probe writes what each port call
+// saw as a JSON line to `options.out`, and acts on the `check:<name>` marker in a session's prompt.
+import { appendFileSync } from "node:fs";
+import { AGENT, PIN, type SessionRef, start, ToolRefusal } from "@omh/core";
+import type { Plugin } from "@opencode/plugin";
+import { z } from "zod";
+import { createDebugLog } from "../../src/debug";
+import { createOpenCodeHost } from "../../src/host";
+import { type Fields, PROBE } from "../probe";
+
+type Module = NonNullable<Parameters<typeof start>[2]>[number];
+/** The port as a module sees it, scoped by core's `start`. */
+type Host = Parameters<Module["register"]>[0]["host"];
+type Write = (row: Fields) => void;
+
+const OptionsSchema = z.object({ out: z.string(), debug: z.string() });
+
+export default {
+  id: "omh-host-check",
+  setup: async (context: Plugin.Context) => {
+    const { out, debug } = OptionsSchema.parse(context.options);
+    const write: Write = (row) =>
+      appendFileSync(out, `${JSON.stringify({ ...row, t: Date.now() })}\n`);
+    write({ event: "setup", version: context.app.version });
+    const host = createOpenCodeHost(context, { log: createDebugLog(debug) });
+    const probe: Module = {
+      name: "probe",
+      register: async (ctx) => {
+        await registerProbe(ctx.host, write);
+        write({ event: "ready" });
+      },
+    };
+    return start(host, { directory: context.location.directory }, [probe]);
+  },
+} satisfies Plugin.Plugin;
+
+async function registerProbe(host: Host, write: Write): Promise<void> {
+  /** The check each session runs, from the marker in its first prompt. A helper runs its parent's. */
+  const checks = new Map<string, string>();
+  const checkOf = (session: SessionRef) => checks.get(session.parentID ?? session.id);
+  const interrupted = new Set<string>();
+
+  await host.registerAgent({
+    id: AGENT.conductor,
+    mode: "primary",
+    name: PROBE.conductorName,
+    color: PROBE.conductorColor,
+    permissions: { shell: { allow: ["echo"] } },
+  });
+  await host.registerAgent({
+    id: AGENT.critic,
+    mode: "internal",
+    prompt: "Answer through submit.",
+  });
+  await host.transformAgent(AGENT.explore, (agent) => ({ ...agent, name: PROBE.scoutName }));
+  await host.registerCommand({ name: "probe", description: "OMH host check" }, async (s, args) => {
+    write({ event: "command", session: s.id, args });
+    return `${PROBE.commandReply} ${args}`;
+  });
+
+  await host.onUserPrompt(async (prompt) => {
+    const check = /check:([a-z-]+)/.exec(prompt.text)?.[1];
+    if (check && !prompt.session.parentID) checks.set(prompt.session.id, check);
+    write({ event: "prompt", session: prompt.session.id, prompt });
+    if (check === "pin") await host.setPinned(prompt.session, PIN.card, PROBE.pin);
+  });
+
+  await host.onToolBefore(async (call) => {
+    write({ event: "toolBefore", session: call.session.id, call });
+    if (call.kind !== "shell") return undefined;
+    if (call.command.includes(PROBE.refuseMarker)) throw new ToolRefusal(PROBE.refusal);
+    return call.command.includes(PROBE.raiseMarker) ? { timeoutMs: 20_000 } : undefined;
+  });
+
+  await host.onToolAfter(async (call, result) => {
+    write({ event: "toolAfter", session: call.session.id, call, result });
+  });
+
+  await host.onIdle(async (idle, signal) => {
+    const lastReply = await host.lastReply(idle.session);
+    write({ event: "idle", session: idle.session.id, idle, lastReply });
+    const check = idle.session.parentID ? undefined : checkOf(idle.session);
+    if (check === "notice" && !lastReply.includes(PROBE.afterNotice)) {
+      await host.postNotice(idle.session, { label: "OMH host check", text: PROBE.notice });
+    }
+    if (check === "hold") {
+      write({ event: "holding", session: idle.session.id });
+      await abortedWithin(signal, 30_000);
+      write({ event: "released", session: idle.session.id, aborted: signal.aborted });
+    }
+    if (check === "ask") await probeAsk(host, idle.session, signal, write);
+    if (check === "helper") await probeHelper(host, idle.session, signal, write);
+  });
+
+  await host.onContext((request) => ({
+    ...request,
+    entries: request.entries.map((entry) =>
+      entry.kind === "tool" && entry.output.includes(PROBE.secret)
+        ? { ...entry, output: PROBE.masked }
+        : entry
+    ),
+  }));
+
+  await host.onCompaction(async (session) => {
+    write({ event: "compaction", session: session.id });
+    if (checkOf(session) === "pin")
+      await host.setPinned(session, PIN.card, PROBE.pinAfterCompaction);
+  });
+
+  await host.onUsage(async (usage) => {
+    write({ event: "usage", session: usage.session.id, usage });
+    if (checkOf(usage.session) !== "interrupt" || interrupted.has(usage.session.id)) return;
+    interrupted.add(usage.session.id);
+    await host.interrupt(usage.session);
+    write({ event: "interrupted", session: usage.session.id });
+  });
+}
+
+async function probeAsk(host: Host, session: SessionRef, signal: AbortSignal, write: Write) {
+  const options = [
+    { id: "yes", label: "Yes" },
+    { id: "no", label: "No" },
+  ];
+  const answer = host.ask(session, { text: "OMH host check: continue?", options }, { signal });
+  // The form opens once `ask` has created it: asked of the host until then, as a feature would.
+  let open = false;
+  for (let i = 0; i < 100 && !open; i++) {
+    open = await host.hasOpenQuestion(session);
+    if (!open) await Bun.sleep(50);
+  }
+  write({ event: "asking", session: session.id, open });
+  const answered = await answer;
+  const openAfter = await host.hasOpenQuestion(session);
+  write({ event: "answered", session: session.id, answer: answered, openAfter });
+}
+
+async function probeHelper(host: Host, parent: SessionRef, signal: AbortSignal, write: Write) {
+  const result = await host.createHelper({
+    parent,
+    agent: AGENT.critic,
+    prompt: `${PROBE.helperPrompt}: submit your verdict.`,
+    permissions: { edit: "deny", shell: "deny" },
+    submit: {
+      description: "Submit the verdict.",
+      schema: z.object({ verdict: z.enum(["ship", "fix"]) }),
+      maxInvalid: 2,
+    },
+    timeoutMs: 30_000,
+    signal,
+  });
+  write({ event: "helper", session: parent.id, result });
+}
+
+function abortedWithin(signal: AbortSignal, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal.addEventListener("abort", done, { once: true });
+  });
+}

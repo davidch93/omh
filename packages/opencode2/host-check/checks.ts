@@ -1,0 +1,367 @@
+// One check per host behaviour the adapter relies on, each named for the port methods it proves and
+// the spike that first measured it. Each drives a session through the stub model and reads what the
+// probe plugin recorded. A check throws to fail.
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { BACKGROUND_REFUSAL } from "../src/hooks";
+import type { Reply, Request } from "./model";
+import { PROBE, type Row } from "./probe";
+import type { Env } from "./server";
+
+export interface Check {
+  name: string;
+  run(env: Env): Promise<void>;
+}
+
+export const CHECKS: readonly Check[] = [
+  {
+    name: "onToolBefore, onToolAfter: a shell call and an edit, with exit code and paths (#5)",
+    run: async (env) => {
+      env.model.script(
+        shell("echo probe-tools; exit 3"),
+        { tools: [{ name: "write", args: { path: "probe-edit.txt", content: "x" } }] },
+        { text: "done" }
+      );
+      const { session, since } = await prompt(env, "check:tools");
+      await stopOf(env, session, since);
+      const project = realpathSync(env.project);
+      const ran = only(env, "toolAfter", session, since, (r) => callOf(r).kind === "shell");
+      const before = only(env, "toolBefore", session, since, (r) => callOf(r).kind === "shell");
+      expect(callOf(before).id === callOf(ran).id, "the shell call's id differs before and after");
+      expect(
+        realpathSync(String(callOf(ran).cwd)) === project,
+        "the shell call's cwd is not the project"
+      );
+      const result = ran.result as { exitCode: unknown; output: string; ms: unknown };
+      expect(result.exitCode === 3, `the shell call's exit code is ${result.exitCode}, not 3`);
+      expect(result.output.includes("probe-tools"), "the shell call's output is missing");
+      expect(typeof result.ms === "number", "the shell call reports no run time");
+      const edit = only(env, "toolBefore", session, since, (r) => callOf(r).kind === "edit");
+      const paths = (callOf(edit).paths as string[]).map((path) => realpathSync(path));
+      expect(
+        JSON.stringify(paths) === JSON.stringify([join(project, "probe-edit.txt")]),
+        `the edit's paths are ${JSON.stringify(paths)}`
+      );
+    },
+  },
+  {
+    name: "onToolBefore: a returned timeout keeps a shell call in the foreground (#5)",
+    run: async (env) => {
+      // Past its own 1 s timeout the host would move the call to the background, with no exit code.
+      const command = `sleep 2; echo ${PROBE.raiseMarker}`;
+      env.model.script(shell(command, { timeout: 1_000 }), { text: "done" });
+      const { session, since } = await prompt(env, "check:timeout");
+      await stopOf(env, session, since);
+      const after = only(env, "toolAfter", session, since, (r) => callOf(r).kind === "shell");
+      const result = after.result as { exitCode: unknown };
+      expect(result.exitCode === 0, `the raised call's exit code is ${result.exitCode}, not 0`);
+    },
+  },
+  {
+    name: "onToolBefore: ToolRefusal refuses the call, and the agent reads why (#5)",
+    run: async (env) => {
+      const command = `touch probe-refused.txt # ${PROBE.refuseMarker}`;
+      env.model.script(shell(command), { text: "done" });
+      const { session, since } = await prompt(env, "check:refuse");
+      await stopOf(env, session, since);
+      expect(!existsSync(join(env.project, "probe-refused.txt")), "the refused command ran");
+      expect(
+        toolOutputs(env.model.requests("check:refuse")).some((o) => o.includes(PROBE.refusal)),
+        "the agent never read the refusal"
+      );
+      expect(
+        rows(env, "toolAfter", session, since).length === 0,
+        "onToolAfter saw the refused call"
+      );
+    },
+  },
+  {
+    name: "onIdle, postNotice, lastReply: a notice posted at a stop wakes the agent (#6, #8)",
+    run: async (env) => {
+      env.model.script({ when: PROBE.notice, text: PROBE.afterNotice }, { text: "first stop" });
+      const { session, since } = await prompt(env, "check:notice");
+      const first = await stopOf(env, session, since);
+      expect(first.lastReply === "first stop", `lastReply is ${JSON.stringify(first.lastReply)}`);
+      const second = await env.waitFor(
+        (r) => r.event === "idle" && r.session === session && r.t > first.t,
+        since
+      );
+      expect(
+        String(second.lastReply).includes(PROBE.afterNotice),
+        "the agent did not answer the notice"
+      );
+      expect(env.model.requests(PROBE.notice).length > 0, "no model request carried the notice");
+      expect(
+        rows(env, "prompt", session, since).length === 1,
+        "the notice arrived as a user prompt"
+      );
+    },
+  },
+  {
+    name: "onIdle: the user's interrupt aborts a stop's signal (#6)",
+    run: async (env) => {
+      env.model.script({ text: "stop" });
+      const { session, since } = await prompt(env, "check:hold");
+      await env.waitFor((r) => r.event === "holding" && r.session === session, since);
+      await env.client.session.interrupt({ sessionID: session });
+      const released = await env.waitFor(
+        (r) => r.event === "released" && r.session === session,
+        since,
+        10_000
+      );
+      expect(released.aborted === true, "the stop's signal did not abort on the interrupt");
+    },
+  },
+  {
+    name: "ask, hasOpenQuestion: a question as a form, answered by the user (#6)",
+    run: async (env) => {
+      env.model.script({ text: "stop" });
+      const { session, since } = await prompt(env, "check:ask");
+      const asking = await env.waitFor((r) => r.event === "asking" && r.session === session, since);
+      expect(asking.open === true, "hasOpenQuestion was false while OMH asked");
+      const [form] = await env.client.session.form.list({ sessionID: session });
+      if (!form) throw new Error("no form is open in the session");
+      await env.client.session.form.reply({
+        sessionID: session,
+        formID: form.id,
+        answer: { answer: "yes" },
+      });
+      const answered = await env.waitFor(
+        (r) => r.event === "answered" && r.session === session,
+        since
+      );
+      expect(
+        JSON.stringify(answered.answer) === '{"kind":"option","id":"yes"}',
+        `the answer is ${JSON.stringify(answered.answer)}`
+      );
+      expect(answered.openAfter === false, "hasOpenQuestion stayed true after the answer");
+    },
+  },
+  {
+    name: "createHelper: a read-only session answers through submit, unseen by its parent (#8)",
+    run: async (env) => {
+      env.model.script(
+        { when: PROBE.helperPrompt, tools: [{ name: "submit", args: { verdict: "ship" } }] },
+        { text: "parent stop" }
+      );
+      const { session, since } = await prompt(env, "check:helper");
+      const helper = await env.waitFor(
+        (r) => r.event === "helper" && r.session === session,
+        since,
+        40_000
+      );
+      const result = JSON.stringify(helper.result);
+      expect(
+        result === '{"kind":"submitted","value":{"verdict":"ship"}}',
+        `the helper ended ${result}`
+      );
+      const [first] = env.model.requests(PROBE.helperPrompt);
+      const offered = first?.tools.join(",");
+      expect(offered === "glob,grep,read,submit", `the helper was offered ${offered}`);
+      const parent = env.model
+        .requests("check:helper")
+        .filter((r) => !r.raw.includes(PROBE.helperPrompt));
+      expect(
+        parent.length > 0 && parent.every((r) => !r.tools.includes("submit")),
+        "the parent was offered submit"
+      );
+    },
+  },
+  {
+    name: "registerAgent, transformAgent: OMH's rules hold over a project that allows all (#8, #9)",
+    run: async (env) => {
+      const listed = await env.client.agent.list({ location: { directory: env.project } });
+      const agents = listed.data.map(
+        (a) => a as { id: string; name?: string; color?: string; hidden?: boolean }
+      );
+      const conductor = agents.find((a) => a.id === "conductor");
+      expect(
+        conductor?.name === PROBE.conductorName,
+        `the conductor is listed as ${conductor?.name}`
+      );
+      expect(
+        conductor?.color === PROBE.conductorColor,
+        `the conductor's colour is ${conductor?.color}`
+      );
+      const scout = agents.find((a) => a.id === "explore");
+      expect(scout?.name === PROBE.scoutName, `explore is named ${scout?.name}`);
+      // The pickers and the subagent tool skip a hidden agent (#8).
+      const critic = agents.find((a) => a.id === "critic");
+      expect(critic?.hidden === true, "the internal critic is not hidden");
+
+      env.model.script(
+        shell("touch probe-written.txt"),
+        shell("echo probe-allowed"),
+        shell("echo probe-bg", { background: true }),
+        { text: "done" }
+      );
+      const { session, since } = await prompt(env, "check:rules", "conductor");
+      await stopOf(env, session, since);
+      expect(
+        !existsSync(join(env.project, "probe-written.txt")),
+        "the conductor ran a command its allowlist refuses"
+      );
+      const outputs = toolOutputs(env.model.requests("check:rules"));
+      expect(
+        outputs.some((o) => o.includes("may not run touch probe-written.txt")),
+        "the agent never read the deny"
+      );
+      const allowed = rows(env, "toolAfter", session, since).find((r) =>
+        String(callOf(r).command).includes("probe-allowed")
+      );
+      expect(
+        (allowed?.result as { exitCode?: unknown })?.exitCode === 0,
+        "the allowed command did not run"
+      );
+      expect(
+        outputs.some((o) => o.includes(BACKGROUND_REFUSAL)),
+        "a background shell was not refused"
+      );
+    },
+  },
+  {
+    name: "onContext: a replaced tool output is what the model receives (#7)",
+    run: async (env) => {
+      env.model.script(shell(`echo ${PROBE.secret}`), { text: "done" });
+      const { session, since } = await prompt(env, "check:context");
+      await stopOf(env, session, since);
+      const outputs = toolOutputs(env.model.requests("check:context"));
+      expect(
+        outputs.some((o) => o.includes(PROBE.masked)),
+        "no request carried the replaced output"
+      );
+      expect(
+        !outputs.some((o) => o.includes(PROBE.secret)),
+        "a request still carried the original output"
+      );
+    },
+  },
+  {
+    name: "setPinned, onCompaction: a pinned entry reaches the model, and one set at compaction too (#7)",
+    run: async (env) => {
+      env.model.script(shell("echo pinned"), { text: "done" });
+      const { session, since } = await prompt(env, "check:pin");
+      await stopOf(env, session, since);
+      expect(env.model.requests(PROBE.pin).length > 0, "no request carried the pinned text");
+      await env.client.session.compact({ sessionID: session });
+      await env.waitFor((r) => r.event === "compaction" && r.session === session, since);
+      await inactive(env, session);
+      env.model.script({ text: "after" });
+      const after = Date.now();
+      await env.client.session.prompt({ sessionID: session, text: "after the compaction" });
+      await stopOf(env, session, after);
+      const later = env.model.requests("after the compaction");
+      expect(
+        later.some((r) => r.raw.includes(PROBE.pinAfterCompaction)),
+        "the entry pinned at compaction did not reach the model"
+      );
+    },
+  },
+  {
+    name: "interrupt, onUsage: an interrupt from a usage report ends the run with no stop (#7)",
+    run: async (env) => {
+      env.model.script(shell("echo one"), shell("echo two"), { text: "done" });
+      const { session, since } = await prompt(env, "check:interrupt");
+      await env.waitFor((r) => r.event === "interrupted" && r.session === session, since);
+      await inactive(env, session);
+      expect(rows(env, "idle", session, since).length === 0, "a stop followed the interrupt");
+    },
+  },
+  {
+    name: "onUsage: each session's totals only grow (#7)",
+    run: async (env) => {
+      const totals = new Map<string, number>();
+      for (const row of env.rows().filter((r) => r.event === "usage")) {
+        const usage = row.usage as { input: number; cacheRead: number; output: number };
+        const total = usage.input + usage.cacheRead + usage.output;
+        const id = String(row.session);
+        expect(total >= (totals.get(id) ?? 0), `session ${id}'s usage went down`);
+        totals.set(id, total);
+      }
+      expect(totals.size > 0, "no usage was reported");
+    },
+  },
+  {
+    name: "registerCommand: the reply is the command's error, and starts no turn (#9)",
+    run: async (env) => {
+      const session = await env.session();
+      const since = Date.now();
+      const requests = env.model.requests().length;
+      const error = await env.client.session
+        .command({ sessionID: session, name: "probe", text: "hello" })
+        .then(
+          () => undefined,
+          (e: unknown) => e
+        );
+      await env.waitFor((r) => r.event === "command" && r.session === session, since);
+      await inactive(env, session);
+      const message = error instanceof Error ? error.message : JSON.stringify(error);
+      expect(message.includes(`${PROBE.commandReply} hello`), `the command answered ${message}`);
+      expect(env.model.requests().length === requests, "the command started a turn");
+    },
+  },
+  {
+    // Last, so it covers every hook the checks above drove, and each payload a check does not read.
+    name: "every host payload parsed, and no handler threw: the debug log has no invalid or error line",
+    run: async (env) => {
+      const lines = readFileSync(env.debugLog, "utf8").split("\n");
+      const bad = lines.filter((line) => /^\S+ (invalid|error) /.test(line));
+      expect(bad.length === 0, bad.join("\n      "));
+    },
+  },
+];
+
+function shell(command: string, args: Record<string, unknown> = {}): Reply {
+  return { tools: [{ name: "shell", args: { command, ...args } }] };
+}
+
+/** A new session running `agent`, prompted with `text`, and when the prompt was sent. */
+async function prompt(env: Env, text: string, agent?: string) {
+  const session = await env.session(agent);
+  const since = Date.now();
+  await env.client.session.prompt({ sessionID: session, text });
+  return { session, since };
+}
+
+const stopOf = (env: Env, session: string, since: number) =>
+  env.waitFor((r) => r.event === "idle" && r.session === session, since);
+
+/** Waits until the host reports no run for the session. */
+async function inactive(env: Env, session: string, timeoutMs = 20_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!(session in (await env.client.session.active()))) return;
+    await Bun.sleep(100);
+  }
+  throw new Error("the session's run did not end");
+}
+
+const rows = (env: Env, event: string, session: string, since: number) =>
+  env.rows().filter((r) => r.event === event && r.session === session && r.t >= since);
+
+function only(
+  env: Env,
+  event: string,
+  session: string,
+  since: number,
+  match: (r: Row) => boolean
+): Row {
+  const found = rows(env, event, session, since).filter(match);
+  if (found.length !== 1) throw new Error(`expected one ${event} row, found ${found.length}`);
+  return found[0] as Row;
+}
+
+const callOf = (row: Row) => row.call as { id: string; kind: string } & Record<string, unknown>;
+
+/** Every tool result the model was sent, as text. */
+function toolOutputs(requests: readonly Request[]): string[] {
+  return requests.flatMap((r) =>
+    r.messages
+      .filter((m) => m.role === "tool")
+      .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))
+  );
+}
+
+function expect(condition: boolean, failure: string): void {
+  if (!condition) throw new Error(failure);
+}
