@@ -132,6 +132,7 @@ describe("the checker", () => {
       ["core imports the adapter's types", FEATURE, `import type { X } from "@omh/opencode2";`],
       ["core re-exports the adapter", FEATURE, `export { x } from "@omh/opencode2";`],
       ["core imports the adapter lazily", FEATURE, `await import("@omh/opencode2");`],
+      ["core names the adapter in a type", FEATURE, `type X = import("@omh/opencode2").X;`],
       ["core imports OpenCode", FEATURE, `import type { P } from "@opencode/plugin";`],
       ["assets imports core", "packages/assets/src/cast.ts", `import "@omh/core";`],
       ["core imports a root dev tool", FEATURE, `import ts from "typescript";`],
@@ -141,6 +142,7 @@ describe("the checker", () => {
       ["the adapter climbs into core", ADAPTER, `import "../../core/src/proc";`],
       ["production code imports the test entry", ADAPTER, `import "@omh/core/testing";`],
       ["a feature imports the fake host", FEATURE, `import { fake } from "../host/fake";`],
+      ["the plugin imports a shared test helper", core("plugin.ts"), `import "./testing/quest";`],
       [
         "the adapter climbs through node_modules",
         ADAPTER,
@@ -161,6 +163,7 @@ describe("the checker", () => {
       ["the kernel reaches global", KERNEL, "global.Date.now();"],
       ["the kernel extends Date", KERNEL, "export class Clock extends Date {}"],
       ["the kernel aliases Math", KERNEL, "const M = Math; M.random();"],
+      ["the kernel packs fetch into an object", KERNEL, "export const io = { fetch };"],
       ["host/ imports the kernel", core("host/port.ts"), `import "../config";`],
     ],
     owners: [
@@ -176,6 +179,7 @@ describe("the checker", () => {
         FEATURE,
         `import { execFile } from "node:child_process";`,
       ],
+      ["a feature requires child_process", FEATURE, `import cp = require("node:child_process");`],
       ["a feature reads process.env", FEATURE, "process.env.HOME;"],
       ["a feature casts process", FEATURE, "(process as any).env;"],
       ["a feature requires node:process", FEATURE, `require("node:process").env;`],
