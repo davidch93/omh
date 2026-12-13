@@ -23,8 +23,8 @@ import type {
 } from "./types";
 
 /**
- * Every host call OMH makes. Each method wraps the OpenCode 2.5 primitive below, from the rev 4
- * "OpenCode 2.5" table; a row that table lacks names the issue that confirms it.
+ * Every host call OMH makes. Each method wraps the OpenCode 2.5 primitive below. An issue number
+ * names the spike that measured the row, or the issue that still has to confirm it.
  *
  * | Method            | OpenCode 2.5 primitive                                                    |
  * | ----------------- | ------------------------------------------------------------------------- |
@@ -35,8 +35,8 @@ import type {
  * | `onContext`       | the `context` hook, which changes a request's messages                    |
  * | `onCompaction`    | the `compaction` hook                                                     |
  * | `onUsage`         | `session.usage.updated` events, which carry the session's totals (#7)     |
- * | `registerCommand` | not in the table: #9 confirms how a plugin adds one and shows its reply   |
- * | `registerAgent`   | not in the table: #8 confirms how a plugin adds an agent                  |
+ * | `registerCommand` | a plugin command: #9 confirms how a plugin adds one and shows its reply   |
+ * | `registerAgent`   | a plugin agent: #8 confirms how a plugin adds one                         |
  * | `transformAgent`  | `agent.transform`                                                         |
  * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6)   |
  * | `setPinned`       | keyed instruction entries, which survive compaction and revert            |
@@ -64,12 +64,13 @@ export interface HostPort {
   /** Not for a call that `onToolBefore` refused. */
   onToolAfter(fn: (call: ToolCall, result: ToolResult) => Promise<void>): Promise<Release>;
   /**
-   * Fires when a session's run ends on the agent's reply, including a reply that asks a question or
-   * leaves a job running, and for helper sessions too. Not after an interrupt or a failure. The run
-   * stays open until `fn` settles, however long. `signal` aborts if the user interrupts meanwhile:
-   * then drop the stop's work and post nothing, since a notice would start a run the user stopped.
-   * One run's stops reach `fn` one at a time, but the run after an interrupt can stop while the
-   * interrupted run's `fn` still runs.
+   * Fires at each stop: a step of a session's run that ends on the agent's reply, including one
+   * that asks a question or leaves a job running, and in helper sessions too. Not after an
+   * interrupt or a failure. The run stays open until `fn` settles, however long, and a notice
+   * posted meanwhile continues it to another stop. `signal` aborts if the user interrupts
+   * meanwhile: then drop the stop's work and post nothing, since a notice would start a run the
+   * user stopped. One run's stops reach `fn` one at a time, but the run after an interrupt can stop
+   * while the interrupted run's `fn` still runs.
    */
   onIdle(fn: (idle: Idle, signal: AbortSignal) => Promise<void>): Promise<Release>;
   /** Runs on every model request, so `fn` stays pure and deterministic, or the prompt cache breaks. */
