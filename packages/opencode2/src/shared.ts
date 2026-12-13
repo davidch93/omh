@@ -37,6 +37,12 @@ export function shared(open: () => Promise<Release>): () => Promise<Release> {
   };
 }
 
+/** A host registration as OMH holds it: disposing it is its release, which runs once. */
+export async function released(registration: PromiseLike<{ dispose(): Promise<void> }>) {
+  const held = await registration;
+  return once(() => held.dispose());
+}
+
 /** Sets `key` as the newest entry, and drops the oldest once `map` holds more than `limit`. */
 export function remember<K, V>(map: Map<K, V>, key: K, value: V, limit: number): void {
   map.delete(key);
