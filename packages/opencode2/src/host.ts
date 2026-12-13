@@ -8,7 +8,7 @@ import { createAsk } from "./ask";
 import type { Log } from "./debug";
 import { createEvents } from "./events";
 import { putEntry, removeEntry } from "./experimental";
-import { createHelpers } from "./helpers";
+import { createHelpers, createLiveHelpers } from "./helpers";
 import { createInbound } from "./hooks";
 import { withHostSafety } from "./safety";
 import { createSessions } from "./sessions";
@@ -38,19 +38,21 @@ const NOT_A_REPLY = new Set(["user", "synthetic"]);
 export function createOpenCodeHost(ctx: Plugin.Context, { log }: { log: Log }): HostPort {
   const listen = createEvents(ctx, log);
   const sessions = createSessions(ctx);
-  const helpers = createHelpers(ctx, {
-    sessions,
-    listen,
-    // A live helper needs `context` for its `submit`, and `execute.before` for its shell (#8).
-    holdHooks: () => both(hooks.holdToolBefore, hooks.holdContext),
-    log,
-  });
+  const live = createLiveHelpers();
   const agents = createAgents(ctx, async (id) => (await sessions.facts(id)).rules, log);
   const hooks = createInbound(ctx, {
     sessions,
     listen,
-    helpers,
+    helpers: live,
     allowlisted: agents.allowlisted,
+    log,
+  });
+  const createHelper = createHelpers(ctx, {
+    live,
+    sessions,
+    listen,
+    // A live helper needs `context` for its `submit`, and `execute.before` for its shell (#8).
+    holdHooks: () => both(hooks.holdToolBefore, hooks.holdContext),
     log,
   });
   const ask = createAsk(ctx.session.form, listen);
@@ -99,7 +101,7 @@ export function createOpenCodeHost(ctx: Plugin.Context, { log }: { log: Log }): 
     interrupt: async (session) => {
       await ctx.session.interrupt({ sessionID: session.id });
     },
-    createHelper: (options) => helpers.create(options),
+    createHelper,
     exec: async (command, { cwd, timeoutMs, signal }) => {
       // One stream, in the order the command wrote it: `run` keeps stdout and stderr apart.
       const result = await run(["sh", "-c", `exec 2>&1\n${command}`], { cwd, timeoutMs, signal });

@@ -19,7 +19,7 @@ import { readRequest } from "./context";
 import type { Log } from "./debug";
 import type { EventOf, Listener } from "./events";
 import { hookIdle, type SessionIdle } from "./experimental";
-import type { Helpers } from "./helpers";
+import type { LiveHelpers } from "./helpers";
 import { createValidator, describe, withHostSafety, withRefusals } from "./safety";
 import { createInFlight, type Sessions } from "./sessions";
 import { both, once, remember, shared } from "./shared";
@@ -60,7 +60,7 @@ export type Inbound = Pick<
 export interface InboundDeps {
   sessions: Sessions;
   listen: (listener: Listener) => Promise<Release>;
-  helpers: Pick<Helpers, "isLive" | "submitFor">;
+  helpers: Pick<LiveHelpers, "isLive" | "submitFor">;
   /** Whether OMH gives this agent's shell as an allowlist. */
   allowlisted: (agent: string) => boolean;
   log: Log;
