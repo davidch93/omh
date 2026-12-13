@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  type Answer,
   type Idle,
   type ModelRequest,
+  type Question,
   type ToolCall,
   ToolRefusal,
   type ToolResult,
@@ -38,6 +40,16 @@ const shellOutput = (exitCode: number | null, output: string, wallTimeSeconds: n
   status: "completed",
   result: { output: { exitCode, output, wallTimeSeconds } },
 });
+
+const interrupted = (sessionID: string) => ({
+  type: "session.execution.interrupted",
+  data: { sessionID, reason: "user" },
+});
+
+const question: Question = {
+  text: "Ship without the check?",
+  options: [{ id: "y", label: "Yes" }],
+};
 
 describe("prompts", () => {
   test("carry the message id, the text and the session's agent", async () => {
@@ -134,38 +146,29 @@ describe("tool calls before they run", () => {
     );
   });
 
-  test("the signal aborts when the session is interrupted", async () => {
+  test("the session's interrupt aborts the signal, and cancels an ask waiting on it", async () => {
     const { stub, host } = stubHost({ sessions });
-    const signals: AbortSignal[] = [];
-    await host.onToolBefore(async (_, signal) => {
-      signals.push(signal);
-      await aborted(signal);
+    const answers: Answer[] = [];
+    await host.onToolBefore(async (call, signal) => {
+      answers.push(await host.ask(call.session, question, { signal }));
       return undefined;
     });
     const fired = stub.fire("tool:execute.before", before({ command: "ls" }));
     await stub.settle();
-    stub.emit({
-      type: "session.execution.interrupted",
-      data: { sessionID: "ses_2", reason: "user" },
-    });
+    stub.emit(interrupted("ses_2"));
     await stub.settle();
-    expect(signals[0]?.aborted).toBe(false);
-    stub.emit({
-      type: "session.execution.interrupted",
-      data: { sessionID: "ses_1", reason: "user" },
-    });
+    expect(answers).toEqual([]);
+    stub.emit(interrupted("ses_1"));
     await fired;
-    expect(signals[0]?.aborted).toBe(true);
+    expect(answers).toEqual([{ kind: "dismissed" }]);
+    expect(stub.callsOf("session.form.cancel")).toHaveLength(1);
   });
 
   test("an interrupt while the call is read still aborts the signal", async () => {
     const { stub, host } = stubHost({ sessions });
     const get = stub.context.session.get;
     (stub.context.session as { get: unknown }).get = async (input: { sessionID: string }) => {
-      stub.emit({
-        type: "session.execution.interrupted",
-        data: { sessionID: "ses_1", reason: "user" },
-      });
+      stub.emit(interrupted("ses_1"));
       await stub.settle();
       return get(input);
     };
@@ -315,21 +318,18 @@ describe("stops", () => {
     ]);
   });
 
-  test("the signal aborts when the session is interrupted", async () => {
+  test("the session's interrupt aborts the signal, and cancels an ask waiting on it", async () => {
     const { stub, host } = stubHost({ sessions });
-    const signals: AbortSignal[] = [];
-    await host.onIdle(async (_, signal) => {
-      signals.push(signal);
-      await aborted(signal);
+    const answers: Answer[] = [];
+    await host.onIdle(async (stop, signal) => {
+      answers.push(await host.ask(stop.session, question, { signal }));
     });
     const fired = stub.fire("session:experimental.idle", idle("ses_1"));
     await stub.settle();
-    stub.emit({
-      type: "session.execution.interrupted",
-      data: { sessionID: "ses_1", reason: "user" },
-    });
+    stub.emit(interrupted("ses_1"));
     await fired;
-    expect(signals[0]?.aborted).toBe(true);
+    expect(answers).toEqual([{ kind: "dismissed" }]);
+    expect(stub.callsOf("session.form.cancel")).toHaveLength(1);
   });
 
   test("a new stop aborts the session's older hook before its handlers run", async () => {
