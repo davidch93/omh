@@ -14,6 +14,7 @@ const push: ToolCall = {
   kind: "shell",
   command: "git push",
   cwd: "/repo",
+  background: false,
 };
 
 test("a registration resolves to nothing, and its release is deferred", async () => {
@@ -50,9 +51,9 @@ test("a registration the host refuses defers nothing", async () => {
   const { host } = createFakeHost();
   const deferred: Release[] = [];
   const scoped = scopeHost(host, (release) => deferred.push(release), running());
-  await scoped.registerAgent({ id: AGENT.critic, mode: "subagent" });
+  await scoped.registerAgent({ id: AGENT.critic, mode: "internal" });
 
-  await expect(scoped.registerAgent({ id: AGENT.critic, mode: "subagent" })).rejects.toThrow(
+  await expect(scoped.registerAgent({ id: AGENT.critic, mode: "internal" })).rejects.toThrow(
     "already registered"
   );
   expect(deferred).toHaveLength(1);
@@ -108,7 +109,7 @@ test.each(["the user interrupts", "the plugin stops"])(
     });
 
     const pending = driver.emitIdle(
-      { session, background: { reports: 0, shells: 0 } },
+      { session, agent: AGENT.conductor, reply: "Done.", background: { reports: 0, shells: 0 } },
       interrupted.signal
     );
     expect(await host.hasOpenQuestion(session)).toBe(true);

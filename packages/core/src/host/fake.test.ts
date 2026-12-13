@@ -15,7 +15,7 @@ import {
 
 const session = { id: "s1" };
 const neverAborts = () => new AbortController().signal;
-const shell = (command: string): ToolCall => ({
+const shell = (command: string, background = false): ToolCall => ({
   id: "call-1",
   session,
   tool: "shell",
@@ -23,6 +23,7 @@ const shell = (command: string): ToolCall => ({
   kind: "shell",
   command,
   cwd: "/repo",
+  background,
 });
 const edit = (paths: string[]): ToolCall => ({
   id: "call-2",
@@ -40,6 +41,7 @@ const other: ToolCall = {
   kind: "other",
 };
 const nothing = { reports: 0, shells: 0 };
+const stop = { session, agent: AGENT.conductor, reply: "Done.", background: nothing };
 const notice = { label: "OMH ✓ check passed", text: "The check passed on this tree." };
 const question = {
   text: "Budget spent. Extend it?",
@@ -61,7 +63,8 @@ describe("inbound hooks", () => {
     });
     await host.onIdle(async (idle) => {
       const { reports, shells } = idle.background;
-      seen.push(`idle ${idle.session.id} awaiting ${reports} reports, ${shells} shell running`);
+      seen.push(`idle ${idle.session.id} (${idle.agent}: ${idle.reply})`);
+      seen.push(`awaiting ${reports} reports, ${shells} shell running`);
     });
     await host.onIdle(async (idle) => {
       seen.push(`idle again ${idle.session.id}`);
@@ -77,6 +80,8 @@ describe("inbound hooks", () => {
     await driver.emitToolAfter(shell("bun test"), { exitCode: 1, output: "1 fail", ms: 1_200 });
     await driver.emitIdle({
       session: { id: "s2", parentID: "s1" },
+      agent: AGENT.explore,
+      reply: "src/a.ts:3 parses the plan",
       background: { reports: 2, shells: 1 },
     });
     await driver.emitCompaction(session);
@@ -85,7 +90,8 @@ describe("inbound hooks", () => {
     expect(seen).toEqual([
       "prompt s1 to conductor: fix it",
       "after shell exit 1",
-      "idle s2 awaiting 2 reports, 1 shell running",
+      "idle s2 (explore: src/a.ts:3 parses the plan)",
+      "awaiting 2 reports, 1 shell running",
       "idle again s2",
       "compaction s1",
       "usage 120+40",
@@ -96,16 +102,18 @@ describe("inbound hooks", () => {
     const { host, driver } = createFakeHost();
     const seen: unknown[] = [];
     await host.onToolBefore(async (call) => {
-      if (call.kind === "shell") seen.push(`${call.cwd}$ ${call.command}`);
+      if (call.kind === "shell")
+        seen.push(`${call.cwd}$ ${call.command}${call.background ? " &" : ""}`);
       else if (call.kind === "edit") seen.push(call.paths);
       else seen.push(call.tool);
     });
 
     await driver.emitToolBefore(shell("git push"));
+    await driver.emitToolBefore(shell("bun run dev", true));
     await driver.emitToolBefore(edit(["/repo/a.ts"]));
     await driver.emitToolBefore(other);
 
-    expect(seen).toEqual(["/repo$ git push", ["/repo/a.ts"], "web"]);
+    expect(seen).toEqual(["/repo$ git push", "/repo$ bun run dev &", ["/repo/a.ts"], "web"]);
   });
 
   test("an emit refuses a payload its schema refuses, as the adapter does", async () => {
@@ -162,7 +170,7 @@ describe("inbound hooks", () => {
     });
     const interrupted = new AbortController();
 
-    const pending = driver.emitIdle({ session, background: nothing }, interrupted.signal);
+    const pending = driver.emitIdle(stop, interrupted.signal);
     expect(await host.hasOpenQuestion(session)).toBe(true);
     interrupted.abort();
     await pending;
@@ -183,9 +191,9 @@ describe("inbound hooks", () => {
     });
     const interrupted = new AbortController();
 
-    const first = driver.emitIdle({ session, background: nothing }, interrupted.signal);
+    const first = driver.emitIdle(stop, interrupted.signal);
     interrupted.abort();
-    await driver.emitIdle({ session, background: nothing });
+    await driver.emitIdle(stop);
     finish();
     await first;
 
@@ -308,7 +316,7 @@ describe("inbound hooks", () => {
 
     await release();
     await release();
-    await driver.emitIdle({ session, background: nothing });
+    await driver.emitIdle(stop);
 
     expect(idles).toBe(0);
     expect(driver.live().onIdle).toBe(0);
@@ -325,14 +333,14 @@ describe("outbound calls", () => {
     const signal = neverAborts();
     const command = { name: "map", description: "Draw the quest graph" };
     const runMap = async () => "the graph";
-    const critic: AgentDef = { id: AGENT.critic, mode: "subagent", permissions: { edit: "deny" } };
+    const critic: AgentDef = { id: AGENT.critic, mode: "internal", permissions: { edit: "deny" } };
     const toScout = (agent: AgentDef) => agent;
     const review: HelperOptions<{ ok: boolean }> = {
       parent: session,
       agent: AGENT.critic,
       prompt: "Review the diff",
-      permissions: { edit: "deny", shell: { allow: ["git diff"] } },
-      submit: { description: "Your defects", schema: z.object({ ok: z.boolean() }) },
+      permissions: { edit: "deny", shell: { allow: ["git diff"], deny: ["*--output*"] } },
+      submit: { description: "Your defects", schema: z.object({ ok: z.boolean() }), maxInvalid: 2 },
       timeoutMs: 60_000,
       signal,
     };
@@ -488,7 +496,7 @@ describe("createHelper", () => {
     agent: AGENT.critic,
     prompt: "Review the diff",
     permissions: { edit: "deny", shell: "deny" },
-    submit: { description: "Your defects", schema: Verdict },
+    submit: { description: "Your defects", schema: Verdict, maxInvalid: 2 },
     timeoutMs: 60_000,
     signal,
   });
@@ -501,6 +509,16 @@ describe("createHelper", () => {
     const result = await host.createHelper(review(neverAborts()));
 
     expect(result).toEqual({ kind: "submitted", value: { defects: ["one"] } });
+  });
+
+  test("a helper ends as failed once the schema refuses maxInvalid submits", async () => {
+    const { host } = createFakeHost({
+      createHelper: () => ({ submits: [{ defects: "one" }, { defects: 2 }, { defects: ["one"] }] }),
+    });
+
+    const result = await host.createHelper(review(neverAborts()));
+
+    expect(result).toEqual({ kind: "failed", reason: "the schema refused 2 submits" });
   });
 
   test("a helper with no accepted submit fails", async () => {

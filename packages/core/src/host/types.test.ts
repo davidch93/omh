@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { AGENT, ToolCallSchema } from "./types";
+import { AGENT, IdleSchema, ToolCallSchema } from "./types";
 
 const session = { id: "s1" };
 
@@ -12,6 +12,7 @@ test("a tool call keeps only the fields of its kind", () => {
     kind: "shell",
     command: "ls",
     cwd: "/repo",
+    background: false,
     paths: ["/repo/a.ts"],
   };
 
@@ -23,17 +24,20 @@ test("a tool call keeps only the fields of its kind", () => {
     kind: "shell",
     command: "ls",
     cwd: "/repo",
+    background: false,
   });
 });
 
-test("a tool call of an unknown kind, or without its id, agent, command, cwd or paths, is refused", () => {
+test("a tool call of an unknown kind, or without one of its kind's fields, is refused", () => {
   const agent = AGENT.conductor;
+  const shell = { id: "call-1", session, tool: "shell", agent, kind: "shell" };
   const calls = [
     { id: "call-1", session, tool: "task", agent, kind: "subagent" },
     { session, tool: "web", agent, kind: "other" },
     { id: "call-1", session, tool: "web", kind: "other" },
-    { id: "call-1", session, tool: "shell", agent, kind: "shell", cwd: "/repo" },
-    { id: "call-1", session, tool: "shell", agent, kind: "shell", command: "ls" },
+    { ...shell, cwd: "/repo", background: false },
+    { ...shell, command: "ls", background: false },
+    { ...shell, command: "ls", cwd: "/repo" },
     { id: "call-1", session, tool: "edit", agent, kind: "edit" },
   ];
 
@@ -44,5 +48,17 @@ test("a tool call of an unknown kind, or without its id, agent, command, cwd or 
     false,
     false,
     false,
+    false,
   ]);
+});
+
+test("a stop without the session's agent or reply is refused", () => {
+  const background = { reports: 0, shells: 0 };
+  const stops = [
+    { session, agent: AGENT.explore, reply: "", background },
+    { session, reply: "Done.", background },
+    { session, agent: AGENT.conductor, background },
+  ];
+
+  expect(stops.map((stop) => IdleSchema.safeParse(stop).success)).toEqual([true, false, false]);
 });

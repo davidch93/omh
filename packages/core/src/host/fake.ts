@@ -166,9 +166,14 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     const done = await unlessAborted(options.signal, () => run(options));
     if (done === ABORTED) return { kind: "aborted" };
     if ((done.ms ?? 0) > options.timeoutMs) return { kind: "timedOut" };
+    let refused = 0;
     for (const payload of done.submits ?? []) {
       const submitted = options.submit.schema.safeParse(payload);
       if (submitted.success) return { kind: "submitted", value: submitted.data };
+      refused += 1;
+      if (refused >= options.submit.maxInvalid) {
+        return { kind: "failed", reason: `the schema refused ${refused} submits` };
+      }
     }
     return { kind: "failed", reason: "the helper ended without a valid submit" };
   };
