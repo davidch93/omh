@@ -274,6 +274,15 @@ describe("a helper ends once, and its session is removed", () => {
     expect(stub.live()).toEqual({});
   });
 
+  test("on a host call that fails, with the host's message", async () => {
+    const { result, stub } = await outcome(() => {
+      throw new Error("Model unavailable: stub/ghost");
+    });
+    expect(result).toEqual({ kind: "failed", reason: "Model unavailable: stub/ghost" });
+    expect(stub.callsOf("session.remove")).toEqual([{ sessionID: helperID }]);
+    expect(stub.live()).toEqual({});
+  });
+
   test("a signal aborted before the start starts nothing", async () => {
     const { stub, host } = stubHost();
     const controller = new AbortController();
