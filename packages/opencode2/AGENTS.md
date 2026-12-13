@@ -1,6 +1,6 @@
 # packages/opencode2
 
-`@omh/opencode2`: `HostPort` on OpenCode 2.5, the plugin entry and the host check. It is the only package that imports an OpenCode package. It adds to the root `AGENTS.md`.
+Adds to the root `AGENTS.md`. This is the only package that imports an OpenCode package.
 
 ## Map
 
@@ -21,15 +21,15 @@ Under `src/`:
 - `version.ts`: the OpenCode releases the adapter loads on.
 - `testing.ts`: for tests, `createStub()`, a stub of the plugin context, and `stubHost()`, the adapter's `HostPort` over it, with payload builders.
 
-`host-check/` boots a real OpenCode with a stub model (`model.ts`), loads the adapter beside a probe plugin (`plugin/`), and runs `checks.ts`.
+`host-check/` boots a private OpenCode on a stub model (`model.ts`) and loads `plugin/` instead of the plugin entry: the adapter's real host, started by core's `start()` with a probe module in place of OMH's features. `checks.ts` holds one check per host behaviour.
 
 ## Rules
 
 - Import `@opencode/plugin` for types only. The host provides it, and refuses a plugin-local copy.
 - Run every hook body inside `withHostSafety`, or `withRefusals` where a `ToolRefusal` must pass (rule 7). Parse each payload with core's schemas through the validator, which logs and drops one that fails.
-- An OpenCode tool name or argument key goes in `vocabulary.ts`, and an experimental call in `experimental.ts`. A new host hook family is a new file in `hooks/` on `createHandlers`, plus one line in `host.ts`.
+- An OpenCode tool name or argument key goes in `vocabulary.ts`, and an experimental call in `experimental.ts`. A new host hook family is a new file in `hooks/` on `createHandlers`, wired in `host.ts`.
 - A registration holds its host hook only while something needs it, so the plugin's stop leaves nothing behind and a reload starts with one of each.
-- What the adapter expects of OpenCode was measured on 2.5.1, not read from its docs. The notes in `docs/explanation/spikes/` record it, and code that relies on a measurement cites its spike (#5–#8).
+- Trust a measurement over OpenCode's docs. Code that relies on a host behaviour cites the spike that measured it (`docs/explanation/spikes/`, #5–#8) or the host check that proves it.
 - Tests drive the adapter through `stubHost()` and the stub's hooks and events, never a running OpenCode.
 
 ## Host check
@@ -40,4 +40,4 @@ Under `src/`:
 bun run host-check [path/to/opencode]
 ```
 
-A feature that starts to rely on a host behaviour no check covers adds one to `host-check/checks.ts`, named for the port methods it proves. [check-an-opencode-release.md](../../docs/how-to/check-an-opencode-release.md) explains how to read a failure and widen the supported range. [smoke-test.md](../../docs/how-to/smoke-test.md) covers what only a person can see in the TUI.
+A host behaviour that OMH starts to rely on, and no check covers, gets one in `host-check/checks.ts`, named for the port methods it proves. [check-an-opencode-release.md](../../docs/how-to/check-an-opencode-release.md) explains how to read a failure and widen the supported range. [smoke-test.md](../../docs/how-to/smoke-test.md) covers what only a person can see in the TUI.
