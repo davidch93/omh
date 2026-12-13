@@ -7,7 +7,7 @@ import { OpenCode } from "@opencode/client/promise";
 import { type Model, startModel } from "./model";
 import type { Row } from "./probe";
 
-export type Client = ReturnType<typeof OpenCode.make>;
+type Client = ReturnType<typeof OpenCode.make>;
 
 export interface Env {
   /** What `opencode --version` printed. */
@@ -29,6 +29,7 @@ export interface Env {
 }
 
 const PASSWORD = "host-check";
+// OpenCode loads a `file://` plugin from a folder, as it does a package, and not from a lone file.
 const PLUGIN = join(import.meta.dir, "plugin");
 const STARTUP_MS = 30_000;
 
@@ -69,6 +70,8 @@ export async function startEnv(opencode: string): Promise<Env> {
       stderr: Bun.file(join(root, "server.log")),
     });
     const url = await firstMatch(server.stdout, /(http:\/\/127\.0\.0\.1:\d+)/);
+    // Read to the end, so a release that logs to stdout cannot fill the pipe and stall the server.
+    void server.stdout.pipeTo(new WritableStream()).catch(() => {});
     const client = OpenCode.make({
       baseUrl: url,
       headers: { authorization: `Basic ${btoa(`opencode:${PASSWORD}`)}` },
@@ -90,7 +93,7 @@ export async function startEnv(opencode: string): Promise<Env> {
     // A location, and its plugins, load on first use.
     await client.plugin.list({ location: { directory: project } }).catch(() => {});
     await waitFor((row) => row.event === "ready", 0, STARTUP_MS).catch(() => {
-      throw new Error(`the probe plugin never registered: read ${root}/server.log`);
+      throw new Error("the probe plugin never registered");
     });
     const session = async (agent?: string) => {
       const location = { directory: project };
@@ -99,7 +102,8 @@ export async function startEnv(opencode: string): Promise<Env> {
     return { version, root, project, debugLog, model, client, rows, session, waitFor, stop };
   } catch (error) {
     await stop();
-    throw error;
+    const why = error instanceof Error ? error.message : String(error);
+    throw new Error(`${why}. The run's files are in ${root}`);
   }
 }
 
@@ -132,11 +136,14 @@ function initProject(project: string, modelUrl: string, probe: { out: string; de
 }
 
 /**
- * The environment without git's own variables: one set by a git hook, such as `GIT_DIR`, would turn
- * the project's git, and the plugin's, onto the repo the check runs from.
+ * The environment without git's variables or OpenCode's. A git hook's `GIT_DIR` would turn the
+ * project's git, and the plugin's, onto the repo the check runs from. The user's
+ * `OPENCODE_CONFIG_CONTENT` or `OPENCODE_DB`, or an OpenCode session's when an agent runs the
+ * check, would reach the private server.
  */
 function inherited(): Record<string, string | undefined> {
-  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+  const own = (key: string) => key.startsWith("GIT_") || key.startsWith("OPENCODE_");
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !own(key)));
 }
 
 /** The first capture of `pattern` in what `stream` prints, within `STARTUP_MS`. */
