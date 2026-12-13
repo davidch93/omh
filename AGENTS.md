@@ -6,11 +6,11 @@ It runs Biome, `tsc --noEmit` and `bun test`. `bun run fix` applies Biome's safe
 
 Three Bun workspaces, all private. Dependencies point one way, `opencode2 → core → assets`, and only through each package's `exports`.
 
-| Package                                 | Holds                                                                                                                         | Entries                             |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `packages/core` (`@omh/core`)           | Everything host-agnostic, and the `HostPort` interface with its fake. Most work lands here.                                   | `.`, and `./testing` for tests only |
-| `packages/opencode2` (`@omh/opencode2`) | The OpenCode 2 adapter and the plugin entry: the only package that imports an OpenCode package.                               | `.`                                 |
-| `packages/assets` (`@omh/assets`)       | What people and models see, with no logic: `prompts/`, `skills/`, and the cast of display names and colours in `src/cast.ts`. | `.`                                 |
+| Package                                 | Holds                                                                                                             | Entries                             |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `packages/core` (`@omh/core`)           | Everything host-agnostic, and the `HostPort` interface with its fake. Most work lands here.                       | `.`, and `./testing` for tests only |
+| `packages/opencode2` (`@omh/opencode2`) | The OpenCode 2 adapter and the plugin entry: the only package that imports an OpenCode package.                   | `.`                                 |
+| `packages/assets` (`@omh/assets`)       | What people and models see, with no logic: `prompts/` and the cast of display names and colours in `src/cast.ts`. | `.`                                 |
 
 A dependency goes in the package that imports it (`bun add <pkg> --cwd packages/<name>`). The root holds only dev tooling.
 
