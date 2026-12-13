@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Log } from "./debug";
 import type { HostEvent, Listener } from "./events";
 import { helperRules } from "./rules";
-import { describe } from "./safety";
+import { describe, messageOf } from "./safety";
 import { helperMetadata, type Sessions } from "./sessions";
 import { shared } from "./shared";
 import { modelRef, SUBMIT_TOOL } from "./vocabulary";
@@ -124,7 +124,7 @@ export function createHelpers(
       live.add(session, liveHelper(options, ready.input, run.settle));
       await host.session.prompt({ sessionID: session, text: options.prompt });
     } catch (error) {
-      run.settle({ kind: "failed", reason: describe(error) });
+      run.settle({ kind: "failed", reason: messageOf(error) });
     }
     try {
       return await run.settled;
@@ -152,7 +152,7 @@ function prepare<T>(
     const input = z.toJSONSchema(options.submit.schema) as Record<string, unknown>;
     return { kind: "ready", model, input };
   } catch (error) {
-    return { kind: "failed", reason: `the submit schema has no JSON Schema: ${describe(error)}` };
+    return { kind: "failed", reason: `the submit schema has no JSON Schema: ${messageOf(error)}` };
   }
 }
 

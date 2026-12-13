@@ -31,8 +31,14 @@ export async function withRefusals(log: Log, hook: string, fn: () => Promise<voi
   }
 }
 
+/** For the debug log: the stack where there is one. */
 export function describe(error: unknown): string {
   return error instanceof Error ? (error.stack ?? error.message) : String(error);
+}
+
+/** For a reason core passes on to people: the message alone. */
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export type Validate = <T>(type: string, schema: z.ZodType<T>, value: unknown) => T | undefined;
