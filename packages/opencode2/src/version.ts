@@ -1,7 +1,8 @@
 // The OpenCode releases the adapter supports. Its hooks are the ones spikes #5–#8 measured on 2.5.1,
 // several of them experimental, and a host change there would not fail to compile: a payload that
 // no longer parses is dropped, and OMH's guards stop holding without a word. So outside the range
-// the load fails, and OpenCode shows the user why.
+// the load fails, and OpenCode shows the user why. The range widens once `bun run host-check` passes
+// on the new release (docs/how-to/check-an-opencode-release.md).
 
 /** The first release measured, and the first that is not. `engines.opencode` states the same. */
 const FROM = [2, 5, 1] as const;

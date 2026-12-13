@@ -1,6 +1,6 @@
 # Smoke-test OMH in OpenCode
 
-This guide checks that OpenCode 2.5.1 loads OMH from a local checkout and that the adapter sees a session's hooks. Run it after a change to `packages/opencode2`, and before a release.
+This guide checks that OpenCode 2.5.1 loads OMH from a local checkout and that the adapter sees a session's hooks. Run it after a change to `packages/opencode2`, and before a release. [The host check](check-an-opencode-release.md) checks each host behaviour OMH relies on, in one command; this guide covers what only a person can see: the real entry in the TUI.
 
 You need OpenCode 2.5.1 or a later 2.5 release (`opencode --version` prints `opencode v2.5.1`), Bun, and this repo with `bun install` run. Try it in a throwaway git repo, not in a project you care about, since the model edits files there.
 
