@@ -19,6 +19,7 @@ const shell = (command: string): ToolCall => ({
   id: "call-1",
   session,
   tool: "shell",
+  agent: AGENT.conductor,
   kind: "shell",
   command,
   cwd: "/repo",
@@ -27,10 +28,18 @@ const edit = (paths: string[]): ToolCall => ({
   id: "call-2",
   session,
   tool: "patch",
+  agent: AGENT.conductor,
   kind: "edit",
   paths,
 });
-const other: ToolCall = { id: "call-3", session, tool: "web", kind: "other" };
+const other: ToolCall = {
+  id: "call-3",
+  session,
+  tool: "web",
+  agent: AGENT.conductor,
+  kind: "other",
+};
+const notice = { label: "OMH ✓ check passed", text: "The check passed on this tree." };
 const question = {
   text: "Budget spent. Extend it?",
   options: [
@@ -134,6 +143,23 @@ describe("inbound hooks", () => {
     const pending = driver.emitToolBefore(shell("git push"), dropped.signal);
     expect(await host.hasOpenQuestion(session)).toBe(true);
     dropped.abort();
+    await pending;
+
+    expect(answers).toEqual([{ kind: "dismissed" }]);
+    expect(await host.hasOpenQuestion(session)).toBe(false);
+  });
+
+  test("an interrupt during a stop aborts the idle handler's signal, so a pending ask closes", async () => {
+    const { host, driver } = createFakeHost({ ask: () => new Promise(() => {}) });
+    const answers: Answer[] = [];
+    await host.onIdle(async (idle, signal) => {
+      answers.push(await host.ask(idle.session, question, { signal }));
+    });
+    const interrupted = new AbortController();
+
+    const pending = driver.emitIdle({ session, background: 0 }, interrupted.signal);
+    expect(await host.hasOpenQuestion(session)).toBe(true);
+    interrupted.abort();
     await pending;
 
     expect(answers).toEqual([{ kind: "dismissed" }]);
@@ -286,7 +312,7 @@ describe("outbound calls", () => {
     await host.registerCommand(command, runMap);
     await host.registerAgent(critic);
     await host.transformAgent(AGENT.explore, toScout);
-    await host.postNotice(session, "OMH ✓ check passed");
+    await host.postNotice(session, notice);
     await host.setPinned(session, PIN.plan, "# Plan");
     await host.clearPinned(session, PIN.card);
     await host.ask(session, question, { signal });
@@ -300,7 +326,7 @@ describe("outbound calls", () => {
       { method: "registerCommand", args: [command, runMap] },
       { method: "registerAgent", args: [critic] },
       { method: "transformAgent", args: [AGENT.explore, toScout] },
-      { method: "postNotice", args: [session, "OMH ✓ check passed"] },
+      { method: "postNotice", args: [session, notice] },
       { method: "setPinned", args: [session, PIN.plan, "# Plan"] },
       { method: "clearPinned", args: [session, PIN.card] },
       { method: "ask", args: [session, question, { signal }] },
@@ -308,6 +334,14 @@ describe("outbound calls", () => {
       { method: "createHelper", args: [review] },
       { method: "exec", args: ["bun run check", run] },
     ]);
+  });
+
+  test("a notice whose label is empty or spans lines is refused", async () => {
+    const { host } = createFakeHost();
+
+    for (const label of ["", "OMH ✗ check failed\nbun test exited 1"]) {
+      await expect(host.postNotice(session, { label, text: "Fix the test." })).rejects.toThrow();
+    }
   });
 
   test("a call the test did not script rejects", async () => {
