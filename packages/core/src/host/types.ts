@@ -197,8 +197,8 @@ export type PinKey = z.infer<typeof PinKeySchema>;
 /**
  * A shell allowlist names commands by their first words, such as `git log`, and denies the rest. A
  * line runs only when each command in it is allowed, none redirects its output to a file, and the
- * line is not sent to the background. A `deny` pattern refuses a command that `allow` names, `*`
- * matching any text: `*--output*`. Every deny holds even where the project's rules allow more.
+ * agent does not send it to the background. A `deny` pattern refuses a command that `allow` names,
+ * `*` matching any text: `*--output*`. Every deny holds even where the project's rules allow more.
  */
 export const PermissionsSchema = z.object({
   edit: z.enum(["allow", "deny"]).optional(),
@@ -216,10 +216,10 @@ export type Permissions = z.infer<typeof PermissionsSchema>;
 
 /**
  * A field left out keeps the host's value. `name` and `color` come from the cast in `@omh/assets`.
- * On a host agent, `prompt` comes after the host's instructions and `permissions` after its rules.
- * The rules of an agent OMH registers or transforms, the host's and OMH's, hold even where the
- * project's rules allow more. An `internal` agent is started only by `createHelper`: no picker
- * lists it, and the subagent tool refuses it.
+ * A transform of a host agent starts with no `prompt` and no `permissions`, and what it sets comes
+ * after the host's instructions and rules. The rules of an agent OMH registers or transforms, the
+ * host's and OMH's, hold even where the project's rules allow more. An `internal` agent is started
+ * only by `createHelper`: no picker lists it, and the subagent tool refuses it.
  */
 export const AgentDefSchema = z.object({
   id: AgentIdSchema,
