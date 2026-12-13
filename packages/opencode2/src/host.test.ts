@@ -115,10 +115,9 @@ describe("a command", () => {
     );
     const [command] = stub.commands();
     expect(command).toMatchObject({ name: "map", description: "Show the quest map" });
-    expect(command?.execute({ sessionID: "ses_1", prompt: { text: " now " } })).rejects.toThrow(
-      "build → review → ship"
-    );
-    await stub.settle();
+    await expect(
+      command?.execute({ sessionID: "ses_1", prompt: { text: " now " } })
+    ).rejects.toThrow("build → review → ship");
     expect(seen).toEqual([[{ id: "ses_1" }, "now"]]);
   });
 
@@ -126,7 +125,9 @@ describe("a command", () => {
     const { stub, host } = stubHost({ sessions: [stubSession("ses_1")] });
     await host.registerCommand({ name: "quiet", description: "q" }, async () => "");
     const [command] = stub.commands();
-    await command?.execute({ sessionID: "ses_1", prompt: { text: "" } });
+    await expect(command?.execute({ sessionID: "ses_1", prompt: { text: "" } })).resolves.toBe(
+      undefined
+    );
   });
 
   test("a handler that throws is logged, and the user sees that the command failed", async () => {
@@ -135,10 +136,9 @@ describe("a command", () => {
       throw new Error("boom");
     });
     const [command] = stub.commands();
-    expect(command?.execute({ sessionID: "ses_1", prompt: { text: "" } })).rejects.toThrow(
+    await expect(command?.execute({ sessionID: "ses_1", prompt: { text: "" } })).rejects.toThrow(
       commandFailure("broken")
     );
-    await stub.settle();
     expect(logged(lines, "error").map((line) => line.fields?.hook)).toEqual(["/broken"]);
   });
 

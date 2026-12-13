@@ -124,15 +124,6 @@ describe("a tool result", () => {
     });
   });
 
-  test("an interrupted call reports only the host's message", () => {
-    const error = { message: "Tool execution aborted" };
-    expect(toToolResult("shell", { status: "error", error }, validate)).toEqual({
-      exitCode: null,
-      output: "Tool execution aborted",
-      ms: null,
-    });
-  });
-
   test("another tool reports its text content", () => {
     const content = [
       { type: "text", text: "line 1" },

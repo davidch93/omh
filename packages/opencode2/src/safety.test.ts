@@ -26,7 +26,7 @@ test("a throw is logged and becomes the fallback", async () => {
 test("execute.before passes a ToolRefusal on, and only that", async () => {
   const { lines, log } = recorder();
   const refusal = new ToolRefusal("no");
-  expect(
+  await expect(
     withRefusals(log, "tool.before", async () => {
       throw refusal;
     })

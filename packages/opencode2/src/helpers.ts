@@ -216,7 +216,7 @@ const NOT_A_HELPER = "OMH: submit is only for the helper sessions OMH starts.";
 const ACCEPTED = "Submitted. Nothing else is needed.";
 
 /** What the helper reads when its schema refuses a submit. */
-export function submitRefusal(issues: string, spent: boolean): string {
+function submitRefusal(issues: string, spent: boolean): string {
   const next = spent ? "That was the last attempt." : "Fix it and call submit again.";
   return `OMH: the submit does not match its schema.\n${issues}\n${next}`;
 }

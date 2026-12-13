@@ -5,7 +5,7 @@ import plugin from "./index";
 import { createStub } from "./testing";
 import { hostRefusal } from "./version";
 
-test("the plugin is omh, built against the one OpenCode version it supports", () => {
+test("the plugin is omh, and takes only its types from OpenCode's package", () => {
   expect(plugin.id).toBe("omh");
   // Types only: the host provides the package at run time.
   expect(manifest.devDependencies["@opencode/plugin"]).toBe("2.5.1");

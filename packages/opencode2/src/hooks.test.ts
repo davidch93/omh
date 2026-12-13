@@ -9,7 +9,7 @@ import {
   type UserPrompt,
 } from "@omh/core";
 import { BACKGROUND_REFUSAL } from "./hooks";
-import { aborted, gate, hostAgent, logged, stubHost, stubSession } from "./testing";
+import { aborted, hostAgent, logged, stubHost, stubSession } from "./testing";
 
 const sessions = [
   stubSession("ses_1", { agent: "plan" }),
@@ -129,7 +129,7 @@ describe("tool calls before they run", () => {
     await host.onToolBefore(async () => {
       throw new ToolRefusal("OMH: not now.");
     });
-    expect(stub.fire("tool:execute.before", before({ command: "ls" }))).rejects.toThrow(
+    await expect(stub.fire("tool:execute.before", before({ command: "ls" }))).rejects.toThrow(
       "OMH: not now."
     );
   });
@@ -539,18 +539,15 @@ test("each host hook is registered once, however many handlers, and released wit
 
 test("a held handler keeps its hook while another is released", async () => {
   const { stub, host } = stubHost({ sessions });
-  const held = gate();
   const seen: string[] = [];
   const first = await host.onUserPrompt(async () => {
     seen.push("first");
   });
   await host.onUserPrompt(async () => {
     seen.push("second");
-    held.open();
   });
   await first();
   await stub.fire("session:prompt", { sessionID: "ses_1", messageID: "m", prompt: { text: "x" } });
-  await held.promise;
   expect(seen).toEqual(["second"]);
   expect(stub.live()).toEqual({ "session:prompt": 1 });
 });
