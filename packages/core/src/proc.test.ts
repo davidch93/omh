@@ -38,19 +38,32 @@ test("never hands an argument to a shell", async () => {
   expect(result.stdout).toBe("$HOME; echo injected");
 });
 
-test("a timeout kills the process and its children, and resolves within a second", async () => {
-  // The trailing command keeps `sh` alive as a parent, so `sleep` is its child.
-  const result = await run(["sh", "-c", "sleep 5; echo late"], { cwd, timeoutMs: 100 });
+// `sh` prints the pid of its child `sleep`, then waits for it.
+const PARENT_OF_SLEEP = ["sh", "-c", "sleep 5 & echo $!; wait"] as const;
 
-  expect(result).toMatchObject({ exitCode: null, stdout: "", timedOut: true });
+/** Whether the pid a script printed still runs. A killed process may stay a zombie until reaped. */
+async function stillRuns(printed: string): Promise<boolean> {
+  const pid = printed.trim();
+  expect(pid).toMatch(/^\d+$/);
+  const { stdout } = await run(["ps", "-o", "stat=", "-p", pid], { cwd, timeoutMs: 5_000 });
+  const state = stdout.trim();
+  return state !== "" && !state.startsWith("Z");
+}
+
+test("a timeout kills the process and its children, and resolves within a second", async () => {
+  const result = await run(PARENT_OF_SLEEP, { cwd, timeoutMs: 100 });
+
+  expect(result).toMatchObject({ exitCode: null, timedOut: true });
   expect(result.ms).toBeLessThan(1_000);
+  expect(await stillRuns(result.stdout)).toBe(false);
 });
 
-test("a process left running in the background does not hold the result", async () => {
-  const result = await run(["sh", "-c", "sleep 5 & echo started"], { cwd, timeoutMs: 5_000 });
+test("a process left running in the background is killed, and does not hold the result", async () => {
+  const result = await run(["sh", "-c", "sleep 5 & echo $!"], { cwd, timeoutMs: 5_000 });
 
-  expect(result).toMatchObject({ exitCode: 0, stdout: "started\n", timedOut: false });
+  expect(result).toMatchObject({ exitCode: 0, timedOut: false });
   expect(result.ms).toBeLessThan(1_000);
+  expect(await stillRuns(result.stdout)).toBe(false);
 });
 
 test("a process that leaves the group cannot hold the result open", async () => {
@@ -67,18 +80,15 @@ test("a process that leaves the group cannot hold the result open", async () => 
 });
 
 test("an abort kills the process and its children, and is not a timeout", async () => {
-  const controller = new AbortController();
-
-  const pending = run(["sh", "-c", "sleep 5; echo late"], {
+  const result = await run(PARENT_OF_SLEEP, {
     cwd,
     timeoutMs: 10_000,
-    signal: controller.signal,
+    signal: AbortSignal.timeout(100),
   });
-  controller.abort();
-  const result = await pending;
 
-  expect(result).toMatchObject({ exitCode: null, stdout: "", timedOut: false });
+  expect(result).toMatchObject({ exitCode: null, timedOut: false });
   expect(result.ms).toBeLessThan(1_000);
+  expect(await stillRuns(result.stdout)).toBe(false);
 });
 
 test("an aborted signal starts nothing", async () => {

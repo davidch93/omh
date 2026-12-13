@@ -12,7 +12,7 @@ export interface RunOptions {
 }
 
 export interface RunResult {
-  /** `null` when the process did not exit by itself: it timed out, was aborted, or never started. */
+  /** `null` when a signal ended the process (a timeout, an abort or a crash), or it never started. */
   exitCode: number | null;
   stdout: string;
   stderr: string;

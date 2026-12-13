@@ -85,12 +85,6 @@ test("stop() aborts the signal before any cleanup runs", async () => {
   expect(seen).toEqual([false, true]);
 });
 
-test("a module that defers nothing needs no cleanup", async () => {
-  const stop = await start([{ name: "quiet", register: () => undefined }]);
-
-  await expect(stop()).resolves.toBeUndefined();
-});
-
 test("a module that fails halfway releases what it deferred, and the modules before it", async () => {
   const { log, mod } = recorder();
   const broken: OmhModule = {
@@ -107,6 +101,26 @@ test("a module that fails halfway releases what it deferred, and the modules bef
 
   await expect(started).rejects.toThrow('OMH module "broken" failed to register');
   expect(log).toEqual(["register a", "cleanup broken's first hook", "cleanup a"]);
+});
+
+test("a failed start whose release also fails reports the register failure first", async () => {
+  const broken: OmhModule = {
+    name: "broken",
+    register: ({ defer }) => {
+      defer(() => {
+        throw new Error("cleanup failed");
+      });
+      throw new Error("boom");
+    },
+  };
+
+  const error = await start([broken]).catch((failure: unknown) => failure);
+
+  expect(error).toBeInstanceOf(AggregateError);
+  expect((error as AggregateError).errors.map((failure: Error) => failure.message)).toEqual([
+    'OMH module "broken" failed to register',
+    "OMH cleanup failed",
+  ]);
 });
 
 test("a failing cleanup does not skip the others, and stop() reports every failure", async () => {

@@ -328,7 +328,7 @@ function resolve(from: string, specifier: string, paths: ReadonlySet<string>): T
   if (specifier.startsWith(".")) {
     // A `.js` specifier names its `.ts` file, as TypeScript's bundler resolution reads it.
     const base = normalize(join(dirname(from), specifier)).replace(/\.js$/, "");
-    const path = [base, `${base}.ts`, `${base}.d.ts`].find((candidate) => paths.has(candidate));
+    const path = [base, `${base}.ts`].find((candidate) => paths.has(candidate));
     return { kind: "file", path: path ?? base };
   }
   if (specifier === "bun" || /^(bun|node):/.test(specifier)) return { kind: "builtin" };
