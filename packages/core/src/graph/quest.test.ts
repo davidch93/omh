@@ -113,8 +113,9 @@ describe("QuestStateSchema", () => {
     expect(QuestStateSchema.safeParse({ ...FULL, quest: 0 }).success).toBe(false);
   });
 
-  test("keeps a tail of 4 KB and rejects a longer one", () => {
-    const tail = (chars: number) => withValue(FULL, ["receipts", 0, "tail"], "x".repeat(chars));
+  test("keeps a tail of 4,096 characters, not UTF-16 units, and rejects a longer one", () => {
+    // Two units each, so a writer may cut by characters without `save` refusing the tail.
+    const tail = (chars: number) => withValue(FULL, ["receipts", 0, "tail"], "🔥".repeat(chars));
 
     expect(QuestStateSchema.safeParse(tail(QUEST_LIMITS.tailChars)).success).toBe(true);
     expect(QuestStateSchema.safeParse(tail(QUEST_LIMITS.tailChars + 1)).success).toBe(false);
@@ -125,6 +126,9 @@ describe("QuestStateSchema", () => {
     [["followUps"], Array(QUEST_LIMITS.followUps + 1).fill("more")],
     [["followUps", 0], "x".repeat(QUEST_LIMITS.followUpChars + 1)],
     [["guardFlags"], Array(QUEST_LIMITS.guardFlags + 1).fill(FULL.guardFlags[0])],
+    [["guardFlags", 0, "detail"], "x".repeat(QUEST_LIMITS.guardDetailChars + 1)],
+    [["reviews", 0, "defects"], Array(QUEST_LIMITS.defects + 1).fill(FULL.reviews[0]?.defects[0])],
+    [["reviews", 0, "defects", 0, "why"], "x".repeat(QUEST_LIMITS.whyChars + 1)],
     [["found"], Array(QUEST_LIMITS.found + 1).fill(FULL.found[0])],
     [["found", 0, "text"], "x".repeat(QUEST_LIMITS.foundChars + 1)],
     [["found", 0, "anchors"], Array(QUEST_LIMITS.anchors + 1).fill("src/a.ts:1")],

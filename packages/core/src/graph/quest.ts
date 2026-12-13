@@ -7,7 +7,8 @@ export const QUEST_VERSION = 1;
 
 /**
  * The caps a writer keeps the state within: the store refuses to save a state past one. The runner
- * rewrites the whole state at every update, tool calls included, so no list grows with the work.
+ * rewrites the whole state at every update, tool calls included, so no list may grow with the work.
+ * A string's cap counts characters (code points), as Zod and JSON Schema both do.
  */
 export const QUEST_LIMITS = {
   /**
@@ -24,6 +25,9 @@ export const QUEST_LIMITS = {
   anchors: 10,
   guardFlags: 20,
   guardDetailChars: 200,
+  /** Per review. The Critic's `submit` schema shares both, so every review it returns fits. */
+  defects: 20,
+  whyChars: 400,
   inputTokenSamples: 500,
 } as const;
 
@@ -64,7 +68,7 @@ export const DefectSchema = z.object({
   path: z.string().min(1),
   line: Count,
   severity: z.enum(["blocking", "minor"]),
-  why: z.string().min(1).max(400),
+  why: z.string().min(1).max(QUEST_LIMITS.whyChars),
 });
 export type Defect = z.infer<typeof DefectSchema>;
 
@@ -73,7 +77,7 @@ export const ReviewSchema = z.object({
   tree: Tree,
   /** Code derives it: `fix` when a defect blocks. An `error` review covers no tree. */
   verdict: z.enum(["ship", "fix", "error"]),
-  defects: z.array(DefectSchema).max(20),
+  defects: z.array(DefectSchema).max(QUEST_LIMITS.defects),
 });
 export type Review = z.infer<typeof ReviewSchema>;
 
