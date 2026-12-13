@@ -23,7 +23,11 @@ export async function start(
     if (stopped) throw new Error("OMH has stopped: release the resource instead of deferring it");
     cleanups.push(cleanup);
   };
-  const ctx: ModuleContext = { signal: controller.signal, defer, host: scopeHost(host, defer) };
+  const ctx: ModuleContext = {
+    signal: controller.signal,
+    defer,
+    host: scopeHost(host, defer, controller.signal),
+  };
   const stop: Stop = async () => {
     // Set before anything runs, so a stop() from an abort listener or a cleanup does nothing.
     if (stopped) return;

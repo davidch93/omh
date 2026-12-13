@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { AGENT } from "./host/types";
+import { AGENT, type Answer } from "./host/types";
 import { start } from "./plugin";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
 import { createFakeHost } from "./testing";
@@ -87,6 +87,35 @@ test("stop() aborts the signal before any cleanup runs", async () => {
   await stop();
 
   expect(seen).toEqual([false, true]);
+});
+
+test("stop() closes a question that an onToolBefore handler is waiting on", async () => {
+  const { host, driver } = createFakeHost({ ask: () => new Promise(() => {}) });
+  const answers: Answer[] = [];
+  const guard: OmhModule = {
+    name: "guard",
+    register: ({ host: scoped }) =>
+      scoped.onToolBefore(async (call, signal) => {
+        const question = { text: "Push unverified?", options: [{ id: "yes", label: "Push" }] };
+        answers.push(await scoped.ask(call.session, question, { signal }));
+      }),
+  };
+  const stop = await start(host, [guard]);
+  const session = { id: "s1" };
+
+  const pending = driver.emitToolBefore({
+    id: "m1/c1",
+    session,
+    tool: "shell",
+    kind: "shell",
+    command: "git push",
+    cwd: "/repo",
+  });
+  await stop();
+  await pending;
+
+  expect(answers).toEqual([{ kind: "dismissed" }]);
+  expect(await host.hasOpenQuestion(session)).toBe(false);
 });
 
 test("a module that fails halfway releases what it deferred, and the modules before it", async () => {

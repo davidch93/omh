@@ -9,13 +9,18 @@ export type Registration = {
 /**
  * The port as a module sees it. Each registration resolves once the host holds it, and its release
  * is deferred to the plugin's stop, so a module never holds a `Release` it could run early or twice.
+ * An `onToolBefore` handler's signal also aborts at the stop, so a pending `ask` closes on a reload.
  */
 export type ScopedHost = Omit<HostPort, Registration> & {
   [K in Registration]: (...args: Parameters<HostPort[K]>) => Promise<void>;
 };
 
-/** `defer` throws once the plugin has stopped, as `ModuleContext.defer` does. */
-export function scopeHost(host: HostPort, defer: (release: Release) => void): ScopedHost {
+/** `defer` throws once the plugin has stopped, as `ModuleContext.defer` does; `stopped` aborts then. */
+export function scopeHost(
+  host: HostPort,
+  defer: (release: Release) => void,
+  stopped: AbortSignal
+): ScopedHost {
   const hold = async (registration: Promise<Release>): Promise<void> => {
     const release = await registration;
     try {
@@ -28,7 +33,8 @@ export function scopeHost(host: HostPort, defer: (release: Release) => void): Sc
   };
   return {
     onUserPrompt: (fn) => hold(host.onUserPrompt(fn)),
-    onToolBefore: (fn) => hold(host.onToolBefore(fn)),
+    onToolBefore: (fn) =>
+      hold(host.onToolBefore((call, dropped) => fn(call, AbortSignal.any([dropped, stopped])))),
     onToolAfter: (fn) => hold(host.onToolAfter(fn)),
     onIdle: (fn) => hold(host.onIdle(fn)),
     onContext: (fn) => hold(host.onContext(fn)),
