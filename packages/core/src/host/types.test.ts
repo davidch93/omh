@@ -12,7 +12,6 @@ test("a tool call keeps only the fields of its kind", () => {
     kind: "shell",
     command: "ls",
     cwd: "/repo",
-    background: false,
     paths: ["/repo/a.ts"],
   };
 
@@ -24,7 +23,6 @@ test("a tool call keeps only the fields of its kind", () => {
     kind: "shell",
     command: "ls",
     cwd: "/repo",
-    background: false,
   });
 });
 
@@ -35,9 +33,8 @@ test("a tool call of an unknown kind, or without one of its kind's fields, is re
     { id: "call-1", session, tool: "task", agent, kind: "subagent" },
     { session, tool: "web", agent, kind: "other" },
     { id: "call-1", session, tool: "web", kind: "other" },
-    { ...shell, cwd: "/repo", background: false },
-    { ...shell, command: "ls", background: false },
-    { ...shell, command: "ls", cwd: "/repo" },
+    { ...shell, cwd: "/repo" },
+    { ...shell, command: "ls" },
     { id: "call-1", session, tool: "edit", agent, kind: "edit" },
   ];
 
@@ -48,16 +45,15 @@ test("a tool call of an unknown kind, or without one of its kind's fields, is re
     false,
     false,
     false,
-    false,
   ]);
 });
 
-test("a stop without the session's agent or reply is refused", () => {
+test("a stop without the session's agent is refused", () => {
   const background = { reports: 0, shells: 0 };
   const stops = [
-    { session, agent: AGENT.explore, reply: "", background },
-    { session, reply: "Done.", background },
-    { session, agent: AGENT.conductor, background },
+    { session, agent: AGENT.explore, background },
+    { session, agent: "", background },
+    { session, background },
   ];
 
   expect(stops.map((stop) => IdleSchema.safeParse(stop).success)).toEqual([true, false, false]);

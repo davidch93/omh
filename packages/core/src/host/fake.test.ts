@@ -15,7 +15,7 @@ import {
 
 const session = { id: "s1" };
 const neverAborts = () => new AbortController().signal;
-const shell = (command: string, background = false): ToolCall => ({
+const shell = (command: string): ToolCall => ({
   id: "call-1",
   session,
   tool: "shell",
@@ -23,7 +23,6 @@ const shell = (command: string, background = false): ToolCall => ({
   kind: "shell",
   command,
   cwd: "/repo",
-  background,
 });
 const edit = (paths: string[]): ToolCall => ({
   id: "call-2",
@@ -41,7 +40,7 @@ const other: ToolCall = {
   kind: "other",
 };
 const nothing = { reports: 0, shells: 0 };
-const stop = { session, agent: AGENT.conductor, reply: "Done.", background: nothing };
+const stop = { session, agent: AGENT.conductor, background: nothing };
 const notice = { label: "OMH ✓ check passed", text: "The check passed on this tree." };
 const question = {
   text: "Budget spent. Extend it?",
@@ -63,7 +62,7 @@ describe("inbound hooks", () => {
     });
     await host.onIdle(async (idle) => {
       const { reports, shells } = idle.background;
-      seen.push(`idle ${idle.session.id} (${idle.agent}: ${idle.reply})`);
+      seen.push(`idle ${idle.session.id} (${idle.agent})`);
       seen.push(`awaiting ${reports} reports, ${shells} shell running`);
     });
     await host.onIdle(async (idle) => {
@@ -81,7 +80,6 @@ describe("inbound hooks", () => {
     await driver.emitIdle({
       session: { id: "s2", parentID: "s1" },
       agent: AGENT.explore,
-      reply: "src/a.ts:3 parses the plan",
       background: { reports: 2, shells: 1 },
     });
     await driver.emitCompaction(session);
@@ -90,7 +88,7 @@ describe("inbound hooks", () => {
     expect(seen).toEqual([
       "prompt s1 to conductor: fix it",
       "after shell exit 1",
-      "idle s2 (explore: src/a.ts:3 parses the plan)",
+      "idle s2 (explore)",
       "awaiting 2 reports, 1 shell running",
       "idle again s2",
       "compaction s1",
@@ -102,18 +100,16 @@ describe("inbound hooks", () => {
     const { host, driver } = createFakeHost();
     const seen: unknown[] = [];
     await host.onToolBefore(async (call) => {
-      if (call.kind === "shell")
-        seen.push(`${call.cwd}$ ${call.command}${call.background ? " &" : ""}`);
+      if (call.kind === "shell") seen.push(`${call.cwd}$ ${call.command}`);
       else if (call.kind === "edit") seen.push(call.paths);
       else seen.push(call.tool);
     });
 
     await driver.emitToolBefore(shell("git push"));
-    await driver.emitToolBefore(shell("bun run dev", true));
     await driver.emitToolBefore(edit(["/repo/a.ts"]));
     await driver.emitToolBefore(other);
 
-    expect(seen).toEqual(["/repo$ git push", "/repo$ bun run dev &", ["/repo/a.ts"], "web"]);
+    expect(seen).toEqual(["/repo$ git push", ["/repo/a.ts"], "web"]);
   });
 
   test("an emit refuses a payload its schema refuses, as the adapter does", async () => {
@@ -359,6 +355,7 @@ describe("outbound calls", () => {
     await host.exec("bun run check", run);
     await host.hasOpenQuestion(session);
     await host.activeGoal(session);
+    await host.lastReply(session);
 
     expect(driver.calls).toEqual([
       { method: "registerCommand", args: [command, runMap] },
@@ -472,20 +469,27 @@ describe("ask", () => {
     );
   });
 
-  test("a question the agent asked counts as open, and a goal can be set", async () => {
+  test("a question the agent asked counts as open, and a goal and a reply can be set", async () => {
     const { host, driver } = createFakeHost();
+    const scout = { id: "s2", parentID: "s1" };
+
+    expect(await host.lastReply(scout)).toBe("");
 
     driver.setOpenQuestion(session, true);
     driver.setGoal(session, { text: "ship the release" });
+    driver.setReply(scout, "src/a.ts:3 parses the plan");
 
     expect(await host.hasOpenQuestion(session)).toBe(true);
     expect(await host.activeGoal(session)).toEqual({ text: "ship the release" });
+    expect(await host.lastReply(scout)).toBe("src/a.ts:3 parses the plan");
 
     driver.setOpenQuestion(session, false);
     driver.setGoal(session, undefined);
+    driver.setReply(scout, "");
 
     expect(await host.hasOpenQuestion(session)).toBe(false);
     expect(await host.activeGoal(session)).toBeUndefined();
+    expect(await host.lastReply(scout)).toBe("");
   });
 });
 

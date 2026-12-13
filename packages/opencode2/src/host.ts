@@ -25,6 +25,7 @@ export function createOpenCodeHost(): HostPort {
     exec: async () => missing("exec"),
     hasOpenQuestion: async () => missing("hasOpenQuestion"),
     activeGoal: async () => missing("activeGoal"),
+    lastReply: async () => missing("lastReply"),
   };
 }
 

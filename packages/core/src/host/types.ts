@@ -43,14 +43,12 @@ const Count = z.number().int().nonnegative();
 
 /**
  * A session stopped, possibly with jobs still running. Each job's end wakes the session again. A
- * Scout's stop comes here too, its session carrying `parentID`, and `reply` is its findings.
+ * Scout's stop comes here too, its session carrying `parentID`: `lastReply` reads its findings.
  */
 export const IdleSchema = z.object({
   session: SessionRefSchema,
   /** The agent the session runs, which may be one OMH does not name. */
   agent: z.string().min(1),
-  /** The agent's last message, its text parts joined. Empty when it had none. */
-  reply: z.string(),
   background: z.object({
     /**
      * Jobs whose end brings this session a report it has not read: its Scouts and other subagents, a
@@ -82,8 +80,6 @@ export const ToolCallSchema = z.discriminatedUnion("kind", [
     command: z.string(),
     /** Absolute: where the command runs, which the call may set apart from the session's directory. */
     cwd: z.string().min(1),
-    /** The agent sent the command to the background: the call returns at once, with no exit code. */
-    background: z.boolean(),
   }),
   ToolCallBase.extend({
     kind: z.literal("edit"),
@@ -200,8 +196,9 @@ export type PinKey = z.infer<typeof PinKeySchema>;
 
 /**
  * A shell allowlist names commands by their first words, such as `git log`, and denies the rest. A
- * line runs only when each command in it is allowed, and none may redirect its output to a file.
- * A `deny` pattern refuses a command that `allow` names, `*` matching any text: `*--output*`.
+ * line runs only when each command in it is allowed, none redirects its output to a file, and the
+ * line is not sent to the background. A `deny` pattern refuses a command that `allow` names, `*`
+ * matching any text: `*--output*`. Every deny holds even where the project's rules allow more.
  */
 export const PermissionsSchema = z.object({
   edit: z.enum(["allow", "deny"]).optional(),
@@ -219,8 +216,10 @@ export type Permissions = z.infer<typeof PermissionsSchema>;
 
 /**
  * A field left out keeps the host's value. `name` and `color` come from the cast in `@omh/assets`.
- * An `internal` agent is started only by `createHelper`: no picker lists it, and the subagent tool
- * refuses it.
+ * On a host agent, `prompt` comes after the host's instructions and `permissions` after its rules.
+ * The rules of an agent OMH registers or transforms, the host's and OMH's, hold even where the
+ * project's rules allow more. An `internal` agent is started only by `createHelper`: no picker
+ * lists it, and the subagent tool refuses it.
  */
 export const AgentDefSchema = z.object({
   id: AgentIdSchema,
@@ -261,7 +260,7 @@ export interface ExecOptions {
 
 /**
  * A helper only reads (invariant 1): besides reading, searching and `submit`, it may use only the
- * shell these allow, and it may not send a command to the background. Both fields are required.
+ * shell these allow. Both fields are required.
  */
 export type HelperPermissions = Permissions & {
   edit: "deny";

@@ -31,7 +31,7 @@ import type {
  * | `onUserPrompt`    | the `prompt` hook, plus the session's agent, read at that moment (#6)     |
  * | `onToolBefore`    | tool `execute.before`, awaited: a throw refuses, an input edit runs (#5)  |
  * | `onToolAfter`     | tool `execute.after`: a shell result carries its exit code and time (#5)  |
- * | `onIdle`          | `experimental.idle`, awaited without a timeout, + its reply (#6, #8)      |
+ * | `onIdle`          | `experimental.idle`, awaited without a timeout, + the agent (#6, #8)      |
  * | `onContext`       | the `context` hook, which changes a request's messages                    |
  * | `onCompaction`    | the `compaction` hook                                                     |
  * | `onUsage`         | `session.usage.updated` events, which carry the session's totals (#7)     |
@@ -47,8 +47,11 @@ import type {
  * | `exec`            | none: the adapter runs the command through `run` in `proc.ts`             |
  * | `hasOpenQuestion` | `session.form.list`: the `question` tool is built on forms (#6)           |
  * | `activeGoal`      | the goal plugin's `get` RPC: OMH reads `/goal` and never sets it (#6)     |
+ * | `lastReply`       | `session.context`'s last message, read when asked (#8)                    |
  *
- * Every handler but `onContext`'s returns a promise, so the adapter can catch a rejection.
+ * Every handler but `onContext`'s returns a promise, so the adapter can catch a rejection. The
+ * rules of an agent OMH registers or transforms hold over the project's through the host's
+ * `permission.evaluate` hook, and a helper's through its session's rules (#8).
  */
 export interface HostPort {
   onUserPrompt(fn: (prompt: UserPrompt) => Promise<void>): Promise<Release>;
@@ -104,6 +107,8 @@ export interface HostPort {
   /** Counts the agent's questions and forms too, not only OMH's. Asked of the host, never cached. */
   hasOpenQuestion(session: SessionRef): Promise<boolean>;
   activeGoal(session: SessionRef): Promise<Goal | undefined>;
+  /** The text of the agent's last message in the session, or "". Asked of the host, never cached. */
+  lastReply(session: SessionRef): Promise<string>;
 }
 
 /** Refuses a tool call from `onToolBefore`. The agent sees the message verbatim. */

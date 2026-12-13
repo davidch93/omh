@@ -14,7 +14,6 @@ const push: ToolCall = {
   kind: "shell",
   command: "git push",
   cwd: "/repo",
-  background: false,
 };
 
 test("a registration resolves to nothing, and its release is deferred", async () => {
@@ -109,7 +108,7 @@ test.each(["the user interrupts", "the plugin stops"])(
     });
 
     const pending = driver.emitIdle(
-      { session, agent: AGENT.conductor, reply: "Done.", background: { reports: 0, shells: 0 } },
+      { session, agent: AGENT.conductor, background: { reports: 0, shells: 0 } },
       interrupted.signal
     );
     expect(await host.hasOpenQuestion(session)).toBe(true);
