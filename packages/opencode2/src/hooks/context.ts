@@ -1,7 +1,73 @@
-// The context hook's request in OMH's words (#7): which messages and parts become `ContextEntry`s,
-// and how a handler's result is written back onto the request the host sends.
-import type { ContextEntry, SessionRef } from "@omh/core";
-import { callId, kindOf } from "./vocabulary";
+// `onContext` and `onCompaction` on the host's `context` and `compaction` hooks (#7): each request
+// in OMH's words, which messages and parts become `ContextEntry`s, and how a handler's result is
+// written back onto the request the host sends.
+import {
+  type ContextEntry,
+  type HostPort,
+  ModelRequestSchema,
+  type Release,
+  type SessionRef,
+} from "@omh/core";
+import type { Plugin } from "@opencode/plugin";
+import type { SessionContext } from "@opencode/plugin/promise/session";
+import type { SubmitTool } from "../helpers";
+import { withHostSafety } from "../safety";
+import { released } from "../shared";
+import { callId, kindOf, SUBMIT_TOOL } from "../vocabulary";
+import { createHandlers, type HookDeps } from "./handlers";
+
+export interface ContextHookDeps extends Omit<HookDeps, "listen"> {
+  /** The `submit` tool a live helper's session sees; no other session sees one. */
+  submitFor(session: string): SubmitTool | undefined;
+}
+
+export type ContextHooksPort = Pick<HostPort, "onContext" | "onCompaction"> & {
+  /** `context`, held while a helper lives, so only its session sees `submit`. */
+  holdContext(): Promise<Release>;
+};
+
+export function createContextHooks(
+  host: Pick<Plugin.Context, "session">,
+  deps: ContextHookDeps
+): ContextHooksPort {
+  const { sessions, validate, log } = deps;
+
+  const onContext = (p: SessionContext) =>
+    withHostSafety(log, "context", undefined, async () => {
+      log("context", { session: p.sessionID, messages: p.messages.length });
+      // A project's rules may allow `submit` everywhere, so the request decides where it exists.
+      const submit = deps.submitFor(p.sessionID);
+      if (submit) p.tools[SUBMIT_TOOL] = submit as SessionContext["tools"][string];
+      else delete p.tools[SUBMIT_TOOL];
+      if (requests.size === 0) return;
+      const read = readRequest(p.messages, await sessions.ref(p.sessionID));
+      const request = validate("context", ModelRequestSchema, read);
+      if (!request) return;
+      let result = request;
+      for (const fn of requests.list()) result = fn(result);
+      read.write(result.entries);
+    });
+
+  const onCompaction = (p: { sessionID: string }) =>
+    withHostSafety(log, "compaction", undefined, async () => {
+      log("compaction", { session: p.sessionID });
+      if (compactions.size === 0) return;
+      const session = await sessions.ref(p.sessionID);
+      await compactions.each((fn) => fn(session));
+    });
+
+  const requests = createHandlers("onContext", log, () =>
+    released(host.session.hook("context", onContext))
+  );
+  const compactions = createHandlers("onCompaction", log, () =>
+    released(host.session.hook("compaction", onCompaction))
+  );
+  return {
+    onContext: requests.add,
+    onCompaction: compactions.add,
+    holdContext: requests.hold,
+  };
+}
 
 /** A model message as the context hook carries it, reduced to what OMH reads. */
 export interface HostMessage {

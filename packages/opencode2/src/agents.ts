@@ -7,7 +7,7 @@ import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { Log } from "./debug";
 import { agentRules, type Rule, refusal } from "./rules";
 import { describe, withHostSafety } from "./safety";
-import { once, shared } from "./shared";
+import { both, once, released, shared } from "./shared";
 import { modelRef } from "./vocabulary";
 
 type HostAgent = ReturnType<AgentEditor["list"]>[number];
@@ -64,27 +64,23 @@ export function createAgents(
     check.message = message;
   };
 
-  const hold = shared(async () => {
-    const transform = await host.agent.transform((editor) => {
-      try {
-        apply(editor);
-      } catch (error) {
-        log("error", { hook: "agent.transform", error: describe(error) });
-      }
-    });
-    try {
-      const evaluation = await host.permission.hook("evaluate", (check) =>
+  const holdTransform = () =>
+    released(
+      host.agent.transform((editor) => {
+        try {
+          apply(editor);
+        } catch (error) {
+          log("error", { hook: "agent.transform", error: describe(error) });
+        }
+      })
+    );
+  const holdEvaluate = () =>
+    released(
+      host.permission.hook("evaluate", (check) =>
         withHostSafety(log, "permission.evaluate", undefined, () => evaluate(check))
-      );
-      return async () => {
-        await evaluation.dispose();
-        await transform.dispose();
-      };
-    } catch (error) {
-      await transform.dispose();
-      throw error;
-    }
-  });
+      )
+    );
+  const hold = shared(() => both(holdTransform, holdEvaluate));
 
   /** The host rebuilds its agents from every transform on `reload`, so a change applies at once. */
   const add = async (remove: () => void): Promise<Release> => {

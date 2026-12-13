@@ -27,13 +27,14 @@ test("execute.before passes a ToolRefusal on, and only that", async () => {
   const { lines, log } = recorder();
   const refusal = new ToolRefusal("no");
   await expect(
-    withRefusals(log, "tool.before", async () => {
+    withRefusals(log, "tool.before", undefined, async () => {
       throw refusal;
     })
   ).rejects.toBe(refusal);
-  await withRefusals(log, "tool.before", async () => {
+  const fallback = await withRefusals(log, "tool.before", "fallback", async () => {
     throw new Error("bug");
   });
+  expect(fallback).toBe("fallback");
   expect(lines.map((line) => line.event)).toEqual(["error"]);
 });
 

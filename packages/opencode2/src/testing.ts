@@ -358,3 +358,35 @@ export function aborted(signal: AbortSignal): Promise<void> {
     signal.addEventListener("abort", () => resolve(), { once: true });
   });
 }
+
+/** An `execute.before` payload: a shell call in `ses_1` by `build`, with `overrides` on top. */
+export function toolBefore(input: unknown, overrides: Record<string, unknown> = {}) {
+  return {
+    tool: "shell",
+    codemode: false,
+    sessionID: "ses_1",
+    agent: "build",
+    messageID: "msg_1",
+    id: "call_1",
+    input,
+    ...overrides,
+  };
+}
+
+/** The `execute.after` payload of `toolBefore`'s `bun test` call. */
+export function toolAfter(
+  result: Record<string, unknown>,
+  overrides: Record<string, unknown> = {}
+) {
+  return { ...toolBefore({ command: "bun test" }), ...result, ...overrides };
+}
+
+/** A completed shell call's result, as `execute.after` carries it. */
+export function shellOutput(exitCode: number | null, output: string, wallTimeSeconds: number) {
+  return { status: "completed", result: { output: { exitCode, output, wallTimeSeconds } } };
+}
+
+/** The event the host sends when the user interrupts the session's run. */
+export function interruptedEvent(sessionID: string): StubEvent {
+  return { type: "session.execution.interrupted", data: { sessionID, reason: "user" } };
+}

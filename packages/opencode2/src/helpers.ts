@@ -4,7 +4,7 @@ import type { HelperOptions, HelperResult, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import type { Log } from "./debug";
-import type { HostEvent, Listener } from "./events";
+import type { HostEvent, Listen } from "./events";
 import { helperRules } from "./rules";
 import { describe, messageOf } from "./safety";
 import { helperMetadata, type Sessions } from "./sessions";
@@ -29,29 +29,7 @@ export interface Live {
  * The helpers alive now, by session. `createHelpers` adds and removes them; the hooks read them, to
  * show `submit` and to refuse a background shell.
  */
-export interface LiveHelpers {
-  /** The `submit` tool a live helper's session sees; no other session sees one. */
-  submitFor(session: string): SubmitTool | undefined;
-  isLive(session: string): boolean;
-  get(session: string): Live | undefined;
-  add(session: string, helper: Live): void;
-  delete(session: string): void;
-}
-
-export function createLiveHelpers(): LiveHelpers {
-  const live = new Map<string, Live>();
-  return {
-    submitFor: (session) => live.get(session)?.submit,
-    isLive: (session) => live.has(session),
-    get: (session) => live.get(session),
-    add: (session, helper) => {
-      live.set(session, helper);
-    },
-    delete: (session) => {
-      live.delete(session);
-    },
-  };
-}
+export type LiveHelpers = Map<string, Live>;
 
 export type CreateHelper = <T>(options: HelperOptions<T>) => Promise<HelperResult<T>>;
 
@@ -63,7 +41,7 @@ export function createHelpers(
   deps: {
     live: LiveHelpers;
     sessions: Pick<Sessions, "rememberHelper">;
-    listen: (listener: Listener) => Promise<Release>;
+    listen: Listen;
     /** The hooks a helper needs while it lives: `context` for its `submit`, `execute.before`. */
     holdHooks: () => Promise<Release>;
     log: Log;
@@ -121,7 +99,7 @@ export function createHelpers(
       });
       session = created.id;
       deps.sessions.rememberHelper(session, options.parent.id);
-      live.add(session, liveHelper(options, ready.input, run.settle));
+      live.set(session, liveHelper(options, ready.input, run.settle));
       await host.session.prompt({ sessionID: session, text: options.prompt });
     } catch (error) {
       run.settle({ kind: "failed", reason: messageOf(error) });

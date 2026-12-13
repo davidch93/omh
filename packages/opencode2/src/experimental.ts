@@ -3,18 +3,18 @@
 import type { Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { SessionIdle } from "@opencode/plugin/promise/session";
+import { released } from "./shared";
 
 type Session = Plugin.Context["session"];
 
 export type { SessionIdle };
 
 /** Each stop of a session, before its run completes (#6). */
-export async function hookIdle(
+export function hookIdle(
   session: Pick<Session, "hook">,
   callback: (idle: SessionIdle) => Promise<void>
 ): Promise<Release> {
-  const registration = await session.hook("experimental.idle", callback);
-  return () => registration.dispose();
+  return released(session.hook("experimental.idle", callback));
 }
 
 /** Writes or replaces the session's instruction entry under `key` (#7). */

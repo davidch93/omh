@@ -22,12 +22,18 @@ export async function withHostSafety<T>(
 }
 
 /** As `withHostSafety`, for `execute.before`, but a `ToolRefusal` refuses the call, on purpose. */
-export async function withRefusals(log: Log, hook: string, fn: () => Promise<void>): Promise<void> {
+export async function withRefusals<T>(
+  log: Log,
+  hook: string,
+  fallback: T,
+  fn: () => Promise<T>
+): Promise<T> {
   try {
-    await fn();
+    return await fn();
   } catch (error) {
     if (error instanceof ToolRefusal) throw error;
     log("error", { hook, error: describe(error) });
+    return fallback;
   }
 }
 
