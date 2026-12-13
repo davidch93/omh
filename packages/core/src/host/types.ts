@@ -69,8 +69,9 @@ export const ToolCallSchema = z.discriminatedUnion("kind", [
 export type ToolCall = z.infer<typeof ToolCallSchema>;
 
 /**
- * What the host reported for a shell call. `exitCode` and `ms` are `null` for other tools, and
- * `exitCode` also when the call failed, a signal ended the command, or it moved to the background.
+ * What the host reported for a shell call. Both numbers are `null` for other tools and for a call
+ * that failed, such as one the user interrupted. `exitCode` is also `null` when a signal ended the
+ * command or it moved to the background.
  */
 export const ToolResultSchema = z.object({
   exitCode: z.number().int().nullable(),

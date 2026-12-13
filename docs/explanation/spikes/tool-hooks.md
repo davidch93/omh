@@ -277,7 +277,7 @@ Applied in `packages/core/src/host/` with this note:
 | `onToolBefore`'s handler takes a `signal`, aborted if the host drops the call | An interrupt leaves a pending question open, and the hook is never told (section 5). The fake's `emitToolBefore` takes the signal.            |
 | `ScopedHost` also aborts that signal when the plugin stops                    | A reload would orphan the question too (section 5). One place merges the two signals, instead of every handler.                               |
 | `onToolBefore`'s handler may return `{ timeoutMs }` for a shell call          | A check past 2 minutes moves to the background and reports no exit code, so OMH would run it again (section 1). The fake returns the longest. |
-| `ToolResult.ms`: the run time the host reports, `null` for other tools        | The host times the run, while the time between the hooks overstates it (section 1). #16 then needs no clock and no map from before to after.  |
+| `ToolResult.ms`: the run time the host reports, or `null` if none             | The host times the run, while the time between the hooks overstates it (section 1). #16 then needs no clock and no map from before to after.  |
 | `ToolCall.id` is unique within its session                                    | The host's id is the provider's, which can repeat (section 2).                                                                                |
 | `onToolAfter` never sees a refused call                                       | Measured in section 4.                                                                                                                        |
 
@@ -288,7 +288,7 @@ Applied in `packages/core/src/host/` with this note:
   - Map the names in section 6, and parse `patch` headers for paths.
   - Resolve `workdir` and relative paths against the session's directory at the time of the call.
   - Abort the `onToolBefore` signals of a session when it is interrupted, and cancel the form when an aborted `ask` is dismissed.
-  - Convert `wallTimeSeconds` to whole `ms`, and turn `status: "error"` into `exitCode: null` with the error message as `output`.
+  - Convert `wallTimeSeconds` to whole `ms`, and turn `status: "error"` into `exitCode: null` and `ms: null`, with the error message as `output`.
   - When handlers return `timeoutMs` for a shell call that does not run in the background, set `input.timeout` to the longest one, unless the call's own timeout, or the default 120,000 ms, is longer.
   - Pin `@opencode/plugin` 2.5.1.
 - **#11, the tree hash:** keep the copied index, never an empty one where an index exists. Weigh an index OMH keeps per worktree (section 7) against a full hash per stop whenever the user's stat cache is stale. Since a plain `git status` ends the stale case, the copy alone is the simpler start: record each hash's time in the trace, and add OMH's own index if the field trial (#33) shows a p95 over the target.
