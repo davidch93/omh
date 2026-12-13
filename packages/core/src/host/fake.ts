@@ -1,0 +1,302 @@
+// The in-memory host for tests, re-exported by `@omh/core/testing`. Production code never imports
+// it: the boundary test checks. Inbound payloads are parsed with the port's schemas, as the adapter
+// parses the host's, so a test that emits a malformed payload fails where the adapter would.
+import { type HostPort, ToolRefusal } from "./port";
+import type { Registration } from "./scope";
+import {
+  type AgentDef,
+  AgentDefSchema,
+  type AgentId,
+  type Answer,
+  AnswerSchema,
+  CommandSchema,
+  type ExecOptions,
+  type ExecResult,
+  type Goal,
+  type HelperOptions,
+  type HelperResult,
+  type ModelRequest,
+  ModelRequestSchema,
+  type Question,
+  QuestionSchema,
+  type Release,
+  type SessionRef,
+  SessionRefSchema,
+  type ToolCall,
+  ToolCallSchema,
+  type ToolResult,
+  ToolResultSchema,
+  type UsageUpdate,
+  UsageUpdateSchema,
+  type UserPrompt,
+  UserPromptSchema,
+} from "./types";
+
+/** Hooks are counted by `live()` instead, and the two queries are not logged. */
+type Logged = Exclude<keyof HostPort, `on${string}` | "hasOpenQuestion" | "activeGoal">;
+export type FakeCall = { [M in Logged]: { method: M; args: Parameters<HostPort[M]> } }[Logged];
+
+/** What a scripted command did. Left out: exit 0, no output, 0 ms. */
+export interface FakeExec {
+  exitCode?: number | null;
+  output?: string;
+  /** Reported, never waited: past `timeoutMs`, the run times out. */
+  ms?: number;
+}
+
+/** What a scripted helper did: each payload it passed to `submit`, in order, and how long it ran. */
+export interface FakeHelper {
+  submits?: readonly unknown[];
+  /** Reported, never waited: past `timeoutMs`, the helper times out. */
+  ms?: number;
+}
+
+/** A script that returns a promise keeps its call running until the promise settles or aborts. */
+export interface FakeScripts {
+  ask?: (session: SessionRef, question: Question) => Answer | Promise<Answer>;
+  exec?: (command: string, options: ExecOptions) => FakeExec | Promise<FakeExec>;
+  helper?: (options: HelperOptions<unknown>) => FakeHelper | Promise<FakeHelper>;
+}
+
+export type ToolBeforeOutcome = { kind: "allowed" } | { kind: "refused"; reason: string };
+
+export interface FakeDriver {
+  /** Every outbound call so far, in order. */
+  readonly calls: readonly FakeCall[];
+  /** Read at each call, so a test may change it midway. An unscripted call rejects. */
+  readonly script: FakeScripts;
+  /** Unreleased registrations, by method. */
+  live(): Record<Registration, number>;
+  emitUserPrompt(session: SessionRef, prompt: UserPrompt): Promise<void>;
+  /** Stops at the first handler that throws `ToolRefusal`. Any other throw rejects. */
+  emitToolBefore(call: ToolCall): Promise<ToolBeforeOutcome>;
+  emitToolAfter(call: ToolCall, result: ToolResult): Promise<void>;
+  emitIdle(session: SessionRef): Promise<void>;
+  /** Each handler gets the previous one's result. */
+  emitContext(request: ModelRequest): ModelRequest;
+  emitCompaction(session: SessionRef): Promise<void>;
+  emitUsage(usage: UsageUpdate): void;
+  runCommand(session: SessionRef, name: string, args?: string): Promise<void>;
+  /** The agent OMH registered under `id`, else `base`, with every live transform applied in order. */
+  agent(id: AgentId, base?: AgentDef): AgentDef | undefined;
+  /** A question the agent asked the user, which `hasOpenQuestion` counts beside OMH's own. */
+  setOpenQuestion(session: SessionRef, open: boolean): void;
+  setGoal(session: SessionRef, goal: Goal | undefined): void;
+}
+
+export interface FakeHost {
+  host: HostPort;
+  driver: FakeDriver;
+}
+
+const ABORTED = Symbol("aborted");
+
+export function createFakeHost(script: FakeScripts = {}): FakeHost {
+  const calls: FakeCall[] = [];
+  const live: { [K in Registration]: Set<Parameters<HostPort[K]>> } = {
+    onUserPrompt: new Set(),
+    onToolBefore: new Set(),
+    onToolAfter: new Set(),
+    onIdle: new Set(),
+    onContext: new Set(),
+    onCompaction: new Set(),
+    onUsage: new Set(),
+    registerCommand: new Set(),
+    registerAgent: new Set(),
+    transformAgent: new Set(),
+  };
+  const asking = new Map<string, number>();
+  const agentAsking = new Set<string>();
+  const goals = new Map<string, Goal>();
+
+  const hold = <K extends Registration>(method: K, args: Parameters<HostPort[K]>): Release => {
+    const held = live[method];
+    held.add(args);
+    return async () => {
+      held.delete(args);
+    };
+  };
+  const log = (call: FakeCall) => {
+    calls.push(call);
+  };
+
+  const ask = async (session: SessionRef, input: Question, signal: AbortSignal) => {
+    const question = QuestionSchema.parse(input);
+    const answer = scripted(script.ask, "ask");
+    asking.set(session.id, (asking.get(session.id) ?? 0) + 1);
+    try {
+      const given = await unlessAborted(signal, () => answer(session, question));
+      if (given === ABORTED) return { kind: "dismissed" } as const;
+      if (given.kind === "option" && !question.options.some((option) => option.id === given.id)) {
+        throw new Error(`fake host: the question has no option "${given.id}"`);
+      }
+      return AnswerSchema.parse(given);
+    } finally {
+      asking.set(session.id, (asking.get(session.id) ?? 1) - 1);
+    }
+  };
+
+  const exec = async (command: string, options: ExecOptions): Promise<ExecResult> => {
+    const run = scripted(script.exec, "exec");
+    const done = await unlessAborted(options.signal, () => run(command, options));
+    if (done === ABORTED) return { exitCode: null, output: "", ms: 0, timedOut: false };
+    const { exitCode = 0, output = "", ms = 0 } = done;
+    if (ms > options.timeoutMs) {
+      return { exitCode: null, output, ms: options.timeoutMs, timedOut: true };
+    }
+    return { exitCode, output, ms, timedOut: false };
+  };
+
+  const createHelper = async <T>(options: HelperOptions<T>): Promise<HelperResult<T>> => {
+    const run = scripted(script.helper, "createHelper");
+    const done = await unlessAborted(options.signal, () => run(options));
+    if (done === ABORTED) return { kind: "aborted" };
+    if ((done.ms ?? 0) > options.timeoutMs) return { kind: "timedOut" };
+    for (const payload of done.submits ?? []) {
+      const submitted = options.submit.schema.safeParse(payload);
+      if (submitted.success) return { kind: "submitted", value: submitted.data };
+    }
+    return { kind: "failed", reason: "the helper ended without a valid submit" };
+  };
+
+  const host: HostPort = {
+    onUserPrompt: async (fn) => hold("onUserPrompt", [fn]),
+    onToolBefore: async (fn) => hold("onToolBefore", [fn]),
+    onToolAfter: async (fn) => hold("onToolAfter", [fn]),
+    onIdle: async (fn) => hold("onIdle", [fn]),
+    onContext: async (fn) => hold("onContext", [fn]),
+    onCompaction: async (fn) => hold("onCompaction", [fn]),
+    onUsage: async (fn) => hold("onUsage", [fn]),
+    registerCommand: async (command, fn) => {
+      log({ method: "registerCommand", args: [command, fn] });
+      const parsed = CommandSchema.parse(command);
+      if ([...live.registerCommand].some(([held]) => held.name === parsed.name)) {
+        throw new Error(`fake host: /${parsed.name} is already registered`);
+      }
+      return hold("registerCommand", [parsed, fn]);
+    },
+    registerAgent: async (agent) => {
+      log({ method: "registerAgent", args: [agent] });
+      const parsed = AgentDefSchema.parse(agent);
+      if ([...live.registerAgent].some(([held]) => held.id === parsed.id)) {
+        throw new Error(`fake host: agent "${parsed.id}" is already registered`);
+      }
+      return hold("registerAgent", [parsed]);
+    },
+    transformAgent: async (id, fn) => {
+      log({ method: "transformAgent", args: [id, fn] });
+      return hold("transformAgent", [id, fn]);
+    },
+    postNotice: async (session, text) => log({ method: "postNotice", args: [session, text] }),
+    setPinned: async (session, key, text) => {
+      log({ method: "setPinned", args: [session, key, text] });
+    },
+    ask: (session, question, options) => {
+      log({ method: "ask", args: [session, question, options] });
+      return ask(session, question, options.signal);
+    },
+    interrupt: async (session, reason) => log({ method: "interrupt", args: [session, reason] }),
+    createHelper: (options) => {
+      log({ method: "createHelper", args: [options] });
+      return createHelper(options);
+    },
+    exec: (command, options) => {
+      log({ method: "exec", args: [command, options] });
+      return exec(command, options);
+    },
+    hasOpenQuestion: (session) => (asking.get(session.id) ?? 0) > 0 || agentAsking.has(session.id),
+    activeGoal: (session) => goals.get(session.id),
+  };
+
+  const driver: FakeDriver = {
+    calls,
+    script,
+    live: () =>
+      Object.fromEntries(
+        Object.entries(live).map(([method, held]) => [method, held.size])
+      ) as Record<Registration, number>,
+    emitUserPrompt: async (session, prompt) => {
+      const [s, p] = [SessionRefSchema.parse(session), UserPromptSchema.parse(prompt)];
+      for (const [fn] of [...live.onUserPrompt]) await fn(s, p);
+    },
+    emitToolBefore: async (input) => {
+      const call = ToolCallSchema.parse(input);
+      for (const [fn] of [...live.onToolBefore]) {
+        try {
+          await fn(call);
+        } catch (error) {
+          if (error instanceof ToolRefusal) return { kind: "refused", reason: error.message };
+          throw error;
+        }
+      }
+      return { kind: "allowed" };
+    },
+    emitToolAfter: async (call, result) => {
+      const [c, r] = [ToolCallSchema.parse(call), ToolResultSchema.parse(result)];
+      for (const [fn] of [...live.onToolAfter]) await fn(c, r);
+    },
+    emitIdle: async (session) => {
+      const s = SessionRefSchema.parse(session);
+      for (const [fn] of [...live.onIdle]) await fn(s);
+    },
+    emitContext: (input) => {
+      let request = ModelRequestSchema.parse(input);
+      for (const [fn] of [...live.onContext]) request = ModelRequestSchema.parse(fn(request));
+      return request;
+    },
+    emitCompaction: async (session) => {
+      const s = SessionRefSchema.parse(session);
+      for (const [fn] of [...live.onCompaction]) await fn(s);
+    },
+    emitUsage: (usage) => {
+      const u = UsageUpdateSchema.parse(usage);
+      for (const [fn] of [...live.onUsage]) fn(u);
+    },
+    runCommand: async (session, name, args = "") => {
+      const command = [...live.registerCommand].find(([held]) => held.name === name);
+      if (!command) throw new Error(`fake host: no live command /${name}`);
+      await command[1](SessionRefSchema.parse(session), args);
+    },
+    agent: (id, base) => {
+      let agent = [...live.registerAgent].find(([held]) => held.id === id)?.[0] ?? base;
+      for (const [target, fn] of live.transformAgent) {
+        if (agent && target === id) agent = AgentDefSchema.parse(fn(agent));
+      }
+      return agent;
+    },
+    setOpenQuestion: (session, open) => {
+      if (open) agentAsking.add(session.id);
+      else agentAsking.delete(session.id);
+    },
+    setGoal: (session, goal) => {
+      if (goal) goals.set(session.id, goal);
+      else goals.delete(session.id);
+    },
+  };
+
+  return { host, driver };
+}
+
+function scripted<F>(fn: F | undefined, method: string): F {
+  if (!fn)
+    throw new Error(`fake host: ${method}() is not scripted: pass a script to createFakeHost`);
+  return fn;
+}
+
+/** Settles with `work`, or with `ABORTED` once `signal` aborts, whichever comes first. */
+async function unlessAborted<T>(
+  signal: AbortSignal,
+  work: () => T | Promise<T>
+): Promise<T | typeof ABORTED> {
+  if (signal.aborted) return ABORTED;
+  let onAbort = () => {};
+  const aborted = new Promise<typeof ABORTED>((resolve) => {
+    onAbort = () => resolve(ABORTED);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([work(), aborted]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}

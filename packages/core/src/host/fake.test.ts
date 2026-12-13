@@ -1,0 +1,429 @@
+import { describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { createFakeHost } from "./fake";
+import { ToolRefusal } from "./port";
+import { AGENT, type AgentDef, type Answer, type HelperOptions, type ModelRequest } from "./types";
+
+const session = { id: "s1" };
+const neverAborts = () => new AbortController().signal;
+const question = {
+  text: "Budget spent. Extend it?",
+  options: [
+    { id: "extend", label: "Extend by 50%" },
+    { id: "stop", label: "Stop here" },
+  ],
+};
+
+describe("inbound hooks", () => {
+  test("each emit reaches every live handler, in registration order", async () => {
+    const { host, driver } = createFakeHost();
+    const seen: string[] = [];
+    await host.onUserPrompt(async (s, prompt) => {
+      seen.push(`prompt ${s.id} to ${prompt.agent}: ${prompt.text}`);
+    });
+    await host.onToolAfter(async (call, result) => {
+      seen.push(`after ${call.kind} exit ${result.exitCode}`);
+    });
+    await host.onIdle(async (s) => {
+      seen.push(`idle ${s.id}`);
+    });
+    await host.onIdle(async (s) => {
+      seen.push(`idle again ${s.id}`);
+    });
+    await host.onCompaction(async (s) => {
+      seen.push(`compaction ${s.id}`);
+    });
+    await host.onUsage((usage) => {
+      seen.push(`usage ${usage.input}+${usage.output}`);
+    });
+
+    await driver.emitUserPrompt(session, { text: "fix it", agent: AGENT.conductor });
+    await driver.emitToolAfter(
+      { session, tool: "shell", kind: "shell", command: "bun test" },
+      { exitCode: 1, output: "1 fail" }
+    );
+    await driver.emitIdle({ id: "s2", parentID: "s1" });
+    await driver.emitCompaction(session);
+    driver.emitUsage({ session, input: 120, cacheRead: 900, output: 40 });
+
+    expect(seen).toEqual([
+      "prompt s1 to conductor: fix it",
+      "after shell exit 1",
+      "idle s2",
+      "idle again s2",
+      "compaction s1",
+      "usage 120+40",
+    ]);
+  });
+
+  test("a tool call reaches its handlers by kind, with its command or paths", async () => {
+    const { host, driver } = createFakeHost();
+    const seen: unknown[] = [];
+    await host.onToolBefore(async (call) => {
+      if (call.kind === "shell") seen.push(call.command);
+      else if (call.kind === "edit") seen.push(call.paths);
+      else seen.push(call.tool);
+    });
+
+    await driver.emitToolBefore({ session, tool: "shell", kind: "shell", command: "git push" });
+    await driver.emitToolBefore({ session, tool: "patch", kind: "edit", paths: ["/repo/a.ts"] });
+    await driver.emitToolBefore({ session, tool: "web", kind: "other" });
+
+    expect(seen).toEqual(["git push", ["/repo/a.ts"], "web"]);
+  });
+
+  test("an emit refuses a payload its schema refuses, as the adapter does", async () => {
+    const { driver } = createFakeHost();
+    const noCommand = { session, tool: "shell", kind: "shell" } as never;
+
+    await expect(driver.emitToolBefore(noCommand)).rejects.toThrow();
+  });
+
+  test("the first ToolRefusal refuses the call, and later handlers do not run", async () => {
+    const { host, driver } = createFakeHost();
+    const ran: string[] = [];
+    await host.onToolBefore(async () => {
+      ran.push("first");
+    });
+    await host.onToolBefore(async (call) => {
+      ran.push("guard");
+      if (call.kind === "shell") throw new ToolRefusal("OMH: no passing check on this commit");
+    });
+    await host.onToolBefore(async () => {
+      ran.push("last");
+    });
+
+    const edit = await driver.emitToolBefore({ session, tool: "edit", kind: "edit", paths: [] });
+    const push = await driver.emitToolBefore({
+      session,
+      tool: "shell",
+      kind: "shell",
+      command: "git push",
+    });
+
+    expect(edit).toEqual({ kind: "allowed" });
+    expect(push).toEqual({ kind: "refused", reason: "OMH: no passing check on this commit" });
+    expect(ran).toEqual(["first", "guard", "last", "first", "guard"]);
+  });
+
+  test("any other throw from a tool hook rejects, so the test sees the bug", async () => {
+    const { host, driver } = createFakeHost();
+    await host.onToolBefore(async () => {
+      throw new Error("boom");
+    });
+
+    await expect(driver.emitToolBefore({ session, tool: "web", kind: "other" })).rejects.toThrow(
+      "boom"
+    );
+  });
+
+  test("emitContext hands each handler the last one's result", async () => {
+    const { host, driver } = createFakeHost();
+    const request: ModelRequest = {
+      session,
+      entries: [
+        { id: "e1", turn: 1, kind: "user", text: "fix it" },
+        { id: "e2", turn: 1, kind: "reasoning", text: "thinking" },
+        { id: "e3", turn: 1, kind: "tool", tool: "shell", output: "long output" },
+        { id: "e4", turn: 2, kind: "user", text: "and now?" },
+      ],
+    };
+
+    expect(driver.emitContext(request)).toEqual(request);
+
+    await host.onContext((r) => ({
+      ...r,
+      entries: r.entries.filter((entry) => entry.kind !== "reasoning"),
+    }));
+    await host.onContext((r) => ({
+      ...r,
+      entries: r.entries.map((entry) =>
+        entry.kind === "tool" ? { ...entry, output: `[masked, turn ${entry.turn}]` } : entry
+      ),
+    }));
+
+    expect(driver.emitContext(request).entries).toEqual([
+      { id: "e1", turn: 1, kind: "user", text: "fix it" },
+      { id: "e3", turn: 1, kind: "tool", tool: "shell", output: "[masked, turn 1]" },
+      { id: "e4", turn: 2, kind: "user", text: "and now?" },
+    ]);
+  });
+
+  test("a release removes its handler, and a second release does nothing", async () => {
+    const { host, driver } = createFakeHost();
+    let idles = 0;
+    const release = await host.onIdle(async () => {
+      idles++;
+    });
+    expect(driver.live().onIdle).toBe(1);
+
+    await release();
+    await release();
+    await driver.emitIdle(session);
+
+    expect(idles).toBe(0);
+    expect(driver.live().onIdle).toBe(0);
+  });
+});
+
+describe("outbound calls", () => {
+  test("every outbound call is logged in order, and hooks and queries are not", async () => {
+    const { host, driver } = createFakeHost({
+      ask: () => ({ kind: "option", id: "stop" }),
+      exec: () => ({ exitCode: 0 }),
+      helper: () => ({ submits: [{ ok: true }] }),
+    });
+    const signal = neverAborts();
+    const command = { name: "map", description: "Draw the quest graph" };
+    const runMap = async () => {};
+    const critic: AgentDef = { id: AGENT.critic, mode: "subagent", permissions: { edit: "deny" } };
+    const toScout = (agent: AgentDef) => agent;
+    const review: HelperOptions<{ ok: boolean }> = {
+      parent: session,
+      agent: AGENT.critic,
+      prompt: "Review the diff",
+      permissions: { edit: "deny", shell: { allow: ["git diff"] } },
+      submit: { description: "Your defects", schema: z.object({ ok: z.boolean() }) },
+      timeoutMs: 60_000,
+      signal,
+    };
+    const run = { cwd: "/repo", timeoutMs: 60_000, signal };
+
+    await host.onIdle(async () => {});
+    await host.registerCommand(command, runMap);
+    await host.registerAgent(critic);
+    await host.transformAgent(AGENT.explore, toScout);
+    await host.postNotice(session, "OMH ✓ check passed");
+    await host.setPinned(session, "omh.plan", "# Plan");
+    await host.ask(session, question, { signal });
+    await host.interrupt(session, "budget spent");
+    await host.createHelper(review);
+    await host.exec("bun run check", run);
+    host.hasOpenQuestion(session);
+    host.activeGoal(session);
+
+    expect(driver.calls).toEqual([
+      { method: "registerCommand", args: [command, runMap] },
+      { method: "registerAgent", args: [critic] },
+      { method: "transformAgent", args: [AGENT.explore, toScout] },
+      { method: "postNotice", args: [session, "OMH ✓ check passed"] },
+      { method: "setPinned", args: [session, "omh.plan", "# Plan"] },
+      { method: "ask", args: [session, question, { signal }] },
+      { method: "interrupt", args: [session, "budget spent"] },
+      { method: "createHelper", args: [review] },
+      { method: "exec", args: ["bun run check", run] },
+    ]);
+  });
+
+  test("a call the test did not script rejects", async () => {
+    const { host } = createFakeHost();
+    const run = { cwd: "/repo", timeoutMs: 1_000, signal: neverAborts() };
+
+    await expect(host.exec("bun run check", run)).rejects.toThrow("exec() is not scripted");
+  });
+});
+
+describe("exec", () => {
+  const run = { cwd: "/repo", timeoutMs: 60_000 };
+
+  test("returns the scripted exit code, output and duration", async () => {
+    const { host } = createFakeHost({ exec: () => ({ exitCode: 1, output: "1 fail", ms: 1_500 }) });
+
+    const result = await host.exec("bun test", { ...run, signal: neverAborts() });
+
+    expect(result).toEqual({ exitCode: 1, output: "1 fail", ms: 1_500, timedOut: false });
+  });
+
+  test("a scripted duration past the timeout is a timeout", async () => {
+    const { host } = createFakeHost({ exec: () => ({ exitCode: 0, output: "slow", ms: 90_000 }) });
+
+    const result = await host.exec("bun test", { ...run, signal: neverAborts() });
+
+    expect(result).toEqual({ exitCode: null, output: "slow", ms: 60_000, timedOut: true });
+  });
+
+  test("an abort ends a running command, and is not a timeout", async () => {
+    const { host } = createFakeHost({ exec: () => new Promise(() => {}) });
+    const controller = new AbortController();
+
+    const running = host.exec("bun test", { ...run, signal: controller.signal });
+    controller.abort();
+
+    expect(await running).toMatchObject({ exitCode: null, timedOut: false });
+  });
+
+  test("an aborted signal runs nothing", async () => {
+    let runs = 0;
+    const { host } = createFakeHost({
+      exec: () => {
+        runs++;
+        return {};
+      },
+    });
+
+    const result = await host.exec("bun test", { ...run, signal: AbortSignal.abort() });
+
+    expect(result).toMatchObject({ exitCode: null, timedOut: false });
+    expect(runs).toBe(0);
+  });
+});
+
+describe("ask", () => {
+  test("the question stays open until the scripted answer comes", async () => {
+    let answer: (given: Answer) => void = () => {};
+    const { host } = createFakeHost({
+      ask: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+
+    const asked = host.ask(session, question, { signal: neverAborts() });
+    expect(host.hasOpenQuestion(session)).toBe(true);
+    answer({ kind: "option", id: "extend" });
+
+    expect(await asked).toEqual({ kind: "option", id: "extend" });
+    expect(host.hasOpenQuestion(session)).toBe(false);
+  });
+
+  test("an abort dismisses the question", async () => {
+    const { host } = createFakeHost({ ask: () => new Promise(() => {}) });
+    const controller = new AbortController();
+
+    const asked = host.ask(session, question, { signal: controller.signal });
+    controller.abort();
+
+    expect(await asked).toEqual({ kind: "dismissed" });
+    expect(host.hasOpenQuestion(session)).toBe(false);
+  });
+
+  test("a scripted answer naming an option the question lacks rejects", async () => {
+    const { host } = createFakeHost({ ask: () => ({ kind: "option", id: "maybe" }) });
+
+    await expect(host.ask(session, question, { signal: neverAborts() })).rejects.toThrow(
+      'the question has no option "maybe"'
+    );
+  });
+
+  test("a question the agent asked counts as open, and a goal can be set", () => {
+    const { host, driver } = createFakeHost();
+
+    driver.setOpenQuestion(session, true);
+    driver.setGoal(session, { text: "ship the release" });
+
+    expect(host.hasOpenQuestion(session)).toBe(true);
+    expect(host.activeGoal(session)).toEqual({ text: "ship the release" });
+
+    driver.setOpenQuestion(session, false);
+    driver.setGoal(session, undefined);
+
+    expect(host.hasOpenQuestion(session)).toBe(false);
+    expect(host.activeGoal(session)).toBeUndefined();
+  });
+});
+
+describe("createHelper", () => {
+  const Verdict = z.object({ defects: z.array(z.string()) });
+  const review = (signal: AbortSignal): HelperOptions<z.infer<typeof Verdict>> => ({
+    parent: session,
+    agent: AGENT.critic,
+    prompt: "Review the diff",
+    permissions: { edit: "deny", shell: "deny" },
+    submit: { description: "Your defects", schema: Verdict },
+    timeoutMs: 60_000,
+    signal,
+  });
+
+  test("the first submit the schema accepts is the result", async () => {
+    const { host } = createFakeHost({
+      helper: () => ({ submits: [{ defects: "one" }, { defects: ["one"] }] }),
+    });
+
+    const result = await host.createHelper(review(neverAborts()));
+
+    expect(result).toEqual({ kind: "submitted", value: { defects: ["one"] } });
+  });
+
+  test("a helper with no accepted submit fails", async () => {
+    const { host } = createFakeHost({ helper: () => ({ submits: [{ defects: "one" }] }) });
+
+    const result = await host.createHelper(review(neverAborts()));
+
+    expect(result).toMatchObject({ kind: "failed" });
+  });
+
+  test("a scripted duration past the timeout is a timeout", async () => {
+    const { host } = createFakeHost({ helper: () => ({ submits: [{ defects: [] }], ms: 90_000 }) });
+
+    expect(await host.createHelper(review(neverAborts()))).toEqual({ kind: "timedOut" });
+  });
+
+  test("an abort ends a running helper", async () => {
+    const { host } = createFakeHost({ helper: () => new Promise(() => {}) });
+    const controller = new AbortController();
+
+    const running = host.createHelper(review(controller.signal));
+    controller.abort();
+
+    expect(await running).toEqual({ kind: "aborted" });
+  });
+});
+
+describe("agents and commands", () => {
+  test("agent() applies each live transform in order", async () => {
+    const { host, driver } = createFakeHost();
+    const explore: AgentDef = { id: AGENT.explore, mode: "subagent" };
+    await host.registerAgent({ id: AGENT.conductor, mode: "primary" });
+    const release = await host.transformAgent(AGENT.explore, (agent) => ({
+      ...agent,
+      model: "cheap/model",
+      name: "first",
+    }));
+    await host.transformAgent(AGENT.explore, (agent) => ({ ...agent, name: "second" }));
+
+    expect(driver.agent(AGENT.conductor)).toEqual({ id: AGENT.conductor, mode: "primary" });
+    expect(driver.agent(AGENT.explore, explore)).toEqual({
+      ...explore,
+      model: "cheap/model",
+      name: "second",
+    });
+    expect(driver.agent(AGENT.critic)).toBeUndefined();
+
+    await release();
+
+    expect(driver.agent(AGENT.explore, explore)).toEqual({ ...explore, name: "second" });
+  });
+
+  test("a live command or agent registered twice is refused, as a leaked reload would be", async () => {
+    const { host, driver } = createFakeHost();
+    const map = { name: "map", description: "Draw the quest graph" };
+    const critic: AgentDef = { id: AGENT.critic, mode: "subagent" };
+
+    await host.registerCommand(map, async () => {});
+    await host.registerAgent(critic);
+
+    await expect(host.registerCommand(map, async () => {})).rejects.toThrow(
+      "/map is already registered"
+    );
+    await expect(host.registerAgent(critic)).rejects.toThrow(
+      'agent "critic" is already registered'
+    );
+    expect(driver.live()).toMatchObject({ registerCommand: 1, registerAgent: 1 });
+  });
+
+  test("runCommand runs the live command with its arguments", async () => {
+    const { host, driver } = createFakeHost();
+    const runs: string[] = [];
+    await host.registerCommand(
+      { name: "review", description: "Ask for a review" },
+      async (s, a) => {
+        runs.push(`${s.id}: ${a}`);
+      }
+    );
+
+    await driver.runCommand(session, "review", "--now");
+
+    expect(runs).toEqual(["s1: --now"]);
+    await expect(driver.runCommand(session, "map")).rejects.toThrow("no live command /map");
+  });
+});
