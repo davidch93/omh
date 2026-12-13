@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, realpath } from "node:fs/promises";
+import { mkdir, realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { type OmhDir, omhDir } from "./paths";
 import { run } from "./proc";
@@ -35,12 +35,27 @@ test("every worktree of a repo, and every directory in one, shares one directory
   const main = await repo(dir.path);
   const linked = join(dir.path, "linked");
   await git(main, "worktree", "add", "-q", linked, "-b", "linked");
+  await mkdir(join(main, "src"));
   await mkdir(join(linked, "src"));
   const expected: OmhDir = { kind: "ok", dir: join(await realpath(join(main, ".git")), "omh") };
 
   expect(await omhDir(main)).toEqual(expected);
+  expect(await omhDir(join(main, "src"))).toEqual(expected);
   expect(await omhDir(linked)).toEqual(expected);
   expect(await omhDir(join(linked, "src"))).toEqual(expected);
+});
+
+test("a path git answers relative to the directory resolves against it, through links", async () => {
+  await using dir = await tempDir();
+  const main = await repo(dir.path);
+  await mkdir(join(main, "deep", "er"), { recursive: true });
+  // The temp dir is a link on macOS (`/var` → `/private/var`), so this path is not the real one.
+  const linkedPath = join(dir.path, "via-link");
+  await symlink(main, linkedPath);
+
+  const result = await omhDir(join(linkedPath, "deep", "er"));
+
+  expect(result).toEqual({ kind: "ok", dir: join(await realpath(join(main, ".git")), "omh") });
 });
 
 test("outside a repo there is no directory, and git's reason comes back", async () => {
