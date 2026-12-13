@@ -10,7 +10,8 @@ let env: Env;
 try {
   env = await startEnv(opencode);
 } catch (error) {
-  console.log(`The host check could not start OpenCode (${opencode}): ${String(error)}`);
+  const why = error instanceof Error ? error.message : String(error);
+  console.log(`The host check could not start OpenCode (${opencode}): ${why}`);
   process.exit(1);
 }
 
