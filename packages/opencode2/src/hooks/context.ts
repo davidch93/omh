@@ -16,7 +16,7 @@ import { released } from "../shared";
 import { callId, kindOf, SUBMIT_TOOL } from "../vocabulary";
 import { createHandlers, type HookDeps } from "./handlers";
 
-export interface ContextHookDeps extends Omit<HookDeps, "listen"> {
+export interface ContextHookDeps extends HookDeps {
   /** The `submit` tool a live helper's session sees; no other session sees one. */
   submitFor(session: string): SubmitTool | undefined;
 }

@@ -157,8 +157,8 @@ describe("model requests", () => {
       ],
     },
   ];
-  const hookInput = (sessionID = "ses_1") => ({
-    sessionID,
+  const hookInput = () => ({
+    sessionID: "ses_1",
     agent: "build",
     model: { providerID: "p", id: "m" },
     system: [],
