@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
+import { AGENT } from "./host/types";
 import { start } from "./plugin";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
+import { createFakeHost } from "./testing";
+
+const fakeHost = () => createFakeHost().host;
 
 function recorder() {
   const log: string[] = [];
@@ -23,8 +27,8 @@ test("each start registers every module once, and stop releases them in reverse 
   const { log, mod } = recorder();
   const modules = [mod("a"), mod("b")];
 
-  await (await start(modules))();
-  await (await start(modules))();
+  await (await start(fakeHost(), modules))();
+  await (await start(fakeHost(), modules))();
 
   expect(log).toEqual([
     "register a",
@@ -51,14 +55,14 @@ test("an async register finishes before the next module registers", async () => 
     },
   };
 
-  await (await start([slow, mod("b")]))();
+  await (await start(fakeHost(), [slow, mod("b")]))();
 
   expect(log).toEqual(["register slow", "register b", "cleanup b", "cleanup slow"]);
 });
 
 test("a second stop() does nothing", async () => {
   const { log, mod } = recorder();
-  const stop = await start([mod("a")]);
+  const stop = await start(fakeHost(), [mod("a")]);
 
   await stop();
   await stop();
@@ -68,7 +72,7 @@ test("a second stop() does nothing", async () => {
 
 test("stop() aborts the signal before any cleanup runs", async () => {
   const seen: boolean[] = [];
-  const stop = await start([
+  const stop = await start(fakeHost(), [
     {
       name: "watcher",
       register: ({ signal, defer }) => {
@@ -97,7 +101,7 @@ test("a module that fails halfway releases what it deferred, and the modules bef
     },
   };
 
-  const started = start([mod("a"), broken, mod("c")]);
+  const started = start(fakeHost(), [mod("a"), broken, mod("c")]);
 
   await expect(started).rejects.toThrow('OMH module "broken" failed to register');
   expect(log).toEqual(["register a", "cleanup broken's first hook", "cleanup a"]);
@@ -114,7 +118,7 @@ test("a failed start whose release also fails reports the register failure first
     },
   };
 
-  const error = await start([broken]).catch((failure: unknown) => failure);
+  const error = await start(fakeHost(), [broken]).catch((failure: unknown) => failure);
 
   expect(error).toBeInstanceOf(AggregateError);
   expect((error as AggregateError).errors.map((failure: Error) => failure.message)).toEqual([
@@ -125,7 +129,7 @@ test("a failed start whose release also fails reports the register failure first
 
 test("a failing cleanup does not skip the others, and stop() reports every failure", async () => {
   const { log, mod } = recorder();
-  const stop = await start([
+  const stop = await start(fakeHost(), [
     mod("a"),
     mod("b", () => {
       throw new Error("b failed");
@@ -142,7 +146,7 @@ test("a failing cleanup does not skip the others, and stop() reports every failu
 test("a stop() from inside an abort listener does nothing", async () => {
   const { log, mod } = recorder();
   let stop = async () => {};
-  stop = await start([
+  stop = await start(fakeHost(), [
     mod("a"),
     {
       name: "eager",
@@ -158,7 +162,7 @@ test("a stop() from inside an abort listener does nothing", async () => {
 });
 
 test("a second stop() after a failed cleanup resolves", async () => {
-  const stop = await start([
+  const stop = await start(fakeHost(), [
     {
       name: "broken",
       register: ({ defer }) => {
@@ -175,7 +179,7 @@ test("a second stop() after a failed cleanup resolves", async () => {
 
 test("deferring after stop() is refused, so nothing is left unreleased", async () => {
   let ctx: ModuleContext | undefined;
-  const stop = await start([
+  const stop = await start(fakeHost(), [
     {
       name: "late",
       register: (context) => {
@@ -187,4 +191,59 @@ test("deferring after stop() is refused, so nothing is left unreleased", async (
   await stop();
 
   expect(() => ctx?.defer(() => undefined)).toThrow("OMH has stopped");
+});
+
+test("start, stop, then start again leaves exactly one live registration of each kind", async () => {
+  const everything: OmhModule = {
+    name: "everything",
+    register: async ({ host }) => {
+      await host.onUserPrompt(async () => {});
+      await host.onToolBefore(async () => {});
+      await host.onToolAfter(async () => {});
+      await host.onIdle(async () => {});
+      await host.onContext((request) => request);
+      await host.onCompaction(async () => {});
+      await host.onUsage(() => {});
+      await host.registerCommand(
+        { name: "map", description: "Draw the quest graph" },
+        async () => {}
+      );
+      await host.registerAgent({ id: AGENT.conductor, mode: "primary" });
+      await host.transformAgent(AGENT.explore, (agent) => agent);
+    },
+  };
+  const { host, driver } = createFakeHost();
+
+  await (await start(host, [everything]))();
+  expect(Object.values(driver.live())).toEqual(Array(10).fill(0));
+
+  await start(host, [everything]);
+
+  expect(driver.live()).toEqual({
+    onUserPrompt: 1,
+    onToolBefore: 1,
+    onToolAfter: 1,
+    onIdle: 1,
+    onContext: 1,
+    onCompaction: 1,
+    onUsage: 1,
+    registerCommand: 1,
+    registerAgent: 1,
+    transformAgent: 1,
+  });
+});
+
+test("a registration the host refuses fails the start, which releases what was held", async () => {
+  const { host, driver } = createFakeHost();
+  const twice: OmhModule = {
+    name: "twice",
+    register: async ({ host }) => {
+      await host.onIdle(async () => {});
+      await host.registerAgent({ id: AGENT.critic, mode: "subagent" });
+      await host.registerAgent({ id: AGENT.critic, mode: "subagent" });
+    },
+  };
+
+  await expect(start(host, [twice])).rejects.toThrow('OMH module "twice" failed to register');
+  expect(driver.live()).toMatchObject({ onIdle: 0, registerAgent: 0 });
 });
