@@ -18,12 +18,13 @@ export function createOpenCodeHost(): HostPort {
     transformAgent: async () => missing("transformAgent"),
     postNotice: async () => missing("postNotice"),
     setPinned: async () => missing("setPinned"),
+    clearPinned: async () => missing("clearPinned"),
     ask: async () => missing("ask"),
     interrupt: async () => missing("interrupt"),
     createHelper: async () => missing("createHelper"),
     exec: async () => missing("exec"),
-    hasOpenQuestion: () => missing("hasOpenQuestion"),
-    activeGoal: () => missing("activeGoal"),
+    hasOpenQuestion: async () => missing("hasOpenQuestion"),
+    activeGoal: async () => missing("activeGoal"),
   };
 }
 

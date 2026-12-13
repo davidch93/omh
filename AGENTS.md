@@ -52,7 +52,7 @@ These describe what OMH does at runtime, in the user's project, and hold on top 
 - **Errors**: an expected failure is a value, a union tagged by `kind`, never a throw. Throw only for a bug, or a `ToolRefusal`.
 - **Boundaries**: data is parsed with Zod where it enters: host payloads, options, files read back, and a helper's `submit`. No code past that point handles `unknown`.
 - **Formats**: each file OMH reads or writes has exactly one module that parses and writes it: the plan file `plan/parse.ts`, state `runtime/store.ts`, the trace `trace.ts`, options `config.ts`. A new format gets its own owner, and any other module that needs the file imports that owner.
-- **Repeats**: a hook may fire twice or out of order, so check before changing state.
+- **Repeats**: a hook may fire twice or out of order, so check before changing state. A prompt and a tool call carry the host's `id`, and usage arrives as running totals, so a repeat can be told apart.
 - **Time and randomness** are parameters wherever a test depends on them.
 - **Shape**:
   - Plain functions and `createX()` factories; a class only for an `Error` subclass.

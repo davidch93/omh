@@ -71,8 +71,8 @@ Within one node and event, the first edge whose flag is on and whose edge guard 
 | ---------- | ---------- | ------------------------------------------------- | ---------- | --------------- | -------------------------------- |
 | `plan`     | `approved` |                                                   | `build`    |                 | pin the plan, if one was written |
 | `build`    | `budget`   |                                                   | `ask`      | flag `budget`   | ask about the budget             |
-| `build`    | `idle`     | tree changed, no open question, no active `/goal` | `verify`   |                 |                                  |
-| `build`    | `idle`     | tree unchanged, no open question                  | `done`     |                 |                                  |
+| `build`    | `idle`     | tree changed, nothing pending, no `/goal` running | `verify`   |                 |                                  |
+| `build`    | `idle`     | tree unchanged, nothing pending                   | `done`     |                 |                                  |
 | `verify`   | `budget`   |                                                   | `ask`      | flag `budget`   | ask about the budget             |
 | `verify`   | `joined`   | green, plan steps left                            | `build`    | bound: steps    | notice `step`                    |
 | `verify`   | `joined`   | green                                             | `ready`    |                 | notice `green`                   |
@@ -89,7 +89,7 @@ Within one node and event, the first edge whose flag is on and whose edge guard 
 
 Green means the check did not fail and the Critic asked for no fix. So a project with no check, or a Critic that ended in `error`, still counts as green, and the ship guard asks the user before such a push (#19).
 
-`idle` fires at every stop, including a turn that ends on a question. So `build → verify` waits while a question or form is open, or while a `/goal` runs, and the Conductor's prompt asks it to use the question tool rather than end a turn with a question (#6, #23).
+`idle` fires at every stop, including a turn that ends on a question and one that leaves a background job running, such as a Scout, whose end wakes the Conductor again. So `build` leaves on `idle` only when nothing is pending: no question or form is open and no background job runs. Otherwise a quest could end at `done`, or run the Critic, before the Conductor has read its Scouts. `build → verify` also waits while a `/goal` runs, and the Conductor's prompt asks it to use the question tool rather than end a turn with a question (#6, #23).
 
 #13 checks the table in CI: every node is reachable, `done` is reachable from every node, `verify` and `diagnose` always leave, every edge from a code node back to `build` is bounded, and the human nodes never move on `idle`. All of it must also hold with each flag off, and with every flag off.
 

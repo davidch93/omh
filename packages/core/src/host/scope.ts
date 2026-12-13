@@ -39,6 +39,7 @@ export function scopeHost(host: HostPort, defer: (release: Release) => void): Sc
     transformAgent: (id, fn) => hold(host.transformAgent(id, fn)),
     postNotice: (session, text) => host.postNotice(session, text),
     setPinned: (session, key, text) => host.setPinned(session, key, text),
+    clearPinned: (session, key) => host.clearPinned(session, key),
     ask: (session, question, options) => host.ask(session, question, options),
     interrupt: (session, reason) => host.interrupt(session, reason),
     createHelper: (options) => host.createHelper(options),

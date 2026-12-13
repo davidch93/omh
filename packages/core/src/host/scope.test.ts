@@ -57,5 +57,5 @@ test("every other call reaches the host as it is", async () => {
 
   expect(driver.calls.map((call) => call.method)).toEqual(["postNotice", "exec"]);
   expect(result).toMatchObject({ exitCode: 2, output: "red" });
-  expect(scoped.hasOpenQuestion(session)).toBe(true);
+  expect(await scoped.hasOpenQuestion(session)).toBe(true);
 });

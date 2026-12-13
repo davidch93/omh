@@ -8,7 +8,9 @@ import type {
   Goal,
   HelperOptions,
   HelperResult,
+  Idle,
   ModelRequest,
+  PinKey,
   Question,
   Release,
   SessionRef,
@@ -27,52 +29,58 @@ import type {
  * | `onUserPrompt`    | not in the table: #6 confirms that a prompt carries the primary agent     |
  * | `onToolBefore`    | tool `execute.before`: a throw fails that one call as `Tool.Error`        |
  * | `onToolAfter`     | tool `execute.after`: a shell result carries `exitCode` and the output    |
- * | `onIdle`          | `experimental.idle`                                                       |
+ * | `onIdle`          | `experimental.idle`, which lists the session's background jobs (#6)       |
  * | `onContext`       | the `context` hook, which changes a request's messages                    |
  * | `onCompaction`    | the `compaction` hook                                                     |
- * | `onUsage`         | `session.usage.updated` events                                            |
- * | `registerCommand` | not in the table: #9 confirms how a plugin adds a command                 |
+ * | `onUsage`         | `session.usage.updated` events, which carry the session's totals (#7)     |
+ * | `registerCommand` | not in the table: #9 confirms how a plugin adds one and shows its reply   |
  * | `registerAgent`   | not in the table: #8 confirms how a plugin adds an agent                  |
  * | `transformAgent`  | `agent.transform`                                                         |
  * | `postNotice`      | `session.synthetic`: posted from idle, it continues the same execution    |
  * | `setPinned`       | keyed instruction entries, which survive compaction and revert            |
+ * | `clearPinned`     | keyed instruction entries: #7 confirms removal, else the entry is emptied |
  * | `ask`             | the `question` tool, built on forms, or `session.form` in plugin context  |
  * | `interrupt`       | `session.interrupt`                                                       |
  * | `createHelper`    | `session.create({ parentID, agent, model, permissions })` + `submit` tool |
  * | `exec`            | none: the adapter runs the command through `run` in `proc.ts`             |
  * | `hasOpenQuestion` | a pending `question` tool call or `session.form` (#6)                     |
  * | `activeGoal`      | `/goal`, which a plugin can read but not set                              |
+ *
+ * Every handler but `onContext`'s returns a promise, so the adapter can catch a rejection.
  */
 export interface HostPort {
-  onUserPrompt(fn: (session: SessionRef, prompt: UserPrompt) => Promise<void>): Promise<Release>;
+  onUserPrompt(fn: (prompt: UserPrompt) => Promise<void>): Promise<Release>;
   /** A handler refuses the call by throwing `ToolRefusal`. */
   onToolBefore(fn: (call: ToolCall) => Promise<void>): Promise<Release>;
   onToolAfter(fn: (call: ToolCall, result: ToolResult) => Promise<void>): Promise<Release>;
-  /** Fires at every stop, including a turn that ends on a question. */
-  onIdle(fn: (session: SessionRef) => Promise<void>): Promise<Release>;
+  /** Fires at every stop, including a turn that ends on a question or leaves a job running. */
+  onIdle(fn: (idle: Idle) => Promise<void>): Promise<Release>;
   /** Runs on every model request, so `fn` stays pure and deterministic, or the prompt cache breaks. */
   onContext(fn: (request: ModelRequest) => ModelRequest): Promise<Release>;
   onCompaction(fn: (session: SessionRef) => Promise<void>): Promise<Release>;
-  onUsage(fn: (usage: UsageUpdate) => void): Promise<Release>;
+  onUsage(fn: (usage: UsageUpdate) => Promise<void>): Promise<Release>;
+  /** `fn` resolves to the reply the user sees, which reaches no agent and starts no turn. */
   registerCommand(
     command: Command,
-    fn: (session: SessionRef, args: string) => Promise<void>
+    fn: (session: SessionRef, args: string) => Promise<string>
   ): Promise<Release>;
   registerAgent(agent: AgentDef): Promise<Release>;
   transformAgent(id: AgentId, fn: (agent: AgentDef) => AgentDef): Promise<Release>;
 
-  /** The session carries on with its run after the notice. */
+  /** Posted while an `onIdle` handler runs, the notice continues that run instead of ending it. */
   postNotice(session: SessionRef, text: string): Promise<void>;
   /** Replaces the entry already under `key`, if any. */
-  setPinned(session: SessionRef, key: string, text: string): Promise<void>;
+  setPinned(session: SessionRef, key: PinKey, text: string): Promise<void>;
+  /** Removes the entry under `key`, so a finished quest's plan or card leaves the agent's context. */
+  clearPinned(session: SessionRef, key: PinKey): Promise<void>;
   ask(session: SessionRef, question: Question, options: { signal: AbortSignal }): Promise<Answer>;
   interrupt(session: SessionRef, reason: string): Promise<void>;
   createHelper<T>(options: HelperOptions<T>): Promise<HelperResult<T>>;
   /** OMH's own run of a command, such as the check when no receipt matches the tree. */
   exec(command: string, options: ExecOptions): Promise<ExecResult>;
-  /** Counts the agent's questions and forms too, not only OMH's. */
-  hasOpenQuestion(session: SessionRef): boolean;
-  activeGoal(session: SessionRef): Goal | undefined;
+  /** Counts the agent's questions and forms too, not only OMH's. Asked of the host, never cached. */
+  hasOpenQuestion(session: SessionRef): Promise<boolean>;
+  activeGoal(session: SessionRef): Promise<Goal | undefined>;
 }
 
 /** Refuses a tool call from `onToolBefore`. The agent sees the message verbatim. */
