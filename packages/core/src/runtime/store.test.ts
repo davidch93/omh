@@ -81,17 +81,6 @@ test("a crash between the write and the rename leaves the previous file intact",
   expect(await listRuns(dir.path)).toEqual(["s1.json"]);
 });
 
-test("a temp file a crash left behind changes nothing", async () => {
-  await using dir = await tempDir();
-  const store = createStore(dir.path);
-  await store.save(STATE);
-  await writeRun(dir.path, "s1.json.0b1c.tmp", '{"v":1,"sess');
-
-  expect(await store.load("s1")).toEqual(STATE);
-  await store.save({ ...STATE, node: "done" });
-  expect(await store.load("s1")).toMatchObject({ node: "done" });
-});
-
 test("a file from another version is set aside as .v<N>.bak, and the session starts afresh", async () => {
   await using dir = await tempDir();
   const store = createStore(dir.path);

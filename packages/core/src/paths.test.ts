@@ -60,9 +60,9 @@ test("a path git answers relative to the directory resolves against it, through 
 
 test("outside a repo there is no directory, and git's reason comes back", async () => {
   await using dir = await tempDir();
+  // Compared with what git says here, since git words it in the user's locale.
+  const said = await run(["git", "rev-parse", "--git-dir"], { cwd: dir.path, timeoutMs: 10_000 });
+  expect(said.exitCode).not.toBe(0);
 
-  const result = await omhDir(dir.path);
-
-  expect(result).toMatchObject({ kind: "no-repo" });
-  expect(result.kind === "no-repo" && result.reason).toContain("not a git repository");
+  expect(await omhDir(dir.path)).toEqual({ kind: "no-repo", reason: said.stderr.trim() });
 });
