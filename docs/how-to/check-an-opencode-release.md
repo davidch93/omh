@@ -18,7 +18,7 @@ It runs the `opencode` on your `PATH`. To check another binary, such as a new re
 bun run host-check /path/to/opencode
 ```
 
-It takes about five seconds and prints one line per check, then `All 14 checks passed.` A release outside the range in `packages/opencode2/src/version.ts` gets one more line: OMH would refuse to load on it, but the checks run anyway, so you can tell whether the range may widen.
+It takes about five seconds and prints one line per check, then a line saying all of them passed. A release outside the range in `packages/opencode2/src/version.ts` gets one more line: OMH would refuse to load on it, but the checks run anyway, so you can tell whether the range may widen.
 
 ## 2. Read a failure
 

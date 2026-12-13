@@ -13,7 +13,7 @@ export type Reply = {
 /** One request as the host sent it: the tools it offered and the messages, oldest first. */
 export interface Request {
   tools: string[];
-  messages: { role: string; content?: unknown; tool_calls?: unknown }[];
+  messages: { role: string; content?: unknown }[];
   /** The whole body as sent, for a plain substring search. */
   raw: string;
 }
@@ -29,7 +29,7 @@ export interface Model {
 }
 
 /** What a request gets when no scripted reply matches it, so every run reaches a stop. */
-export const DEFAULT_TEXT = "probe: nothing scripted";
+const DEFAULT_TEXT = "probe: nothing scripted";
 
 export function startModel(): Model {
   const queue: Reply[] = [];
