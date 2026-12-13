@@ -345,8 +345,8 @@ describe("inbound hooks", () => {
       entries.filter((entry) => !ids.includes(entry.id));
   const breaks: Record<string, [(entries: ContextEntry[]) => ContextEntry[], string]> = {
     "drops a tool output": [without("t1"), 'dropped tool entry "t1": only reasoning can go'],
-    "drops the request's last entry": [without("t2"), 'dropped tool entry "t2"'],
     "drops a user message": [without("u2"), 'dropped user entry "u2"'],
+    "drops the agent's reply": [without("a1"), 'dropped assistant entry "a1"'],
     "drops newer reasoning but keeps older": [without("r2"), 'dropped reasoning entry "r2"'],
     "changes reasoning": [
       (entries) => entries.map((e) => (e.kind === "reasoning" ? { ...e, text: "[cut]" } : e)),
