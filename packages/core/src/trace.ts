@@ -10,7 +10,9 @@ import { type Effect, EventNameSchema, NodeSchema } from "./graph/types";
 
 /**
  * Bump it for a change an older reader would misread, such as a renamed field. A new optional field
- * needs none: a reader drops a key it does not know. A reader skips a row of another version.
+ * or row kind needs none: a reader drops a key it does not know, and skips a row it cannot parse,
+ * as it does a row of another version. Rows parse against today's nodes, events and enums, so
+ * removing one leaves the older rows that name it unreadable: the trace is never rewritten.
  */
 export const TRACE_VERSION = 1;
 
@@ -224,7 +226,8 @@ export interface Trace {
   /**
    * The rows that match, in file order, read a chunk at a time. `skipped` counts each line that is
    * no row, whatever the filter. A last line with no newline is still being written, or a crash cut
-   * it short: it is neither a row nor skipped. A missing file has no rows.
+   * it short: it is neither a row nor skipped. The next append lands on that line, and its row
+   * still counts. A missing file has no rows.
    */
   read(
     filter?: TraceFilter
@@ -260,9 +263,9 @@ export function createTrace(dir: string): Trace {
       let skipped = 0;
       try {
         for await (const line of linesOf(file)) {
-          const row = parseRow(line);
-          if (row === undefined) skipped++;
-          else if (matches(row, filter)) rows.push(row);
+          const { row, torn } = parseLine(line);
+          if (torn) skipped++;
+          if (row !== undefined && matches(row, filter)) rows.push(row);
         }
       } catch (failure) {
         return { kind: "failed", reason: messageOf(failure) };
@@ -338,6 +341,23 @@ async function* linesOf(file: string): AsyncGenerator<string> {
   } catch (failure) {
     if (!isMissing(failure)) throw failure;
   }
+}
+
+/**
+ * How every line starts, since the schema puts `v` first. JSON escapes each quote inside a string,
+ * so nothing else in a line reads so.
+ */
+const ROW_START = '{"v":';
+
+/**
+ * A line's row, and whether some of it is no row. A write cut short by a crash or a full disk ends
+ * with no newline, so the next row is appended to its line: that row is kept, the start skipped.
+ */
+function parseLine(line: string): { row: TraceRow | undefined; torn: boolean } {
+  const row = parseRow(line);
+  if (row !== undefined) return { row, torn: false };
+  const start = line.lastIndexOf(ROW_START);
+  return { row: start > 0 ? parseRow(line.slice(start)) : undefined, torn: true };
 }
 
 function parseRow(line: string): TraceRow | undefined {
