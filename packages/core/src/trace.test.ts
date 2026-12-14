@@ -177,11 +177,15 @@ test.each([
   expect(TraceRowSchema.safeParse(row).success).toBe(false);
 });
 
-test("append throws on an entry that breaks the schema, a bug, and writes nothing", async () => {
+test("an entry that breaks the schema is a failure that names the field, and writes nothing", async () => {
   await using dir = await tempDir();
   const broken = { ...ENTRIES[9], usd: Number.NaN } as TraceEntry;
 
-  await expect(createTrace(dir.path).append(broken)).rejects.toThrow();
+  // A rejection here would let a push past the ship guard, which writes before it refuses.
+  expect(await createTrace(dir.path).append(broken)).toEqual({
+    kind: "failed",
+    reason: expect.stringMatching(/^a budget row breaks the schema: usd: /),
+  });
 
   expect(await rowsOf(dir.path)).toEqual([]);
 });
