@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { QuestState } from "../graph/quest";
 import { questState, tempDir } from "../testing";
-import { createStore } from "./store";
+import { createStore, RUN_RETENTION_MS } from "./store";
 
 const runsOf = (dir: string) => join(dir, "runs");
 const listRuns = async (dir: string) => (await readdir(runsOf(dir))).sort();
@@ -140,4 +140,34 @@ test("a session id cannot name a path outside runs/", async () => {
   expect(await store.load("../../escaped")).toEqual(state);
   expect(await readdir(dir.path)).toEqual(["runs"]);
   expect(await listRuns(dir.path)).toEqual(["..%2F..%2Fescaped.json"]);
+});
+
+test("prune removes what nothing wrote for 30 days, and keeps the rest", async () => {
+  await using dir = await tempDir();
+  const now = Date.parse("2026-12-14T00:00:00Z");
+  const DAY = 24 * 60 * 60 * 1_000;
+  const files = {
+    "old.json": now - 31 * DAY,
+    "old.v2.bak": now - 31 * DAY,
+    "old.invalid.bak": now - RUN_RETENTION_MS,
+    "old.json.1f2e.tmp": now - 31 * DAY,
+    "recent.json": now - 29 * DAY,
+    "notes.txt": now - 31 * DAY,
+  };
+  for (const [name, mtime] of Object.entries(files)) {
+    await writeRun(dir.path, name, "{}");
+    await utimes(join(runsOf(dir.path), name), mtime / 1_000, mtime / 1_000);
+  }
+
+  await createStore(dir.path).prune(now);
+
+  expect(await listRuns(dir.path)).toEqual(["notes.txt", "recent.json"]);
+});
+
+test("prune with no runs/ yet does nothing, and creates nothing", async () => {
+  await using dir = await tempDir();
+
+  await createStore(dir.path).prune(Date.now());
+
+  expect(await readdir(dir.path)).toEqual([]);
 });
