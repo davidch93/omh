@@ -148,6 +148,13 @@ describe("EDGES", () => {
     expect(CASES.map((c) => c.edge)).toEqual(EDGES.map(label));
   });
 
+  // `step` records the question an edge into `ask` asks, so the answer can tell which it was.
+  test("every edge into ask asks one question", () => {
+    const into = EDGES.filter((e) => e.to === "ask");
+    const asks = into.map((e) => (e.effects ?? []).filter((x) => x.kind === "ask").length);
+    expect(asks).toEqual(into.map(() => 1));
+  });
+
   test.each(CASES.map((c, index) => ({ ...c, index })))("$edge", ({ select, miss, index }) => {
     expect(taken(select)).toBe(EDGES[index]);
     expect(taken(miss)).not.toBe(EDGES[index]);

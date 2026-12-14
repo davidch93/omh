@@ -161,13 +161,8 @@ export const QuestStateSchema = z.object({
     /** The context size of each model request, for the trace's p90. */
     inputTokens: z.array(Count).max(QUEST_LIMITS.inputTokenSamples),
   }),
-  /** The question OMH asked the user and still waits on. */
-  pending: z
-    .object({
-      kind: QuestionKindSchema,
-      question: z.string().min(1),
-    })
-    .optional(),
+  /** The question OMH asked the user and waits on, recorded by the edge into `ask`. */
+  question: QuestionKindSchema.optional(),
 });
 export type QuestState = z.infer<typeof QuestStateSchema>;
 

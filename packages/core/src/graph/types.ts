@@ -19,7 +19,7 @@ export const EventNameSchema = z.enum([
 ]);
 export type EventName = z.infer<typeof EventNameSchema>;
 
-/** A question OMH asks the user at `ask`, stored as `pending.kind` until the quest leaves. */
+/** A question OMH asks the user at `ask`. The edge into `ask` stores it until the quest leaves. */
 export const QuestionKindSchema = z.enum(["escalation", "budget"]);
 export type QuestionKind = z.infer<typeof QuestionKindSchema>;
 

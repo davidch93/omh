@@ -55,7 +55,11 @@ function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   if (edge.to === "verify" && review && s.depth === "direct") next.depth = "standard";
   if (edge.to === "ready" && join) next.readyTree = join.tree;
   if (edge.outcome) next.outcome = edge.outcome;
-  return edge.from === "ask" ? leaveAsk(next, event) : next;
+  if (edge.from === "ask") return leaveAsk(next, event);
+  // Saved with the transition, so the answer finds it even if OMH restarts before it asks.
+  const asks = edge.effects?.find((effect) => effect.kind === "ask");
+  if (asks?.kind === "ask") next.question = asks.question;
+  return next;
 }
 
 /**
@@ -73,9 +77,8 @@ function attempts(s: QuestState, edge: Edge, join: Join | undefined): QuestState
 
 /** A budget question answered `continue` extends the budget by half once more (#26). */
 function leaveAsk(s: QuestState, event: Event): QuestState {
-  const { pending, ...rest } = s;
-  const extend =
-    pending?.kind === "budget" && event.on === "answered" && event.answer === "continue";
+  const { question, ...rest } = s;
+  const extend = question === "budget" && event.on === "answered" && event.answer === "continue";
   if (!extend) return rest;
   return { ...rest, budget: { ...s.budget, extended: s.budget.extended + 1, warned: false } };
 }
