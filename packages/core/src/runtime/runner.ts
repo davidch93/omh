@@ -82,9 +82,12 @@ export interface LongEffectContext extends EffectContext {
 
 type EffectOf<K extends Effect["kind"]> = Extract<Effect, { kind: K }>;
 
-/** What features give the runner. Each piece may throw: the runner writes a `fault` row. */
+/** What features give the runner. Facts and effects that throw write a `fault` row. */
 export interface RunnerParts {
-  /** Run in order before `step`, which sees their change in the same dispatch (#29, #30). */
+  /**
+   * Run in order before `step`, which sees their change in the same dispatch (#29, #30). One that
+   * throws rejects the dispatch, with no `fault` row: return an expected failure in the state.
+   */
   prepare: readonly ((state: QuestState, on: EventName) => Promise<QuestState>)[];
   /** A stop's facts (#21), computed only where a stop can move the quest. */
   facts(state: QuestState, idle: Idle, signal: AbortSignal): Promise<Facts>;
