@@ -59,7 +59,8 @@ export interface HostPort {
    * The call waits for `fn`, which may `ask` before it refuses by throwing `ToolRefusal`. `signal`
    * aborts if the host drops the call meanwhile, as when the user interrupts the session. A shell
    * call that runs gets the longest `timeoutMs` any handler returned, when that is longer than its
-   * own; a call the agent sent to the background stays there.
+   * own, and `pipefail` when any handler asked and the host's shell has it. A call the agent sent
+   * to the background stays there, unchanged.
    */
   onToolBefore(
     fn: (call: ToolCall, signal: AbortSignal) => Promise<ToolChange | undefined>

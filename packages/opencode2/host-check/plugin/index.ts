@@ -23,7 +23,9 @@ export default {
     const write: Write = (row) =>
       appendFileSync(out, `${JSON.stringify({ ...row, t: Date.now() })}\n`);
     write({ event: "setup", version: context.app.version });
-    const host = createOpenCodeHost(context, { log: createDebugLog(debug) });
+    // As the plugin's entry does: the server runs with the check's own `SHELL`.
+    const shell = process.env.SHELL;
+    const host = createOpenCodeHost(context, { log: createDebugLog(debug), shell });
     const probe: Module = {
       name: "probe",
       register: async (ctx) => {
@@ -72,6 +74,7 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
     write({ event: "toolBefore", session: call.session.id, call });
     if (call.kind !== "shell") return undefined;
     if (call.command.includes(PROBE.refuseMarker)) throw new ToolRefusal(PROBE.refusal);
+    if (call.command.includes(PROBE.pipefailMarker)) return { timeoutMs: 20_000, pipefail: true };
     return call.command.includes(PROBE.raiseMarker) ? { timeoutMs: 20_000 } : undefined;
   });
 

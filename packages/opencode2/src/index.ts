@@ -18,7 +18,8 @@ export default {
     // One host process serves every location, so its working directory is not this one's.
     const directory = context.location.directory;
     const log = process.env.OMH_DEBUG === "1" ? await openDebugLog(directory) : silent;
-    const host = createOpenCodeHost(context, { log });
+    // The shell the host's shell tool runs, so a check piped into `tail` can run with `pipefail`.
+    const host = createOpenCodeHost(context, { log, shell: process.env.SHELL });
     const stop = await start(host, { options: context.options, directory });
     // Outside a git repo the log is silent and OMH registers nothing, debug mode included.
     return log === silent ? stop : observeHooks(host, stop);

@@ -1,10 +1,12 @@
 // `onToolBefore` and `onToolAfter` on the host's `execute.before` and `execute.after` (#5). A call
 // reaches both handlers in OMH's words, a `ToolRefusal` refuses it, and a shell call runs with the
-// longest timeout a handler asks.
+// longest timeout a handler asks, and with `pipefail` when one asks and the shell has it.
+import { basename } from "node:path";
 import {
   type HostPort,
   type Release,
   type ToolCall,
+  type ToolChange,
   ToolChangeSchema,
   ToolRefusal,
   ToolResultSchema,
@@ -33,6 +35,23 @@ type After = ToolHooks["execute.after"];
 /** Calls read before they ran, kept for their result: past it, a result reads its call again. */
 const CALLS_KEPT = 256;
 
+/**
+ * Put before a command whose pipeline must report the first failure, not its last command's exit
+ * code (#5, section 3). The host copies the hook's input back into the call.
+ */
+export const PIPEFAIL = "set -o pipefail; ";
+
+/** The shells that take `set -o pipefail`. Under any other, `pipefail` changes nothing. */
+const PIPEFAIL_SHELLS: ReadonlySet<string> = new Set(["bash", "zsh", "ksh"]);
+
+/**
+ * Whether `shell`, the user's login shell, takes `set -o pipefail`. The host's shell tool runs it,
+ * except fish and nu, which it replaces with its own default (#5), so those never get the prefix.
+ */
+export function hasPipefail(shell: string | undefined): boolean {
+  return shell !== undefined && PIPEFAIL_SHELLS.has(basename(shell));
+}
+
 /** What the agent reads when OMH refuses to send its shell to the background. */
 export const BACKGROUND_REFUSAL =
   "OMH: this agent may not leave a shell running in the background. Run it in the foreground.";
@@ -40,6 +59,8 @@ export const BACKGROUND_REFUSAL =
 export interface ToolHookDeps extends HookDeps {
   /** No permission sees `background`, so the hook refuses it where an allowlist holds (#8). */
   refusesBackground(session: string, agent: string): boolean;
+  /** The host's shell takes `set -o pipefail`. */
+  pipefail: boolean;
 }
 
 export type ToolHooksPort = Pick<HostPort, "onToolBefore" | "onToolAfter"> & {
@@ -56,9 +77,10 @@ export function createToolHooks(
   const unknownTools = new Set<string>();
   /**
    * Each call as `onToolBefore` read it, so its result reaches `onToolAfter` with the same call and
-   * no host call: the session may have moved in between, by a parallel call in the same step.
+   * no host call: the session may have moved in between, by a parallel call in the same step. The
+   * call keeps the agent's own command, without `PIPEFAIL`.
    */
-  const ran = new Map<string, ToolCall>();
+  const ran = new Map<string, { call: ToolCall; pipefail: boolean }>();
   const ranKey = (p: Before | After) => `${p.sessionID} ${callId(p.messageID, p.id)}`;
 
   const readCall = async (p: Before | After) => {
@@ -84,25 +106,26 @@ export function createToolHooks(
       try {
         const call = await readCall(p);
         if (!call) return;
-        raiseTimeout(p, args, await timeoutsFor(call, signal), log);
-        if (after.size > 0) remember(ran, ranKey(p), call, CALLS_KEPT);
+        const changes = await changesFor(call, signal);
+        const pipefail = changeShell(p, args, changes, { pipefail: deps.pipefail, log });
+        if (after.size > 0) remember(ran, ranKey(p), { call, pipefail }, CALLS_KEPT);
       } finally {
         end();
       }
     });
 
-  /** Each handler in turn, under a signal the session's interrupt aborts: the timeouts they ask. */
-  const timeoutsFor = async (call: ToolCall, signal: AbortSignal): Promise<number[]> => {
-    const timeouts: number[] = [];
+  /** Each handler in turn, under a signal the session's interrupt aborts: the changes they ask. */
+  const changesFor = async (call: ToolCall, signal: AbortSignal): Promise<ToolChange[]> => {
+    const changes: ToolChange[] = [];
     for (const fn of before.list()) {
       // A `ToolRefusal` refuses the call; any other throw is logged, and changes nothing.
       const change = await withRefusals(log, "onToolBefore", undefined, async () => {
         const asked = await fn(call, signal);
         return asked && validate("tool change", ToolChangeSchema, asked);
       });
-      if (change) timeouts.push(change.timeoutMs);
+      if (change) changes.push(change);
     }
-    return timeouts;
+    return changes;
   };
 
   const onAfter = (p: After) =>
@@ -118,8 +141,9 @@ export function createToolHooks(
       const seen = ran.get(key);
       ran.delete(key);
       if (after.size === 0 || !result) return;
-      const parsed = validate("tool result", ToolResultSchema, result);
-      const toolCall = seen ?? (await readCall(p));
+      const pipefail = seen?.pipefail ?? false;
+      const parsed = validate("tool result", ToolResultSchema, { ...result, pipefail });
+      const toolCall = seen?.call ?? (await readCall(p));
       if (parsed && toolCall) await after.each((fn) => fn(toolCall, parsed));
     });
 
@@ -133,21 +157,31 @@ export function createToolHooks(
 }
 
 /**
- * The host runs the input the hook leaves, and its shell reads `timeout` without a cap (#5). A
- * timeout for another tool is a bug in OMH, so it changes nothing.
+ * Applies the handlers' changes to a shell call's input, which the host runs as the hook leaves it,
+ * and resolves to whether the call runs with `pipefail`. The shell reads `timeout` without a cap
+ * (#5). A call sent to the background reports no exit code, so it is left alone. A change for
+ * another tool is a bug in OMH, so it changes nothing.
  */
-function raiseTimeout(
+function changeShell(
   p: Before,
   args: ShellArgs | undefined,
-  timeouts: readonly number[],
-  log: Log
-): void {
-  if (timeouts.length === 0) return;
+  changes: readonly ToolChange[],
+  shell: { pipefail: boolean; log: Log }
+): boolean {
+  if (changes.length === 0) return false;
   if (!args) {
-    log("error", { hook: "onToolBefore", error: `a timeout for ${p.tool}` });
-    return;
+    shell.log("error", { hook: "onToolBefore", error: `a timeout for ${p.tool}` });
+    return false;
   }
-  const longest = Math.max(...timeouts);
-  if (args.background || longest <= (args.timeout || DEFAULT_SHELL_TIMEOUT_MS)) return;
-  p.input = { ...(p.input as object), timeout: longest };
+  if (args.background) return false;
+  const longest = Math.max(...changes.map((change) => change.timeoutMs));
+  const raise = longest > (args.timeout || DEFAULT_SHELL_TIMEOUT_MS);
+  const pipefail = shell.pipefail && changes.some((change) => change.pipefail);
+  if (!raise && !pipefail) return false;
+  p.input = {
+    ...(p.input as object),
+    ...(raise ? { timeout: longest } : {}),
+    ...(pipefail ? { command: `${PIPEFAIL}${args.command}` } : {}),
+  };
+  return pipefail;
 }
