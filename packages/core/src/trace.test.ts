@@ -10,6 +10,7 @@ const at = { ts: 1_000, session: "s1", quest: 1 } as const;
 
 /** One entry of each kind and variant, so a round trip that drops a field fails. */
 const ENTRIES: TraceEntry[] = [
+  { kind: "start", ...at, ts: 500, node: "build", tree: "t0" },
   {
     kind: "transition",
     ...at,
@@ -21,6 +22,10 @@ const ENTRIES: TraceEntry[] = [
     tree: "t1",
     tokens: 12_000,
     usd: 0.02,
+    tool_calls: 9,
+    edit_calls: 2,
+    tool_ms: 4_200,
+    steps: 6,
   },
   {
     kind: "transition",
@@ -35,6 +40,10 @@ const ENTRIES: TraceEntry[] = [
     failure: "9f2c",
     tokens: 15_000,
     usd: 0.03,
+    tool_calls: 9,
+    edit_calls: 2,
+    tool_ms: 4_200,
+    steps: 6,
   },
   {
     kind: "receipt",
@@ -95,10 +104,12 @@ const ENTRIES: TraceEntry[] = [
     outcome: "shipped",
     depth: "standard",
     wall_ms: 300_000,
-    tool_ms: 42_000,
-    steps: 30,
+    tokens: 90_000,
+    usd: 0.4,
     tool_calls: 55,
     edit_calls: 4,
+    tool_ms: 42_000,
+    steps: 30,
     first_edit_ms: 60_000,
     input_tokens_p90: 80_000,
     detail: "closed by a stop on the tree it pushed",
@@ -109,19 +120,26 @@ const ENTRIES: TraceEntry[] = [
     outcome: "no-change",
     depth: "direct",
     wall_ms: 5_000,
-    tool_ms: 0,
-    steps: 1,
+    tokens: 800,
+    usd: 0,
     tool_calls: 0,
     edit_calls: 0,
+    tool_ms: 0,
+    steps: 1,
   },
 ];
 
 const versioned = (entry: TraceEntry) => ({ v: 1, ...entry }) as TraceRow;
+/** The first entry of `kind`, so a fixture added above it changes nothing here. */
+const first = <K extends TraceEntry["kind"]>(kind: K) =>
+  ENTRIES.find((e) => e.kind === kind) as Extract<TraceEntry, { kind: K }>;
 /** A receipt that counted, as a row. */
-const RECEIPT = versioned(ENTRIES[2] as TraceEntry);
+const RECEIPT = versioned(first("receipt"));
 const fileOf = (dir: string) => join(dir, "events.jsonl");
 const linesOf = async (dir: string) => (await readFile(fileOf(dir), "utf8")).split("\n");
 const bytesOf = (text: string) => Buffer.byteLength(text);
+const omit = <T extends object>(value: T, key: keyof T) =>
+  Object.fromEntries(Object.entries(value).filter(([k]) => k !== key));
 /** The bytes `text` takes in a JSON line, quotes left out. */
 const jsonBytes = (text: string) => bytesOf(JSON.stringify(text)) - 2;
 
@@ -147,8 +165,9 @@ test("a line is one JSON object, with the shared fields first and detail last", 
   for (const entry of ENTRIES) await trace.append(entry);
 
   expect(await readFile(fileOf(dir.path), "utf8")).toMatchInlineSnapshot(`
-    "{"v":1,"kind":"transition","ts":1000,"session":"s1","quest":1,"from":"build","on":"idle","to":"verify","note":"stops, tree changed","depth":"standard","tree":"t1","tokens":12000,"usd":0.02}
-    {"v":1,"kind":"transition","ts":2000,"session":"s1","quest":1,"from":"verify","on":"joined","to":"build","note":"red, rounds left, progress made","depth":"standard","tree":"t1","failure":"9f2c","tokens":15000,"usd":0.03}
+    "{"v":1,"kind":"start","ts":500,"session":"s1","quest":1,"node":"build","tree":"t0"}
+    {"v":1,"kind":"transition","ts":1000,"session":"s1","quest":1,"from":"build","on":"idle","to":"verify","note":"stops, tree changed","depth":"standard","tree":"t1","tokens":12000,"usd":0.02,"tool_calls":9,"edit_calls":2,"tool_ms":4200,"steps":6}
+    {"v":1,"kind":"transition","ts":2000,"session":"s1","quest":1,"from":"verify","on":"joined","to":"build","note":"red, rounds left, progress made","depth":"standard","tree":"t1","failure":"9f2c","tokens":15000,"usd":0.03,"tool_calls":9,"edit_calls":2,"tool_ms":4200,"steps":6}
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":0,"tree":"t1","by":"agent","ms":812.5,"counted":true}
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check | tail -40","exit":0,"tree":"t1","by":"agent","ms":790,"counted":false,"reason":"form"}
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":null,"tree":"t1","by":"agent","ms":120000,"counted":false,"reason":"no-exit"}
@@ -157,8 +176,8 @@ test("a line is one JSON object, with the shared fields first and detail last", 
     {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"fix","blocking":1,"minor":2,"ms":45000,"model":"critic-model"}
     {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"diagnose","verdict":"error","blocking":0,"minor":0,"ms":9}
     {"v":1,"kind":"budget","ts":1000,"session":"s1","quest":1,"level":"warn","tokens":1600000,"usd":16}
-    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"shipped","depth":"standard","wall_ms":300000,"tool_ms":42000,"steps":30,"tool_calls":55,"edit_calls":4,"first_edit_ms":60000,"input_tokens_p90":80000,"detail":"closed by a stop on the tree it pushed"}
-    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"no-change","depth":"direct","wall_ms":5000,"tool_ms":0,"steps":1,"tool_calls":0,"edit_calls":0}
+    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"shipped","depth":"standard","wall_ms":300000,"tokens":90000,"usd":0.4,"tool_calls":55,"edit_calls":4,"tool_ms":42000,"steps":30,"first_edit_ms":60000,"input_tokens_p90":80000,"detail":"closed by a stop on the tree it pushed"}
+    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"no-change","depth":"direct","wall_ms":5000,"tokens":800,"usd":0,"tool_calls":0,"edit_calls":0,"tool_ms":0,"steps":1}
     "
   `);
 });
@@ -166,20 +185,22 @@ test("a line is one JSON object, with the shared fields first and detail last", 
 test.each([
   ["a receipt that gave none, with no reason", { ...RECEIPT, counted: false }],
   ["a receipt reason that is not one of the two", { ...RECEIPT, counted: false, reason: "piped" }],
-  ["a ship verdict that is not one of the four", { ...ENTRIES[5], v: 1, verdict: "blocked" }],
-  ["a node the graph does not have", { ...ENTRIES[0], v: 1, to: "review" }],
+  ["a ship verdict that is not one of the four", { ...first("ship"), v: 1, verdict: "blocked" }],
+  ["a node the graph does not have", { ...first("transition"), v: 1, to: "review" }],
   ["the old refusal row", { ...at, v: 1, kind: "refusal", command: "git push", reason: "no" }],
   ["another version", { ...RECEIPT, v: 2 }],
   ["a negative duration", { ...RECEIPT, ms: -1 }],
   ["a quest that is not a whole number", { ...RECEIPT, quest: 1.5 }],
   ["no session", { ...RECEIPT, session: "" }],
+  ["a start at a node no quest starts at", { ...first("start"), v: 1, node: "verify" }],
+  ["a transition without the quest's totals", omit({ ...first("transition"), v: 1 }, "tool_ms")],
 ])("the schema refuses %s", (_, row) => {
   expect(TraceRowSchema.safeParse(row).success).toBe(false);
 });
 
 test("an entry that breaks the schema is a failure that names the field, and writes nothing", async () => {
   await using dir = await tempDir();
-  const broken = { ...ENTRIES[9], usd: Number.NaN } as TraceEntry;
+  const broken = { ...first("budget"), usd: Number.NaN };
 
   // A rejection here would let a push past the ship guard, which writes before it refuses.
   expect(await createTrace(dir.path).append(broken)).toEqual({
