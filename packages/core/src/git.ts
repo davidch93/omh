@@ -84,7 +84,10 @@ export interface ReadOptions {
 }
 
 export interface DiffOptions extends ReadOptions {
-  /** Only these files, each matched as written. An empty list gives an empty diff. */
+  /**
+   * Only these files, each matched as written. An empty list gives an empty diff. A renamed file
+   * needs both its paths, or it shows as added in full.
+   */
   paths?: readonly string[];
   /** Lines of context around each change, 3 when left out. */
   context?: number;
