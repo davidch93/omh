@@ -182,7 +182,7 @@ Why a ladder: a failure that repeats unchanged is not converging, and more round
 - **Why every list is capped**: the runner rewrites the whole state at every update, tool calls and usage reports included, so no list in it may grow with the length of the work. Each cap is in `QUEST_LIMITS` (`graph/quest.ts`), and the store refuses a state past one. Receipts keep the latest 20 across quests: a tree with no receipt is checked again, so dropping one costs a repeat run, never a verdict.
 - **Why append-only rows**: the trace is a log, not a database. Each row is capped at 4 KB, so concurrent sessions never interleave a line.
 
-The plan file belongs to OpenCode's plan agent, not to OMH. OpenCode 2.5.1 keeps it in `~/.opencode/plan/`, outside every work tree, and OMH learns its path from the plan agent's write (#6). If a user's config lets it sit in the work tree, OMH leaves it out of the tree hash and the diffs, and the pinned plan tells the Conductor not to commit it.
+The plan file belongs to OpenCode's plan agent, not to OMH. OpenCode 2.5.1 keeps it in `~/.opencode/plan/`, outside every work tree, and OMH learns its path from the plan agent's write (#6).
 
 ## 7. Invariants
 
