@@ -6,7 +6,7 @@ import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { QuestStateSchema, ReceiptSchema, ReviewSchema } from "./graph/quest";
-import { EventNameSchema, NodeSchema } from "./graph/types";
+import { type Effect, EventNameSchema, NodeSchema } from "./graph/types";
 
 /**
  * Bump it for a change an older reader would misread, such as a renamed field. A new optional field
@@ -144,6 +144,27 @@ const BudgetRowSchema = rowOf("budget", {
   usd: Usd,
 });
 
+/** Each effect's kind. The runner writes `effect.kind`, so tsc refuses an effect this misses. */
+const EFFECTS = [
+  "verify",
+  "diagnose",
+  "notice",
+  "ask",
+  "pinPlan",
+] as const satisfies readonly Effect["kind"][];
+
+/**
+ * The runner could not compute a stop's facts, so it took no step, or an effect it ran after a
+ * transition threw. A trial reads tree-hash failures here: `facts` with git's reason.
+ */
+const FaultRowSchema = rowOf("fault", {
+  /** The quest's node when it happened. */
+  node: NodeSchema,
+  /** `facts`, or the kind of the effect that threw. */
+  during: z.enum(["facts", ...EFFECTS]),
+  reason: Text,
+});
+
 /** The quest's end, from `state.stats` and `state.budget`. */
 const DoneRowSchema = rowOf("done", {
   outcome: QuestStateSchema.shape.outcome.unwrap(),
@@ -168,6 +189,7 @@ export const TraceRowSchema = z.discriminatedUnion("kind", [
   ShipRowSchema,
   ReviewRowSchema,
   BudgetRowSchema,
+  FaultRowSchema,
   DoneRowSchema,
 ]);
 export type TraceRow = z.infer<typeof TraceRowSchema>;
@@ -191,7 +213,7 @@ export interface Trace {
   /**
    * Writes `entry` as one line, creating the directory if need be. Text past a cap is cut, never
    * refused: `detail` to `detailBytes`, then, while the line passes `rowBytes`, the `detail`, a
-   * ship's `reason` and the `command`, in that order.
+   * ship's or fault's `reason` and the `command`, in that order.
    *
    * Never rejects, so no caller's control flow depends on the trace: a throw would let a push
    * past the ship guard's refusal (rule 7) and skip the effects of a saved transition. A failed
@@ -265,7 +287,7 @@ function fit(row: TraceRow): TraceRow {
   let out: TraceRow =
     row.detail === undefined ? row : { ...row, detail: cut(row.detail, TRACE_LIMITS.detailBytes) };
   if (out.detail !== undefined) out = { ...out, detail: trim(out.detail, out) };
-  if (out.kind === "ship" && out.reason !== undefined) {
+  if ((out.kind === "ship" || out.kind === "fault") && out.reason !== undefined) {
     out = { ...out, reason: trim(out.reason, out) };
   }
   if (out.kind === "ship" || out.kind === "receipt") {

@@ -98,6 +98,8 @@ const ENTRIES: TraceEntry[] = [
   },
   { kind: "review", ...at, mode: "diagnose", verdict: "error", blocking: 0, minor: 0, ms: 9 },
   { kind: "budget", ...at, level: "warn", tokens: 1_600_000, usd: 16 },
+  { kind: "fault", ...at, node: "build", during: "facts", reason: "git write-tree: timed out" },
+  { kind: "fault", ...at, node: "verify", during: "verify", reason: "check runner threw" },
   {
     kind: "done",
     ...at,
@@ -176,6 +178,8 @@ test("a line is one JSON object, with the shared fields first and detail last", 
     {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"fix","blocking":1,"minor":2,"ms":45000,"model":"critic-model"}
     {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"diagnose","verdict":"error","blocking":0,"minor":0,"ms":9}
     {"v":1,"kind":"budget","ts":1000,"session":"s1","quest":1,"level":"warn","tokens":1600000,"usd":16}
+    {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"build","during":"facts","reason":"git write-tree: timed out"}
+    {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"verify","during":"verify","reason":"check runner threw"}
     {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"shipped","depth":"standard","wall_ms":300000,"tokens":90000,"usd":0.4,"tool_calls":55,"edit_calls":4,"tool_ms":42000,"steps":30,"first_edit_ms":60000,"input_tokens_p90":80000,"detail":"closed by a stop on the tree it pushed"}
     {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"no-change","depth":"direct","wall_ms":5000,"tokens":800,"usd":0,"tool_calls":0,"edit_calls":0,"tool_ms":0,"steps":1}
     "
@@ -193,6 +197,8 @@ test.each([
   ["a quest that is not a whole number", { ...RECEIPT, quest: 1.5 }],
   ["no session", { ...RECEIPT, session: "" }],
   ["a start at a node no quest starts at", { ...first("start"), v: 1, node: "verify" }],
+  ["a fault during something that is no effect", { ...first("fault"), v: 1, during: "edit" }],
+  ["a fault with no reason", { ...first("fault"), v: 1, reason: "" }],
   ["a transition without the quest's totals", omit({ ...first("transition"), v: 1 }, "tool_ms")],
 ])("the schema refuses %s", (_, row) => {
   expect(TraceRowSchema.safeParse(row).success).toBe(false);
@@ -272,6 +278,20 @@ test("past 4 KB, the detail is cut first, then a ship's reason, then its command
   expect(detailGone).toMatchObject({ reason: expect.stringMatching(/^r{900,1100}…$/) });
   expect(reasonCut).toMatchObject({ command, reason: expect.stringMatching(/^r+…$/) });
   expect(commandCut).toMatchObject({ command: expect.stringMatching(/^gh pr create .+…$/) });
+});
+
+test("past 4 KB, a fault's reason is cut after its detail", async () => {
+  await using dir = await tempDir();
+  const fault = { ...first("fault"), reason: "r".repeat(5_000), detail: "d".repeat(1_000) };
+
+  await createTrace(dir.path).append(fault);
+
+  const [line] = await linesOf(dir.path);
+  expect(bytesOf(`${line}\n`)).toBeLessThanOrEqual(TRACE_LIMITS.rowBytes);
+  expect((await rowsOf(dir.path))[0]).toMatchObject({
+    detail: "…",
+    reason: expect.stringMatching(/^r+…$/),
+  });
 });
 
 test("a row that passes 4 KB with its text cut is a failure, and nothing is written", async () => {
