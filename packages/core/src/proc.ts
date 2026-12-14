@@ -6,7 +6,7 @@ export interface RunOptions {
   /** Without it the child's stdin is closed, so it never reads from the host's terminal. */
   stdin?: string;
   /** Aborting kills the process and its group, as a timeout does, but `timedOut` stays false. */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
   /** Per stream; past it the oldest bytes are dropped and `truncated` is set. `Infinity` keeps all. */
   maxOutputBytes?: number;
 }

@@ -73,7 +73,17 @@ export interface DiffStat {
   totalDeleted: number;
 }
 
-export interface DiffOptions {
+export interface ReadOptions {
+  /** Aborting kills git, and the read fails. */
+  signal?: AbortSignal | undefined;
+}
+
+export interface BaseOptions extends ReadOptions {
+  /** The `base` option: count from where `HEAD` forked from it, not from the default branch. */
+  base?: string | undefined;
+}
+
+export interface DiffOptions extends ReadOptions {
   /** Only these files, each matched as written. An empty list gives an empty diff. */
   paths?: readonly string[];
   /** Lines of context around each change, 3 when left out. */
@@ -85,9 +95,12 @@ export interface DiffOptions {
  * adds to a copy of the real index, so the real one is never written or locked, and the copy's stat
  * cache spares reading the files that did not change.
  */
-export async function treeHash(cwd: string): Promise<{ kind: "ok"; tree: string } | GitFailed> {
+export async function treeHash(
+  cwd: string,
+  { signal }: ReadOptions = {}
+): Promise<{ kind: "ok"; tree: string } | GitFailed> {
   // No `--path-format=absolute`: a git before 2.31 echoes it back and exits 0.
-  const located = await git(cwd, ["rev-parse", "--git-path", "index"]);
+  const located = await git(cwd, ["rev-parse", "--git-path", "index"], { signal });
   if (located.exitCode !== 0) return failed(located);
   let dir: string | undefined;
   try {
@@ -96,11 +109,11 @@ export async function treeHash(cwd: string): Promise<{ kind: "ok"; tree: string 
     const index = join(dir, "index");
     // Relative to `cwd` in the main worktree, absolute in a linked one.
     await copyIndex(resolve(cwd, located.stdout.trim()), index);
-    const env = { GIT_INDEX_FILE: index };
+    const extra = { env: { GIT_INDEX_FILE: index }, signal };
     // With a split index, git would write a shared index for the copy into the real git dir.
-    const add = await git(cwd, ["-c", "core.splitIndex=false", "add", "--all"], { env });
+    const add = await git(cwd, ["-c", "core.splitIndex=false", "add", "--all"], extra);
     if (add.exitCode !== 0) return failed(add);
-    const tree = await git(cwd, ["-c", "core.splitIndex=false", "write-tree"], { env });
+    const tree = await git(cwd, ["-c", "core.splitIndex=false", "write-tree"], extra);
     return tree.exitCode === 0 ? { kind: "ok", tree: tree.stdout.trim() } : failed(tree);
   } catch (failure) {
     return { kind: "failed", reason: messageOf(failure) };
@@ -111,22 +124,29 @@ export async function treeHash(cwd: string): Promise<{ kind: "ok"; tree: string 
 
 /** The tree of the commit `HEAD` names, which is what a push sends. */
 export async function headTree(
-  cwd: string
+  cwd: string,
+  { signal }: ReadOptions = {}
 ): Promise<{ kind: "ok"; tree: string } | { kind: "no-head" } | GitFailed> {
-  const head = await git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"]);
+  const head = await git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"], { signal });
   // Before the first commit it exits 1 and says nothing. Outside a repo it exits 128.
   if (head.exitCode === 1) return { kind: "no-head" };
   return head.exitCode === 0 ? { kind: "ok", tree: head.stdout.trim() } : failed(head);
 }
 
 /** The root of the work tree holding `cwd`, resolved through links. */
-export async function topLevel(cwd: string): Promise<{ kind: "ok"; dir: string } | GitFailed> {
-  return pathFrom(cwd, await git(cwd, ["rev-parse", "--show-toplevel"]));
+export async function topLevel(
+  cwd: string,
+  { signal }: ReadOptions = {}
+): Promise<{ kind: "ok"; dir: string } | GitFailed> {
+  return pathFrom(cwd, await git(cwd, ["rev-parse", "--show-toplevel"], { signal }));
 }
 
 /** The git directory every worktree of the repo shares, resolved through links. */
-export async function commonDir(cwd: string): Promise<{ kind: "ok"; dir: string } | GitFailed> {
-  return pathFrom(cwd, await git(cwd, ["rev-parse", "--git-common-dir"]));
+export async function commonDir(
+  cwd: string,
+  { signal }: ReadOptions = {}
+): Promise<{ kind: "ok"; dir: string } | GitFailed> {
+  return pathFrom(cwd, await git(cwd, ["rev-parse", "--git-common-dir"], { signal }));
 }
 
 /**
@@ -136,17 +156,21 @@ export async function commonDir(cwd: string): Promise<{ kind: "ok"; dir: string 
  */
 export async function baseRef(
   cwd: string,
-  configured?: string
+  { base, signal }: BaseOptions = {}
 ): Promise<{ kind: "ok"; ref: string } | GitFailed> {
-  for (const branch of configured === undefined ? DEFAULT_BRANCHES : [configured]) {
-    const fork = await git(cwd, ["merge-base", "HEAD", branch]);
+  for (const branch of base === undefined ? DEFAULT_BRANCHES : [base]) {
+    const fork = await git(cwd, ["merge-base", "HEAD", branch], { signal });
     if (fork.exitCode === 0) return { kind: "ok", ref: fork.stdout.trim() };
+    // Killed by the timeout or the signal, git answered nothing, so no fallback applies.
+    if (fork.exitCode === null) return failed(fork);
   }
   // Kept as given, so a diff against a base git does not know fails with git's own reason.
-  if (configured !== undefined) return { kind: "ok", ref: configured };
-  const head = await git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  if (base !== undefined) return { kind: "ok", ref: base };
+  const head = await git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"], { signal });
   if (head.exitCode === 0) return { kind: "ok", ref: head.stdout.trim() };
-  const empty = await git(cwd, ["hash-object", "-t", "tree", "--stdin"], { stdin: "" });
+  // 1 means no commit yet. Anything else, such as no repo, is a failure, never the empty tree.
+  if (head.exitCode !== 1) return failed(head);
+  const empty = await git(cwd, ["hash-object", "-t", "tree", "--stdin"], { stdin: "", signal });
   return empty.exitCode === 0 ? { kind: "ok", ref: empty.stdout.trim() } : failed(empty);
 }
 
@@ -154,9 +178,11 @@ export async function baseRef(
 export async function diffStat(
   cwd: string,
   from: string,
-  to: string
+  to: string,
+  { signal }: ReadOptions = {}
 ): Promise<{ kind: "ok"; stat: DiffStat } | GitFailed | TooLarge> {
-  const result = await git(cwd, ["diff-tree", "-r", "-M", "-z", "--raw", "--numstat", from, to]);
+  const args = ["diff-tree", "-r", "-M", "-z", "--raw", "--numstat", from, to];
+  const result = await git(cwd, args, { signal });
   if (result.exitCode !== 0) return failed(result);
   if (result.truncated) return { kind: "too-large" };
   return { kind: "ok", stat: parseStat(result.stdout) };
@@ -170,24 +196,15 @@ export async function diff(
   cwd: string,
   from: string,
   to: string,
-  options: DiffOptions = {}
+  { paths, context, signal }: DiffOptions = {}
 ): Promise<{ kind: "ok"; text: string } | GitFailed | TooLarge> {
-  const { paths, context } = options;
   if (paths?.length === 0) return { kind: "ok", text: "" };
-  const result = await git(cwd, [
-    // Non-ASCII paths stay readable, and `app/[id].ts` names that file, not a pattern.
-    "-c",
-    "core.quotePath=false",
-    "--literal-pathspecs",
-    "diff-tree",
-    "-r",
-    "-p",
-    "-M",
-    ...(context === undefined ? [] : [`-U${context}`]),
-    from,
-    to,
-    ...(paths === undefined ? [] : ["--", ...paths]),
-  ]);
+  // Non-ASCII paths stay readable, and `app/[id].ts` names that file, not a pattern.
+  const args = ["-c", "core.quotePath=false", "--literal-pathspecs", "diff-tree", "-r", "-p", "-M"];
+  if (context !== undefined) args.push(`-U${context}`);
+  args.push(from, to);
+  if (paths !== undefined) args.push("--", ...paths);
+  const result = await git(cwd, args, { signal });
   if (result.exitCode !== 0) return failed(result);
   if (result.truncated) return { kind: "too-large" };
   return { kind: "ok", text: result.stdout };
@@ -216,15 +233,16 @@ async function copyIndex(from: string, to: string): Promise<void> {
 function git(
   cwd: string,
   args: readonly string[],
-  extra: { env?: Record<string, string>; stdin?: string } = {}
+  extra: { env?: Record<string, string>; stdin?: string } & ReadOptions = {}
 ): Promise<RunResult> {
   const env = { ...REPO_LOCAL_ENV, ...extra.env };
   return run(["git", ...args], { cwd, timeoutMs: TIMEOUT_MS, ...extra, env });
 }
 
 function failed(result: RunResult): GitFailed {
-  const reason = result.timedOut ? `git timed out after ${TIMEOUT_MS} ms` : result.stderr.trim();
-  return { kind: "failed", reason: reason || `git exited ${result.exitCode}` };
+  if (result.timedOut) return { kind: "failed", reason: `git timed out after ${TIMEOUT_MS} ms` };
+  const exit = result.exitCode === null ? "git was stopped" : `git exited ${result.exitCode}`;
+  return { kind: "failed", reason: result.stderr.trim() || exit };
 }
 
 /** The path git printed, made absolute against `cwd` and resolved through links. */
