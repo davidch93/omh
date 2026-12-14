@@ -167,9 +167,12 @@ export interface Trace {
   /**
    * Writes `entry` as one line, creating the directory if need be. Text past a cap is cut, never
    * refused: `detail` to `detailBytes`, then, while the line passes `rowBytes`, the `detail`, a
-   * ship's `reason` and the `command`, in that order. A failed write is a value, so no caller's
-   * control flow, such as the ship guard's refusal, depends on the trace. Throws on an entry that
-   * breaks the schema: a bug.
+   * ship's `reason` and the `command`, in that order.
+   *
+   * Never rejects, so no caller's control flow depends on the trace: a throw would let a push
+   * past the ship guard's refusal (rule 7) and skip the effects of a saved transition. A failed
+   * write, a row still past `rowBytes`, and an entry that breaks the schema, a bug that its
+   * writer's tests catch by reading the trace back, are each `failed`, and nothing is written.
    */
   append(entry: TraceEntry): Promise<{ kind: "ok" } | TraceFailed>;
   /**
@@ -186,7 +189,14 @@ export function createTrace(dir: string): Trace {
   const file = join(dir, "events.jsonl");
   return {
     append: async (entry) => {
-      const row = fit(TraceRowSchema.parse({ ...entry, v: TRACE_VERSION }));
+      const parsed = TraceRowSchema.safeParse({ ...entry, v: TRACE_VERSION });
+      if (!parsed.success) {
+        const issues = parsed.error.issues
+          .map((i) => `${i.path.join(".")}: ${i.message}`)
+          .join("; ");
+        return { kind: "failed", reason: `a ${entry.kind} row breaks the schema: ${issues}` };
+      }
+      const row = fit(parsed.data);
       const bytes = lineBytes(row);
       if (bytes > TRACE_LIMITS.rowBytes) {
         const reason = `a ${row.kind} row takes ${bytes} bytes with its text cut, past ${TRACE_LIMITS.rowBytes}`;
