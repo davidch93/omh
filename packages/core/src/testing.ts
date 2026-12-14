@@ -1,11 +1,18 @@
 // Test-only entry, `@omh/core/testing`. Production code never imports it: the boundary test checks.
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Config, parseConfig } from "./config";
 import { firstQuest, type QuestState } from "./graph/quest";
 import type { Join, StopFacts } from "./graph/types";
+import { createFakeHost, type FakeDriver, type FakeScripts } from "./host/fake";
+import { AGENT, type Idle, type UserPrompt } from "./host/types";
+import { type StartInput, type Stop, start } from "./plugin";
 import { run } from "./proc";
+import type { FeatureContext, ModuleContext, OmhModule } from "./runtime/module";
+import type { RunnerParts } from "./runtime/runner";
+import type { TraceRow } from "./trace";
 
 export type {
   FakeCall,
@@ -80,4 +87,107 @@ export async function gitRepo(): Promise<GitRepo> {
     throw failure;
   }
   return { path: dir.path, git, [Symbol.asyncDispose]: dir[Symbol.asyncDispose] };
+}
+
+/**
+ * Runner pieces that finish at once: facts from `stopFacts()`, green joins, notices named for their
+ * template, and questions offering both choices.
+ */
+export function stubParts(): RunnerParts {
+  const notice = (template: string) => () => ({ label: `OMH ${template}`, text: template });
+  const question = (kind: string) => () => ({
+    text: `${kind}?`,
+    options: [
+      { id: "continue" as const, label: "Continue" },
+      { id: "stop" as const, label: "Stop" },
+    ],
+  });
+  return {
+    prepare: [],
+    facts: async () => ({ kind: "ok", stop: stopFacts() }),
+    effects: {
+      verify: async () => joinFacts(),
+      diagnose: async () => joinFacts({ check: "unverified", critic: "ship" }),
+      pinPlan: async () => {},
+    },
+    notices: {
+      verifying: notice("verifying"),
+      green: notice("green"),
+      red: notice("red"),
+      step: notice("step"),
+      diagnosing: notice("diagnosing"),
+      diagnosis: notice("diagnosis"),
+    },
+    questions: { escalation: question("escalation"), budget: question("budget") },
+  };
+}
+
+export interface Started extends AsyncDisposable {
+  repo: GitRepo;
+  driver: FakeDriver;
+  /** The context every module got. */
+  ctx: ModuleContext;
+  stop: Stop;
+  /** The trace's rows, in file order. */
+  rows(): Promise<TraceRow[]>;
+}
+
+export interface StartOptions extends Omit<StartInput, "directory"> {
+  script?: FakeScripts;
+  modules?: readonly OmhModule[];
+  /** `stubParts()` when left out. */
+  parts?: (ctx: FeatureContext) => RunnerParts;
+}
+
+/** OMH started on the fake host in a new git repo, both gone when its `await using` binding ends. */
+export async function startOnFake(options: StartOptions = {}): Promise<Started> {
+  const { script, modules = [], parts = stubParts, ...input } = options;
+  const repo = await gitRepo();
+  const { host, driver } = createFakeHost(script);
+  let ctx: ModuleContext | undefined;
+  const probe: OmhModule = {
+    name: "probe",
+    register: (context) => {
+      ctx = context;
+    },
+  };
+  try {
+    const stop = await start(host, { ...input, directory: repo.path }, [...modules, probe], parts);
+    if (ctx === undefined) throw new Error("startOnFake: OMH registered no module");
+    const { trace } = ctx;
+    return {
+      repo,
+      driver,
+      ctx,
+      stop,
+      rows: async () => {
+        const read = await trace.read();
+        if (read.kind === "failed") throw new Error(read.reason);
+        return read.rows;
+      },
+      [Symbol.asyncDispose]: async () => {
+        await stop().catch(() => undefined);
+        await repo[Symbol.asyncDispose]();
+      },
+    };
+  } catch (failure) {
+    await repo[Symbol.asyncDispose]();
+    throw failure;
+  }
+}
+
+/** A prompt to the Conductor in primary session `s1`, with a new id, so it is no repeat. */
+export function userPrompt(text: string, overrides: Partial<UserPrompt> = {}): UserPrompt {
+  const id = randomUUID();
+  return { id, session: { id: "s1" }, text, agent: AGENT.conductor, ...overrides };
+}
+
+/** A stop of the Conductor in primary session `s1`, with no job running. */
+export function conductorIdle(overrides: Partial<Idle> = {}): Idle {
+  return {
+    session: { id: "s1" },
+    agent: AGENT.conductor,
+    background: { reports: 0, shells: 0 },
+    ...overrides,
+  };
 }

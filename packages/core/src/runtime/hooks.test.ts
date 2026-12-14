@@ -1,0 +1,367 @@
+import { expect, test } from "bun:test";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { treeHash } from "../git";
+import { QUEST_LIMITS } from "../graph/quest";
+import { AGENT, PIN, type ToolCall } from "../host/types";
+import {
+  conductorIdle,
+  joinFacts,
+  type Started,
+  startOnFake,
+  stopFacts,
+  stubParts,
+  userPrompt,
+} from "../testing";
+import type { RunnerParts } from "./runner";
+
+const s1 = { id: "s1" };
+const quest = (omh: Started) => omh.ctx.runner.read("s1");
+
+async function treeOf(dir: string): Promise<string> {
+  const hashed = await treeHash(dir);
+  if (hashed.kind === "failed") throw new Error(hashed.reason);
+  return hashed.tree;
+}
+
+/** Facts read from the repo's real tree, so a stop at `ready` and one at `build` agree. */
+function treeFacts(root: () => string): RunnerParts["facts"] {
+  return async (state) => {
+    const tree = await treeOf(root());
+    return { kind: "ok", stop: stopFacts({ tree, changed: tree !== state.startTree }) };
+  };
+}
+
+/** Stub pieces whose facts and joins use the real tree, so a green join lands on it. */
+function onRealTree(root: () => string): RunnerParts {
+  return {
+    ...stubParts(),
+    facts: treeFacts(root),
+    effects: {
+      ...stubParts().effects,
+      verify: async () => joinFacts({ tree: await treeOf(root()) }),
+    },
+  };
+}
+
+const edit = (id: string): ToolCall => ({
+  id,
+  session: s1,
+  tool: "edit",
+  agent: AGENT.conductor,
+  kind: "edit",
+  paths: ["/repo/a.ts"],
+});
+const shell = (id: string, agent: string = AGENT.conductor): ToolCall => ({
+  id,
+  session: s1,
+  tool: "bash",
+  agent,
+  kind: "shell",
+  command: "ls",
+  cwd: "/repo",
+});
+
+test("a prompt to the Conductor with no quest starts one at build, on the tree as it is", async () => {
+  await using omh = await startOnFake({ now: () => 5_000 });
+  await writeFile(join(omh.repo.path, "a.ts"), "export const a = 1;\n");
+  const tree = await treeOf(omh.repo.path);
+
+  await omh.driver.emitUserPrompt(userPrompt("Add a logout button"));
+
+  expect(await quest(omh)).toMatchObject({
+    quest: 1,
+    ask: "Add a logout button",
+    node: "build",
+    startTree: tree,
+    stats: { startedAt: 5_000, toolMs: 0, steps: 0 },
+  });
+  expect(await omh.rows()).toEqual([
+    { v: 1, kind: "start", ts: 5_000, session: "s1", quest: 1, node: "build", tree },
+  ]);
+});
+
+test("a prompt to the plan agent with no quest starts one at plan", async () => {
+  await using omh = await startOnFake();
+
+  await omh.driver.emitUserPrompt(userPrompt("Plan the migration", { agent: AGENT.plan }));
+
+  expect(await quest(omh)).toMatchObject({ node: "plan" });
+  expect(await omh.rows()).toMatchObject([{ kind: "start", node: "plan" }]);
+});
+
+test("a prompt at done starts the next quest, keeps the receipts and clears the pins", async () => {
+  const parts: RunnerParts = {
+    ...stubParts(),
+    facts: async () => ({ kind: "ok", stop: stopFacts({ changed: false }) }),
+  };
+  await using omh = await startOnFake({ parts: () => parts });
+  await omh.driver.emitUserPrompt(userPrompt("Explain the build"));
+  const receipt = {
+    command: "bun test",
+    exit: 0,
+    tree: "t0",
+    tail: "",
+    ms: 5,
+    at: 1,
+    by: "agent",
+  } as const;
+  await omh.ctx.runner.update("s1", (s) => ({ ...s, receipts: [receipt] }));
+  await omh.driver.emitIdle(conductorIdle());
+  expect(await quest(omh)).toMatchObject({ node: "done", outcome: "no-change" });
+
+  await omh.driver.emitUserPrompt(userPrompt("Now fix it"));
+
+  expect(await quest(omh)).toMatchObject({
+    quest: 2,
+    ask: "Now fix it",
+    node: "build",
+    receipts: [receipt],
+  });
+  expect(omh.driver.calls.filter((c) => c.method === "clearPinned").map((c) => c.args)).toEqual([
+    [s1, PIN.plan],
+    [s1, PIN.card],
+  ]);
+  const kinds = (await omh.rows()).map((row) => row.kind);
+  expect(kinds).toEqual(["start", "transition", "done", "start"]);
+});
+
+test("a prompt at ready closes the quest as ready, its wall time ending at the move into ready", async () => {
+  let now = 1_000;
+  const root = { path: "" };
+  await using omh = await startOnFake({ now: () => now, parts: () => onRealTree(() => root.path) });
+  root.path = omh.repo.path;
+  await omh.driver.emitUserPrompt(userPrompt("Fix the typo"));
+  await writeFile(join(omh.repo.path, "a.ts"), "fixed\n");
+  now = 61_000;
+  await omh.driver.emitIdle(conductorIdle());
+  expect(await quest(omh)).toMatchObject({ node: "ready", stats: { readyAt: 61_000 } });
+
+  now = 3_600_000;
+  await omh.driver.emitUserPrompt(userPrompt("Next task"));
+
+  const rows = await omh.rows();
+  expect(rows.find((row) => row.kind === "done")).toMatchObject({
+    ts: 3_600_000,
+    quest: 1,
+    outcome: "ready",
+    wall_ms: 60_000,
+  });
+  expect(rows.at(-1)).toMatchObject({ kind: "start", quest: 2, ts: 3_600_000 });
+  expect(await quest(omh)).toMatchObject({ quest: 2, node: "build" });
+});
+
+test("a prompt to the plan agent outside plan closes the quest as replanned, and starts at plan", async () => {
+  await using omh = await startOnFake({ now: () => 9 });
+  await omh.driver.emitUserPrompt(userPrompt("Fix the login"));
+
+  await omh.driver.emitUserPrompt(userPrompt("Plan it properly", { agent: AGENT.plan }));
+
+  expect(await quest(omh)).toMatchObject({ quest: 2, ask: "Plan it properly", node: "plan" });
+  expect(await omh.rows()).toMatchObject([
+    { kind: "start", quest: 1, node: "build" },
+    { kind: "done", quest: 1, outcome: "replanned" },
+    { kind: "start", quest: 2, node: "plan" },
+  ]);
+});
+
+test("a prompt to the Conductor at plan dispatches approved, after the prepare steps", async () => {
+  const pinned: string[] = [];
+  const plan = {
+    file: "/plans/x.md",
+    inTree: false,
+    steps: [{ text: "One", done: false }],
+    approved: true,
+    stops: 0,
+  };
+  const parts: RunnerParts = {
+    ...stubParts(),
+    prepare: [async (s, on) => (on === "approved" ? { ...s, plan, depth: "deep" } : s)],
+    effects: {
+      ...stubParts().effects,
+      pinPlan: async (_, ctx) => {
+        pinned.push(ctx.state.plan?.file ?? "none");
+      },
+    },
+  };
+  await using omh = await startOnFake({ parts: () => parts });
+  await omh.driver.emitUserPrompt(userPrompt("Plan the migration", { agent: AGENT.plan }));
+  await omh.driver.emitUserPrompt(userPrompt("Looks good", { agent: AGENT.plan }));
+
+  await omh.driver.emitUserPrompt(userPrompt("Go"));
+
+  expect(await quest(omh)).toMatchObject({
+    node: "build",
+    depth: "deep",
+    plan,
+    followUps: ["Looks good"],
+  });
+  expect(pinned).toEqual(["/plans/x.md"]);
+  expect((await omh.rows()).at(-1)).toMatchObject({ from: "plan", on: "approved", to: "build" });
+});
+
+test("a prompt to the Conductor at ask closes OMH's open question and answers continue", async () => {
+  const asked = Promise.withResolvers<void>();
+  const red = joinFacts({ check: "fail", failure: "f1" });
+  const parts = { ...stubParts(), effects: { ...stubParts().effects, verify: async () => red } };
+  await using omh = await startOnFake({
+    options: { fix: { maxRounds: 0 }, flags: { escalate: false } },
+    parts: () => parts,
+    script: {
+      ask: () => {
+        asked.resolve();
+        return new Promise(() => {});
+      },
+    },
+  });
+  await omh.driver.emitUserPrompt(userPrompt("Fix the test"));
+  const stop = omh.driver.emitIdle(conductorIdle());
+  await asked.promise;
+  expect(await omh.ctx.host.hasOpenQuestion(s1)).toBe(true);
+
+  await omh.driver.emitUserPrompt(userPrompt("Keep going, try the other fix"));
+  await stop;
+
+  expect(await omh.ctx.host.hasOpenQuestion(s1)).toBe(false);
+  const state = await quest(omh);
+  expect(state).toMatchObject({ node: "build", attempts: { fix: 0 } });
+  expect(state?.question).toBeUndefined();
+  expect((await omh.rows()).at(-1)).toMatchObject({ from: "ask", on: "answered", to: "build" });
+  expect(omh.driver.calls.filter((c) => c.method === "postNotice")).toHaveLength(1);
+});
+
+test("any other prompt is a follow-up: the latest five, each cut to its cap", async () => {
+  await using omh = await startOnFake();
+  await omh.driver.emitUserPrompt(userPrompt("Fix the test"));
+  const long = "é".repeat(QUEST_LIMITS.followUpChars + 50);
+
+  for (const text of ["one", "two", "three", "four", "five", long]) {
+    await omh.driver.emitUserPrompt(userPrompt(text));
+  }
+
+  const state = await quest(omh);
+  expect(state?.followUps).toEqual([
+    "two",
+    "three",
+    "four",
+    "five",
+    "é".repeat(QUEST_LIMITS.followUpChars),
+  ]);
+  expect(state).toMatchObject({ quest: 1, node: "build" });
+});
+
+test("a stop at ready verifies again once the tree changed since its green, and not before", async () => {
+  const root = { path: "" };
+  let facts = 0;
+  const parts = onRealTree(() => root.path);
+  const counting: RunnerParts = {
+    ...parts,
+    facts: async (...args) => {
+      facts += 1;
+      return parts.facts(...args);
+    },
+  };
+  await using omh = await startOnFake({ parts: () => counting });
+  root.path = omh.repo.path;
+  await omh.driver.emitUserPrompt(userPrompt("Fix the typo"));
+  await writeFile(join(omh.repo.path, "a.ts"), "fixed\n");
+  await omh.driver.emitIdle(conductorIdle());
+  expect(await quest(omh)).toMatchObject({ node: "ready" });
+
+  await omh.driver.emitIdle(conductorIdle());
+  expect(facts).toBe(1);
+  expect(await quest(omh)).toMatchObject({ node: "ready" });
+
+  await writeFile(join(omh.repo.path, "a.ts"), "fixed again\n");
+  await omh.driver.emitIdle(conductorIdle());
+
+  expect(facts).toBe(2);
+  const moves = (await omh.rows()).filter((row) => row.kind === "transition");
+  expect(moves.map((row) => `${row.from} -${row.on}-> ${row.to}`)).toEqual([
+    "build -idle-> verify",
+    "verify -joined-> ready",
+    "ready -edited-> build",
+    "build -idle-> verify",
+    "verify -joined-> ready",
+  ]);
+});
+
+test("each Conductor tool call adds to the stats, and an edit to the edit count once timed", async () => {
+  let now = 100;
+  await using omh = await startOnFake({ now: () => now });
+  await omh.driver.emitUserPrompt(userPrompt("Fix the test"));
+
+  now = 2_100;
+  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 1_500 });
+  now = 3_100;
+  await omh.driver.emitToolAfter(edit("c2"), { exitCode: null, output: "", ms: null });
+  now = 4_100;
+  await omh.driver.emitToolAfter(edit("c3"), { exitCode: null, output: "", ms: null });
+
+  expect((await quest(omh))?.stats).toMatchObject({
+    toolCalls: 3,
+    editCalls: 2,
+    toolMs: 1_500,
+    firstEditAt: 3_100,
+  });
+});
+
+test("no prompt, stop or tool call of another agent or of a helper's session changes a quest", async () => {
+  let facts = 0;
+  const parts: RunnerParts = {
+    ...stubParts(),
+    facts: async () => {
+      facts += 1;
+      return { kind: "ok", stop: stopFacts() };
+    },
+  };
+  await using omh = await startOnFake({ parts: () => parts });
+  const helper = { id: "h1", parentID: "s1" };
+
+  await omh.driver.emitUserPrompt(userPrompt("Fix it", { agent: "build" }));
+  await omh.driver.emitUserPrompt(
+    userPrompt("Review this", { session: helper, agent: AGENT.critic })
+  );
+  await omh.driver.emitUserPrompt(userPrompt("Fix it", { session: helper }));
+  expect(await quest(omh)).toBeUndefined();
+  expect(await omh.ctx.runner.read("h1")).toBeUndefined();
+
+  await omh.driver.emitUserPrompt(userPrompt("Fix it"));
+  const started = await quest(omh);
+  await omh.driver.emitUserPrompt(userPrompt("Also this", { agent: AGENT.explore }));
+  await omh.driver.emitIdle(conductorIdle({ agent: AGENT.plan }));
+  await omh.driver.emitIdle(conductorIdle({ agent: AGENT.explore }));
+  await omh.driver.emitIdle(conductorIdle({ session: { id: "s1", parentID: "s0" } }));
+  await omh.driver.emitToolAfter(shell("c1", AGENT.explore), { exitCode: 0, output: "", ms: 9 });
+  await omh.driver.emitToolAfter(shell("c2", AGENT.plan), { exitCode: 0, output: "", ms: 9 });
+
+  expect(await quest(omh)).toEqual(started);
+  expect(facts).toBe(0);
+});
+
+test("a prompt or tool result delivered twice is handled once", async () => {
+  await using omh = await startOnFake();
+  const prompt = userPrompt("Fix the test");
+
+  await omh.driver.emitUserPrompt(prompt);
+  await omh.driver.emitUserPrompt(prompt);
+  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 10 });
+  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 10 });
+
+  expect(await quest(omh)).toMatchObject({ quest: 1, followUps: [], stats: { toolCalls: 1 } });
+  expect((await omh.rows()).map((row) => row.kind)).toEqual(["start"]);
+});
+
+test("a prompt whose tree cannot be hashed starts no quest, and the next one tries again", async () => {
+  await using omh = await startOnFake();
+  // git refuses to add a nested repo with no commit.
+  await omh.repo.git("init", "-q", "nested");
+
+  await omh.driver.emitUserPrompt(userPrompt("Fix the test"));
+  expect(await quest(omh)).toBeUndefined();
+  expect(await omh.rows()).toEqual([]);
+
+  await rm(join(omh.repo.path, "nested"), { recursive: true });
+  await omh.driver.emitUserPrompt(userPrompt("Fix the test"));
+  expect(await quest(omh)).toMatchObject({ quest: 1, node: "build" });
+});

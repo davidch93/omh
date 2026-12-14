@@ -1,9 +1,12 @@
 import type { Config } from "../config";
 import type { ScopedHost } from "../host/scope";
+import type { Trace } from "../trace";
+import type { Runner } from "./runner";
 
 export type Cleanup = () => void | Promise<void>;
 
-export interface ModuleContext {
+/** What a feature's runner pieces get: a module's context, before the runner exists. */
+export interface FeatureContext {
   /**
    * Aborts when the plugin stops. Pass it to long work, such as `run`, so the work ends instead of
    * writing for a stale instance. Release resources with `defer`: an abort listener that throws
@@ -22,6 +25,20 @@ export interface ModuleContext {
   host: ScopedHost;
   /** The plugin's options, with every default filled in. */
   config: Config;
+  /**
+   * The top level of the work tree: every tree hash, diff, check run and repo root is this path. A
+   * session that moves elsewhere is not followed.
+   */
+  root: string;
+  /** Its `append` never rejects, so no writer wraps it, and a failed write changes nothing. */
+  trace: Trace;
+  /** Epoch ms. Tests pass their own clock to `start`. */
+  now: () => number;
+}
+
+export interface ModuleContext extends FeatureContext {
+  /** The only writer of quest state (rule 4): read and update it, and dispatch events. */
+  runner: Runner;
 }
 
 /** What each feature exports, listed once in `plugin.ts`. */
