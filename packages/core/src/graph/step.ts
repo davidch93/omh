@@ -4,50 +4,41 @@ import { EDGES } from "./edges";
 import { green } from "./guards";
 import { ENTRY } from "./nodes";
 import { QUEST_LIMITS, type QuestState } from "./quest";
-import type { Edge, Effect, Event, Facts } from "./types";
+import type { Edge, Effect, Event, Guard, Join } from "./types";
 
 export interface Step {
   /** `s` itself when the event changes nothing. */
   state: QuestState;
   /** The edge's effects, then the target node's entry effects. Empty when no edge is taken. */
   effects: Effect[];
-  /** The index in `EDGES` of the edge taken. */
-  edge?: number;
+  /** The edge taken, as `EDGES` declares it. */
+  edge?: Edge;
 }
 
 /**
  * Takes the first edge from the quest's node on `event` whose flag is on and whose guard passes.
  * With none, the quest stays and no effect runs. A stop's guard flags are stored either way.
  */
-export function step(s: QuestState, event: Event, f: Facts, cfg: Config): Step {
-  const before = event === "idle" && f.stop ? withGuardFlags(s, f.stop.guardFlags) : s;
-  const index = EDGES.findIndex(
-    (edge) => edge.from === s.node && edge.on === event && admits(edge, before, f, cfg)
+export function step(s: QuestState, event: Event, cfg: Config): Step {
+  const before = event.on === "idle" ? withGuardFlags(s, event.stop.guardFlags) : s;
+  const edge = EDGES.find(
+    (e) => e.from === s.node && e.on === event.on && admits(e, before, event, cfg)
   );
-  const edge = EDGES[index];
   if (edge === undefined) return { state: before, effects: [] };
-  const state = transition(before, edge, f);
-  const entry = ENTRY[edge.to]?.(state, f, cfg) ?? [];
-  return { state, effects: [...(edge.effects ?? []), ...entry], edge: index };
+  const state = transition(before, edge, event);
+  const entry = ENTRY[edge.to]?.(state, event, cfg) ?? [];
+  return { state, effects: [...(edge.effects ?? []), ...entry], edge };
 }
 
 /** The node a quest starts at (`QuestStart.node`). */
 export const firstNode = (isPlanAgent: boolean): "plan" | "build" =>
   isPlanAgent ? "plan" : "build";
 
-/** An event without the fact its edges read takes none of them. */
-function admits(edge: Edge, s: QuestState, f: Facts, cfg: Config): boolean {
+function admits(edge: Edge, s: QuestState, event: Event, cfg: Config): boolean {
   if (edge.flag !== undefined && !cfg.flags[edge.flag]) return false;
-  switch (edge.on) {
-    case "idle":
-      return f.stop !== undefined && (edge.when?.(s, f.stop, cfg) ?? true);
-    case "joined":
-      return f.join !== undefined && (edge.when?.(s, f.join, cfg) ?? true);
-    case "answered":
-      return f.answer !== undefined && (edge.when?.(s, f.answer, cfg) ?? true);
-    default:
-      return edge.when?.(s, undefined, cfg) ?? true;
-  }
+  // `step` offers an edge only the event it is on, so the guard gets the event it was written for.
+  const when = edge.when as Guard<Event> | undefined;
+  return when?.(s, event, cfg) ?? true;
 }
 
 function withGuardFlags(s: QuestState, flags: QuestState["guardFlags"]): QuestState {
@@ -55,34 +46,36 @@ function withGuardFlags(s: QuestState, flags: QuestState["guardFlags"]): QuestSt
 }
 
 /** Moves the quest along `edge`, and the counters with it. `interrupted` moves none. */
-function transition(s: QuestState, edge: Edge, f: Facts): QuestState {
-  const next: QuestState = { ...s, node: edge.to, attempts: attempts(s, edge, f) };
+function transition(s: QuestState, edge: Edge, event: Event): QuestState {
+  const join = event.on === "joined" ? event.join : undefined;
+  const next: QuestState = { ...s, node: edge.to, attempts: attempts(s, edge, join) };
   if (edge.bounded === "steps" && s.plan) next.plan = { ...s.plan, stops: s.plan.stops + 1 };
   // Depth rises to `standard` here, never falls, and is set to `deep` at plan approval (#29).
-  if (edge.to === "verify" && f.stop?.needsReview && s.depth === "direct") next.depth = "standard";
-  if (edge.to === "ready" && f.join) next.readyTree = f.join.tree;
+  const review = event.on === "idle" && event.stop.needsReview;
+  if (edge.to === "verify" && review && s.depth === "direct") next.depth = "standard";
+  if (edge.to === "ready" && join) next.readyTree = join.tree;
   if (edge.outcome) next.outcome = edge.outcome;
-  return edge.from === "ask" ? leaveAsk(next, f) : next;
+  return edge.from === "ask" ? leaveAsk(next, event) : next;
 }
 
 /**
  * The escalation ladder. A fix round spends one, entering `diagnose` spends the one diagnosis, and
  * a green from `verify` resets it, so each red streak gets its own. A diagnosis's join is no green.
  */
-function attempts(s: QuestState, edge: Edge, f: Facts): QuestState["attempts"] {
+function attempts(s: QuestState, edge: Edge, join: Join | undefined): QuestState["attempts"] {
   if (edge.bounded === "fix") {
-    return { ...s.attempts, fix: s.attempts.fix + 1, lastFailure: f.join?.failure };
+    return { ...s.attempts, fix: s.attempts.fix + 1, lastFailure: join?.failure };
   }
   if (edge.to === "diagnose") return { ...s.attempts, diagnosed: true };
-  if (edge.from === "verify" && edge.on === "joined" && f.join && green(f.join)) {
-    return { fix: 0, diagnosed: false };
-  }
+  if (edge.from === "verify" && join && green(join)) return { fix: 0, diagnosed: false };
   return s.attempts;
 }
 
 /** A budget question answered `continue` extends the budget by half once more (#26). */
-function leaveAsk(s: QuestState, f: Facts): QuestState {
+function leaveAsk(s: QuestState, event: Event): QuestState {
   const { pending, ...rest } = s;
-  if (pending?.kind !== "budget" || f.answer !== "continue") return rest;
+  const extend =
+    pending?.kind === "budget" && event.on === "answered" && event.answer === "continue";
+  if (!extend) return rest;
   return { ...rest, budget: { ...s.budget, extended: s.budget.extended + 1, warned: false } };
 }
