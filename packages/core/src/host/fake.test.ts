@@ -218,6 +218,47 @@ describe("inbound hooks", () => {
     });
   });
 
+  test("a shell call runs with pipefail when a handler asks, and its own result alone says so", async () => {
+    const { host, driver } = createFakeHost();
+    const piped = (call: ToolCall) => call.kind === "shell" && call.command.includes("| tail");
+    await host.onToolBefore(async (call) =>
+      piped(call) ? { timeoutMs: 600_000, pipefail: true } : { timeoutMs: 300_000 }
+    );
+    const seen: boolean[] = [];
+    await host.onToolAfter(async (_, result) => {
+      seen.push(result.pipefail);
+    });
+    const check = { ...shell("bun run check | tail -40"), id: "call-piped" };
+    const ls = shell("ls");
+    const ran = { exitCode: 0, output: "", ms: 1 };
+
+    expect(await driver.emitToolBefore(check)).toEqual({
+      kind: "allowed",
+      timeoutMs: 600_000,
+      pipefail: true,
+    });
+    expect(await driver.emitToolBefore(ls)).toEqual({ kind: "allowed", timeoutMs: 300_000 });
+    await driver.emitToolAfter(ls, ran);
+    await driver.emitToolAfter(check, ran);
+    // A result delivered again reports no pipefail, as the adapter's does once it has let go.
+    await driver.emitToolAfter(check, ran);
+    expect(seen).toEqual([false, true, false]);
+  });
+
+  test("a shell without pipefail runs the call without it", async () => {
+    const { host, driver } = createFakeHost();
+    driver.setPipefail(false);
+    await host.onToolBefore(async () => ({ timeoutMs: 600_000, pipefail: true }));
+    const seen: boolean[] = [];
+    await host.onToolAfter(async (_, result) => {
+      seen.push(result.pipefail);
+    });
+    const check = shell("bun run check | tail -40");
+    expect(await driver.emitToolBefore(check)).toEqual({ kind: "allowed", timeoutMs: 600_000 });
+    await driver.emitToolAfter(check, { exitCode: 0, output: "", ms: 1 });
+    expect(seen).toEqual([false]);
+  });
+
   test("a timeout returned for a call that is not a shell call rejects", async () => {
     const { host, driver } = createFakeHost();
     await host.onToolBefore(async () => ({ timeoutMs: 600_000 }));

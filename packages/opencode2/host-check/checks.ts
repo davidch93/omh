@@ -2,9 +2,9 @@
 // the spike that first measured it. Each drives a session through the stub model and reads what the
 // probe plugin recorded. A check throws to fail.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { AGENT } from "@omh/core";
-import { BACKGROUND_REFUSAL } from "../src/hooks/tools";
+import { BACKGROUND_REFUSAL, hasPipefail } from "../src/hooks/tools";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
 import type { Env } from "./server";
@@ -57,6 +57,34 @@ export const CHECKS: readonly Check[] = [
       const after = only(env, "toolAfter", session, since, (r) => callOf(r).kind === "shell");
       const result = after.result as { exitCode: unknown };
       expect(result.exitCode === 0, `the raised call's exit code is ${result.exitCode}, not 0`);
+    },
+  },
+  {
+    name: "onToolBefore, onToolAfter: pipefail makes a pipe report its first failure, under $SHELL (#16)",
+    run: async (env) => {
+      // The first line names the shell the host ran, so the check sees it is the one the adapter read.
+      const failing = `sh -c 'echo ${PROBE.pipefailMarker}; exit 3' | tail -1`;
+      const command = `echo "shell=$(ps -o comm= -p $$)"; ${failing}`;
+      const { session, since } = await prompt(env, "check:pipefail", [
+        shell(command),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      const after = only(env, "toolAfter", session, since, (r) => callOf(r).kind === "shell");
+      const result = after.result as { exitCode: unknown; output: string; pipefail: unknown };
+      expect(
+        callOf(after).command === command,
+        "onToolAfter's call is not the agent's own command"
+      );
+      if (!hasPipefail(env.shell)) {
+        expect(result.pipefail === false, `pipefail is reported under SHELL=${env.shell}`);
+        return;
+      }
+      const ran = /shell=-?(\S+)/.exec(result.output)?.[1] ?? "nothing";
+      const named = basename(env.shell ?? "");
+      expect(basename(ran) === named, `the host ran ${ran}, but SHELL names ${named}`);
+      expect(result.pipefail === true, "the piped call's result does not report pipefail");
+      expect(result.exitCode === 3, `the piped call's exit code is ${result.exitCode}, not 3`);
     },
   },
   {

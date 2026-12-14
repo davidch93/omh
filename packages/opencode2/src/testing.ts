@@ -336,12 +336,16 @@ export interface LogLine {
   fields?: Record<string, unknown> | undefined;
 }
 
-/** The adapter on a stub context, with every line it logged. */
-export function stubHost(init: StubInit = {}): { stub: Stub; host: HostPort; lines: LogLine[] } {
+/** The adapter on a stub context, with every line it logged. `shell` is the user's login shell. */
+export function stubHost(
+  init: StubInit = {},
+  { shell }: { shell?: string } = {}
+): { stub: Stub; host: HostPort; lines: LogLine[] } {
   const stub = createStub(init);
   const lines: LogLine[] = [];
   const host = createOpenCodeHost(stub.context, {
     log: (event, fields) => lines.push({ event, fields }),
+    shell,
   });
   return { stub, host, lines };
 }

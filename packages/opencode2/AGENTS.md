@@ -6,7 +6,7 @@ Adds to the root `AGENTS.md`. This is the only package that imports an OpenCode 
 
 Under `src/`:
 
-- `index.ts`: the plugin entry, a default `{ id, setup }`. It refuses an unsupported release, reads `OMH_DEBUG`, creates the host and calls core's `start()`.
+- `index.ts`: the plugin entry, a default `{ id, setup }`. It refuses an unsupported release, reads `OMH_DEBUG` and `SHELL`, creates the host and calls core's `start()`.
 - `host.ts`: wires `HostPort` from the modules below, and nothing else.
 - `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `context`, `usage`), each built on `handlers.ts`. `inflight.ts` aborts a running hook's signal when the user interrupts.
 - `vocabulary.ts`: the one map from OpenCode's tool names and argument keys to OMH's words.

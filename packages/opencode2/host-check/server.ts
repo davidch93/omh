@@ -17,6 +17,8 @@ export interface Env {
   project: string;
   /** The adapter's debug log, as `OMH_DEBUG=1` writes it. */
   debugLog: string;
+  /** `SHELL`, which the server inherits: the host's shell tool runs it, and the adapter reads it. */
+  shell: string | undefined;
   model: Model;
   client: Client;
   /** Every row the probe has written so far, oldest first. */
@@ -99,7 +101,8 @@ export async function startEnv(opencode: string): Promise<Env> {
       const location = { directory: project };
       return (await client.session.create(agent ? { location, agent } : { location })).id;
     };
-    return { version, root, project, debugLog, model, client, rows, session, waitFor, stop };
+    const shell = process.env.SHELL;
+    return { version, root, project, debugLog, shell, model, client, rows, session, waitFor, stop };
   } catch (error) {
     await stop();
     const why = error instanceof Error ? error.message : String(error);
