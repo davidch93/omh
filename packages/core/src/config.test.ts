@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type Config, MAX_TIMEOUT_MS, parseConfig } from "./config";
+import { configOf } from "./testing";
 
 const DEFAULTS: Config = {
   checkTimeoutMs: 600_000,
@@ -17,12 +18,6 @@ const DEFAULTS: Config = {
   guards: { testGlobs: [], gateFiles: [] },
   flags: { escalate: true, critic: true, mask: true, card: true, budget: true },
 };
-
-function configOf(options: unknown): Config {
-  const result = parseConfig(options);
-  if (result.kind !== "ok") throw new Error(result.error);
-  return result.config;
-}
 
 function errorOf(options: unknown): string {
   const result = parseConfig(options);

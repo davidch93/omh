@@ -1,6 +1,6 @@
 // One session's quest state: the graph's memory, saved at every transition by `runtime/store.ts`.
 import { z } from "zod";
-import { NodeSchema } from "./types";
+import { NodeSchema, QuestionKindSchema } from "./types";
 
 /** Bump it, with a migration in the store, when a saved state would no longer parse. */
 export const QUEST_VERSION = 1;
@@ -164,7 +164,7 @@ export const QuestStateSchema = z.object({
   /** The question OMH asked the user and still waits on. */
   pending: z
     .object({
-      kind: z.enum(["escalation", "budget", "unverified-ship", "unreviewed-ship"]),
+      kind: QuestionKindSchema,
       question: z.string().min(1),
     })
     .optional(),
