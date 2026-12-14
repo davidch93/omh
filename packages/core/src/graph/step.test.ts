@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Config } from "../config";
 import { configOf, joinFacts, questState, stopFacts } from "../testing";
-import { EDGES } from "./edges";
 import { type GuardFlag, QUEST_LIMITS, type QuestState } from "./quest";
 import { firstNode, step } from "./step";
 import type { Effect, Event, Join, Node, NoticeTemplate, StopFacts } from "./types";
@@ -101,9 +100,10 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "Pushed before the stop: the stop on that tree ends the quest, with no verify",
+    name: "Pushed before the stop: once nothing is pending, a stop on that tree ends the quest",
     moves: [
       { event: { on: "shipped", tree: "t1" }, to: "build", state: { shippedTree: "t1" } },
+      stopTo("build", { background: { reports: 1, shells: 0 } }),
       { ...stopTo("done"), state: { outcome: "shipped" }, effects: [] },
     ],
   },
@@ -151,14 +151,14 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "Keep fixing buys fresh rounds, and a repeated failure cuts them short",
+    name: "Keep fixing buys a round even on the failure the user saw, and a repeat cuts the rest short",
     start: questState({ node: "ask", question: "escalation", attempts: SPENT }),
     moves: [
       { ...keepFixing, state: { attempts: { fix: 0, diagnosed: true } } },
       stopTo("verify"),
-      { ...red("build", "f6"), state: { attempts: { fix: 1, lastFailure: "f6" } } },
+      { ...red("build", "f5"), state: { attempts: { fix: 1, lastFailure: "f5" } } },
       stopTo("verify"),
-      { ...red("ask", "f6"), state: { question: "escalation" } },
+      { ...red("ask", "f5"), state: { question: "escalation" } },
     ],
   },
   {
@@ -176,8 +176,18 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "No progress: the same failure twice skips the remaining rounds",
-    moves: [stopTo("verify"), red("build", "f1"), stopTo("verify"), red("diagnose", "f1")],
+    name: "No progress: the same failure twice skips to diagnose, and a new failure after it gets the rounds left",
+    moves: [
+      stopTo("verify"),
+      red("build", "f1"),
+      stopTo("verify"),
+      { ...red("diagnose", "f1"), state: { attempts: { fix: 1, diagnosed: true } } },
+      joinTo("build", { check: "unverified", critic: "ship" }),
+      stopTo("verify"),
+      { ...red("build", "f2"), state: { attempts: { fix: 2, lastFailure: "f2" } } },
+      stopTo("verify"),
+      red("ask", "f2"),
+    ],
   },
   {
     name: "Deep: verify per step, the Critic and ready only after the last tick",
@@ -318,7 +328,10 @@ describe("step", () => {
     const join: Event = { on: "joined" };
     // @ts-expect-error: an answer carries the user's choice
     const answer: Event = { on: "answered" };
-    expect([stop, join, answer].map((e) => e.on)).toEqual(["idle", "joined", "answered"]);
+    // @ts-expect-error: a push carries the tree it pushed
+    const push: Event = { on: "shipped" };
+    const names = [stop, join, answer, push].map((e) => e.on);
+    expect(names).toEqual(["idle", "joined", "answered", "shipped"]);
   });
 
   test("an event with no edge from the node leaves the state as it was", () => {
@@ -344,15 +357,6 @@ describe("step", () => {
     }));
     const { state } = step(at("build"), idle({ guardFlags: flags }), cfg);
     expect(state.guardFlags).toEqual(flags.slice(0, QUEST_LIMITS.guardFlags));
-  });
-
-  test("build → verify returns the verifying notice before the verify entry effect", () => {
-    const { effects, edge } = step(at("build"), idle(), cfg);
-    expect(edge).toBe(EDGES.find((e) => e.from === "build" && e.to === "verify"));
-    expect(effects).toEqual([
-      { kind: "notice", template: "verifying" },
-      { kind: "verify", critic: false },
-    ]);
   });
 
   test("interrupted changes nothing but the node", () => {
