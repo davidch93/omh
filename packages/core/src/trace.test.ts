@@ -390,6 +390,19 @@ test("a last line with no newline is still being written: neither a row nor skip
   expect(await createTrace(dir.path).read()).toEqual({ kind: "ok", rows: [RECEIPT], skipped: 0 });
 });
 
+test("a row appended after a write a crash cut short still reads back, and the cut one is skipped", async () => {
+  await using dir = await tempDir();
+  const trace = createTrace(dir.path);
+  const line = JSON.stringify(RECEIPT);
+  const ship = versioned(first("ship"));
+  await writeFile(fileOf(dir.path), `${line}\n${line.slice(0, 60)}`);
+
+  await trace.append(ship);
+
+  expect(await trace.read()).toEqual({ kind: "ok", rows: [RECEIPT, ship], skipped: 1 });
+  expect(await trace.read({ session: "s2" })).toEqual({ kind: "ok", rows: [], skipped: 1 });
+});
+
 test("rows read back whole across chunks, a character split between two included", async () => {
   await using dir = await tempDir();
   const trace = createTrace(dir.path);
