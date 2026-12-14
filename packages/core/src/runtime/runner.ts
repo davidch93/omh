@@ -141,6 +141,8 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   const asks = createAsks(host);
   const running = new Set<Promise<void>>();
   const loaded = new Set<string>();
+  /** Sessions whose `verify` or `diagnose` threw: no join will move their quest on. */
+  const stalled = new Set<string>();
 
   const dropped = (signal: AbortSignal) => signal.aborted || stopped.aborted;
   /** `work` never rejects. `drain` waits for it. */
@@ -165,14 +167,19 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     }
   }
 
-  /**
-   * The session's state, the first load after a start included: a quest left at `verify` or
-   * `diagnose` goes back to `build`, so the next stop verifies the tree as it is then (#6).
-   */
+  /** The session's state, resumed on the first load after a start. */
   async function load(session: string): Promise<QuestState | undefined> {
     const state = await store.load(session);
     if (loaded.has(session)) return state;
     loaded.add(session);
+    return resume(state);
+  }
+
+  /**
+   * A quest at `verify` or `diagnose` whose work is gone goes back to `build`, as an interrupt takes
+   * it, so the next stop verifies the tree as it is then (#6).
+   */
+  async function resume(state: QuestState | undefined): Promise<QuestState | undefined> {
     if (state === undefined || !LEFT_ON_RESUME.has(state.node)) return state;
     return (await transition(state, state, { on: "interrupted" }, stopped)).state;
   }
@@ -230,11 +237,17 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
 
   async function join(ctx: EffectContext, effect: EffectOf<"verify" | "diagnose">) {
     const long = { ...ctx, update: (fn: (s: QuestState) => QuestState) => update(ctx.session, fn) };
+    stalled.delete(ctx.session);
     await guarded(ctx, effect.kind, async () => {
-      const result =
-        effect.kind === "verify"
-          ? await options.effects.verify(effect, long)
-          : await options.effects.diagnose(effect, long);
+      const result = await (effect.kind === "verify"
+        ? options.effects.verify(effect, long)
+        : options.effects.diagnose(effect, long)
+      ).catch((failure: unknown) => {
+        // The quest waits at its node, and the user's next prompt takes it back (`prompt`). Not
+        // the next stop: the `verifying` notice continues the run, so a stop would loop on a bug.
+        if (!dropped(ctx.signal)) stalled.add(ctx.session);
+        throw failure;
+      });
       if (dropped(ctx.signal)) return;
       await (await dispatch(ctx.session, { on: "joined", join: result }, ctx.signal)).settled;
     });
@@ -375,7 +388,9 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     dispatch,
     prompt: (prompt) =>
       queues.run(prompt.session.id, async () => {
-        if (!stopped.aborted) await onPrompt(prompt, await load(prompt.session.id));
+        if (stopped.aborted) return;
+        const state = await load(prompt.session.id);
+        await onPrompt(prompt, stalled.delete(prompt.session.id) ? await resume(state) : state);
       }),
     drain: async () => {
       await queues.drained();
