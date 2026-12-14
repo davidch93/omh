@@ -18,6 +18,7 @@ const taken = ({ state, event, cfg = configOf() }: Input) => step(state, event, 
 
 const idle = (stop: Partial<StopFacts> = {}): Event => ({ on: "idle", stop: stopFacts(stop) });
 const joined = (join: Partial<Join> = {}): Event => ({ on: "joined", join: joinFacts(join) });
+const shipped: Event = { on: "shipped", tree: "t1" };
 const red = joined({ check: "fail", failure: "f1" });
 const green = joined();
 const spent = { attempts: { fix: 3, diagnosed: false, lastFailure: "f0" } };
@@ -43,6 +44,11 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
     edge: "build budget → ask: budget spent",
     select: { state: at("build"), event: { on: "budget" } },
     miss: { state: at("build"), event: { on: "budget" }, cfg: flagOff("budget") },
+  },
+  {
+    edge: "build idle → done: stops on the tree it pushed",
+    select: { state: at("build", { shippedTree: "t1" }), event: idle() },
+    miss: { state: at("build", { shippedTree: "t1", ...plan(false) }), event: idle() },
   },
   {
     edge: "build idle → verify: stops, tree changed",
@@ -128,8 +134,8 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
   },
   {
     edge: "ready shipped → done: shipped",
-    select: { state: at("ready"), event: { on: "shipped" } },
-    miss: { state: at("build"), event: { on: "shipped" } },
+    select: { state: at("ready"), event: shipped },
+    miss: { state: at("build"), event: shipped },
   },
   {
     edge: "ask answered → done: you stop",

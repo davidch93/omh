@@ -57,6 +57,8 @@ interface Carries {
   idle: { stop: StopFacts };
   joined: { join: Join };
   answered: { answer: Choice };
+  /** The tree of the commit pushed, as the ship guard checked it (#19). */
+  shipped: { tree: string };
 }
 
 type EventMap = {

@@ -118,6 +118,8 @@ export const QuestStateSchema = z.object({
   startTree: Tree,
   /** The tree that went green on entering `ready`. */
   readyTree: Tree.optional(),
+  /** The tree of the quest's latest push, which passed the ship guard. */
+  shippedTree: Tree.optional(),
   plan: PlanSchema.optional(),
   outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
   receipts: z.array(ReceiptSchema).max(QUEST_LIMITS.receipts),

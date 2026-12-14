@@ -17,10 +17,11 @@ export interface Step {
 
 /**
  * Takes the first edge from the quest's node on `event` whose flag is on and whose guard passes.
- * With none, the quest stays and no effect runs. A stop's guard flags are stored either way.
+ * With none, the quest stays and no effect runs. A stop's guard flags and a push's tree are stored
+ * either way.
  */
 export function step(s: QuestState, event: Event, cfg: Config): Step {
-  const before = event.on === "idle" ? withGuardFlags(s, event.stop.guardFlags) : s;
+  const before = remember(s, event);
   const edge = EDGES.find(
     (e) => e.from === s.node && e.on === event.on && admits(e, before, event, cfg)
   );
@@ -41,8 +42,10 @@ function admits(edge: Edge, s: QuestState, event: Event, cfg: Config): boolean {
   return when?.(s, event, cfg) ?? true;
 }
 
-function withGuardFlags(s: QuestState, flags: QuestState["guardFlags"]): QuestState {
-  return { ...s, guardFlags: flags.slice(0, QUEST_LIMITS.guardFlags) };
+function remember(s: QuestState, event: Event): QuestState {
+  if (event.on === "shipped") return { ...s, shippedTree: event.tree };
+  if (event.on !== "idle") return s;
+  return { ...s, guardFlags: event.stop.guardFlags.slice(0, QUEST_LIMITS.guardFlags) };
 }
 
 /** Moves the quest along `edge`, and the counters with it. `interrupted` moves none. */
