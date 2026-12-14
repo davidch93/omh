@@ -1,0 +1,263 @@
+import { copyFile, mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { type RunResult, run } from "./proc";
+
+/**
+ * git answers in milliseconds, but a tree hash over a stale stat cache reads every file, which takes
+ * seconds on a large repo. The bound only stops a hung git.
+ */
+const TIMEOUT_MS = 60_000;
+
+/**
+ * What `git rev-parse --local-env-vars` lists, unset for every call, as `git submodule` does.
+ * OpenCode may inherit them, from a git hook for one, and each points git at another repo, index or
+ * config. An inherited `GIT_INDEX_FILE` would change the answer of `--git-path index`.
+ */
+const REPO_LOCAL_ENV: Record<string, undefined> = Object.fromEntries(
+  [
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_GRAFT_FILE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX",
+    "GIT_SHALLOW_FILE",
+    "GIT_COMMON_DIR",
+  ].map((name) => [name, undefined])
+);
+
+/** Where the default branch is, found without the network. */
+const DEFAULT_BRANCHES = [
+  "refs/remotes/origin/HEAD",
+  "refs/remotes/origin/main",
+  "refs/remotes/origin/master",
+];
+
+/** A raw diff's status letter. `M`, and `T` for a file that became a link, read as modified. */
+const STATUS: Readonly<Record<string, FileStatus>> = { A: "added", D: "deleted" };
+
+/** git failed, timed out or could not start. `reason` is its stderr, in the user's locale. */
+export interface GitFailed {
+  kind: "failed";
+  reason: string;
+}
+
+/** The output passed `run`'s cap and lost its start, so it was not parsed. */
+export interface TooLarge {
+  kind: "too-large";
+}
+
+export type FileStatus = "added" | "modified" | "deleted" | "renamed";
+
+export interface FileStat {
+  path: string;
+  /** The path before a rename. */
+  from?: string;
+  status: FileStatus;
+  /** 0 for a binary file. */
+  added: number;
+  deleted: number;
+}
+
+export interface DiffStat {
+  files: FileStat[];
+  totalAdded: number;
+  totalDeleted: number;
+}
+
+export interface DiffOptions {
+  /** Only these files, each matched as written. An empty list gives an empty diff. */
+  paths?: readonly string[];
+  /** Lines of context around each change, 3 when left out. */
+  context?: number;
+}
+
+/**
+ * The tree a commit of the whole work tree would record: untracked files in, ignored files out. It
+ * adds to a copy of the real index, so the real one is never written or locked, and the copy's stat
+ * cache spares reading the files that did not change.
+ */
+export async function treeHash(cwd: string): Promise<{ kind: "ok"; tree: string } | GitFailed> {
+  // No `--path-format=absolute`: a git before 2.31 echoes it back and exits 0.
+  const located = await git(cwd, ["rev-parse", "--git-path", "index"]);
+  if (located.exitCode !== 0) return failed(located);
+  let dir: string | undefined;
+  try {
+    // A directory, not a file name: git refuses an empty index file, and reads a missing one as empty.
+    dir = await mkdtemp(join(tmpdir(), "omh-index-"));
+    const index = join(dir, "index");
+    // Relative to `cwd` in the main worktree, absolute in a linked one. Only a repo with no index
+    // yet, a fresh `git init`, starts empty: an empty index also leaves out a tracked file that
+    // matches `.gitignore`, so its tree would differ from the commit's.
+    await copyFile(resolve(cwd, located.stdout.trim()), index).catch((failure: unknown) => {
+      if (!isMissing(failure)) throw failure;
+    });
+    const env = { GIT_INDEX_FILE: index };
+    // With a split index, git would write a shared index for the copy into the real git dir.
+    const add = await git(cwd, ["-c", "core.splitIndex=false", "add", "--all"], { env });
+    if (add.exitCode !== 0) return failed(add);
+    const tree = await git(cwd, ["-c", "core.splitIndex=false", "write-tree"], { env });
+    return tree.exitCode === 0 ? { kind: "ok", tree: tree.stdout.trim() } : failed(tree);
+  } catch (failure) {
+    return { kind: "failed", reason: messageOf(failure) };
+  } finally {
+    if (dir !== undefined) await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** The tree of the commit `HEAD` names, which is what a push sends. */
+export async function headTree(
+  cwd: string
+): Promise<{ kind: "ok"; tree: string } | { kind: "no-head" } | GitFailed> {
+  const head = await git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"]);
+  // Before the first commit it exits 1 and says nothing. Outside a repo it exits 128.
+  if (head.exitCode === 1) return { kind: "no-head" };
+  return head.exitCode === 0 ? { kind: "ok", tree: head.stdout.trim() } : failed(head);
+}
+
+/** The root of the work tree holding `cwd`, resolved through links. */
+export async function topLevel(cwd: string): Promise<{ kind: "ok"; dir: string } | GitFailed> {
+  return pathFrom(cwd, await git(cwd, ["rev-parse", "--show-toplevel"]));
+}
+
+/** The git directory every worktree of the repo shares, resolved through links. */
+export async function commonDir(cwd: string): Promise<{ kind: "ok"; dir: string } | GitFailed> {
+  return pathFrom(cwd, await git(cwd, ["rev-parse", "--git-common-dir"]));
+}
+
+/**
+ * The commit diffs are measured against: where `HEAD` forked from the configured base, else from
+ * the default branch, else `HEAD`. Before the first commit it is the empty tree, so every file
+ * counts as added.
+ */
+export async function baseRef(
+  cwd: string,
+  configured?: string
+): Promise<{ kind: "ok"; ref: string } | GitFailed> {
+  for (const branch of configured === undefined ? DEFAULT_BRANCHES : [configured]) {
+    const fork = await git(cwd, ["merge-base", "HEAD", branch]);
+    if (fork.exitCode === 0) return { kind: "ok", ref: fork.stdout.trim() };
+  }
+  // Kept as given, so a diff against a base git does not know fails with git's own reason.
+  if (configured !== undefined) return { kind: "ok", ref: configured };
+  const head = await git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  if (head.exitCode === 0) return { kind: "ok", ref: head.stdout.trim() };
+  const empty = await git(cwd, ["hash-object", "-t", "tree", "--stdin"], { stdin: "" });
+  return empty.exitCode === 0 ? { kind: "ok", ref: empty.stdout.trim() } : failed(empty);
+}
+
+/** The files that differ from `from` to `to`, each a ref or a tree hash, renames included. */
+export async function diffStat(
+  cwd: string,
+  from: string,
+  to: string
+): Promise<{ kind: "ok"; stat: DiffStat } | GitFailed | TooLarge> {
+  const result = await git(cwd, ["diff-tree", "-r", "-M", "-z", "--raw", "--numstat", from, to]);
+  if (result.exitCode !== 0) return failed(result);
+  if (result.truncated) return { kind: "too-large" };
+  return { kind: "ok", stat: parseStat(result.stdout) };
+}
+
+/**
+ * The unified diff from `from` to `to`. `diff-tree` is plumbing, so the user's color, prefix,
+ * external diff and textconv settings never change its format.
+ */
+export async function diff(
+  cwd: string,
+  from: string,
+  to: string,
+  options: DiffOptions = {}
+): Promise<{ kind: "ok"; text: string } | GitFailed | TooLarge> {
+  const { paths, context } = options;
+  if (paths?.length === 0) return { kind: "ok", text: "" };
+  const result = await git(cwd, [
+    // Non-ASCII paths stay readable, and `app/[id].ts` names that file, not a pattern.
+    "-c",
+    "core.quotePath=false",
+    "--literal-pathspecs",
+    "diff-tree",
+    "-r",
+    "-p",
+    "-M",
+    ...(context === undefined ? [] : [`-U${context}`]),
+    from,
+    to,
+    ...(paths === undefined ? [] : ["--", ...paths]),
+  ]);
+  if (result.exitCode !== 0) return failed(result);
+  if (result.truncated) return { kind: "too-large" };
+  return { kind: "ok", text: result.stdout };
+}
+
+function git(
+  cwd: string,
+  args: readonly string[],
+  extra: { env?: Record<string, string>; stdin?: string } = {}
+): Promise<RunResult> {
+  const env = { ...REPO_LOCAL_ENV, ...extra.env };
+  return run(["git", ...args], { cwd, timeoutMs: TIMEOUT_MS, ...extra, env });
+}
+
+function failed(result: RunResult): GitFailed {
+  const reason = result.timedOut ? `git timed out after ${TIMEOUT_MS} ms` : result.stderr.trim();
+  return { kind: "failed", reason: reason || `git exited ${result.exitCode}` };
+}
+
+/** The path git printed, made absolute against `cwd` and resolved through links. */
+async function pathFrom(
+  cwd: string,
+  result: RunResult
+): Promise<{ kind: "ok"; dir: string } | GitFailed> {
+  if (result.exitCode !== 0) return failed(result);
+  try {
+    return { kind: "ok", dir: await realpath(resolve(cwd, result.stdout.trim())) };
+  } catch (failure) {
+    return { kind: "failed", reason: messageOf(failure) };
+  }
+}
+
+/**
+ * Reads `--raw --numstat -z`: every raw entry, then every numstat entry, in the same order. A
+ * rename names both paths in each, and its numstat entry leaves the usual path field empty.
+ * No copies appear: `diff-tree` looks for them only when asked.
+ */
+function parseStat(out: string): DiffStat {
+  const fields = out.split("\0");
+  const entries: Omit<FileStat, "added" | "deleted">[] = [];
+  let at = 0;
+  for (let meta = fields[at]; meta?.startsWith(":"); meta = fields[at]) {
+    const letter = meta.charAt(meta.lastIndexOf(" ") + 1);
+    if (letter === "R") {
+      entries.push({ path: fields[at + 2] ?? "", from: fields[at + 1] ?? "", status: "renamed" });
+      at += 3;
+    } else {
+      entries.push({ path: fields[at + 1] ?? "", status: STATUS[letter] ?? "modified" });
+      at += 2;
+    }
+  }
+  const files = entries.map((entry): FileStat => {
+    // A binary file counts `-` for both.
+    const [, added = "-", deleted = "-"] = /^(\d+|-)\t(\d+|-)\t/.exec(fields[at] ?? "") ?? [];
+    at += entry.from === undefined ? 1 : 3;
+    return { ...entry, added: Number(added) || 0, deleted: Number(deleted) || 0 };
+  });
+  return {
+    files,
+    totalAdded: files.reduce((sum, file) => sum + file.added, 0),
+    totalDeleted: files.reduce((sum, file) => sum + file.deleted, 0),
+  };
+}
+
+const isMissing = (failure: unknown) =>
+  typeof failure === "object" && failure !== null && "code" in failure && failure.code === "ENOENT";
+
+const messageOf = (failure: unknown) =>
+  failure instanceof Error ? failure.message : String(failure);
