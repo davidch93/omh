@@ -46,13 +46,6 @@ const CLEARED_ENV: Record<string, undefined> = Object.fromEntries(
  */
 const COPY_CONFIG = ["-c", "core.splitIndex=false", "-c", "core.fsmonitor=false"];
 
-/** Where the default branch is, found without the network. */
-const DEFAULT_BRANCHES = [
-  "refs/remotes/origin/HEAD",
-  "refs/remotes/origin/main",
-  "refs/remotes/origin/master",
-];
-
 /** A raw diff's status letter. `M`, and `T` for a file that became a link, read as modified. */
 const STATUS: Readonly<Record<string, FileStatus>> = { A: "added", D: "deleted" };
 
@@ -88,11 +81,6 @@ export interface DiffStat {
 export interface ReadOptions {
   /** Aborting kills git, and the read fails. */
   signal?: AbortSignal | undefined;
-}
-
-export interface BaseOptions extends ReadOptions {
-  /** The `base` option: count from where `HEAD` forked from it, not from the default branch. */
-  base?: string | undefined;
 }
 
 export interface DiffOptions extends ReadOptions {
@@ -160,31 +148,6 @@ export async function commonDir(
   return pathFrom(cwd, await git(cwd, ["rev-parse", "--git-common-dir"], { signal }));
 }
 
-/**
- * The commit diffs are measured against: where `HEAD` forked from the configured base, else from
- * the default branch, else `HEAD`. Before the first commit it is the empty tree, so every file
- * counts as added.
- */
-export async function baseRef(
-  cwd: string,
-  { base, signal }: BaseOptions = {}
-): Promise<{ kind: "ok"; ref: string } | GitFailed> {
-  for (const branch of base === undefined ? DEFAULT_BRANCHES : [base]) {
-    const fork = await git(cwd, ["merge-base", "HEAD", branch], { signal });
-    if (fork.exitCode === 0) return { kind: "ok", ref: fork.stdout.trim() };
-    // Killed by the timeout or the signal, git answered nothing, so no fallback applies.
-    if (fork.exitCode === null) return failed(fork);
-  }
-  // Kept as given, so a diff against a base git does not know fails with git's own reason.
-  if (base !== undefined) return { kind: "ok", ref: base };
-  const head = await git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"], { signal });
-  if (head.exitCode === 0) return { kind: "ok", ref: head.stdout.trim() };
-  // 1 means no commit yet. Anything else, such as no repo, is a failure, never the empty tree.
-  if (head.exitCode !== 1) return failed(head);
-  const empty = await git(cwd, ["hash-object", "-t", "tree", "--stdin"], { stdin: "", signal });
-  return empty.exitCode === 0 ? { kind: "ok", ref: empty.stdout.trim() } : failed(empty);
-}
-
 /** The files that differ from `from` to `to`, each a ref or a tree hash, renames included. */
 export async function diffStat(
   cwd: string,
@@ -244,7 +207,7 @@ async function copyIndex(from: string, to: string): Promise<void> {
 function git(
   cwd: string,
   args: readonly string[],
-  extra: { env?: Record<string, string>; stdin?: string } & ReadOptions = {}
+  extra: { env?: Record<string, string> } & ReadOptions = {}
 ): Promise<RunResult> {
   const env = { ...CLEARED_ENV, ...extra.env };
   return run(["git", ...args], { cwd, timeoutMs: TIMEOUT_MS, ...extra, env });

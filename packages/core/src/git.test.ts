@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { baseRef, diff, diffStat, headTree, topLevel, treeHash } from "./git";
+import { commonDir, diff, diffStat, headTree, topLevel, treeHash } from "./git";
 import { omhDir } from "./paths";
 import { run } from "./proc";
 import { type GitRepo, gitRepo, tempDir } from "./testing";
@@ -315,10 +315,9 @@ test("before the first commit there is no head, and outside a repo git's reason 
 
   expect(await headTree(repo.path)).toEqual({ kind: "no-head" });
   expect(await headTree(outside.path)).toEqual({ kind: "failed", reason: said.stderr.trim() });
-  expect(await baseRef(outside.path)).toEqual({ kind: "failed", reason: said.stderr.trim() });
 });
 
-test("once the signal aborts, every read fails rather than fall back", async () => {
+test("once the signal aborts, every read fails", async () => {
   await using repo = await gitRepo();
   const head = await commit(repo, FIRST);
   const signal = AbortSignal.abort();
@@ -327,8 +326,7 @@ test("once the signal aborts, every read fails rather than fall back", async () 
     treeHash(repo.path, { signal }),
     headTree(repo.path, { signal }),
     topLevel(repo.path, { signal }),
-    baseRef(repo.path, { signal }),
-    baseRef(repo.path, { base: head, signal }),
+    commonDir(repo.path, { signal }),
     diffStat(repo.path, head, head, { signal }),
     diff(repo.path, head, head, { signal }),
   ]);
@@ -472,72 +470,4 @@ test("a diff longer than the output cap is too large, never cut", async () => {
   const after = ok(await treeHash(repo.path)).tree;
 
   expect(await diff(repo.path, before, after)).toEqual({ kind: "too-large" });
-});
-
-test("with no remote, the base is HEAD", async () => {
-  await using repo = await gitRepo();
-  await commit(repo, FIRST);
-  const head = await commit(repo, { "keep.txt": "second\n" });
-
-  expect(await baseRef(repo.path)).toEqual({ kind: "ok", ref: head });
-});
-
-test("before the first commit, the base is the empty tree, so every file is added", async () => {
-  await using repo = await gitRepo();
-  await write(repo.path, { "a.txt": "a\n", "b.txt": "b\n" });
-
-  const { ref } = ok(await baseRef(repo.path));
-  const { stat } = ok(await diffStat(repo.path, ref, ok(await treeHash(repo.path)).tree));
-
-  expect(stat.files.map((file) => [file.path, file.status])).toEqual([
-    ["a.txt", "added"],
-    ["b.txt", "added"],
-  ]);
-});
-
-/**
- * `fork` is HEAD's parent. HEAD has one commit of its own, and `ahead` is a commit on top of `fork`
- * that HEAD lacks, as a default branch that moved on would be.
- */
-async function forked(repo: GitRepo): Promise<{ fork: string; ahead: string }> {
-  const fork = await commit(repo, FIRST);
-  const tree = (await repo.git("rev-parse", "HEAD^{tree}")).trim();
-  const ahead = (await repo.git("commit-tree", tree, "-p", fork, "-m", "upstream")).trim();
-  await commit(repo, { "keep.txt": "local work\n" });
-  return { fork, ahead };
-}
-
-test("the base is where HEAD forked from the remote's default branch, whatever its name", async () => {
-  await using repo = await gitRepo();
-  const { fork, ahead } = await forked(repo);
-  await repo.git("update-ref", "refs/remotes/origin/trunk", ahead);
-  await repo.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
-
-  expect(await baseRef(repo.path)).toEqual({ kind: "ok", ref: fork });
-});
-
-test("with no remote HEAD, the base forks from origin/main, else origin/master", async () => {
-  await using repo = await gitRepo();
-  const { fork, ahead } = await forked(repo);
-  const head = (await repo.git("rev-parse", "HEAD")).trim();
-  await repo.git("update-ref", "refs/remotes/origin/master", ahead);
-  const fromMaster = await baseRef(repo.path);
-  await repo.git("update-ref", "refs/remotes/origin/main", head);
-  const fromMain = await baseRef(repo.path);
-
-  expect(fromMaster).toEqual({ kind: "ok", ref: fork });
-  expect(fromMain).toEqual({ kind: "ok", ref: head });
-});
-
-test("a configured base counts from where HEAD forked from it, and an unknown one stays as given", async () => {
-  await using repo = await gitRepo();
-  const { fork, ahead } = await forked(repo);
-  await repo.git("update-ref", "refs/remotes/origin/develop", ahead);
-  await repo.git("update-ref", "refs/remotes/origin/main", ahead);
-
-  expect(await baseRef(repo.path, { base: "origin/develop" })).toEqual({ kind: "ok", ref: fork });
-  expect(await baseRef(repo.path, { base: "no-such-base" })).toEqual({
-    kind: "ok",
-    ref: "no-such-base",
-  });
 });
