@@ -68,7 +68,7 @@ const FULL = questState({
     },
   },
   stats: { startedAt: 1, toolCalls: 40, editCalls: 6, firstEditAt: 2, inputTokens: [41_000] },
-  pending: { kind: "escalation", question: "The check still fails. Continue or stop?" },
+  question: "escalation",
 });
 
 /** `state` with the value at `path` replaced. */

@@ -56,10 +56,6 @@ const joinTo = (to: Node, join: Partial<Join> = {}): Move => ({
   to,
 });
 const red = (to: Node, failure: string) => joinTo(to, { check: "fail", failure });
-const asked = (kind: "escalation" | "budget") => (s: QuestState) => ({
-  ...s,
-  pending: { kind, question: `The ${kind} question` },
-});
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
 const PLAN = {
@@ -128,13 +124,12 @@ const SCENARIOS: Scenario[] = [
         effects: [notice("diagnosis")],
       },
       stopTo("verify"),
-      { ...red("ask", "f5"), effects: [{ kind: "ask", question: "escalation" }] },
       {
-        event: { on: "answered", answer: "stop" },
-        prepare: asked("escalation"),
-        to: "done",
-        state: { outcome: "abandoned" },
+        ...red("ask", "f5"),
+        state: { question: "escalation" },
+        effects: [{ kind: "ask", question: "escalation" }],
       },
+      { event: { on: "answered", answer: "stop" }, to: "done", state: { outcome: "abandoned" } },
     ],
   },
   {
@@ -179,10 +174,14 @@ const SCENARIOS: Scenario[] = [
     name: "Budget: ask on budget, then continue extends it",
     start: questState({ budget: { ...questState().budget, warned: true } }),
     moves: [
-      { event: { on: "budget" }, to: "ask", effects: [{ kind: "ask", question: "budget" }] },
+      {
+        event: { on: "budget" },
+        to: "ask",
+        state: { question: "budget" },
+        effects: [{ kind: "ask", question: "budget" }],
+      },
       {
         event: { on: "answered", answer: "continue" },
-        prepare: asked("budget"),
         to: "build",
         state: { budget: { extended: 1, warned: false } },
       },
@@ -333,12 +332,22 @@ describe("step", () => {
     { name: "escalation, continue", kind: "escalation", answer: "continue", extended: 0 },
     { name: "budget, stop", kind: "budget", answer: "stop", extended: 0 },
     { name: "budget, continue", kind: "budget", answer: "continue", extended: 1 },
-  ] as const)("leaving ask clears pending ($name)", ({ kind, answer, extended }) => {
-    const s = at("ask", { pending: { kind, question: "Continue or stop?" } });
-    const { state } = step(s, { on: "answered", answer }, cfg);
-    expect(state.pending).toBeUndefined();
-    expect("pending" in state).toBe(false);
+  ] as const)("leaving ask clears its question ($name)", ({ kind, answer, extended }) => {
+    const { state } = step(at("ask", { question: kind }), { on: "answered", answer }, cfg);
+    expect("question" in state).toBe(false);
     expect(state.budget.extended).toBe(extended);
+  });
+
+  const failed = { on: "joined", join: joinFacts({ critic: "error" }) } as const;
+  test.each([
+    { node: "build", event: { on: "budget" }, question: "budget" },
+    { node: "verify", event: { on: "budget" }, question: "budget" },
+    { node: "diagnose", event: { on: "budget" }, question: "budget" },
+    { node: "diagnose", event: failed, question: "escalation" },
+  ] as const)("$node → ask records the $question question", ({ node, event, question }) => {
+    const { state, effects } = step(at(node), event, cfg);
+    expect(state).toMatchObject({ node: "ask", question });
+    expect(effects).toEqual([{ kind: "ask", question }]);
   });
 
   test("an answer with no question stored still leaves ask, and extends nothing", () => {
