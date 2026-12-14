@@ -148,6 +148,19 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    name: "Keep fixing buys one round: the next red asks again",
+    start: questState({
+      node: "ask",
+      question: "escalation",
+      attempts: { fix: 3, diagnosed: true, lastFailure: "f5" },
+    }),
+    moves: [
+      { event: { on: "answered", answer: "continue" }, to: "build" },
+      stopTo("verify"),
+      { ...red("ask", "f6"), state: { question: "escalation", attempts: { fix: 3 } } },
+    ],
+  },
+  {
     name: "No progress: the same failure twice skips the remaining rounds",
     moves: [stopTo("verify"), red("build", "f1"), stopTo("verify"), red("diagnose", "f1")],
   },
@@ -183,6 +196,15 @@ const SCENARIOS: Scenario[] = [
       { ...joinTo("build"), state: { plan: { stops: 2 } } },
       stopTo("verify"),
       joinTo("ready"),
+    ],
+  },
+  {
+    name: "Edited at ready: back to build, and the next stop verifies the new tree",
+    start: questState({ node: "ready", readyTree: "t1" }),
+    moves: [
+      { event: { on: "edited" }, to: "build", effects: [] },
+      stopTo("verify", { tree: "t2" }),
+      { ...joinTo("ready", { tree: "t2" }), state: { readyTree: "t2" } },
     ],
   },
   {
