@@ -165,13 +165,19 @@ export const QuestStateSchema = z.object({
     toolMs: z.number().nonnegative(),
     /** The Conductor's model requests (#26). */
     steps: Count,
-    /** The latest move into `ready`, so a quest a later prompt closes there ends at it. */
+    /** The latest move into `ready`, so a quest closed there ends its work at it. */
     readyAt: EpochMs.optional(),
     /** The context size of each model request, for the trace's p90. */
     inputTokens: z.array(Count).max(QUEST_LIMITS.inputTokenSamples),
   }),
   /** The question OMH asked the user and waits on, recorded by the edge into `ask`. */
   question: QuestionKindSchema.optional(),
+  /**
+   * The Conductor's prompt at `ready`, held because only what follows tells whether it asks to
+   * ship this quest's work or for new work: a push ships this quest, and an edit closes it and
+   * starts the next from the prompt. The runner keeps it only while the quest waits at `ready`.
+   */
+  held: z.object({ ask: z.string(), tree: Tree, at: EpochMs }).optional(),
 });
 export type QuestState = z.infer<typeof QuestStateSchema>;
 
