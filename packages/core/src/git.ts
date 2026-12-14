@@ -34,6 +34,13 @@ const REPO_LOCAL_ENV: Record<string, undefined> = Object.fromEntries(
   ].map((name) => [name, undefined])
 );
 
+/**
+ * For `add` and `write-tree` on the index copy. With a split index, git would write a shared index
+ * for the copy into the real git dir. A file-system monitor's daemon, which git starts when none
+ * runs, dies with `run`'s process group, so every hash would wait 1–2 s for a new one.
+ */
+const COPY_CONFIG = ["-c", "core.splitIndex=false", "-c", "core.fsmonitor=false"];
+
 /** Where the default branch is, found without the network. */
 const DEFAULT_BRANCHES = [
   "refs/remotes/origin/HEAD",
@@ -110,10 +117,9 @@ export async function treeHash(
     // Relative to `cwd` in the main worktree, absolute in a linked one.
     await copyIndex(resolve(cwd, located.stdout.trim()), index);
     const extra = { env: { GIT_INDEX_FILE: index }, signal };
-    // With a split index, git would write a shared index for the copy into the real git dir.
-    const add = await git(cwd, ["-c", "core.splitIndex=false", "add", "--all"], extra);
+    const add = await git(cwd, [...COPY_CONFIG, "add", "--all"], extra);
     if (add.exitCode !== 0) return failed(add);
-    const tree = await git(cwd, ["-c", "core.splitIndex=false", "write-tree"], extra);
+    const tree = await git(cwd, [...COPY_CONFIG, "write-tree"], extra);
     return tree.exitCode === 0 ? { kind: "ok", tree: tree.stdout.trim() } : failed(tree);
   } catch (failure) {
     return { kind: "failed", reason: messageOf(failure) };
