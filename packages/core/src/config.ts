@@ -41,8 +41,6 @@ const ConfigSchema = z.strictObject({
     .refine(isRegExp, { error: "expected a valid regular expression" })
     .optional(),
   checkTimeoutMs: timeoutMs(600_000),
-  /** Diffs count from where `HEAD` forked from this ref. Left out, from the default branch. */
-  base: z.string().min(1).optional(),
   small: section({ files: count(3), lines: count(100) }),
   riskPaths: patterns,
   fix: section({ maxRounds: count(3) }),
