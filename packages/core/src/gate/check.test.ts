@@ -10,7 +10,8 @@ const noCheck = configOf();
 async function checkOf(agents: string): Promise<string | undefined> {
   await using dir = await tempDir();
   await writeFile(join(dir.path, "AGENTS.md"), agents);
-  return resolveCheck(dir.path, noCheck);
+  // Awaited here: returned as a promise, the read would race the directory's removal.
+  return await resolveCheck(dir.path, noCheck);
 }
 
 test("the check option wins over AGENTS.md", async () => {
