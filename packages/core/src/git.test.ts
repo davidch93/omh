@@ -226,7 +226,7 @@ test("asks no file-system monitor, whose daemon would die with every hash", asyn
  */
 async function inChild(cwd: string, env: Record<string, string>, body: string): Promise<unknown> {
   const script = `
-    const { diffStat, treeHash } = await import(${JSON.stringify(join(import.meta.dir, "git.ts"))});
+    const { diff, diffStat, treeHash } = await import(${JSON.stringify(join(import.meta.dir, "git.ts"))});
     const { omhDir } = await import(${JSON.stringify(join(import.meta.dir, "paths.ts"))});
     const cwd = ${JSON.stringify(cwd)};
     process.stdout.write(JSON.stringify(await (async () => { ${body} })()));
@@ -283,6 +283,28 @@ test("config the environment sets still applies, as git passes it on to a submod
 
   expect(await treeHash(repo.path)).not.toEqual(head);
   expect(hashes).toEqual([head, head]);
+});
+
+test("settings the environment carries never change a diff", async () => {
+  await using repo = await gitRepo();
+  const lines = Array.from({ length: 9 }, (_, i) => `${i}\n`).join("");
+  const before = await commit(repo, { "keep.txt": lines });
+  await write(repo.path, { "keep.txt": lines.replace("4\n", "changed\n") });
+  const after = ok(await treeHash(repo.path)).tree;
+  const options = { paths: ["keep.txt"], context: 1 };
+  const expected = ok(await diff(repo.path, before, after, options));
+  const call = `diff(cwd, "${before}", "${after}", ${JSON.stringify(options)})`;
+  const settings = [
+    { GIT_DIFF_OPTS: "--unified=0" },
+    { GIT_GLOB_PATHSPECS: "1" },
+    { GIT_ICASE_PATHSPECS: "1" },
+  ];
+
+  const answers: unknown[] = [];
+  for (const env of settings) answers.push(await inChild(repo.path, env, `return ${call};`));
+
+  expect(expected.text).toContain("@@ -4,3 +4,3 @@");
+  expect(answers).toEqual([expected, expected, expected]);
 });
 
 test("before the first commit there is no head, and outside a repo git's reason comes back", async () => {

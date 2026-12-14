@@ -10,13 +10,15 @@ import { type RunResult, run } from "./proc";
 const TIMEOUT_MS = 60_000;
 
 /**
- * What `git rev-parse --local-env-vars` lists, unset for every call, as `git submodule` does.
- * OpenCode may inherit them, from a git hook for one, and each points git at another repo, index or
- * config file. An inherited `GIT_INDEX_FILE` would change the answer of `--git-path index`. Like
- * git, it keeps `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`: they carry the user's settings,
- * such as the `safe.directory` that lets git read a repo mounted into a container.
+ * Unset for every call. First, what `git rev-parse --local-env-vars` lists, as `git submodule`
+ * does: OpenCode may inherit them, from a git hook for one, and each points git at another repo,
+ * index or config file. An inherited `GIT_INDEX_FILE` would change the answer of `--git-path index`.
+ * Like git, it keeps `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`: they carry the user's
+ * settings, such as the `safe.directory` that lets git read a repo mounted into a container. Then
+ * three that change a diff: `GIT_DIFF_OPTS` overrides `-U`, and a global glob or case-insensitive
+ * pathspec setting makes git refuse `--literal-pathspecs`.
  */
-const REPO_LOCAL_ENV: Record<string, undefined> = Object.fromEntries(
+const CLEARED_ENV: Record<string, undefined> = Object.fromEntries(
   [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "GIT_CONFIG",
@@ -31,6 +33,9 @@ const REPO_LOCAL_ENV: Record<string, undefined> = Object.fromEntries(
     "GIT_PREFIX",
     "GIT_SHALLOW_FILE",
     "GIT_COMMON_DIR",
+    "GIT_DIFF_OPTS",
+    "GIT_GLOB_PATHSPECS",
+    "GIT_ICASE_PATHSPECS",
   ].map((name) => [name, undefined])
 );
 
@@ -241,7 +246,7 @@ function git(
   args: readonly string[],
   extra: { env?: Record<string, string>; stdin?: string } & ReadOptions = {}
 ): Promise<RunResult> {
-  const env = { ...REPO_LOCAL_ENV, ...extra.env };
+  const env = { ...CLEARED_ENV, ...extra.env };
   return run(["git", ...args], { cwd, timeoutMs: TIMEOUT_MS, ...extra, env });
 }
 
