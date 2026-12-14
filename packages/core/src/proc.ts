@@ -1,8 +1,8 @@
 export interface RunOptions {
   cwd: string;
   timeoutMs: number;
-  /** Added to the inherited environment. */
-  env?: Record<string, string>;
+  /** Set on top of the inherited environment. `undefined` removes an inherited variable. */
+  env?: Record<string, string | undefined>;
   /** Without it the child's stdin is closed, so it never reads from the host's terminal. */
   stdin?: string;
   /** Aborting kills the process and its group, as a timeout does, but `timedOut` stays false. */
@@ -79,7 +79,7 @@ function spawn(argv: readonly string[], options: RunOptions): Child | Error {
   try {
     return Bun.spawn([...argv], {
       cwd: options.cwd,
-      env: { ...process.env, ...options.env },
+      env: environment(options.env),
       stdin: options.stdin === undefined ? "ignore" : new TextEncoder().encode(options.stdin),
       stdout: "pipe",
       stderr: "pipe",
@@ -89,6 +89,14 @@ function spawn(argv: readonly string[], options: RunOptions): Child | Error {
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error));
   }
+}
+
+function environment(changes: RunOptions["env"]): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [name, value] of Object.entries({ ...process.env, ...changes })) {
+    if (value !== undefined) env[name] = value;
+  }
+  return env;
 }
 
 function killGroup(child: Child): void {
