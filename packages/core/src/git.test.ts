@@ -7,6 +7,7 @@ import {
   rename,
   rm,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -122,6 +123,27 @@ test("leaves the real index and git status as they were", async () => {
   expect(await indexOf(repo)).toEqual(indexBefore);
   expect(await status(repo)).toBe(statusBefore);
   expect(await readdir(join(repo.path, ".git"))).not.toContain("index.lock");
+});
+
+test("sees a same-size edit made in the second the real index was written, as git status does", async () => {
+  await using repo = await gitRepo();
+  // As a git that compares whole seconds: `minimal` also skips ctime and inode, so the test can
+  // set the times itself.
+  await repo.git("config", "core.checkStat", "minimal");
+  const second = new Date("2026-01-01T00:00:00Z");
+  const file = join(repo.path, "keep.txt");
+  await write(repo.path, { "keep.txt": "value = 1\n" });
+  await utimes(file, second, second);
+  await commit(repo);
+  await utimes(join(repo.path, ".git", "index"), second, second);
+  await write(repo.path, { "keep.txt": "value = 2\n" });
+  await utimes(file, second, second);
+
+  const tree = ok(await treeHash(repo.path)).tree;
+
+  expect(await status(repo)).toBe(" M keep.txt\n");
+  await commit(repo);
+  expect(await headTree(repo.path)).toEqual({ kind: "ok", tree });
 });
 
 test("hashes a fresh repo with no index yet, and creates none", async () => {

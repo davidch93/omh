@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, realpath, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, realpath, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type RunResult, run } from "./proc";
@@ -94,12 +94,8 @@ export async function treeHash(cwd: string): Promise<{ kind: "ok"; tree: string 
     // A directory, not a file name: git refuses an empty index file, and reads a missing one as empty.
     dir = await mkdtemp(join(tmpdir(), "omh-index-"));
     const index = join(dir, "index");
-    // Relative to `cwd` in the main worktree, absolute in a linked one. Only a repo with no index
-    // yet, a fresh `git init`, starts empty: an empty index also leaves out a tracked file that
-    // matches `.gitignore`, so its tree would differ from the commit's.
-    await copyFile(resolve(cwd, located.stdout.trim()), index).catch((failure: unknown) => {
-      if (!isMissing(failure)) throw failure;
-    });
+    // Relative to `cwd` in the main worktree, absolute in a linked one.
+    await copyIndex(resolve(cwd, located.stdout.trim()), index);
     const env = { GIT_INDEX_FILE: index };
     // With a split index, git would write a shared index for the copy into the real git dir.
     const add = await git(cwd, ["-c", "core.splitIndex=false", "add", "--all"], { env });
@@ -195,6 +191,26 @@ export async function diff(
   if (result.exitCode !== 0) return failed(result);
   if (result.truncated) return { kind: "too-large" };
   return { kind: "ok", text: result.stdout };
+}
+
+/**
+ * Copies the real index with its mtime, in whole seconds. git trusts an entry's cached stat only
+ * when the entry is older than the index file, so a copy stamped now would trust a same-size edit
+ * made in the second the real index was written, and hash the old content. Read before the copy,
+ * the mtime is never later than the copy's content, and an earlier one only makes git re-read a
+ * few more files. Only a repo with no index yet, a fresh `git init`, starts empty: an empty index
+ * also leaves out a tracked file that matches `.gitignore`, so its tree would differ from the commit's.
+ */
+async function copyIndex(from: string, to: string): Promise<void> {
+  let seconds: number;
+  try {
+    seconds = Math.floor((await stat(from)).mtimeMs / 1000);
+  } catch (failure) {
+    if (isMissing(failure)) return;
+    throw failure;
+  }
+  await copyFile(from, to);
+  await utimes(to, seconds, seconds);
 }
 
 function git(
