@@ -8,7 +8,7 @@ A file imports only from its own layer or a lower one. A new top-level module go
 
 | Layer          | Modules                                                                                                                               | May import                                                     |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Kernel         | `config.ts` (options and defaults), `graph/` (quest state, nodes; edges #12)                                                          | the kernel and `zod`. Pure: no I/O, host, clock or randomness. |
+| Kernel         | `config.ts` (options and defaults), `graph/` (quest state, the edge table and `step`)                                                 | the kernel and `zod`. Pure: no I/O, host, clock or randomness. |
 | Infrastructure | `host/` (the port), `proc.ts` (the one spawner), `paths.ts` (OMH's directory), `git.ts` (git reads, #11), `trace.ts` (the trace, #14) | the kernel. `host/` imports only its own files and `zod`.      |
 | Runtime        | `runtime/`: `module.ts` (the `OmhModule` contract), `store.ts` (state on disk), the runner (#15)                                      | kernel, infrastructure                                         |
 | Features       | `gate/`, `review/`, `verify/`, `context/`, `plan/`, `conductor.ts`, `scouts.ts`, `budget.ts`, `map.ts`, `report.ts` (#16–#31)         | all of the above, and other features while no cycle forms      |
@@ -29,4 +29,4 @@ A file imports only from its own layer or a lower one. A new top-level module go
 
 ## Tests
 
-`@omh/core/testing` holds the shared helpers: `createFakeHost()`, `questState()`, `tempDir()` and `gitRepo()`. Drive a feature through the fake host and assert on its call log.
+`@omh/core/testing` holds the shared helpers: `createFakeHost()`, `questState()`, `configOf()`, `stopFacts()`, `joinFacts()`, `tempDir()` and `gitRepo()`. Drive a feature through the fake host and assert on its call log.
