@@ -191,7 +191,7 @@ test.each([
   ["a receipt reason that is not one of the two", { ...RECEIPT, counted: false, reason: "piped" }],
   ["a ship verdict that is not one of the four", { ...first("ship"), v: 1, verdict: "blocked" }],
   ["a node the graph does not have", { ...first("transition"), v: 1, to: "review" }],
-  ["the old refusal row", { ...at, v: 1, kind: "refusal", command: "git push", reason: "no" }],
+  ["a kind the trace does not have", { ...RECEIPT, kind: "note" }],
   ["another version", { ...RECEIPT, v: 2 }],
   ["a negative duration", { ...RECEIPT, ms: -1 }],
   ["a quest that is not a whole number", { ...RECEIPT, quest: 1.5 }],
@@ -371,7 +371,7 @@ test("read skips each line that is no row and counts it, whatever the filter", a
     "not json",
     row("s1").slice(0, 40),
     JSON.stringify({ ...RECEIPT, v: 2 }),
-    JSON.stringify({ ...RECEIPT, kind: "refusal" }),
+    JSON.stringify({ ...RECEIPT, kind: "note" }),
     "",
     row("s2"),
   ];
