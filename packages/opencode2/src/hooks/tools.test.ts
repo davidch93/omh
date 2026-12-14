@@ -10,7 +10,7 @@ import {
   toolAfter,
   toolBefore,
 } from "../testing";
-import { BACKGROUND_REFUSAL } from "./tools";
+import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL } from "./tools";
 
 const sessions = [stubSession("ses_1", { agent: "plan" }), stubSession("ses_2")];
 
@@ -156,7 +156,7 @@ describe("tool results", () => {
   test("a completed shell call reports its exit code, output and time", async () => {
     const { seen } = await results(toolAfter(shellOutput(1, "1 fail\n", 2.5)));
     expect(seen[0]?.[0]).toMatchObject({ id: "msg_1/call_1", kind: "shell", command: "bun test" });
-    expect(seen[0]?.[1]).toEqual({ exitCode: 1, output: "1 fail\n", ms: 2500 });
+    expect(seen[0]?.[1]).toEqual({ exitCode: 1, output: "1 fail\n", ms: 2500, pipefail: false });
   });
 
   test("an interrupted shell call reports no exit code and no time", async () => {
@@ -167,6 +167,7 @@ describe("tool results", () => {
       exitCode: null,
       output: "The user interrupted the call",
       ms: null,
+      pipefail: false,
     });
   });
 
@@ -177,7 +178,7 @@ describe("tool results", () => {
         { tool: "read", input: { path: "a.ts" } }
       )
     );
-    expect(seen[0]?.[1]).toEqual({ exitCode: null, output: "code", ms: null });
+    expect(seen[0]?.[1]).toEqual({ exitCode: null, output: "code", ms: null, pipefail: false });
   });
 
   test("carry the call as it was before it ran, read once", async () => {
@@ -207,6 +208,72 @@ describe("tool results", () => {
     const { seen, lines } = await results(bad, bad);
     expect(seen).toEqual([]);
     expect(logged(lines, "invalid").map((line) => line.fields?.type)).toEqual(["shell result"]);
+  });
+});
+
+describe("pipefail", () => {
+  const piped = "bun run check 2>&1 | tail -40";
+  /** One handler asks for `pipefail` on the piped check, and another records every result. */
+  async function pipefailHost(shell: string) {
+    const { stub, host } = stubHost({ sessions }, { shell });
+    const seen: [ToolCall, ToolResult][] = [];
+    await host.onToolBefore(async (call) =>
+      call.kind === "shell" && call.command.endsWith("| tail -40")
+        ? { timeoutMs: 600_000, pipefail: true }
+        : undefined
+    );
+    await host.onToolAfter(async (call, result) => {
+      seen.push([call, result]);
+    });
+    return { stub, seen };
+  }
+
+  test("under bash, zsh or ksh the call runs with it, and its own result alone says so", async () => {
+    for (const shell of ["/bin/bash", "/bin/zsh", "/usr/bin/ksh"]) {
+      const { stub, seen } = await pipefailHost(shell);
+      const before = await stub.fire("tool:execute.before", toolBefore({ command: piped }));
+      expect(before.input).toEqual({ command: `${PIPEFAIL}${piped}`, timeout: 600_000 });
+      const ls = await stub.fire(
+        "tool:execute.before",
+        toolBefore({ command: "ls" }, { id: "c2" })
+      );
+      expect(ls.input).toEqual({ command: "ls" });
+
+      await stub.fire("tool:execute.after", toolAfter(shellOutput(3, "fail\n", 1), before));
+      await stub.fire("tool:execute.after", toolAfter(shellOutput(0, "", 0), ls));
+      expect(
+        seen.map(([call, result]) => [call.kind === "shell" && call.command, result.pipefail])
+      ).toEqual([
+        [piped, true],
+        ["ls", false],
+      ]);
+    }
+  });
+
+  test("under any other shell, or none, the command is left alone and the result says so", async () => {
+    for (const shell of ["/opt/homebrew/bin/fish", "/bin/sh", ""]) {
+      const { stub, seen } = await pipefailHost(shell);
+      const before = await stub.fire("tool:execute.before", toolBefore({ command: piped }));
+      expect(before.input).toEqual({ command: piped, timeout: 600_000 });
+      await stub.fire("tool:execute.after", toolAfter(shellOutput(0, "", 1), before));
+      expect(seen[0]?.[1].pipefail).toBe(false);
+    }
+    expect(hasPipefail(undefined)).toBe(false);
+  });
+
+  test("a call sent to the background is left alone", async () => {
+    const { stub, seen } = await pipefailHost("/bin/zsh");
+    const before = await stub.fire(
+      "tool:execute.before",
+      toolBefore({ command: piped, background: true })
+    );
+    expect(before.input).toEqual({ command: piped, background: true });
+    await stub.fire("tool:execute.after", toolAfter(shellOutput(null, "", 0), before));
+    expect(seen[0]?.[1].pipefail).toBe(false);
+  });
+
+  test("the prefix's wording", () => {
+    expect(PIPEFAIL).toMatchInlineSnapshot(`"set -o pipefail; "`);
   });
 });
 

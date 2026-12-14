@@ -13,14 +13,23 @@ import { createHelpers, type LiveHelpers } from "./helpers";
 import { createContextHooks } from "./hooks/context";
 import { createIdleHook } from "./hooks/idle";
 import { createPromptHook } from "./hooks/prompt";
-import { createToolHooks } from "./hooks/tools";
+import { createToolHooks, hasPipefail } from "./hooks/tools";
 import { createUsageHook } from "./hooks/usage";
 import { createQueries } from "./queries";
 import { createValidator } from "./safety";
 import { createSessions } from "./sessions";
 import { both } from "./shared";
 
-export function createOpenCodeHost(ctx: Plugin.Context, { log }: { log: Log }): HostPort {
+export interface HostOptions {
+  log: Log;
+  /**
+   * The user's login shell, as `SHELL` names it: the host's shell tool runs it (#5). Left out, no
+   * call runs with `pipefail`.
+   */
+  shell?: string | undefined;
+}
+
+export function createOpenCodeHost(ctx: Plugin.Context, { log, shell }: HostOptions): HostPort {
   const listen = createEvents(ctx, log);
   const sessions = createSessions(ctx);
   const live: LiveHelpers = new Map();
@@ -30,6 +39,7 @@ export function createOpenCodeHost(ctx: Plugin.Context, { log }: { log: Log }): 
   const tools = createToolHooks(ctx, {
     ...deps,
     refusesBackground: (session, agent) => live.has(session) || agents.allowlisted(agent),
+    pipefail: hasPipefail(shell),
   });
   const idle = createIdleHook(ctx, deps);
   const context = createContextHooks(ctx, {

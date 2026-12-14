@@ -21,6 +21,7 @@ export type {
   FakeHelper,
   FakeHost,
   FakeScripts,
+  FakeToolResult,
   ToolBeforeOutcome,
 } from "./host/fake";
 export { createFakeHost } from "./host/fake";

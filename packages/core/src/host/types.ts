@@ -110,6 +110,8 @@ export const ToolResultSchema = z.object({
   output: z.string(),
   /** How long the command ran, as the host timed it. */
   ms: z.number().nonnegative().nullable(),
+  /** The call ran with `pipefail` on, as an `onToolBefore` handler asked. Never true for another call. */
+  pipefail: z.boolean(),
 });
 export type ToolResult = z.infer<typeof ToolResultSchema>;
 
@@ -120,6 +122,12 @@ export const ToolChangeSchema = z.object({
    * the background, and its exit code then reaches no hook.
    */
   timeoutMs: z.number().int().positive(),
+  /**
+   * Runs the call with `pipefail` on, so a pipeline reports the exit code of its first command that
+   * fails, not its last one's. The host has no such option, and a shell without it would ignore
+   * the request, so the call's `ToolResult.pipefail` says whether it ran so.
+   */
+  pipefail: z.boolean().optional(),
 });
 export type ToolChange = z.infer<typeof ToolChangeSchema>;
 

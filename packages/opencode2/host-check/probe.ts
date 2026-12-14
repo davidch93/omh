@@ -8,6 +8,7 @@ export const PROBE = {
   refuseMarker: "probe-refuse-me",
   refusal: "OMH host check: refused by onToolBefore.",
   raiseMarker: "probe-raise-timeout",
+  pipefailMarker: "probe-pipefail",
   notice: "probe-notice-text",
   afterNotice: "probe-saw-notice",
   secret: "probe-secret-output",

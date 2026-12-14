@@ -65,9 +65,15 @@ export interface FakeScripts {
   createHelper?: (options: HelperOptions<unknown>) => FakeHelper | Promise<FakeHelper>;
 }
 
-/** `timeoutMs` is the longest one any handler returned. The adapter raises the call's own to it. */
+/**
+ * `timeoutMs` is the longest one any handler returned. The adapter raises the call's own to it.
+ * `pipefail` is there when a handler asked for it and the fake's shell has it.
+ */
 export type ToolBeforeOutcome =
-  { kind: "allowed"; timeoutMs?: number } | { kind: "refused"; reason: string };
+  { kind: "allowed"; timeoutMs?: number; pipefail?: true } | { kind: "refused"; reason: string };
+
+/** What a test reports for a call: the fake says whether it ran with `pipefail`. */
+export type FakeToolResult = Omit<ToolResult, "pipefail">;
 
 export interface FakeDriver {
   /** Every outbound call so far, in order. */
@@ -83,7 +89,8 @@ export interface FakeDriver {
    * the call; left out, it never aborts.
    */
   emitToolBefore(call: ToolCall, signal?: AbortSignal): Promise<ToolBeforeOutcome>;
-  emitToolAfter(call: ToolCall, result: ToolResult): Promise<void>;
+  /** `result.pipefail` is true when the call's `emitToolBefore` turned it on, as the adapter's is. */
+  emitToolAfter(call: ToolCall, result: FakeToolResult): Promise<void>;
   /** Aborting `signal` is the user interrupting the run; left out, it never aborts. */
   emitIdle(idle: Idle, signal?: AbortSignal): Promise<void>;
   /**
@@ -103,6 +110,11 @@ export interface FakeDriver {
   setGoal(session: SessionRef, goal: Goal | undefined): void;
   /** What `lastReply` returns for the session: "" until set. */
   setReply(session: SessionRef, text: string): void;
+  /**
+   * Whether the shell honours a handler's `pipefail`: true until a test sets it false, as the
+   * adapter's does under a shell such as fish.
+   */
+  setPipefail(supported: boolean): void;
 }
 
 export interface FakeHost {
@@ -130,6 +142,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
   const agentAsking = new Set<string>();
   const goals = new Map<string, Goal>();
   const replies = new Map<string, string>();
+  let pipefailSupported = true;
+  /** The shell calls that run with `pipefail`, by session and id, until their result. */
+  const piped = new Set<string>();
 
   const hold = <K extends Registration>(method: K, args: Parameters<HostPort[K]>): Release => {
     const held = live[method];
@@ -140,6 +155,17 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
   };
   const log = (call: FakeCall) => {
     calls.push(call);
+  };
+
+  /** How the call runs, as the adapter would run it with `changes`. */
+  const allowed = (call: ToolCall, changes: readonly ToolChange[]): ToolBeforeOutcome => {
+    if (changes.length === 0) return { kind: "allowed" };
+    const timeoutMs = Math.max(...changes.map((change) => change.timeoutMs));
+    if (!pipefailSupported || !changes.some((change) => change.pipefail)) {
+      return { kind: "allowed", timeoutMs };
+    }
+    piped.add(callKey(call));
+    return { kind: "allowed", timeoutMs, pipefail: true };
   };
 
   const ask = async (session: SessionRef, input: Question, signal: AbortSignal) => {
@@ -253,7 +279,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     },
     emitToolBefore: async (input, signal = new AbortController().signal) => {
       const call = ToolCallSchema.parse(input);
-      const timeouts: number[] = [];
+      const changes: ToolChange[] = [];
       for (const [fn] of [...live.onToolBefore]) {
         let change: ToolChange | undefined;
         try {
@@ -262,13 +288,13 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
           if (error instanceof ToolRefusal) return { kind: "refused", reason: error.message };
           throw error;
         }
-        if (change) timeouts.push(timeoutOf(call, change));
+        if (change) changes.push(shellChange(call, change));
       }
-      if (timeouts.length === 0) return { kind: "allowed" };
-      return { kind: "allowed", timeoutMs: Math.max(...timeouts) };
+      return allowed(call, changes);
     },
     emitToolAfter: async (call, result) => {
-      const [c, r] = [ToolCallSchema.parse(call), ToolResultSchema.parse(result)];
+      const c = ToolCallSchema.parse(call);
+      const r = ToolResultSchema.parse({ ...result, pipefail: piped.delete(callKey(c)) });
       for (const [fn] of [...live.onToolAfter]) await fn(c, r);
     },
     emitIdle: async (idle, signal = new AbortController().signal) => {
@@ -313,6 +339,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     setReply: (session, text) => {
       replies.set(session.id, text);
     },
+    setPipefail: (supported) => {
+      pipefailSupported = supported;
+    },
   };
 
   return { host, driver };
@@ -324,13 +353,15 @@ function scripted<F>(fn: F | undefined, method: string): F {
   return fn;
 }
 
-/** The adapter writes a timeout into a shell call's input only, so any other call is a bug. */
-function timeoutOf(call: ToolCall, change: ToolChange): number {
+/** The adapter changes a shell call's input only, so a change to any other call is a bug. */
+function shellChange(call: ToolCall, change: ToolChange): ToolChange {
   if (call.kind !== "shell") {
     throw new Error(`fake host: only a shell call takes a timeout, not "${call.tool}"`);
   }
-  return ToolChangeSchema.parse(change).timeoutMs;
+  return ToolChangeSchema.parse(change);
 }
+
+const callKey = (call: ToolCall) => JSON.stringify([call.session.id, call.id]);
 
 /** The adapter writes back by entry id: a tool entry's new output, or reasoning dropped oldest first. */
 function writtenBack(before: ModelRequest, after: ModelRequest): ModelRequest {
