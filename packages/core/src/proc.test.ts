@@ -32,6 +32,18 @@ test("passes stdin, the working directory and extra environment", async () => {
   expect(result.stdout).toBe("piped\n/\nset");
 });
 
+test("an undefined variable is removed from the inherited environment", async () => {
+  const inherited = await run(["printenv", "HOME"], { cwd, timeoutMs: 5_000 });
+  const removed = await run(["printenv", "HOME"], {
+    cwd,
+    timeoutMs: 5_000,
+    env: { HOME: undefined },
+  });
+
+  expect(inherited.exitCode).toBe(0);
+  expect(removed).toMatchObject({ exitCode: 1, stdout: "" });
+});
+
 test("never hands an argument to a shell", async () => {
   const result = await run(["printf", "%s", "$HOME; echo injected"], { cwd, timeoutMs: 5_000 });
 
