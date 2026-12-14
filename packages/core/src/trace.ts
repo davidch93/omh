@@ -47,6 +47,34 @@ function rowOf<K extends string, S extends z.ZodRawShape>(kind: K, shape: S) {
   });
 }
 
+/**
+ * The quest's running totals, from `state.budget` and `state.stats`. A reader diffs consecutive
+ * transitions for what a node spent, and reads a quest that no prompt closed from its last row.
+ */
+const totals = {
+  /** Non-cached input plus output, as the budget counts them. */
+  tokens: Count,
+  usd: Usd,
+  /** The Conductor's tool calls. */
+  tool_calls: Count,
+  edit_calls: Count,
+  /** The time the Conductor's tool calls ran, as the host timed them. */
+  tool_ms: Ms,
+  /** The Conductor's model requests. */
+  steps: Count,
+};
+
+/**
+ * A quest's first prompt, at `stats.startedAt`. A quest that no later prompt closes, such as one
+ * left at `ready` when the user opens a new session, writes no `done` row. This row and its last
+ * transition still give its wall clock and totals, so a report counts more than the closed quests.
+ */
+const StartRowSchema = rowOf("start", {
+  node: NodeSchema.extract(["plan", "build"]),
+  /** `state.startTree`, which the quest's change is measured from. */
+  tree: Text,
+});
+
 const TransitionRowSchema = rowOf("transition", {
   from: NodeSchema,
   on: EventNameSchema,
@@ -62,9 +90,8 @@ const TransitionRowSchema = rowOf("transition", {
   tree: Text.optional(),
   /** On `joined`, the join's failure when it has one, so a reader can count a streak's repeats. */
   failure: Text.optional(),
-  /** The quest's totals so far. A reader diffs consecutive rows for what a node spent. */
-  tokens: Count,
-  usd: Usd,
+  /** After the transition. */
+  ...totals,
 });
 
 const receiptFields = {
@@ -117,7 +144,7 @@ const BudgetRowSchema = rowOf("budget", {
   usd: Usd,
 });
 
-/** The quest's end, from `state.stats`. */
+/** The quest's end, from `state.stats` and `state.budget`. */
 const DoneRowSchema = rowOf("done", {
   outcome: QuestStateSchema.shape.outcome.unwrap(),
   depth: QuestStateSchema.shape.depth,
@@ -126,12 +153,8 @@ const DoneRowSchema = rowOf("done", {
    * when a later prompt closed the quest there, so the user's time away never counts.
    */
   wall_ms: Ms,
-  /** The Conductor's tool calls, as the host timed them. */
-  tool_ms: Ms,
-  /** The Conductor's model requests. */
-  steps: Count,
-  tool_calls: Count,
-  edit_calls: Count,
+  /** At the close, which may be after the last transition. */
+  ...totals,
   /** Absent when the quest made no edit. */
   first_edit_ms: Ms.optional(),
   /** The context size of the Conductor's requests. Absent when none reported one. */
@@ -139,6 +162,7 @@ const DoneRowSchema = rowOf("done", {
 });
 
 export const TraceRowSchema = z.discriminatedUnion("kind", [
+  StartRowSchema,
   TransitionRowSchema,
   ReceiptRowSchema,
   ShipRowSchema,
