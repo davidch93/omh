@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createFakeHost } from "./fake";
-import { scopeHost } from "./scope";
-import { AGENT, type Answer, type Release, type ToolCall } from "./types";
+import { REPEATS_KEPT, scopeHost } from "./scope";
+import { AGENT, type Answer, type Release, type ToolCall, type UserPrompt } from "./types";
 
 const session = { id: "s1" };
 const running = () => new AbortController().signal;
@@ -126,4 +126,78 @@ test("a tool handler's change reaches the host", async () => {
   await scoped.onToolBefore(async () => ({ timeoutMs: 600_000 }));
 
   expect(await driver.emitToolBefore(push)).toEqual({ kind: "allowed", timeoutMs: 600_000 });
+});
+
+const prompt = (id: string, sessionId = "s1"): UserPrompt => ({
+  id,
+  session: { id: sessionId },
+  text: "Fix the failing test",
+  agent: AGENT.conductor,
+});
+const ran = { exitCode: 0, output: "", ms: 12 };
+
+test("a prompt or tool result delivered again reaches each handler once", async () => {
+  const { host, driver } = createFakeHost();
+  const scoped = scopeHost(host, () => {}, running());
+  const seen: string[] = [];
+  for (const name of ["a", "b"]) {
+    await scoped.onUserPrompt(async (p) => {
+      seen.push(`${name} prompt ${p.id}`);
+    });
+    await scoped.onToolAfter(async (call) => {
+      seen.push(`${name} result ${call.id}`);
+    });
+  }
+
+  await driver.emitUserPrompt(prompt("p1"));
+  await driver.emitUserPrompt(prompt("p1"));
+  await driver.emitToolAfter(push, ran);
+  await driver.emitToolAfter(push, ran);
+
+  expect(seen).toEqual(["a prompt p1", "b prompt p1", "a result m1/c1", "b result m1/c1"]);
+});
+
+test("a tool call before it runs reaches its handler at every delivery", async () => {
+  const { host, driver } = createFakeHost();
+  const scoped = scopeHost(host, () => {}, running());
+  let calls = 0;
+  await scoped.onToolBefore(async () => {
+    calls += 1;
+    return undefined;
+  });
+
+  await driver.emitToolBefore(push);
+  await driver.emitToolBefore(push);
+
+  expect(calls).toBe(2);
+});
+
+test("the same id in another session is no repeat", async () => {
+  const { host, driver } = createFakeHost();
+  const scoped = scopeHost(host, () => {}, running());
+  const seen: string[] = [];
+  await scoped.onUserPrompt(async (p) => {
+    seen.push(p.session.id);
+  });
+
+  await driver.emitUserPrompt(prompt("p1", "s1"));
+  await driver.emitUserPrompt(prompt("p1", "s2"));
+
+  expect(seen).toEqual(["s1", "s2"]);
+});
+
+test(`only the latest ${REPEATS_KEPT} deliveries are remembered`, async () => {
+  const { host, driver } = createFakeHost();
+  const scoped = scopeHost(host, () => {}, running());
+  const seen: string[] = [];
+  await scoped.onUserPrompt(async (p) => {
+    seen.push(p.id);
+  });
+  for (let i = 0; i <= REPEATS_KEPT; i++) await driver.emitUserPrompt(prompt(`p${i}`));
+
+  await driver.emitUserPrompt(prompt(`p${REPEATS_KEPT}`));
+  await driver.emitUserPrompt(prompt("p1"));
+  await driver.emitUserPrompt(prompt("p0"));
+
+  expect(seen.slice(REPEATS_KEPT + 1)).toEqual(["p0"]);
 });
