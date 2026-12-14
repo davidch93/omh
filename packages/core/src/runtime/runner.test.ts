@@ -634,6 +634,26 @@ test("a verify that throws leaves the quest at verify until the user's next prom
   expect(faults).toMatchObject([{ during: "verify", reason: "the check crashed" }]);
 });
 
+test("a diagnose that throws before it returns a promise is freed by the next prompt too", async () => {
+  const stub = stubParts();
+  const red = async () => joinFacts({ check: "fail", failure: "f1" });
+  // As `wire()`'s pieces do until #22 builds the real one.
+  const crash = (): never => {
+    throw new Error("OMH has no diagnose yet");
+  };
+  await using omh = await questing({
+    options: { fix: { maxRounds: 0 } },
+    parts: () => ({ ...stub, effects: { ...stub.effects, verify: red, diagnose: crash } }),
+  });
+
+  await omh.driver.emitIdle(conductorIdle());
+  expect(await quest(omh)).toMatchObject({ node: "diagnose" });
+  await omh.driver.emitUserPrompt(userPrompt("Why did it stop?"));
+
+  expect(await quest(omh)).toMatchObject({ node: "build" });
+  expect((await moves(omh)).at(-1)).toBe("diagnose -interrupted-> build");
+});
+
 test("stop() during a long verify aborts it, resolves only once it settles, and nothing is written after", async () => {
   const [running, release] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   const log: string[] = [];
