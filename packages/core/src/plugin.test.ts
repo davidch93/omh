@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { mkdir, readFile, realpath } from "node:fs/promises";
+import { join } from "node:path";
 import { AGENT } from "./host/types";
 import { start } from "./plugin";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
@@ -260,11 +262,12 @@ test("start, stop, then start again leaves exactly one live registration of each
 
   await start(host, { directory: repo.path }, [everything]);
 
+  // The runner's own hooks, beside the module's.
   expect(driver.live()).toEqual({
-    onUserPrompt: 1,
+    onUserPrompt: 2,
     onToolBefore: 1,
-    onToolAfter: 1,
-    onIdle: 1,
+    onToolAfter: 2,
+    onIdle: 2,
     onContext: 1,
     onCompaction: 1,
     onUsage: 1,
@@ -272,6 +275,92 @@ test("start, stop, then start again leaves exactly one live registration of each
     registerAgent: 1,
     transformAgent: 1,
   });
+});
+
+test("start registers the runner's hooks once, then each module, which gets root, trace, now and runner", async () => {
+  await using repo = await gitRepo();
+  const { host, driver } = createFakeHost();
+  const seen: unknown[] = [];
+  const mod = (name: string): OmhModule => ({
+    name,
+    register: (ctx) => {
+      seen.push({ name, live: { ...driver.live() } });
+      seen.push({ root: ctx.root, now: ctx.now(), runner: Object.keys(ctx.runner).sort() });
+    },
+  });
+  await mkdir(join(repo.path, "src"));
+
+  const stop = await start(host, { directory: join(repo.path, "src"), now: () => 42 }, [
+    mod("a"),
+    mod("b"),
+  ]);
+  await stop();
+
+  const runnerHooks = { onUserPrompt: 1, onToolAfter: 1, onIdle: 1 };
+  const shape = {
+    root: await realpath(repo.path),
+    now: 42,
+    runner: ["dispatch", "read", "update"],
+  };
+  expect(seen).toMatchObject([
+    { name: "a", live: runnerHooks },
+    shape,
+    { name: "b", live: runnerHooks },
+    shape,
+  ]);
+});
+
+test("each module's trace writes to OMH's directory", async () => {
+  await using repo = await gitRepo();
+  let ctx: ModuleContext | undefined;
+  const stop = await start(fakeHost(), { directory: repo.path }, [
+    {
+      name: "writer",
+      register: (context) => {
+        ctx = context;
+      },
+    },
+  ]);
+  const row = {
+    kind: "budget",
+    ts: 1,
+    session: "s1",
+    quest: 1,
+    level: "warn",
+    tokens: 9,
+    usd: 0,
+  } as const;
+
+  await ctx?.trace.append(row);
+  await stop();
+
+  const text = await readFile(join(repo.path, ".git", "omh", "events.jsonl"), "utf8");
+  expect(JSON.parse(text)).toEqual({ v: 1, ...row });
+});
+
+test("a second stop() while the first still runs waits for it, and never rejects", async () => {
+  await using repo = await gitRepo();
+  const release = Promise.withResolvers<void>();
+  const log: string[] = [];
+  const stop = await start(fakeHost(), { directory: repo.path }, [
+    {
+      name: "slow",
+      register: ({ defer }) => {
+        defer(async () => {
+          await release.promise;
+          log.push("released");
+          throw new Error("cleanup failed");
+        });
+      },
+    },
+  ]);
+
+  const first = stop().catch(() => log.push("first rejected"));
+  const second = stop().then(() => log.push("second resolved"));
+  release.resolve();
+  await Promise.all([first, second]);
+
+  expect(log).toEqual(["released", "first rejected", "second resolved"]);
 });
 
 test("a registration the host refuses fails the start, which releases what was held", async () => {
