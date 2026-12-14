@@ -598,6 +598,42 @@ test.each([
   }
 );
 
+test("a verify that throws leaves the quest at verify until the user's next prompt takes it back", async () => {
+  const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let runs = 0;
+  const parts = withVerify(async () => {
+    runs += 1;
+    if (runs === 1) throw new Error("the check crashed");
+    started.resolve();
+    await gate.promise;
+    return joinFacts();
+  });
+  await using omh = await questing({ parts });
+
+  await omh.driver.emitIdle(conductorIdle());
+  await omh.driver.emitIdle(conductorIdle());
+  expect(await quest(omh)).toMatchObject({ node: "verify" });
+  await omh.driver.emitUserPrompt(userPrompt("Why did it stop?"));
+  expect(await quest(omh)).toMatchObject({ node: "build", followUps: ["Why did it stop?"] });
+
+  // A prompt while a verify runs is a follow-up, as ever.
+  const stop = omh.driver.emitIdle(conductorIdle());
+  await started.promise;
+  await omh.driver.emitUserPrompt(userPrompt("Any news?"));
+  expect(await quest(omh)).toMatchObject({ node: "verify" });
+  gate.resolve();
+  await stop;
+
+  expect(await moves(omh)).toEqual([
+    "build -idle-> verify",
+    "verify -interrupted-> build",
+    "build -idle-> verify",
+    "verify -joined-> ready",
+  ]);
+  const faults = (await omh.rows()).filter((row) => row.kind === "fault");
+  expect(faults).toMatchObject([{ during: "verify", reason: "the check crashed" }]);
+});
+
 test("stop() during a long verify aborts it, resolves only once it settles, and nothing is written after", async () => {
   const [running, release] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   const log: string[] = [];
