@@ -1,0 +1,276 @@
+// Prior Incantato (#16): the Conductor's own run of the check is the receipt, recorded from the exit
+// code the host reports and the tree hashed after the run. OMH runs the check itself only when no
+// receipt matches the tree being verified (`ensureReceipt`, called by #21's verify).
+import { createHash } from "node:crypto";
+import { realpath } from "node:fs/promises";
+import { resolve } from "node:path";
+import { treeHash } from "../git";
+import { QUEST_LIMITS, type QuestState, type Receipt } from "../graph/quest";
+import { AGENT, type ToolCall, type ToolResult } from "../host/types";
+import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
+import type { LongEffectContext } from "../runtime/runner";
+import type { TraceEntry } from "../trace";
+import { resolveCheck } from "./check";
+import { splitCommands } from "./commands";
+
+/** How a line that counts runs the check: alone, or piped into `tail`, which counts under `pipefail`. */
+export type Form = "plain" | "piped";
+
+export interface MatchOptions {
+  /** Where the line runs: the work tree's top level, as the host names it. */
+  cwd: string;
+  /** The same directory resolved through links. A leading `cd` counts only into one of the two. */
+  root: string;
+  /** The `checkMatch` option. */
+  checkMatch?: string | undefined;
+}
+
+const CD = /^cd (?:"([^"]*)"|'([^']*)'|(\S+)) && /;
+/**
+ * `tail` reads all its input and exits 0, so it neither cuts the check short nor fails a passing run.
+ * `head` closes the pipe early, and `grep` fails when nothing matches, so neither counts.
+ */
+const TAIL = / ?\| ?tail(?: (?:-\d+|-[nc] ?\+?\d+|--(?:lines|bytes)=\+?\d+))?$/;
+const REDIRECTS = /(?: (?:2>&1|1?> ?\/dev\/null))+$/;
+/** Each runs another command, or hides the check's exit code. */
+const UNSAFE = /[|;&`\n]|\$\(|\b(?:ba|z|k|da)?sh -c\b/;
+
+/**
+ * Whether `command` runs exactly the check, so its exit code is the check's: `[cd <root> &&] <check>
+ * [2>&1] [>/dev/null]`, then for `piped`, one pipe into `tail` with at most a line or byte count.
+ * `checkMatch`, a regular expression, must match the whole command, and accepts none of `|`, `;`,
+ * `&`, a backtick, `$(` or `sh -c`.
+ */
+export function matches(command: string, check: string, options: MatchOptions): Form | false {
+  let rest = normalize(command);
+  const cd = CD.exec(rest);
+  if (cd) {
+    const dir = resolve(options.cwd, cd[1] ?? cd[2] ?? cd[3] ?? "");
+    if (dir !== options.cwd && dir !== options.root) return false;
+    rest = rest.slice(cd[0].length);
+  }
+  const piped = TAIL.test(rest);
+  rest = rest.replace(TAIL, "").replace(REDIRECTS, "");
+  if (!isCheck(rest, check, options.checkMatch)) return false;
+  return piped ? "piped" : "plain";
+}
+
+/** A receipt with exit 0 for exactly `tree`. */
+export function passing(state: QuestState, tree: string): Receipt | undefined {
+  return state.receipts.findLast((receipt) => receipt.tree === tree && receipt.exit === 0);
+}
+
+/** The Conductor's runs of the check, witnessed through the tool hooks. */
+export const receipts: OmhModule = {
+  name: "receipts",
+  register: async (ctx) => {
+    await ctx.host.onToolBefore(async (call) => {
+      const run = await conductorRun(ctx, call);
+      if (!run?.form) return undefined;
+      // Past the shell's own timeout the host moves the run to the background, where its exit code
+      // reaches no hook, and OMH would run the check again on the same tree (#5).
+      const timeoutMs = ctx.config.checkTimeoutMs;
+      return run.form === "piped" ? { timeoutMs, pipefail: true } : { timeoutMs };
+    });
+    await ctx.host.onToolAfter((call, result) => witness(ctx, call, result));
+  },
+};
+
+/**
+ * A run of the check gives a receipt when `matches` counts its form. Any other run of it, in a
+ * form `matches` rejects or piped without `pipefail`, or one with no exit code, gives a trace row
+ * only, so a reader sees OMH run the check again on a tree the Conductor already checked.
+ */
+async function witness(ctx: ModuleContext, call: ToolCall, result: ToolResult): Promise<void> {
+  const run = await conductorRun(ctx, call);
+  if (run === undefined) return;
+  const counted = run.form === "plain" || (run.form === "piped" && result.pipefail);
+  if (!counted && run.form === false && !runsCheck(run.command, run.check, run.options)) return;
+  // After the run, so a check that fixes files records the fixed tree. A row names its tree, so
+  // with no tree nothing is written: the stop's facts tell the user once (#21).
+  const hashed = await treeHash(ctx.root, { signal: ctx.signal });
+  if (hashed.kind === "failed" || ctx.signal.aborted) return;
+  const session = call.session.id;
+  const { exitCode: exit, ms } = result;
+  const ran = { command: run.command, exit, tree: hashed.tree, ms: ms ?? 0, by: "agent" } as const;
+  if (!counted || exit === null) {
+    // No exit code: it moved to the background, a signal ended it or the user interrupted it.
+    const quest = (await ctx.runner.read(session))?.quest;
+    const reason = counted ? "no-exit" : "form";
+    if (quest !== undefined) await row(ctx, session, quest, { ...ran, counted: false, reason });
+    return;
+  }
+  const at = ctx.now();
+  const receipt: Receipt = { ...ran, exit, tail: tailOf(result.output), at, callId: call.id };
+  const quest = await record((fn) => ctx.runner.update(session, fn), receipt);
+  if (quest !== undefined) await row(ctx, session, quest, { ...ran, counted: true });
+}
+
+/**
+ * A shell call by the Conductor, in its quest's own session and at the root, with the check and
+ * how the call runs it. A Scout runs while the Conductor edits, so the tree hashed after its run
+ * may not be the one it tested, and a run in a subdirectory may run another check.
+ */
+async function conductorRun(ctx: FeatureContext, call: ToolCall) {
+  if (call.kind !== "shell" || call.agent !== AGENT.conductor) return undefined;
+  if (call.session.parentID !== undefined || !(await atRoot(call.cwd, ctx.root))) return undefined;
+  const check = await resolveCheck(ctx.root, ctx.config);
+  if (check === undefined) return undefined;
+  const options = { cwd: call.cwd, root: ctx.root, checkMatch: ctx.config.checkMatch };
+  return { command: call.command, check, options, form: matches(call.command, check, options) };
+}
+
+/** `root` is resolved through links, and the host reports `cwd` as the session sees it. */
+async function atRoot(cwd: string, root: string): Promise<boolean> {
+  if (cwd === root) return true;
+  try {
+    return (await realpath(cwd)) === root;
+  } catch {
+    return false;
+  }
+}
+
+/** One of `line`'s commands is the check, in whatever form. */
+function runsCheck(line: string, check: string, options: MatchOptions): boolean {
+  return splitCommands(line).some((command) =>
+    isCheck(normalize(command).replace(REDIRECTS, ""), check, options.checkMatch)
+  );
+}
+
+function isCheck(command: string, check: string, checkMatch: string | undefined): boolean {
+  if (command === normalize(check)) return true;
+  if (checkMatch === undefined || UNSAFE.test(command)) return false;
+  return new RegExp(`^(?:${checkMatch})$`).test(command);
+}
+
+/** A newline ends a command, so it stays. */
+const normalize = (command: string) => command.trim().replace(/[ \t]+/g, " ");
+
+export type Ensured =
+  | { kind: "receipt"; receipt: Receipt }
+  /** No check resolves. */
+  | { kind: "unverified" }
+  /** `signal` aborted while the check ran, so nothing was recorded. */
+  | { kind: "aborted" };
+
+/**
+ * The receipt that verifies `tree`: a passing one, else a failing one, else OMH's own run of the
+ * check, recorded through `update`. `signal` and `update` are the verify effect's, so a recording
+ * queues behind the stop's dispatch instead of waiting on it.
+ */
+export type EnsureReceipt = (
+  state: QuestState,
+  tree: string,
+  effect: Pick<LongEffectContext, "signal" | "update">
+) => Promise<Ensured>;
+
+/**
+ * Built from the feature context, since the runner's pieces are built before the runner exists.
+ * Two calls for one session's tree at once share one run.
+ */
+export function createEnsureReceipt(ctx: FeatureContext): EnsureReceipt {
+  const running = new Map<string, Promise<Ensured>>();
+  return async (state, tree, effect) => {
+    const held = passing(state, tree) ?? state.receipts.findLast((r) => r.tree === tree);
+    if (held !== undefined) return { kind: "receipt", receipt: held };
+    const key = JSON.stringify([state.session, tree]);
+    let run = running.get(key);
+    if (run === undefined) {
+      run = runCheck(ctx, state.session, tree, effect).finally(() => running.delete(key));
+      running.set(key, run);
+    }
+    return run;
+  };
+}
+
+/**
+ * Runs the check once on `tree`. A timeout or a missing exit code fails. A run that fails names
+ * `tree`, the one it started on, even if it changed files, as a formatter does: the tree it left
+ * is still to be checked. One that passes names the tree it left, as an agent's run does.
+ */
+async function runCheck(
+  ctx: FeatureContext,
+  session: string,
+  tree: string,
+  { signal, update }: Pick<LongEffectContext, "signal" | "update">
+): Promise<Ensured> {
+  const check = await resolveCheck(ctx.root, ctx.config);
+  if (check === undefined) return { kind: "unverified" };
+  const options = { cwd: ctx.root, timeoutMs: ctx.config.checkTimeoutMs, signal };
+  const ran = await ctx.host.exec(check, options);
+  if (signal.aborted) return { kind: "aborted" };
+  const exit = ran.timedOut ? null : ran.exitCode;
+  const tail = tailOf(ran.output);
+  const receipt: Receipt = {
+    command: check,
+    exit,
+    tree,
+    tail,
+    ms: ran.ms,
+    at: ctx.now(),
+    by: "omh",
+  };
+  if (exit === 0) {
+    const left = await treeHash(ctx.root, { signal });
+    if (signal.aborted) return { kind: "aborted" };
+    // With no tree to name, the pass answers this call and is recorded for none.
+    if (left.kind === "failed") return { kind: "receipt", receipt };
+    receipt.tree = left.tree;
+  }
+  const quest = await record(update, receipt);
+  if (quest !== undefined) {
+    const { command, tree: named, ms, by } = receipt;
+    await row(ctx, session, quest, { command, exit, tree: named, ms, by, counted: true });
+  }
+  return { kind: "receipt", receipt };
+}
+
+/**
+ * Appends `receipt`, keeping the latest `QUEST_LIMITS.receipts`: an older tree is checked again,
+ * which costs a run, never a verdict. Resolves to the quest it went into, if there is one.
+ */
+async function record(
+  update: (fn: (s: QuestState) => QuestState) => Promise<void>,
+  receipt: Receipt
+): Promise<number | undefined> {
+  let quest: number | undefined;
+  await update((s) => {
+    quest = s.quest;
+    return { ...s, receipts: [...s.receipts, receipt].slice(-QUEST_LIMITS.receipts) };
+  });
+  return quest;
+}
+
+type RunFields<R> = R extends unknown ? Omit<R, "kind" | "ts" | "session" | "quest"> : never;
+
+async function row(
+  ctx: FeatureContext,
+  session: string,
+  quest: number,
+  fields: RunFields<Extract<TraceEntry, { kind: "receipt" }>>
+): Promise<void> {
+  await ctx.trace.append({ kind: "receipt", ts: ctx.now(), session, quest, ...fields });
+}
+
+/** Its end, where a check prints its summary, cut between characters. */
+const tailOf = (output: string) => [...output].slice(-QUEST_LIMITS.tailChars).join("");
+
+/** Durations as test runners print them: `1.52s`, `340 ms`, `00:01:52`. */
+const DURATIONS =
+  /\b\d+(?:\.\d+)?[ \t]?(?:ns|µs|us|ms|s|sec|m|min|h)\b|\b\d+(?::\d{2}){1,2}(?:\.\d+)?\b/g;
+const HEX_RUNS = /\b[0-9a-f]{7,}\b/gi;
+
+/**
+ * What stays the same between two runs that fail the same way: the output's last 20 lines, with
+ * durations, then hex runs such as hashes, then every other digit stripped, hashed. In that order,
+ * since stripping digits first would break the other two. The graph compares it to see progress.
+ */
+export function failureSignature(tail: string): string {
+  const stripped = tail.replace(DURATIONS, "").replace(HEX_RUNS, "").replace(/\d+/g, "");
+  const lines = stripped
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line !== "")
+    .slice(-20);
+  return createHash("sha256").update(lines.join("\n")).digest("hex").slice(0, 16);
+}

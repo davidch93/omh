@@ -39,7 +39,10 @@ export const ReceiptSchema = z.object({
   command: z.string().min(1),
   /** `null` when OMH's own run timed out or a signal ended it, which fails like a non-zero exit. */
   exit: z.number().int().nullable(),
-  /** Hashed after the run, so a check that fixes files records the fixed tree. */
+  /**
+   * Hashed after the run, so a check that fixes files records the fixed tree. OMH's own run that
+   * fails names the tree it started on instead, since the failure may be the fix it made.
+   */
   tree: Tree,
   tail: z.string().max(QUEST_LIMITS.tailChars),
   /** As the host timed the run. */

@@ -1,0 +1,104 @@
+// The project's check (#16): the `check` option, else the command its `AGENTS.md` gives under a
+// heading for it, else none, and the work is unverified.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Config } from "../config";
+
+/** A heading with one of these names, in any case and at any level, holds the check. */
+const HEADINGS: ReadonlySet<string> = new Set(["validation", "checks", "check", "testing"]);
+
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const INLINE_CODE = /`([^`]+)`/;
+
+/**
+ * Read at each call, so an edit to `AGENTS.md` counts from the next run. A file that is missing or
+ * cannot be read gives no check.
+ */
+export async function resolveCheck(
+  root: string,
+  config: Pick<Config, "check">
+): Promise<string | undefined> {
+  if (config.check !== undefined) return config.check;
+  let text: string;
+  try {
+    text = await readFile(join(root, "AGENTS.md"), "utf8");
+  } catch {
+    return undefined;
+  }
+  return checkIn(text);
+}
+
+type Block =
+  | { kind: "heading"; level: number; name: string }
+  | { kind: "fence"; lines: string[] }
+  | { kind: "line"; text: string };
+
+/**
+ * The first command of the first section, under a heading named for the check, that has one: its
+ * first fenced block's first command, or else its first inline code. A section runs to the next
+ * heading of the same level or higher, so a heading nested inside it adds to it.
+ */
+function checkIn(markdown: string): string | undefined {
+  const blocks = blocksOf(markdown);
+  for (const [at, block] of blocks.entries()) {
+    if (block.kind !== "heading" || !HEADINGS.has(block.name)) continue;
+    const end = blocks.findIndex(
+      (b, i) => i > at && b.kind === "heading" && b.level <= block.level
+    );
+    const command = commandIn(blocks.slice(at + 1, end === -1 ? undefined : end));
+    if (command !== undefined) return command;
+  }
+  return undefined;
+}
+
+function commandIn(section: readonly Block[]): string | undefined {
+  for (const block of section) {
+    const command = block.kind === "fence" ? firstCommand(block.lines) : undefined;
+    if (command !== undefined) return command;
+  }
+  for (const block of section) {
+    const code = block.kind === "line" ? INLINE_CODE.exec(block.text)?.[1]?.trim() : undefined;
+    if (code) return code;
+  }
+  return undefined;
+}
+
+/** Headings, fenced blocks and other lines. A fence left open runs to the end of the file. */
+function blocksOf(markdown: string): Block[] {
+  const blocks: Block[] = [];
+  let fence: { marker: string; lines: string[] } | undefined;
+  for (const line of markdown.split(/\r?\n/)) {
+    if (fence !== undefined) {
+      if (closes(line, fence.marker)) fence = undefined;
+      else fence.lines.push(line);
+      continue;
+    }
+    const marker = FENCE.exec(line)?.[1];
+    if (marker !== undefined) {
+      fence = { marker, lines: [] };
+      blocks.push({ kind: "fence", lines: fence.lines });
+      continue;
+    }
+    const heading = HEADING.exec(line);
+    const level = heading?.[1]?.length;
+    if (level === undefined) blocks.push({ kind: "line", text: line });
+    else blocks.push({ kind: "heading", level, name: (heading?.[2] ?? "").toLowerCase() });
+  }
+  return blocks;
+}
+
+/** A closing fence uses the opening one's character, at least as many times, and nothing after. */
+function closes(line: string, marker: string): boolean {
+  const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+  return closing !== undefined && closing[0] === marker[0] && closing.length >= marker.length;
+}
+
+/** The block's first line that runs something: blank lines and comments skipped, a `$ ` prompt cut. */
+function firstCommand(lines: readonly string[]): string | undefined {
+  for (const line of lines) {
+    const command = line.trim().replace(/^\$[ \t]+/, "");
+    if (command !== "" && !command.startsWith("#")) return command;
+  }
+  return undefined;
+}
