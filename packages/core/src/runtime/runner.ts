@@ -247,15 +247,17 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     const long = { ...ctx, update: (fn: (s: QuestState) => QuestState) => update(ctx.session, fn) };
     stalled.delete(ctx.session);
     await guarded(ctx, effect.kind, async () => {
-      const result = await (effect.kind === "verify"
-        ? options.effects.verify(effect, long)
-        : options.effects.diagnose(effect, long)
-      ).catch((failure: unknown) => {
+      let result: Join;
+      try {
+        result = await (effect.kind === "verify"
+          ? options.effects.verify(effect, long)
+          : options.effects.diagnose(effect, long));
+      } catch (failure) {
         // The quest waits at its node, and the user's next prompt takes it back (`prompt`). Not
         // the next stop: the `verifying` notice continues the run, so a stop would loop on a bug.
         if (!dropped(ctx.signal)) stalled.add(ctx.session);
         throw failure;
-      });
+      }
       if (dropped(ctx.signal)) return;
       await (await dispatch(ctx.session, { on: "joined", join: result }, ctx.signal)).settled;
     });
