@@ -336,19 +336,15 @@ test("once the signal aborts, every read fails", async () => {
 
 test("the top level is the work tree's root from any directory in it, resolved through links", async () => {
   await using repo = await gitRepo();
+  await using elsewhere = await tempDir();
   await mkdir(join(repo.path, "deep", "er"), { recursive: true });
   // The temp dir is a link on macOS (`/var` → `/private/var`), so this path is not the real one.
-  const viaLink = `${repo.path}-link`;
+  const viaLink = join(elsewhere.path, "via-link");
   await symlink(repo.path, viaLink);
 
-  try {
-    expect(await topLevel(join(viaLink, "deep", "er"))).toEqual({
-      kind: "ok",
-      dir: await realpath(repo.path),
-    });
-  } finally {
-    await rm(viaLink);
-  }
+  const top = await topLevel(join(viaLink, "deep", "er"));
+
+  expect(top).toEqual({ kind: "ok", dir: await realpath(repo.path) });
 });
 
 test("diffStat lists each changed file with its lines, and a binary file with none", async () => {

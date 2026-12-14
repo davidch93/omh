@@ -29,6 +29,6 @@ A file imports only from its own layer or a lower one. A new top-level module go
 
 ## Tests
 
-`@omh/core/testing` holds the shared helpers: `createFakeHost()`, `questState()`, `configOf()`, `stopFacts()`, `joinFacts()`, `tempDir()` and `gitRepo()`, whose `git()` commits with an author set and signing off. Drive a feature through the fake host and assert on its call log.
+`@omh/core/testing` holds the shared helpers: `createFakeHost()`, `questState()`, `configOf()`, `stopFacts()`, `joinFacts()`, `tempDir()` and `gitRepo()`, whose `git()` sets an author and turns commit signing off. Drive a feature through the fake host and assert on its call log.
 
 `bench/` holds benchmarks, named `*.bench.ts` so that `bun test` and CI skip them. `bun run bench` times the tree hash on a generated 10 K-file repo: run it after a change to `treeHash`.

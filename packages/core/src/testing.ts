@@ -59,7 +59,7 @@ export async function tempDir(): Promise<AsyncDisposable & { path: string }> {
 
 export interface GitRepo extends AsyncDisposable {
   path: string;
-  /** Runs git in the repo, with an author set and signing off, and returns its stdout. Throws on a non-zero exit. */
+  /** Runs git in the repo with an author set and commit signing off. Throws on a non-zero exit. */
   git: (...args: string[]) => Promise<string>;
 }
 
