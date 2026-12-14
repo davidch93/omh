@@ -6,13 +6,13 @@ Adds to the root `AGENTS.md`. Paths are under `src/`, and [architecture.md](../.
 
 A file imports only from its own layer or a lower one. A new top-level module goes in this table and in `LAYERS` in `test/architecture.ts`. _(tested)_
 
-| Layer          | Modules                                                                                                                       | May import                                                     |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Kernel         | `config.ts` (options and defaults), `graph/` (quest state, the edge table and `step`)                                         | the kernel and `zod`. Pure: no I/O, host, clock or randomness. |
-| Infrastructure | `host/` (the port), `proc.ts` (the one spawner), `paths.ts` (OMH's directory), `git.ts` (git reads), `trace.ts` (the trace)   | the kernel. `host/` imports only its own files and `zod`.      |
-| Runtime        | `runtime/`: `module.ts` (the `OmhModule` contract), `store.ts` (state on disk), the runner (#15)                              | kernel, infrastructure                                         |
-| Features       | `gate/`, `review/`, `verify/`, `context/`, `plan/`, `conductor.ts`, `scouts.ts`, `budget.ts`, `map.ts`, `report.ts` (#16–#31) | all of the above, and other features while no cycle forms      |
-| Composition    | `index.ts` (the public entry), `testing.ts` (`@omh/core/testing`), `plugin.ts` (`MODULES` and `start()`)                      | everything                                                     |
+| Layer          | Modules                                                                                                                                                                                                | May import                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| Kernel         | `config.ts` (options and defaults), `graph/` (quest state, the edge table and `step`)                                                                                                                  | the kernel and `zod`. Pure: no I/O, host, clock or randomness. |
+| Infrastructure | `host/` (the port), `proc.ts` (the one spawner), `paths.ts` (OMH's directory), `git.ts` (git reads), `trace.ts` (the trace)                                                                            | the kernel. `host/` imports only its own files and `zod`.      |
+| Runtime        | `runtime/`: `module.ts` (the `OmhModule` contract), `store.ts` (state on disk), `runner.ts` (the one writer of state), `hooks.ts` (the hooks that drive quests), `ask.ts` and `queue.ts` (its helpers) | kernel, infrastructure                                         |
+| Features       | `gate/`, `review/`, `verify/`, `context/`, `plan/`, `conductor.ts`, `scouts.ts`, `budget.ts`, `map.ts`, `report.ts` (#16–#31)                                                                          | all of the above, and other features while no cycle forms      |
+| Composition    | `index.ts` (the public entry), `testing.ts` (`@omh/core/testing`), `plugin.ts` (`MODULES`, `wire()` and `start()`)                                                                                     | everything                                                     |
 
 ## The port
 
@@ -21,7 +21,9 @@ A file imports only from its own layer or a lower one. A new top-level module go
 
 ## Features
 
-- A feature is one `OmhModule` in `MODULES`. It registers through `ctx.host` and dispatches events. It never sets the node (invariant 3).
+- A feature is one `OmhModule` in `MODULES`. It registers through `ctx.host` and dispatches events through `ctx.runner`. It never sets the node (invariant 3).
+- A piece the runner calls, such as the stop facts, an effect, a notice, a question or a `prepare` step, lives in its feature and is wired in `wire()` in `plugin.ts`. `RunnerParts` types every piece, so a missing one fails `tsc`.
+- Code the runner calls inside a dispatch (a `prepare` step, the facts, `pinPlan`, a notice) never awaits `ctx.runner` for the same session: it would wait behind itself. A long effect (`verify`, `diagnose`) runs outside the queue, and returns its join for the runner to dispatch.
 - A feature that relies on a host behaviour no host check covers adds one to `packages/opencode2/host-check/checks.ts`.
 - A feature that registers or transforms an agent maps its role to the agent id (`scouts.ts` puts the Scout on `explore`), and takes the display name and colour from `CAST`.
 - Each format's owner: the plan file `plan/parse.ts`, state `runtime/store.ts`, the trace `trace.ts`, options `config.ts`.
@@ -30,5 +32,7 @@ A file imports only from its own layer or a lower one. A new top-level module go
 ## Tests
 
 `@omh/core/testing` holds the shared helpers: `createFakeHost()`, `questState()`, `configOf()`, `stopFacts()`, `joinFacts()`, `tempDir()` and `gitRepo()`, whose `git()` sets an author and turns commit signing off. Drive a feature through the fake host and assert on its call log.
+
+`startOnFake()` starts OMH on the fake host in a new repo, with `stubParts()` unless a test passes its own pieces, and gives the module context and the trace's rows. `userPrompt()` and `conductorIdle()` build the Conductor's prompts and stops in session `s1`, each prompt with a new id, since the scoped host drops a repeat.
 
 `bench/` holds benchmarks, named `*.bench.ts` so that `bun test` and CI skip them. `bun run bench` times the tree hash on a generated 10 K-file repo: run it after a change to `treeHash`.
