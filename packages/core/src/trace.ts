@@ -5,7 +5,7 @@ import { createReadStream } from "node:fs";
 import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { QuestStateSchema, ReceiptSchema, ReviewSchema } from "./graph/quest";
+import { type QuestState, QuestStateSchema, ReceiptSchema, ReviewSchema } from "./graph/quest";
 import { type Effect, EventNameSchema, NodeSchema } from "./graph/types";
 
 /**
@@ -199,6 +199,49 @@ export type TraceRow = z.infer<typeof TraceRowSchema>;
 type Unversioned<R> = R extends unknown ? Omit<R, "v"> : never;
 /** A row as a writer gives it: `append` adds the version. */
 export type TraceEntry = Unversioned<TraceRow>;
+type DoneEntry = Extract<TraceEntry, { kind: "done" }>;
+type Totals = Pick<DoneEntry, keyof typeof totals>;
+
+/** The quest's totals so far, as every transition and `done` row carries them. */
+export function totalsOf({ budget, stats }: QuestState): Totals {
+  return {
+    tokens: budget.tokens,
+    usd: budget.usd,
+    tool_calls: stats.toolCalls,
+    edit_calls: stats.editCalls,
+    tool_ms: stats.toolMs,
+    steps: stats.steps,
+  };
+}
+
+/**
+ * The row of a quest that ends at `ts` with `outcome`. Its work ended then, or at its latest move
+ * into `ready` when a prompt closed it there, so the user's time away never counts.
+ */
+export function doneRow(state: QuestState, outcome: DoneEntry["outcome"], ts: number): DoneEntry {
+  const { startedAt, readyAt, firstEditAt, inputTokens } = state.stats;
+  const end = outcome === "ready" ? (readyAt ?? ts) : ts;
+  const row: DoneEntry = {
+    kind: "done",
+    ts,
+    session: state.session,
+    quest: state.quest,
+    outcome,
+    depth: state.depth,
+    wall_ms: Math.max(0, end - startedAt),
+    ...totalsOf(state),
+  };
+  if (firstEditAt !== undefined) row.first_edit_ms = Math.max(0, firstEditAt - startedAt);
+  const p90 = nearestRank(inputTokens, 0.9);
+  if (p90 !== undefined) row.input_tokens_p90 = p90;
+  return row;
+}
+
+/** The smallest value with at least `share` of them at or below it. */
+function nearestRank(values: readonly number[], share: number): number | undefined {
+  const sorted = values.toSorted((a, b) => a - b);
+  return sorted[Math.ceil(share * sorted.length) - 1];
+}
 
 export interface TraceFailed {
   kind: "failed";
