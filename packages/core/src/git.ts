@@ -12,14 +12,14 @@ const TIMEOUT_MS = 60_000;
 /**
  * What `git rev-parse --local-env-vars` lists, unset for every call, as `git submodule` does.
  * OpenCode may inherit them, from a git hook for one, and each points git at another repo, index or
- * config. An inherited `GIT_INDEX_FILE` would change the answer of `--git-path index`.
+ * config file. An inherited `GIT_INDEX_FILE` would change the answer of `--git-path index`. Like
+ * git, it keeps `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`: they carry the user's settings,
+ * such as the `safe.directory` that lets git read a repo mounted into a container.
  */
 const REPO_LOCAL_ENV: Record<string, undefined> = Object.fromEntries(
   [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "GIT_CONFIG",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_CONFIG_COUNT",
     "GIT_OBJECT_DIRECTORY",
     "GIT_DIR",
     "GIT_WORK_TREE",

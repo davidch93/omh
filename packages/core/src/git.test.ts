@@ -203,6 +203,22 @@ test("with a split index, reads the shared index and writes no new one", async (
   expect(await shared()).toEqual(before);
 });
 
+/**
+ * Runs `body` in a child that inherits `env`, the way OpenCode passes its environment on, and
+ * returns what it returns. `body` sees `cwd` and the modules' exports.
+ */
+async function inChild(cwd: string, env: Record<string, string>, body: string): Promise<unknown> {
+  const script = `
+    const { diffStat, treeHash } = await import(${JSON.stringify(join(import.meta.dir, "git.ts"))});
+    const { omhDir } = await import(${JSON.stringify(join(import.meta.dir, "paths.ts"))});
+    const cwd = ${JSON.stringify(cwd)};
+    process.stdout.write(JSON.stringify(await (async () => { ${body} })()));
+  `;
+  const child = await run([process.execPath, "-e", script], { cwd, timeoutMs: 30_000, env });
+  expect(child).toMatchObject({ exitCode: 0, stderr: "" });
+  return JSON.parse(child.stdout);
+}
+
 test("an inherited GIT_DIR and GIT_INDEX_FILE never point a read at another repo", async () => {
   await using repo = await gitRepo();
   await using other = await gitRepo();
@@ -219,29 +235,37 @@ test("an inherited GIT_DIR and GIT_INDEX_FILE never point a read at another repo
   };
   const otherStatus = await status(other);
   const otherIndex = await indexOf(other);
-  // A child, so the variables are inherited the way OpenCode would pass them on.
-  const script = `
-    const { diffStat, treeHash } = await import(${JSON.stringify(join(import.meta.dir, "git.ts"))});
-    const { omhDir } = await import(${JSON.stringify(join(import.meta.dir, "paths.ts"))});
-    const cwd = ${JSON.stringify(repo.path)};
-    const { tree } = await treeHash(cwd);
-    const stat = await diffStat(cwd, ${JSON.stringify(head)}, tree);
-    process.stdout.write(JSON.stringify({ tree, stat, dir: await omhDir(cwd) }));
-  `;
 
-  const child = await run([process.execPath, "-e", script], {
-    cwd: repo.path,
-    timeoutMs: 30_000,
-    env: {
-      GIT_DIR: join(other.path, ".git"),
-      GIT_INDEX_FILE: join(other.path, ".git", "index"),
-    },
-  });
+  const answer = await inChild(
+    repo.path,
+    { GIT_DIR: join(other.path, ".git"), GIT_INDEX_FILE: join(other.path, ".git", "index") },
+    `const { tree } = await treeHash(cwd);
+     return { tree, stat: await diffStat(cwd, ${JSON.stringify(head)}, tree), dir: await omhDir(cwd) };`
+  );
 
-  expect(child).toMatchObject({ exitCode: 0, stderr: "" });
-  expect(JSON.parse(child.stdout)).toEqual(expected);
+  expect(answer).toEqual(expected);
   expect(await indexOf(other)).toEqual(otherIndex);
   expect(await status(other)).toBe(otherStatus);
+});
+
+test("config the environment sets still applies, as git passes it on to a submodule", async () => {
+  await using repo = await gitRepo();
+  await using elsewhere = await tempDir();
+  await commit(repo, FIRST);
+  const excludes = join(elsewhere.path, "ignore");
+  await writeFile(excludes, "*.tmp\n");
+  await write(repo.path, { "scratch.tmp": "left out by the config\n" });
+  const head = ok(await headTree(repo.path));
+  const forms = [
+    { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.excludesFile", GIT_CONFIG_VALUE_0: excludes },
+    { GIT_CONFIG_PARAMETERS: `'core.excludesfile'='${excludes}'` },
+  ];
+
+  const hashes: unknown[] = [];
+  for (const env of forms) hashes.push(await inChild(repo.path, env, "return treeHash(cwd);"));
+
+  expect(await treeHash(repo.path)).not.toEqual(head);
+  expect(hashes).toEqual([head, head]);
 });
 
 test("before the first commit there is no head, and outside a repo git's reason comes back", async () => {
