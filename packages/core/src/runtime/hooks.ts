@@ -27,9 +27,12 @@ export async function registerHooks(deps: HookDeps): Promise<void> {
   });
   await host.onToolAfter(async (call, result) => {
     if (!byConductor(call)) return;
-    const at = now();
-    // Not awaited, so no tool call waits on a save. A failed one loses this call's count.
-    runner.update(call.session.id, (s) => counted(s, call, result, at)).catch(() => undefined);
+    const [session, at] = [call.session.id, now()];
+    // Not awaited, so no tool call waits on a save, and a failed one loses only this call's count.
+    // Both queue in call order, so an edit that starts the quest a prompt held at `ready` counts
+    // in that quest.
+    if (call.kind === "edit") runner.edit(session).catch(() => undefined);
+    runner.update(session, (s) => counted(s, call, result, at)).catch(() => undefined);
   });
 }
 

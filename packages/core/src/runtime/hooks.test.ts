@@ -13,6 +13,7 @@ import {
   stubParts,
   userPrompt,
 } from "../testing";
+import type { TraceRow } from "../trace";
 import type { RunnerParts } from "./runner";
 
 const s1 = { id: "s1" };
@@ -126,7 +127,100 @@ test("a prompt at done starts the next quest, keeps the receipts and clears the 
   expect(kinds).toEqual(["start", "transition", "done", "start"]);
 });
 
-test("a prompt at ready closes the quest as ready, its wall time ending at the move into ready", async () => {
+/** OMH with a quest that went green at `ready` on the repo's real tree, `green`. */
+async function atReady(now: () => number = () => 0): Promise<Started & { green: string }> {
+  const root = { path: "" };
+  const omh = await startOnFake({ now, parts: () => onRealTree(() => root.path) });
+  root.path = omh.repo.path;
+  await omh.driver.emitUserPrompt(userPrompt("Fix the typo"));
+  await writeFile(join(omh.repo.path, "a.ts"), "fixed\n");
+  await omh.driver.emitIdle(conductorIdle());
+  expect(await quest(omh)).toMatchObject({ node: "ready" });
+  return { ...omh, green: await treeOf(omh.repo.path) };
+}
+
+const summary = (row: TraceRow) =>
+  row.kind === "transition"
+    ? `${row.quest}: ${row.from} -${row.on}-> ${row.to}`
+    : `${row.quest}: ${row.kind}`;
+
+test("a prompt at ready is held, and a push then ships the quest it came in", async () => {
+  await using omh = await atReady(() => 5);
+  const { green } = omh;
+
+  await omh.driver.emitUserPrompt(userPrompt("Looks good, push it"));
+  expect(await quest(omh)).toMatchObject({
+    quest: 1,
+    node: "ready",
+    held: { ask: "Looks good, push it", tree: green, at: 5 },
+  });
+  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 900 });
+  await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: green });
+
+  const state = await quest(omh);
+  expect(state).toMatchObject({ quest: 1, node: "done", outcome: "shipped" });
+  expect(state?.held).toBeUndefined();
+  expect((await omh.rows()).map(summary)).toEqual([
+    "1: start",
+    "1: build -idle-> verify",
+    "1: verify -joined-> ready",
+    "1: ready -shipped-> done",
+    "1: done",
+  ]);
+});
+
+test("the first edit after a prompt held at ready closes the quest there, and starts the next from the prompt", async () => {
+  let now = 0;
+  await using omh = await atReady(() => now);
+  const { green } = omh;
+
+  now = 3_600_000;
+  await omh.driver.emitUserPrompt(userPrompt("Now add a footer"));
+  now = 3_660_000;
+  // A read before the first edit still counts in the quest at `ready`.
+  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 40 });
+  expect(await quest(omh)).toMatchObject({ quest: 1, node: "ready" });
+  now = 3_700_000;
+  await omh.driver.emitToolAfter(edit("c2"), { exitCode: null, output: "", ms: null });
+
+  expect(await quest(omh)).toMatchObject({
+    quest: 2,
+    ask: "Now add a footer",
+    node: "build",
+    startTree: green,
+    stats: { startedAt: 3_600_000, toolCalls: 1, editCalls: 1, firstEditAt: 3_700_000 },
+  });
+  expect((await omh.rows()).slice(-2)).toMatchObject([
+    { kind: "done", ts: 3_700_000, quest: 1, outcome: "ready", tool_calls: 1 },
+    { kind: "start", ts: 3_600_000, quest: 2, node: "build", tree: green },
+  ]);
+  expect(omh.driver.calls.filter((c) => c.method === "clearPinned").map((c) => c.args)).toEqual([
+    [s1, PIN.plan],
+    [s1, PIN.card],
+  ]);
+});
+
+test("a stop on a changed tree after a prompt held at ready starts the next quest, which verifies it", async () => {
+  await using omh = await atReady();
+  await omh.driver.emitUserPrompt(userPrompt("Regenerate the client"));
+  // Written by a shell command, so no edit call reports it.
+  await writeFile(join(omh.repo.path, "client.ts"), "generated\n");
+
+  await omh.driver.emitIdle(conductorIdle());
+
+  expect(await quest(omh)).toMatchObject({ quest: 2, ask: "Regenerate the client", node: "ready" });
+  expect((await omh.rows()).map(summary)).toEqual([
+    "1: start",
+    "1: build -idle-> verify",
+    "1: verify -joined-> ready",
+    "1: done",
+    "2: start",
+    "2: build -idle-> verify",
+    "2: verify -joined-> ready",
+  ]);
+});
+
+test("a quest closed at ready ends its wall time at its move into ready", async () => {
   let now = 1_000;
   const root = { path: "" };
   await using omh = await startOnFake({ now: () => now, parts: () => onRealTree(() => root.path) });
@@ -138,7 +232,7 @@ test("a prompt at ready closes the quest as ready, its wall time ending at the m
   expect(await quest(omh)).toMatchObject({ node: "ready", stats: { readyAt: 61_000 } });
 
   now = 3_600_000;
-  await omh.driver.emitUserPrompt(userPrompt("Next task"));
+  await omh.driver.emitUserPrompt(userPrompt("Plan the next part", { agent: AGENT.plan }));
 
   const rows = await omh.rows();
   expect(rows.find((row) => row.kind === "done")).toMatchObject({
@@ -147,8 +241,7 @@ test("a prompt at ready closes the quest as ready, its wall time ending at the m
     outcome: "ready",
     wall_ms: 60_000,
   });
-  expect(rows.at(-1)).toMatchObject({ kind: "start", quest: 2, ts: 3_600_000 });
-  expect(await quest(omh)).toMatchObject({ quest: 2, node: "build" });
+  expect(rows.at(-1)).toMatchObject({ kind: "start", quest: 2, node: "plan", ts: 3_600_000 });
 });
 
 test("a prompt to the plan agent outside plan closes the quest as replanned, and starts at plan", async () => {
