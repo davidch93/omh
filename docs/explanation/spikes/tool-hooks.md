@@ -8,7 +8,7 @@ This page records what spike #5 measured on OpenCode 2.5.1 on 2026-12-13, and wh
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | `execute.after` on the shell tool | It carries the exit code, the combined output and the run time. A timeout, a signal, an interrupt or a background run reports none, but a hook can raise the timeout.         | go, port change |
 | Call ids                          | One id runs from `execute.before` to `execute.after`, but it is the model provider's id, which can repeat in a session. The id and the message id together are unique.        | go, port change |
-| Pipes                             | `cmd 2>&1 \| tail -40` reports `tail`'s exit code, and nothing marks the pipe. A piped run never counts as a receipt.                                                         | no-go           |
+| Pipes                             | `cmd 2>&1 \| tail -40` reports `tail`'s exit code, and nothing marks the pipe. With `set -o pipefail` put before it, the pipe reports the command's own (#16).                | go, port change |
 | A throw in `execute.before`       | It fails only that call. The model reads the message verbatim and the session carries on.                                                                                     | go              |
 | Awaiting in `execute.before`      | The call waits, including for a question to the user. If the user interrupts meanwhile, the hook is never told.                                                               | go, port change |
 | Tool names                        | `shell`, plus `edit`, `write` and `patch` for edits. The working directory does not carry from one call to the next. An automation can run a shell command without the hooks. | go, gap (#23)   |
@@ -148,7 +148,7 @@ The shell is the user's login shell (`/bin/zsh` on this machine), with `pipefail
 | `false \| true; echo "status=$?"`               | 0, prints `status=0` |
 | `set -o pipefail; sh -c 'exit 3' \| tail -1`    | 3                    |
 
-The payload has no field for a pipe or for `pipefail`. Only the command text says so, and what a pipeline reports depends on the shell and its options. So a piped run never counts as a receipt, as #16's `matches` already decides.
+The payload has no field for a pipe or for `pipefail`. Only the command text says so, and what a pipeline reports depends on the shell and its options. So a piped run counts as a receipt only when OMH turned `pipefail` on for it: #16 added `ToolChange.pipefail`, which the adapter applies by putting `set -o pipefail; ` before the command under bash, zsh or ksh, and `ToolResult.pipefail`, which says it did. The host runs the user's `SHELL`, except fish and nu, which it replaces with its own default (`/bin/zsh` on macOS), so under those the adapter leaves the command alone. `bun run host-check` confirms the two agree. Which piped forms count is in `gate/receipts.ts` (#16).
 
 ## 4. A throw in `execute.before`
 
