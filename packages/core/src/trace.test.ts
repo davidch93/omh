@@ -1,0 +1,382 @@
+import { expect, test } from "bun:test";
+import { Buffer } from "node:buffer";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { run } from "./proc";
+import { tempDir } from "./testing";
+import { createTrace, TRACE_LIMITS, type TraceEntry, type TraceRow, TraceRowSchema } from "./trace";
+
+const at = { ts: 1_000, session: "s1", quest: 1 } as const;
+
+/** One entry of each kind and variant, so a round trip that drops a field fails. */
+const ENTRIES: TraceEntry[] = [
+  {
+    kind: "transition",
+    ...at,
+    from: "build",
+    on: "idle",
+    to: "verify",
+    note: "stops, tree changed",
+    depth: "standard",
+    tree: "t1",
+    tokens: 12_000,
+    usd: 0.02,
+  },
+  {
+    kind: "transition",
+    ...at,
+    ts: 2_000,
+    from: "verify",
+    on: "joined",
+    to: "build",
+    note: "red, rounds left, progress made",
+    depth: "standard",
+    tree: "t1",
+    failure: "9f2c",
+    tokens: 15_000,
+    usd: 0.03,
+  },
+  {
+    kind: "receipt",
+    ...at,
+    command: "bun run check",
+    exit: 0,
+    tree: "t1",
+    by: "agent",
+    ms: 812.5,
+    counted: true,
+  },
+  {
+    kind: "receipt",
+    ...at,
+    command: "bun run check | tail -40",
+    exit: 0,
+    tree: "t1",
+    by: "agent",
+    ms: 790,
+    counted: false,
+    reason: "form",
+  },
+  {
+    kind: "receipt",
+    ...at,
+    command: "bun run check",
+    exit: null,
+    tree: "t1",
+    by: "agent",
+    ms: 120_000,
+    counted: false,
+    reason: "no-exit",
+  },
+  {
+    kind: "ship",
+    ...at,
+    command: "git push",
+    tree: "t2",
+    verdict: "refused",
+    reason: "no passing check on t2",
+  },
+  { kind: "ship", ...at, command: "git push", verdict: "refused", reason: "git failed" },
+  {
+    kind: "review",
+    ...at,
+    mode: "review",
+    verdict: "fix",
+    blocking: 1,
+    minor: 2,
+    ms: 45_000,
+    model: "critic-model",
+  },
+  { kind: "review", ...at, mode: "diagnose", verdict: "error", blocking: 0, minor: 0, ms: 9 },
+  { kind: "budget", ...at, level: "warn", tokens: 1_600_000, usd: 16 },
+  {
+    kind: "done",
+    ...at,
+    outcome: "shipped",
+    depth: "standard",
+    wall_ms: 300_000,
+    tool_ms: 42_000,
+    steps: 30,
+    tool_calls: 55,
+    edit_calls: 4,
+    first_edit_ms: 60_000,
+    input_tokens_p90: 80_000,
+    detail: "closed by a stop on the tree it pushed",
+  },
+  {
+    kind: "done",
+    ...at,
+    outcome: "no-change",
+    depth: "direct",
+    wall_ms: 5_000,
+    tool_ms: 0,
+    steps: 1,
+    tool_calls: 0,
+    edit_calls: 0,
+  },
+];
+
+const versioned = (entry: TraceEntry) => ({ v: 1, ...entry }) as TraceRow;
+/** A receipt that counted, as a row. */
+const RECEIPT = versioned(ENTRIES[2] as TraceEntry);
+const fileOf = (dir: string) => join(dir, "events.jsonl");
+const linesOf = async (dir: string) => (await readFile(fileOf(dir), "utf8")).split("\n");
+const bytesOf = (text: string) => Buffer.byteLength(text);
+/** The bytes `text` takes in a JSON line, quotes left out. */
+const jsonBytes = (text: string) => bytesOf(JSON.stringify(text)) - 2;
+
+async function rowsOf(dir: string): Promise<TraceRow[]> {
+  const read = await createTrace(dir).read();
+  if (read.kind !== "ok") throw new Error(read.reason);
+  expect(read.skipped).toBe(0);
+  return read.rows;
+}
+
+test("every row kind reads back as written, with the version added", async () => {
+  await using dir = await tempDir();
+  const trace = createTrace(dir.path);
+
+  for (const entry of ENTRIES) expect(await trace.append(entry)).toEqual({ kind: "ok" });
+
+  expect(await trace.read()).toEqual({ kind: "ok", rows: ENTRIES.map(versioned), skipped: 0 });
+});
+
+test("a line is one JSON object, with the shared fields first and detail last", async () => {
+  await using dir = await tempDir();
+  const trace = createTrace(dir.path);
+  for (const entry of ENTRIES) await trace.append(entry);
+
+  expect(await readFile(fileOf(dir.path), "utf8")).toMatchInlineSnapshot(`
+    "{"v":1,"kind":"transition","ts":1000,"session":"s1","quest":1,"from":"build","on":"idle","to":"verify","note":"stops, tree changed","depth":"standard","tree":"t1","tokens":12000,"usd":0.02}
+    {"v":1,"kind":"transition","ts":2000,"session":"s1","quest":1,"from":"verify","on":"joined","to":"build","note":"red, rounds left, progress made","depth":"standard","tree":"t1","failure":"9f2c","tokens":15000,"usd":0.03}
+    {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":0,"tree":"t1","by":"agent","ms":812.5,"counted":true}
+    {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check | tail -40","exit":0,"tree":"t1","by":"agent","ms":790,"counted":false,"reason":"form"}
+    {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":null,"tree":"t1","by":"agent","ms":120000,"counted":false,"reason":"no-exit"}
+    {"v":1,"kind":"ship","ts":1000,"session":"s1","quest":1,"command":"git push","tree":"t2","verdict":"refused","reason":"no passing check on t2"}
+    {"v":1,"kind":"ship","ts":1000,"session":"s1","quest":1,"command":"git push","verdict":"refused","reason":"git failed"}
+    {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"fix","blocking":1,"minor":2,"ms":45000,"model":"critic-model"}
+    {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"diagnose","verdict":"error","blocking":0,"minor":0,"ms":9}
+    {"v":1,"kind":"budget","ts":1000,"session":"s1","quest":1,"level":"warn","tokens":1600000,"usd":16}
+    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"shipped","depth":"standard","wall_ms":300000,"tool_ms":42000,"steps":30,"tool_calls":55,"edit_calls":4,"first_edit_ms":60000,"input_tokens_p90":80000,"detail":"closed by a stop on the tree it pushed"}
+    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"no-change","depth":"direct","wall_ms":5000,"tool_ms":0,"steps":1,"tool_calls":0,"edit_calls":0}
+    "
+  `);
+});
+
+test.each([
+  ["a receipt that gave none, with no reason", { ...RECEIPT, counted: false }],
+  ["a receipt reason that is not one of the two", { ...RECEIPT, counted: false, reason: "piped" }],
+  ["a ship verdict that is not one of the four", { ...ENTRIES[5], v: 1, verdict: "blocked" }],
+  ["a node the graph does not have", { ...ENTRIES[0], v: 1, to: "review" }],
+  ["the old refusal row", { ...at, v: 1, kind: "refusal", command: "git push", reason: "no" }],
+  ["another version", { ...RECEIPT, v: 2 }],
+  ["a negative duration", { ...RECEIPT, ms: -1 }],
+  ["a quest that is not a whole number", { ...RECEIPT, quest: 1.5 }],
+  ["no session", { ...RECEIPT, session: "" }],
+])("the schema refuses %s", (_, row) => {
+  expect(TraceRowSchema.safeParse(row).success).toBe(false);
+});
+
+test("append throws on an entry that breaks the schema, a bug, and writes nothing", async () => {
+  await using dir = await tempDir();
+  const broken = { ...ENTRIES[9], usd: Number.NaN } as TraceEntry;
+
+  await expect(createTrace(dir.path).append(broken)).rejects.toThrow();
+
+  expect(await rowsOf(dir.path)).toEqual([]);
+});
+
+test("a detail past 1 KB is cut between code points, and marked", async () => {
+  await using dir = await tempDir();
+  const detail = "🦉".repeat(1_000);
+
+  await createTrace(dir.path).append({ ...RECEIPT, detail });
+
+  const [row] = await rowsOf(dir.path);
+  const kept = row?.detail ?? "";
+  expect(kept.endsWith("…")).toBe(true);
+  expect(kept.isWellFormed()).toBe(true);
+  expect(detail.startsWith(kept.slice(0, -1))).toBe(true);
+  expect(jsonBytes(kept)).toBeLessThanOrEqual(TRACE_LIMITS.detailBytes);
+  expect(jsonBytes(kept)).toBeGreaterThan(TRACE_LIMITS.detailBytes - jsonBytes("🦉"));
+});
+
+test("a cut counts the bytes JSON writes, escapes included", async () => {
+  await using dir = await tempDir();
+
+  await createTrace(dir.path).append({ ...RECEIPT, detail: "\n".repeat(1_000) });
+
+  // Each newline takes 2 bytes as `\n`, and the mark 3: 510 × 2 + 3 = 1,023.
+  expect((await rowsOf(dir.path))[0]?.detail).toBe(`${"\n".repeat(510)}…`);
+});
+
+test("a line of exactly 4 KB is kept whole, and one byte more is cut", async () => {
+  await using dir = await tempDir();
+  const trace = createTrace(dir.path);
+  const ship = { kind: "ship", ...at, verdict: "refused" } as const;
+  const room =
+    TRACE_LIMITS.rowBytes - bytesOf(`${JSON.stringify({ v: 1, ...ship, command: "" })}\n`);
+  const command = "x".repeat(room);
+
+  await trace.append({ ...ship, command });
+  await trace.append({ ...ship, command: `${command}y` });
+
+  const [whole, cutShort] = await linesOf(dir.path);
+  expect(bytesOf(`${whole}\n`)).toBe(TRACE_LIMITS.rowBytes);
+  expect(bytesOf(`${cutShort}\n`)).toBeLessThanOrEqual(TRACE_LIMITS.rowBytes);
+  const [first, second] = await rowsOf(dir.path);
+  expect(first).toMatchObject({ command });
+  expect(second).toMatchObject({ command: `${"x".repeat(room - 3)}…` });
+});
+
+test("past 4 KB, the detail is cut first, then a ship's reason, then its command", async () => {
+  await using dir = await tempDir();
+  const trace = createTrace(dir.path);
+  const command = `gh pr create --body "${"c".repeat(3_000)}"`;
+  const ship = { kind: "ship", ...at, verdict: "refused", command } as const;
+
+  await trace.append({ ...ship, reason: "r".repeat(2_000), detail: "d".repeat(1_000) });
+  await trace.append({ ...ship, reason: "r".repeat(5_000) });
+  await trace.append({ ...ship, command: command.repeat(2) });
+
+  for (const line of (await linesOf(dir.path)).slice(0, -1)) {
+    expect(bytesOf(`${line}\n`)).toBeLessThanOrEqual(TRACE_LIMITS.rowBytes);
+  }
+  const [detailGone, reasonCut, commandCut] = await rowsOf(dir.path);
+  expect(detailGone).toMatchObject({ detail: "…", command });
+  expect(detailGone).toMatchObject({ reason: expect.stringMatching(/^r{900,1100}…$/) });
+  expect(reasonCut).toMatchObject({ command, reason: expect.stringMatching(/^r+…$/) });
+  expect(commandCut).toMatchObject({ command: expect.stringMatching(/^gh pr create .+…$/) });
+});
+
+test("a row that passes 4 KB with its text cut is a failure, and nothing is written", async () => {
+  await using dir = await tempDir();
+
+  const written = await createTrace(dir.path).append({ ...RECEIPT, session: "s".repeat(5_000) });
+
+  expect(written).toMatchObject({ kind: "failed", reason: expect.stringContaining("4096") });
+  expect(await rowsOf(dir.path)).toEqual([]);
+});
+
+test("two processes appending 1,000 rows each at once give 2,000 whole lines", async () => {
+  await using dir = await tempDir();
+  const writer = (session: string) => `
+    const { createTrace } = await import(${JSON.stringify(join(import.meta.dir, "trace.ts"))});
+    const trace = createTrace(${JSON.stringify(dir.path)});
+    for (let quest = 1; quest <= 1000; quest++) {
+      const written = await trace.append({
+        kind: "ship", ts: quest, session: "${session}", quest, verdict: "refused",
+        command: "git push", reason: "${session}".repeat(5000),
+      });
+      if (written.kind !== "ok") throw new Error(written.reason);
+    }
+  `;
+  const spawn = (session: string) =>
+    run([process.execPath, "-e", writer(session)], { cwd: dir.path, timeoutMs: 60_000 });
+
+  const children = await Promise.all([spawn("a"), spawn("b")]);
+
+  for (const child of children) expect(child).toMatchObject({ exitCode: 0, stderr: "" });
+  const lines = (await linesOf(dir.path)).slice(0, -1);
+  expect(lines).toHaveLength(2_000);
+  for (const line of lines) expect(bytesOf(`${line}\n`)).toBeLessThanOrEqual(TRACE_LIMITS.rowBytes);
+  const rows = await rowsOf(dir.path);
+  const quests = (session: string) => rows.filter((r) => r.session === session).map((r) => r.quest);
+  const all = Array.from({ length: 1_000 }, (_, i) => i + 1);
+  expect(quests("a")).toEqual(all);
+  expect(quests("b")).toEqual(all);
+});
+
+test("read keeps the rows of a session, a quest or a time, in file order", async () => {
+  await using dir = await tempDir();
+  const trace = createTrace(dir.path);
+  const budget = (session: string, quest: number, ts: number): TraceEntry => ({
+    kind: "budget",
+    ts,
+    session,
+    quest,
+    level: "warn",
+    tokens: ts,
+    usd: 1,
+  });
+  const entries = [
+    budget("s1", 1, 10),
+    budget("s2", 1, 20),
+    budget("s1", 2, 30),
+    budget("s1", 1, 40),
+  ];
+  for (const entry of entries) await trace.append(entry);
+  const tokens = async (filter: Parameters<typeof trace.read>[0]) => {
+    const read = await trace.read(filter);
+    return read.kind === "ok" ? read.rows.map((r) => (r.kind === "budget" ? r.tokens : 0)) : [];
+  };
+
+  expect(await tokens({})).toEqual([10, 20, 30, 40]);
+  expect(await tokens({ session: "s1" })).toEqual([10, 30, 40]);
+  expect(await tokens({ session: "s1", quest: 1 })).toEqual([10, 40]);
+  expect(await tokens({ since: 30 })).toEqual([30, 40]);
+  expect(await tokens({ session: "s1", quest: 1, since: 11 })).toEqual([40]);
+});
+
+test("read skips each line that is no row and counts it, whatever the filter", async () => {
+  await using dir = await tempDir();
+  const row = (session: string) => JSON.stringify({ ...RECEIPT, session });
+  const lines = [
+    row("s1"),
+    "not json",
+    row("s1").slice(0, 40),
+    JSON.stringify({ ...RECEIPT, v: 2 }),
+    JSON.stringify({ ...RECEIPT, kind: "refusal" }),
+    "",
+    row("s2"),
+  ];
+  await writeFile(fileOf(dir.path), `${lines.join("\n")}\n`);
+
+  const read = await createTrace(dir.path).read({ session: "s1" });
+
+  expect(read).toEqual({ kind: "ok", rows: [RECEIPT], skipped: 5 });
+});
+
+test("a last line with no newline is still being written: neither a row nor skipped", async () => {
+  await using dir = await tempDir();
+  const line = JSON.stringify(RECEIPT);
+  await writeFile(fileOf(dir.path), `${line}\n${line}`);
+
+  expect(await createTrace(dir.path).read()).toEqual({ kind: "ok", rows: [RECEIPT], skipped: 0 });
+});
+
+test("rows read back whole across chunks, a character split between two included", async () => {
+  await using dir = await tempDir();
+  const trace = createTrace(dir.path);
+  // 300 rows of about 900 bytes pass several 64 KB chunks at odd offsets inside an owl.
+  const entries = Array.from({ length: 300 }, (_, i) => ({
+    ...RECEIPT,
+    quest: i + 1,
+    detail: `${"x".repeat(i % 7)}${"🦉".repeat(220)}`,
+  }));
+  for (const entry of entries) await trace.append(entry);
+
+  expect(await rowsOf(dir.path)).toEqual(entries);
+});
+
+test("with no file yet, read gives no rows and the first append creates the directory", async () => {
+  await using dir = await tempDir();
+  const trace = createTrace(join(dir.path, "omh", "nested"));
+
+  expect(await trace.read()).toEqual({ kind: "ok", rows: [], skipped: 0 });
+  expect(await trace.append(RECEIPT)).toEqual({ kind: "ok" });
+  expect(await trace.read()).toEqual({ kind: "ok", rows: [RECEIPT], skipped: 0 });
+});
+
+test("a write or a read that fails is a value, not a throw", async () => {
+  await using dir = await tempDir();
+  const notADir = join(dir.path, "file");
+  await writeFile(notADir, "");
+  const trace = createTrace(notADir);
+
+  expect(await trace.append(RECEIPT)).toMatchObject({ kind: "failed", reason: expect.any(String) });
+  expect(await trace.read()).toMatchObject({ kind: "failed", reason: expect.any(String) });
+
+  await mkdir(fileOf(dir.path));
+  expect(await createTrace(dir.path).read()).toMatchObject({ kind: "failed" });
+});
