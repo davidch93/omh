@@ -81,7 +81,7 @@ const SCENARIOS: Scenario[] = [
     moves: [
       { ...stopTo("verify"), effects: [notice("verifying"), { kind: "verify", critic: false }] },
       { ...joinTo("ready"), state: { readyTree: "t1", depth: "direct" } },
-      { event: { on: "shipped" }, to: "done", state: { outcome: "shipped" } },
+      { event: { on: "shipped", tree: "t1" }, to: "done", state: { outcome: "shipped" } },
     ],
   },
   {
@@ -95,6 +95,21 @@ const SCENARIOS: Scenario[] = [
       { ...red("build", "f1"), state: { attempts: { fix: 1, lastFailure: "f1" } } },
       stopTo("verify", { tree: "t2", needsReview: true, reviewCovers: true }),
       { ...joinTo("ready", { tree: "t2" }), state: { readyTree: "t2", attempts: { fix: 0 } } },
+    ],
+  },
+  {
+    name: "Pushed before the stop: the stop on that tree ends the quest, with no verify",
+    moves: [
+      { event: { on: "shipped", tree: "t1" }, to: "build", state: { shippedTree: "t1" } },
+      { ...stopTo("done"), state: { outcome: "shipped" }, effects: [] },
+    ],
+  },
+  {
+    name: "Pushed, then edited: the stop verifies the new tree as usual",
+    moves: [
+      { event: { on: "shipped", tree: "t1" }, to: "build" },
+      stopTo("verify", { tree: "t2" }),
+      { ...joinTo("ready", { tree: "t2" }), state: { readyTree: "t2", shippedTree: "t1" } },
     ],
   },
   {
@@ -357,7 +372,7 @@ describe("step", () => {
 
   test.each([
     { node: "build", event: idle({ changed: false }), outcome: "no-change" },
-    { node: "ready", event: { on: "shipped" }, outcome: "shipped" },
+    { node: "ready", event: { on: "shipped", tree: "t1" }, outcome: "shipped" },
     { node: "ask", event: { on: "answered", answer: "stop" }, outcome: "abandoned" },
   ] as const)("$node → done sets the outcome $outcome", ({ node, event, outcome }) => {
     const { state } = step(at(node), event, cfg);

@@ -69,6 +69,7 @@ const FULL = questState({
   },
   stats: { startedAt: 1, toolCalls: 40, editCalls: 6, firstEditAt: 2, inputTokens: [41_000] },
   question: "escalation",
+  shippedTree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
 });
 
 /** `state` with the value at `path` replaced. */

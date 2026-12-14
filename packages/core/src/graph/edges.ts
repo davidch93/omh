@@ -25,6 +25,16 @@ export const EDGES: readonly Edge[] = [
     note: "you switch to the Conductor = approved",
   },
   budgetSpent("build"),
+  // The ship guard passed this very tree (#19). Verifying it again would cost a turn of the
+  // Conductor, and its notice would ask it to push what it has pushed.
+  {
+    from: "build",
+    on: "idle",
+    to: "done",
+    when: (s, { stop }, cfg) => stop.tree === s.shippedTree && !pending(stop) && planDone(s, cfg),
+    outcome: "shipped",
+    note: "stops on the tree it pushed",
+  },
   {
     from: "build",
     on: "idle",
