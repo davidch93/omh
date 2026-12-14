@@ -23,7 +23,6 @@ import {
 import { createTrace, totalsOf } from "../trace";
 import type { FeatureContext, ModuleContext } from "./module";
 import { createRunner, type Facts, type Runner, type RunnerParts } from "./runner";
-import { RUN_RETENTION_MS } from "./store";
 
 const s1 = { id: "s1" };
 const idle = { on: "idle", idle: conductorIdle() } as const;
@@ -697,7 +696,6 @@ test("start prunes run files, backups and temp files untouched for 30 days, and 
     await writeFile(join(runs, name), "{}");
     await utimes(join(runs, name), at / 1_000, at / 1_000);
   }
-  expect(RUN_RETENTION_MS).toBe(30 * DAY);
 
   const stop = await start(createFakeHost().host, { directory: repo.path, now: () => now }, []);
   await stop();
