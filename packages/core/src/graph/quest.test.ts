@@ -67,7 +67,16 @@ const FULL = questState({
       "critic-1": { input: 20_000, cacheRead: 0, output: 1_500, usd: 0.1 },
     },
   },
-  stats: { startedAt: 1, toolCalls: 40, editCalls: 6, firstEditAt: 2, inputTokens: [41_000] },
+  stats: {
+    startedAt: 1,
+    toolCalls: 40,
+    editCalls: 6,
+    firstEditAt: 2,
+    toolMs: 95_000,
+    steps: 31,
+    readyAt: 900_000,
+    inputTokens: [41_000],
+  },
   question: "escalation",
   shippedTree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
 });
@@ -101,6 +110,8 @@ describe("QuestStateSchema", () => {
     ["budget", "extended"],
     ["budget", "seen", "s1", "input"],
     ["stats", "toolCalls"],
+    ["stats", "toolMs"],
+    ["stats", "steps"],
     ["stats", "inputTokens", 0],
     ["receipts", 0, "ms"],
     ["reviews", 0, "defects", 0, "line"],
@@ -157,7 +168,14 @@ describe("firstQuest", () => {
       node: "plan",
       depth: "direct",
       startTree: "t9",
-      stats: { startedAt: 5_000, toolCalls: 0, editCalls: 0, inputTokens: [] },
+      stats: {
+        startedAt: 5_000,
+        toolCalls: 0,
+        editCalls: 0,
+        toolMs: 0,
+        steps: 0,
+        inputTokens: [],
+      },
     });
     expect(QuestStateSchema.parse(state)).toEqual(state);
   });
