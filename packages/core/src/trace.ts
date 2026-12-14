@@ -67,7 +67,7 @@ const totals = {
 };
 
 /**
- * A quest's first prompt, at `stats.startedAt`. A quest that no later prompt closes, such as one
+ * A quest's first prompt, at `stats.startedAt`. A quest that nothing later closes, such as one
  * left at `ready` when the user opens a new session, writes no `done` row. This row and its last
  * transition still give its wall clock and totals, so a report counts more than the closed quests.
  */
@@ -173,7 +173,7 @@ const DoneRowSchema = rowOf("done", {
   depth: QuestStateSchema.shape.depth,
   /**
    * From the quest's start to the end of its work: the move into `done`, or the move into `ready`
-   * when a later prompt closed the quest there, so the user's time away never counts.
+   * when the quest was closed there, so the user's time away never counts.
    */
   wall_ms: Ms,
   /** At the close, which may be after the last transition. */
@@ -216,7 +216,7 @@ export function totalsOf({ budget, stats }: QuestState): Totals {
 
 /**
  * The row of a quest that ends at `ts` with `outcome`. Its work ended then, or at its latest move
- * into `ready` when a prompt closed it there, so the user's time away never counts.
+ * into `ready` when it was closed there, so the user's time away never counts.
  */
 export function doneRow(state: QuestState, outcome: DoneEntry["outcome"], ts: number): DoneEntry {
   const { startedAt, readyAt, firstEditAt, inputTokens } = state.stats;
