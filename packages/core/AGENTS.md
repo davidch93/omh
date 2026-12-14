@@ -6,13 +6,13 @@ Adds to the root `AGENTS.md`. Paths are under `src/`, and [architecture.md](../.
 
 A file imports only from its own layer or a lower one. A new top-level module goes in this table and in `LAYERS` in `test/architecture.ts`. _(tested)_
 
-| Layer          | Modules                                                                                                                          | May import                                                     |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Kernel         | `config.ts` (options and defaults), `graph/` (quest state, the edge table and `step`)                                            | the kernel and `zod`. Pure: no I/O, host, clock or randomness. |
-| Infrastructure | `host/` (the port), `proc.ts` (the one spawner), `paths.ts` (OMH's directory), `git.ts` (git reads), `trace.ts` (the trace, #14) | the kernel. `host/` imports only its own files and `zod`.      |
-| Runtime        | `runtime/`: `module.ts` (the `OmhModule` contract), `store.ts` (state on disk), the runner (#15)                                 | kernel, infrastructure                                         |
-| Features       | `gate/`, `review/`, `verify/`, `context/`, `plan/`, `conductor.ts`, `scouts.ts`, `budget.ts`, `map.ts`, `report.ts` (#16–#31)    | all of the above, and other features while no cycle forms      |
-| Composition    | `index.ts` (the public entry), `testing.ts` (`@omh/core/testing`), `plugin.ts` (`MODULES` and `start()`)                         | everything                                                     |
+| Layer          | Modules                                                                                                                       | May import                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Kernel         | `config.ts` (options and defaults), `graph/` (quest state, the edge table and `step`)                                         | the kernel and `zod`. Pure: no I/O, host, clock or randomness. |
+| Infrastructure | `host/` (the port), `proc.ts` (the one spawner), `paths.ts` (OMH's directory), `git.ts` (git reads), `trace.ts` (the trace)   | the kernel. `host/` imports only its own files and `zod`.      |
+| Runtime        | `runtime/`: `module.ts` (the `OmhModule` contract), `store.ts` (state on disk), the runner (#15)                              | kernel, infrastructure                                         |
+| Features       | `gate/`, `review/`, `verify/`, `context/`, `plan/`, `conductor.ts`, `scouts.ts`, `budget.ts`, `map.ts`, `report.ts` (#16–#31) | all of the above, and other features while no cycle forms      |
+| Composition    | `index.ts` (the public entry), `testing.ts` (`@omh/core/testing`), `plugin.ts` (`MODULES` and `start()`)                      | everything                                                     |
 
 ## The port
 

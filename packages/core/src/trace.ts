@@ -1,0 +1,304 @@
+// The trace: `<dir>/events.jsonl`, one JSON row per line, append-only. `/map`, the metrics report
+// and the bench read it, and this module is the only reader and writer of its format.
+import { Buffer } from "node:buffer";
+import { createReadStream } from "node:fs";
+import { appendFile, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+import { QuestStateSchema, ReceiptSchema, ReviewSchema } from "./graph/quest";
+import { EventNameSchema, NodeSchema } from "./graph/types";
+
+/**
+ * Bump it for a change an older reader would misread, such as a renamed field. A new optional field
+ * needs none: a reader drops a key it does not know. A reader skips a row of another version.
+ */
+export const TRACE_VERSION = 1;
+
+/** In UTF-8 bytes, as JSON writes them, so an escaped character counts its whole escape. */
+export const TRACE_LIMITS = {
+  /**
+   * A line, its newline included. One append writes each row whole, so concurrent sessions never
+   * interleave a line, and the cap keeps that append small on any file system.
+   */
+  rowBytes: 4_096,
+  detailBytes: 1_024,
+} as const;
+
+/** Cut text ends with it. */
+const MARK = "…";
+
+const Count = z.number().int().nonnegative();
+const Ms = z.number().nonnegative();
+const Usd = z.number().nonnegative();
+const Text = z.string().min(1);
+
+/** The fields every row has, then its own, then `detail`, in the order a line shows them. */
+function rowOf<K extends string, S extends z.ZodRawShape>(kind: K, shape: S) {
+  return z.object({
+    v: z.literal(TRACE_VERSION),
+    kind: z.literal(kind),
+    /** Epoch ms, from the writer's clock. */
+    ts: Count,
+    session: Text,
+    quest: z.number().int().positive(),
+    ...shape,
+    /** For a person reading the trace. */
+    detail: z.string().optional(),
+  });
+}
+
+const TransitionRowSchema = rowOf("transition", {
+  from: NodeSchema,
+  on: EventNameSchema,
+  to: NodeSchema,
+  /**
+   * The label of the edge `step` took, unique within its `from` and `on`. The four name the edge
+   * even after the table changes, which an index into `EDGES` would not.
+   */
+  note: Text,
+  /** After the transition. */
+  depth: QuestStateSchema.shape.depth,
+  /** The tree the event carries: the stop's, the join's or the pushed one. */
+  tree: Text.optional(),
+  /** On `joined`, the join's failure when it has one, so a reader can count a streak's repeats. */
+  failure: Text.optional(),
+  /** The quest's totals so far. A reader diffs consecutive rows for what a node spent. */
+  tokens: Count,
+  usd: Usd,
+});
+
+const receiptFields = {
+  command: Text,
+  exit: ReceiptSchema.shape.exit,
+  /** Hashed after the run. */
+  tree: Text,
+  by: ReceiptSchema.shape.by,
+  /** As the host timed the run. */
+  ms: Ms,
+};
+
+/** Every run of the check. One that gave no receipt says why, so a reader sees OMH run it again. */
+const ReceiptRowSchema = z.discriminatedUnion("counted", [
+  rowOf("receipt", { ...receiptFields, counted: z.literal(true) }),
+  rowOf("receipt", {
+    ...receiptFields,
+    counted: z.literal(false),
+    /** `form`: a form `matches` rejects, such as a pipe without `pipefail`. `no-exit`: no exit code. */
+    reason: z.enum(["form", "no-exit"]),
+  }),
+]);
+
+/** One per push or PR command the ship guard saw. */
+const ShipRowSchema = rowOf("ship", {
+  command: Text,
+  /** The tree of the commit pushed. Absent when git could not read it, which refuses the push. */
+  tree: Text.optional(),
+  /** `confirmed` and `declined` are the user's answer when the guard asked. */
+  verdict: z.enum(["ok", "refused", "confirmed", "declined"]),
+  /** Why the guard refused or asked. */
+  reason: Text.optional(),
+});
+
+const ReviewRowSchema = rowOf("review", {
+  mode: z.enum(["review", "diagnose"]),
+  /** In diagnose mode, `ship` is a diagnosis returned, as the join says. */
+  verdict: ReviewSchema.shape.verdict,
+  blocking: Count,
+  minor: Count,
+  ms: Ms,
+  /** `critic.model`. Absent when it is unset and the host picked the model. */
+  model: Text.optional(),
+});
+
+const BudgetRowSchema = rowOf("budget", {
+  level: z.enum(["warn", "stop"]),
+  /** The quest's totals, as the budget counts them. */
+  tokens: Count,
+  usd: Usd,
+});
+
+/** The quest's end, from `state.stats`. */
+const DoneRowSchema = rowOf("done", {
+  outcome: QuestStateSchema.shape.outcome.unwrap(),
+  depth: QuestStateSchema.shape.depth,
+  /**
+   * From the quest's start to the end of its work: the move into `done`, or the move into `ready`
+   * when a later prompt closed the quest there, so the user's time away never counts.
+   */
+  wall_ms: Ms,
+  /** The Conductor's tool calls, as the host timed them. */
+  tool_ms: Ms,
+  /** The Conductor's model requests. */
+  steps: Count,
+  tool_calls: Count,
+  edit_calls: Count,
+  /** Absent when the quest made no edit. */
+  first_edit_ms: Ms.optional(),
+  /** The context size of the Conductor's requests. Absent when none reported one. */
+  input_tokens_p90: Count.optional(),
+});
+
+export const TraceRowSchema = z.discriminatedUnion("kind", [
+  TransitionRowSchema,
+  ReceiptRowSchema,
+  ShipRowSchema,
+  ReviewRowSchema,
+  BudgetRowSchema,
+  DoneRowSchema,
+]);
+export type TraceRow = z.infer<typeof TraceRowSchema>;
+
+type Unversioned<R> = R extends unknown ? Omit<R, "v"> : never;
+/** A row as a writer gives it: `append` adds the version. */
+export type TraceEntry = Unversioned<TraceRow>;
+
+export interface TraceFailed {
+  kind: "failed";
+  reason: string;
+}
+
+/** A quest's number counts within its session, so `quest` needs `session`. */
+export type TraceFilter = {
+  /** Epoch ms: rows written at or after it. */
+  since?: number;
+} & ({ session?: string; quest?: never } | { session: string; quest: number });
+
+export interface Trace {
+  /**
+   * Writes `entry` as one line, creating the directory if need be. Text past a cap is cut, never
+   * refused: `detail` to `detailBytes`, then, while the line passes `rowBytes`, the `detail`, a
+   * ship's `reason` and the `command`, in that order. A failed write is a value, so no caller's
+   * control flow, such as the ship guard's refusal, depends on the trace. Throws on an entry that
+   * breaks the schema: a bug.
+   */
+  append(entry: TraceEntry): Promise<{ kind: "ok" } | TraceFailed>;
+  /**
+   * The rows that match, in file order, read a chunk at a time. `skipped` counts each line that is
+   * no row, whatever the filter. A last line with no newline is still being written, or a crash cut
+   * it short: it is neither a row nor skipped. A missing file has no rows.
+   */
+  read(
+    filter?: TraceFilter
+  ): Promise<{ kind: "ok"; rows: TraceRow[]; skipped: number } | TraceFailed>;
+}
+
+export function createTrace(dir: string): Trace {
+  const file = join(dir, "events.jsonl");
+  return {
+    append: async (entry) => {
+      const row = fit(TraceRowSchema.parse({ ...entry, v: TRACE_VERSION }));
+      const bytes = lineBytes(row);
+      if (bytes > TRACE_LIMITS.rowBytes) {
+        const reason = `a ${row.kind} row takes ${bytes} bytes with its text cut, past ${TRACE_LIMITS.rowBytes}`;
+        return { kind: "failed", reason };
+      }
+      try {
+        await write(dir, file, `${JSON.stringify(row)}\n`);
+        return { kind: "ok" };
+      } catch (failure) {
+        return { kind: "failed", reason: messageOf(failure) };
+      }
+    },
+    read: async (filter = {}) => {
+      const rows: TraceRow[] = [];
+      let skipped = 0;
+      try {
+        for await (const line of linesOf(file)) {
+          const row = parseRow(line);
+          if (row === undefined) skipped++;
+          else if (matches(row, filter)) rows.push(row);
+        }
+      } catch (failure) {
+        return { kind: "failed", reason: messageOf(failure) };
+      }
+      return { kind: "ok", rows, skipped };
+    },
+  };
+}
+
+async function write(dir: string, file: string, line: string): Promise<void> {
+  try {
+    await appendFile(file, line);
+  } catch (failure) {
+    if (!isMissing(failure)) throw failure;
+    await mkdir(dir, { recursive: true });
+    await appendFile(file, line);
+  }
+}
+
+/** Cuts the row's text to the caps, at a code point. */
+function fit(row: TraceRow): TraceRow {
+  let out: TraceRow =
+    row.detail === undefined ? row : { ...row, detail: cut(row.detail, TRACE_LIMITS.detailBytes) };
+  if (out.detail !== undefined) out = { ...out, detail: trim(out.detail, out) };
+  if (out.kind === "ship" && out.reason !== undefined) {
+    out = { ...out, reason: trim(out.reason, out) };
+  }
+  if (out.kind === "ship" || out.kind === "receipt") {
+    out = { ...out, command: trim(out.command, out) };
+  }
+  return out;
+}
+
+/** `text`, a field of `row`, cut by as much as the row's line passes its cap. */
+function trim(text: string, row: TraceRow): string {
+  const over = lineBytes(row) - TRACE_LIMITS.rowBytes;
+  return over > 0 ? cut(text, jsonBytes(text) - over) : text;
+}
+
+/** The longest start of `text` that fits `maxBytes` with the mark after it. */
+function cut(text: string, maxBytes: number): string {
+  if (jsonBytes(text) <= maxBytes) return text;
+  let bytes = jsonBytes(MARK);
+  let end = 0;
+  // Each code unit takes at least a byte, so no more than `maxBytes` of them fit.
+  for (const char of text.slice(0, Math.max(0, maxBytes))) {
+    bytes += jsonBytes(char);
+    if (bytes > maxBytes) break;
+    end += char.length;
+  }
+  return `${text.slice(0, end)}${MARK}`;
+}
+
+/** Quotes left out. */
+const jsonBytes = (text: string) => Buffer.byteLength(JSON.stringify(text)) - 2;
+const lineBytes = (row: TraceRow) => Buffer.byteLength(JSON.stringify(row)) + 1;
+
+/** The file's lines that end in a newline, a chunk at a time. A missing file has none. */
+async function* linesOf(file: string): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  let partial = "";
+  try {
+    for await (const chunk of createReadStream(file)) {
+      const text = decoder.decode(chunk, { stream: true });
+      const end = text.lastIndexOf("\n");
+      if (end === -1) {
+        partial += text;
+        continue;
+      }
+      yield* `${partial}${text.slice(0, end)}`.split("\n");
+      partial = text.slice(end + 1);
+    }
+  } catch (failure) {
+    if (!isMissing(failure)) throw failure;
+  }
+}
+
+function parseRow(line: string): TraceRow | undefined {
+  try {
+    return TraceRowSchema.safeParse(JSON.parse(line)).data;
+  } catch {
+    return undefined;
+  }
+}
+
+const matches = (row: TraceRow, { session, quest, since }: TraceFilter) =>
+  (session === undefined || row.session === session) &&
+  (quest === undefined || row.quest === quest) &&
+  (since === undefined || row.ts >= since);
+
+const isMissing = (failure: unknown) =>
+  typeof failure === "object" && failure !== null && "code" in failure && failure.code === "ENOENT";
+
+const messageOf = (failure: unknown) =>
+  failure instanceof Error ? failure.message : String(failure);
