@@ -158,7 +158,7 @@ A red `verify` sends the Conductor back with one notice. It carries the check's 
 
 1. **Fix rounds**, at most `fix.maxRounds` (3). Each needs progress: if the failure repeats, the remaining rounds are skipped. A failure is compared by its signature, the last lines of the check's output with durations, hashes and numbers stripped, or the blocking defects when only the Critic is red.
 2. **One diagnosis**, behind the `escalate` flag. The Critic reads the failing output, the open defects and the diff in a fresh context, and returns the root cause and the smallest fix. The Conductor gets one more attempt.
-3. **The user.** The next red, or a diagnosis that failed, asks the user, with the last failure as evidence. They choose to continue, back at `build`, or to stop.
+3. **The user.** The next red, or a diagnosis that failed, asks the user, with the last failure as evidence. They choose to stop, or to continue: back at `build` with fresh fix rounds, still cut short when a failure repeats, but no second diagnosis, so OMH asks again once those are spent.
 
 With the defaults that is three fix rounds, then the fourth red goes to `diagnose`, one more fix follows, and the next red asks the user. Every green resets the count, so each red streak gets its own ladder. With `escalate` off, a spent cap goes straight to the user.
 
