@@ -22,7 +22,7 @@ import {
 } from "../testing";
 import { createTrace, totalsOf } from "../trace";
 import type { FeatureContext, ModuleContext } from "./module";
-import { createRunner, type Facts, type RunnerParts } from "./runner";
+import { createRunner, type Facts, type Runner, type RunnerParts } from "./runner";
 import { RUN_RETENTION_MS } from "./store";
 
 const s1 = { id: "s1" };
@@ -112,7 +112,7 @@ test("a prepare step's change is seen by step in the same dispatch, and saved", 
   };
   await using omh = await questing({ parts: () => parts });
 
-  const nothing = await omh.ctx.runner.dispatch("s1", { on: "edited" });
+  const nothing = await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: "t9" });
   expect(nothing.edge).toBeUndefined();
   expect(await quest(omh)).toMatchObject({ node: "build", forceReview: true });
 
@@ -134,9 +134,8 @@ test.each(["plan", "verify", "diagnose", "ask", "done"] as const)(
     await using omh = await questing({ parts: () => parts });
     await omh.ctx.runner.update("s1", (s) => ({ ...s, node }));
 
-    const moved = await omh.ctx.runner.dispatch("s1", idle);
+    await omh.driver.emitIdle(conductorIdle());
 
-    expect(moved.edge).toBeUndefined();
     expect(facts).toBe(0);
     expect(await quest(omh)).toMatchObject({ node });
     expect(await moves(omh)).toEqual([]);
@@ -196,13 +195,28 @@ test("dispatch resolves with the edge step took, and with none when nothing move
   await using omh = await questing();
   const { runner } = omh.ctx;
 
-  const nothing = await runner.dispatch("s1", { on: "answered", answer: "stop" });
-  const verify = await runner.dispatch("s1", idle);
-  await verify.settled;
+  // No edge leaves `build` on a push: the next stop decides.
+  const nothing = await runner.dispatch("s1", { on: "shipped", tree: "t9" });
+  await omh.driver.emitIdle(conductorIdle());
+  const shipped = await runner.dispatch("s1", { on: "shipped", tree: "t1" });
 
   expect(nothing.edge).toBeUndefined();
-  expect(verify.edge).toMatchObject({ from: "build", on: "idle", to: "verify" });
-  expect(await quest(omh)).toMatchObject({ node: "ready" });
+  expect(shipped.edge).toMatchObject({ from: "ready", on: "shipped", to: "done" });
+  expect(await quest(omh)).toMatchObject({ node: "done", outcome: "shipped" });
+});
+
+test("a feature raises only shipped and budget, so no join, stop or answer skips the runner", () => {
+  const raise = (runner: Runner) => {
+    // @ts-expect-error The runner dispatches a join itself, and drops one whose stop was interrupted.
+    void runner.dispatch("s1", { on: "joined", join: joinFacts() });
+    // @ts-expect-error Only the runner's idle hook stops, and the runner reads the stop's facts.
+    void runner.dispatch("s1", idle);
+    // @ts-expect-error The runner answers, from the question it asked or the user's next prompt.
+    void runner.dispatch("s1", { on: "answered", answer: "stop" });
+    void runner.dispatch("s1", { on: "budget" });
+    void runner.dispatch("s1", { on: "shipped", tree: "t1" });
+  };
+  expect(raise).toBeFunction();
 });
 
 test("a duplicate idle after build -> verify reads no facts and verifies once", async () => {
@@ -226,11 +240,10 @@ test("a duplicate idle after build -> verify reads no facts and verifies once", 
   await using omh = await questing({ parts: () => parts });
 
   const first = omh.driver.emitIdle(conductorIdle());
-  const duplicate = await omh.ctx.runner.dispatch("s1", idle);
+  await omh.driver.emitIdle(conductorIdle());
   gate.resolve();
   await first;
 
-  expect(duplicate.edge).toBeUndefined();
   expect([facts, verified]).toEqual([1, 1]);
   expect(await moves(omh)).toEqual(["build -idle-> verify", "verify -joined-> ready"]);
 });
@@ -427,8 +440,9 @@ test("a dismissed question dispatches nothing: the quest waits at ask for the ne
 });
 
 test("after each move the saved node and the last transition row agree, with the quest's totals", async () => {
-  const gate = Promise.withResolvers<void>();
+  const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   const parts = withVerify(async () => {
+    started.resolve();
     await gate.promise;
     return joinFacts();
   });
@@ -452,11 +466,12 @@ test("after each move the saved node and the last transition row agree, with the
     }));
 
   await spend(1_000);
-  const verifying = await runner.dispatch("s1", idle);
+  const stop = omh.driver.emitIdle(conductorIdle());
+  await started.promise;
   await agree();
   await spend(2_000);
   gate.resolve();
-  await verifying.settled;
+  await stop;
   await agree();
   await spend(3_000);
   await runner.dispatch("s1", { on: "shipped", tree: "t1" });
