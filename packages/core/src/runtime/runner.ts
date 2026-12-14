@@ -11,6 +11,7 @@ import type {
   Effect,
   Event,
   EventName,
+  EventOf,
   Join,
   NoticeTemplate,
   QuestionKind,
@@ -23,7 +24,13 @@ import { answeredNotice, type ChoiceQuestion, choiceOf, createAsks } from "./ask
 import { createQueues } from "./queue";
 import { createStore } from "./store";
 
-/** An event as a caller sends it. Only the runner's own idle hook sends `idle`, with the host's stop. */
+/**
+ * What a feature raises: a push the ship guard passed (#19), and a spent budget (#26). The runner
+ * raises every other event itself, so none skips the facts, the ask registry or a dropped join.
+ */
+export type Raised = EventOf<"shipped"> | EventOf<"budget">;
+
+/** An event as the runner's own hooks and effects send it. Only its idle hook sends `idle`. */
 export type Dispatched = Exclude<Event, { on: "idle" }> | { on: "idle"; idle: Idle };
 
 export interface Moved {
@@ -33,6 +40,7 @@ export interface Moved {
   settled: Promise<void>;
 }
 
+/** The runner as a feature sees it, through `ctx.runner`. */
 export interface Runner {
   /** The session's quest, `undefined` when it has none. It sees every `update` queued before it. */
   read(session: string): Promise<QuestState | undefined>;
@@ -43,11 +51,10 @@ export interface Runner {
   update(session: string, fn: (s: QuestState) => QuestState): Promise<void>;
   /**
    * Joins the session's queue at the call, and resolves once the move is saved and the effects that
-   * run in the queue have run. The long ones take `signal`, the plugin's when left out: once it
-   * aborts, their results are dropped. Code inside a dispatch never awaits the runner for its own
-   * session, which would wait behind itself.
+   * run in the queue have run. Code inside a dispatch never awaits the runner for its own session,
+   * which would wait behind itself.
    */
-  dispatch(session: string, event: Dispatched, signal?: AbortSignal): Promise<Moved>;
+  dispatch(session: string, event: Raised): Promise<Moved>;
 }
 
 export type Facts = { kind: "ok"; stop: StopFacts } | { kind: "no-tree"; reason: string };
@@ -100,7 +107,12 @@ export interface RunnerOptions extends RunnerParts {
   signal: AbortSignal;
 }
 
-export interface RunnerHandle extends Runner {
+export interface RunnerHandle extends Omit<Runner, "dispatch"> {
+  /**
+   * Any event. The long effects it starts take `signal`, the plugin's when left out: once it aborts,
+   * their results are dropped.
+   */
+  dispatch(session: string, event: Dispatched, signal?: AbortSignal): Promise<Moved>;
   /** A prompt to the Conductor or the plan agent: starts, closes or moves the session's quest. */
   prompt(prompt: UserPrompt): Promise<void>;
   /** Settles once every queued call and running effect has. For the plugin's stop, after its abort. */
@@ -347,7 +359,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       if (state !== undefined) await keep(state, fn(state), stopped);
     });
 
-  const dispatch: Runner["dispatch"] = (session, event, signal = stopped) =>
+  const dispatch: RunnerHandle["dispatch"] = (session, event, signal = stopped) =>
     queues.run(session, async () => {
       const state = dropped(signal) ? undefined : await load(session);
       if (state === undefined) return { settled: DONE };
