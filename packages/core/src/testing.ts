@@ -57,13 +57,27 @@ export async function tempDir(): Promise<AsyncDisposable & { path: string }> {
   return { path, [Symbol.asyncDispose]: () => rm(path, { recursive: true, force: true }) };
 }
 
+export interface GitRepo extends AsyncDisposable {
+  path: string;
+  /** Runs git in the repo, with an author set and signing off, and returns its stdout. Throws on a non-zero exit. */
+  git: (...args: string[]) => Promise<string>;
+}
+
 /** A new empty git repo, removed with its contents when its `await using` binding ends. */
-export async function gitRepo(): Promise<AsyncDisposable & { path: string }> {
+export async function gitRepo(): Promise<GitRepo> {
   const dir = await tempDir();
-  const init = await run(["git", "init", "-q"], { cwd: dir.path, timeoutMs: 10_000 });
-  if (init.exitCode !== 0) {
+  const identity = ["-c", "user.name=OMH", "-c", "user.email=omh@example.com"];
+  const git = async (...args: string[]) => {
+    const argv = ["git", ...identity, "-c", "commit.gpgsign=false", ...args];
+    const result = await run(argv, { cwd: dir.path, timeoutMs: 10_000 });
+    if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
+    return result.stdout;
+  };
+  try {
+    await git("init", "-q");
+  } catch (failure) {
     await dir[Symbol.asyncDispose]();
-    throw new Error(`git init failed: ${init.stderr}`);
+    throw failure;
   }
-  return dir;
+  return { path: dir.path, git, [Symbol.asyncDispose]: dir[Symbol.asyncDispose] };
 }
