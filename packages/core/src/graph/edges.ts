@@ -1,0 +1,111 @@
+// Every route a quest can take. The runtime, the tests, the trace and the Mermaid export all read
+// this table, and nothing else routes (invariant 3). Within one `from` and `on`, the first edge
+// whose flag is on and whose guard passes wins, so order matters.
+import { green, pending, planDone, progressed } from "./guards";
+import type { Edge, Effect, Node, NoticeTemplate, QuestionKind } from "./types";
+
+const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
+const ask = (question: QuestionKind): Effect => ({ kind: "ask", question });
+/** At 100% of a budget (#26), wherever the Conductor or OMH is at work. */
+const budgetSpent = (from: Node): Edge => ({
+  from,
+  on: "budget",
+  to: "ask",
+  flag: "budget",
+  effects: [ask("budget")],
+  note: "budget spent",
+});
+
+export const EDGES: readonly Edge[] = [
+  {
+    from: "plan",
+    on: "approved",
+    to: "build",
+    effects: [{ kind: "pinPlan" }],
+    note: "you switch to the Conductor = approved",
+  },
+  budgetSpent("build"),
+  {
+    from: "build",
+    on: "idle",
+    to: "verify",
+    when: (_, stop) => stop.changed && !pending(stop) && !stop.goalActive,
+    effects: [notice("verifying")],
+    note: "stops, tree changed",
+  },
+  {
+    from: "build",
+    on: "idle",
+    to: "done",
+    when: (_, stop) => !stop.changed && !pending(stop) && !stop.goalActive,
+    outcome: "no-change",
+    note: "stops, no change",
+  },
+  budgetSpent("verify"),
+  { from: "verify", on: "interrupted", to: "build", bounded: "user", note: "you interrupt" },
+  {
+    from: "verify",
+    on: "joined",
+    to: "build",
+    when: (s, join, cfg) => green(join) && !planDone(s, cfg),
+    bounded: "steps",
+    effects: [notice("step")],
+    note: "green, plan steps left",
+  },
+  {
+    from: "verify",
+    on: "joined",
+    to: "ready",
+    when: (_, join) => green(join),
+    effects: [notice("green")],
+    note: "green",
+  },
+  {
+    from: "verify",
+    on: "joined",
+    to: "build",
+    when: (s, join, cfg) => s.attempts.fix < cfg.fix.maxRounds && progressed(s, join),
+    bounded: "fix",
+    effects: [notice("red")],
+    note: "red, rounds left, progress made",
+  },
+  {
+    from: "verify",
+    on: "joined",
+    to: "diagnose",
+    when: (s) => !s.attempts.diagnosed,
+    flag: "escalate",
+    effects: [notice("diagnosing")],
+    note: "rounds spent or no progress",
+  },
+  { from: "verify", on: "joined", to: "ask", effects: [ask("escalation")], note: "still red" },
+  budgetSpent("diagnose"),
+  { from: "diagnose", on: "interrupted", to: "build", bounded: "user", note: "you interrupt" },
+  {
+    from: "diagnose",
+    on: "joined",
+    to: "ask",
+    when: (_, join) => join.critic === "error",
+    effects: [ask("escalation")],
+    note: "diagnosis failed",
+  },
+  {
+    from: "diagnose",
+    on: "joined",
+    to: "build",
+    bounded: "diagnose",
+    effects: [notice("diagnosis")],
+    note: "one more fix",
+  },
+  { from: "ready", on: "edited", to: "build", note: "edited" },
+  { from: "ready", on: "shipped", to: "done", outcome: "shipped", note: "shipped" },
+  {
+    from: "ask",
+    on: "answered",
+    to: "done",
+    when: (_, answer) => answer === "stop",
+    outcome: "abandoned",
+    note: "you stop",
+  },
+  { from: "ask", on: "answered", to: "build", note: "you continue" },
+];

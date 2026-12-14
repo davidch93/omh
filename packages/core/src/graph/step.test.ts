@@ -1,0 +1,379 @@
+import { describe, expect, test } from "bun:test";
+import type { Config } from "../config";
+import { configOf, joinFacts, questState, stopFacts } from "../testing";
+import { EDGES } from "./edges";
+import { type GuardFlag, QUEST_LIMITS, type QuestState } from "./quest";
+import { firstNode, step } from "./step";
+import type { Effect, Event, Facts, Join, Node, NoticeTemplate, StopFacts } from "./types";
+
+type Subset<T> = T extends object ? { [K in keyof T]?: Subset<T[K]> } : T;
+
+interface Move {
+  on: Event;
+  facts?: Facts;
+  /** Runs before `step`, as the runner's `prepare` steps and a feature's `update` do (#15). */
+  prepare?: (s: QuestState) => QuestState;
+  to: Node;
+  state?: Subset<QuestState>;
+  effects?: Effect[];
+}
+
+interface Scenario {
+  name: string;
+  start?: QuestState;
+  cfg?: Config;
+  moves: Move[];
+}
+
+/** Freezes `value` and everything it holds, so a mutation throws. */
+function frozen<T>(value: T): T {
+  if (typeof value === "object" && value !== null) {
+    Object.freeze(value);
+    for (const inner of Object.values(value)) frozen(inner);
+  }
+  return value;
+}
+
+/** Plays `moves` from `start`, every input frozen, and checks the node after each. */
+function play({ start = questState(), cfg = configOf(), moves }: Scenario): QuestState {
+  let s = start;
+  for (const [index, move] of moves.entries()) {
+    const before = frozen(move.prepare ? move.prepare(s) : s);
+    const result = step(before, move.on, frozen(move.facts ?? {}), frozen(cfg));
+    expect({ index, node: result.state.node }).toEqual({ index, node: move.to });
+    if (move.state) expect(result.state).toMatchObject(move.state);
+    if (move.effects) expect(result.effects).toEqual(move.effects);
+    s = result.state;
+  }
+  return s;
+}
+
+const stopTo = (to: Node, stop: Partial<StopFacts> = {}): Move => ({
+  on: "idle",
+  facts: { stop: stopFacts(stop) },
+  to,
+});
+const joinTo = (to: Node, join: Partial<Join> = {}): Move => ({
+  on: "joined",
+  facts: { join: joinFacts(join) },
+  to,
+});
+const red = (to: Node, failure: string) => joinTo(to, { check: "fail", failure });
+const asked = (kind: "escalation" | "budget") => (s: QuestState) => ({
+  ...s,
+  pending: { kind, question: `The ${kind} question` },
+});
+
+const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
+const PLAN = {
+  file: "/home/me/.opencode/plan/fix-login.md",
+  inTree: false,
+  steps: [
+    { text: "Reproduce the bug", done: false },
+    { text: "Fix it", done: false },
+  ],
+  approved: true,
+  stops: 0,
+};
+const approve = (s: QuestState): QuestState => ({ ...s, plan: PLAN, depth: "deep" });
+const tick = (n: number) => (s: QuestState) => {
+  if (!s.plan) throw new Error("no plan to tick");
+  const steps = s.plan.steps.map((st, i) => (i < n ? { ...st, done: true } : st));
+  return { ...s, plan: { ...s.plan, steps } };
+};
+
+const SCENARIOS: Scenario[] = [
+  {
+    name: "Direct: build → verify → ready → done",
+    moves: [
+      { ...stopTo("verify"), effects: [notice("verifying"), { kind: "verify", critic: false }] },
+      { ...joinTo("ready"), state: { readyTree: "t1", depth: "direct" } },
+      { on: "shipped", to: "done", state: { outcome: "shipped" } },
+    ],
+  },
+  {
+    name: "Standard: red, then green",
+    moves: [
+      {
+        ...stopTo("verify", { needsReview: true }),
+        state: { depth: "standard" },
+        effects: [notice("verifying"), { kind: "verify", critic: true }],
+      },
+      { ...red("build", "f1"), state: { attempts: { fix: 1, lastFailure: "f1" } } },
+      stopTo("verify", { tree: "t2", needsReview: true, reviewCovers: true }),
+      { ...joinTo("ready", { tree: "t2" }), state: { readyTree: "t2", attempts: { fix: 0 } } },
+    ],
+  },
+  {
+    name: "Critic-only red: the first red goes back to build",
+    moves: [
+      stopTo("verify", { needsReview: true }),
+      { ...joinTo("build", { critic: "fix", failure: "d1" }), state: { attempts: { fix: 1 } } },
+    ],
+  },
+  {
+    name: "Spent cap: 4 reds → diagnose → build → red → ask → stop → done",
+    moves: [
+      stopTo("verify"),
+      red("build", "f1"),
+      stopTo("verify"),
+      red("build", "f2"),
+      stopTo("verify"),
+      { ...red("build", "f3"), state: { attempts: { fix: 3, diagnosed: false } } },
+      stopTo("verify"),
+      {
+        ...red("diagnose", "f4"),
+        state: { attempts: { fix: 3, diagnosed: true } },
+        effects: [notice("diagnosing"), { kind: "diagnose" }],
+      },
+      {
+        ...joinTo("build", { check: "unverified", critic: "ship" }),
+        effects: [notice("diagnosis")],
+      },
+      stopTo("verify"),
+      { ...red("ask", "f5"), effects: [{ kind: "ask", question: "escalation" }] },
+      {
+        on: "answered",
+        facts: { answer: "stop" },
+        prepare: asked("escalation"),
+        to: "done",
+        state: { outcome: "abandoned" },
+      },
+    ],
+  },
+  {
+    name: "No progress: the same failure twice skips the remaining rounds",
+    moves: [stopTo("verify"), red("build", "f1"), stopTo("verify"), red("diagnose", "f1")],
+  },
+  {
+    name: "Deep: verify per step, the Critic and ready only after the last tick",
+    start: questState({ node: "plan" }),
+    moves: [
+      { on: "approved", prepare: approve, to: "build", effects: [{ kind: "pinPlan" }] },
+      {
+        ...stopTo("verify", { needsReview: true }),
+        prepare: tick(1),
+        state: { depth: "deep" },
+        effects: [notice("verifying"), { kind: "verify", critic: false }],
+      },
+      { ...joinTo("build"), state: { plan: { stops: 1 } }, effects: [notice("step")] },
+      {
+        ...stopTo("verify", { needsReview: true }),
+        prepare: tick(2),
+        effects: [notice("verifying"), { kind: "verify", critic: true }],
+      },
+      { ...joinTo("ready", { critic: "ship" }), state: { depth: "deep" } },
+    ],
+  },
+  {
+    name: "Deep: ready once the stops cap is reached, with no step ticked",
+    start: questState({ node: "plan" }),
+    cfg: configOf({ plan: { maxStopsPerStep: 1 } }),
+    moves: [
+      { on: "approved", prepare: approve, to: "build" },
+      stopTo("verify"),
+      joinTo("build"),
+      stopTo("verify"),
+      { ...joinTo("build"), state: { plan: { stops: 2 } } },
+      stopTo("verify"),
+      joinTo("ready"),
+    ],
+  },
+  {
+    name: "Budget: ask on budget, then continue extends it",
+    start: questState({ budget: { ...questState().budget, warned: true } }),
+    moves: [
+      { on: "budget", to: "ask", effects: [{ kind: "ask", question: "budget" }] },
+      {
+        on: "answered",
+        facts: { answer: "continue" },
+        prepare: asked("budget"),
+        to: "build",
+        state: { budget: { extended: 1, warned: false } },
+      },
+    ],
+  },
+  {
+    name: "Scouts running hold build, changed tree or not, and a shell left running does not",
+    moves: [
+      { ...stopTo("build", { background: { reports: 1, shells: 0 } }), effects: [] },
+      stopTo("build", { changed: false, background: { reports: 2, shells: 0 } }),
+      stopTo("verify", { background: { reports: 0, shells: 1 } }),
+    ],
+  },
+  {
+    name: "Scouts done and nothing changed: done",
+    moves: [
+      stopTo("build", { changed: false, background: { reports: 1, shells: 0 } }),
+      stopTo("done", { changed: false, background: { reports: 0, shells: 1 } }),
+    ],
+  },
+  {
+    name: "A /goal running holds build, changed tree or not",
+    moves: [
+      stopTo("build", { changed: false, goalActive: true }),
+      stopTo("build", { goalActive: true }),
+      stopTo("verify"),
+    ],
+  },
+  {
+    name: "Interrupted at verify: back to build with no round spent, then verify again",
+    start: questState({ attempts: { fix: 1, diagnosed: false, lastFailure: "f1" } }),
+    moves: [
+      stopTo("verify"),
+      { on: "interrupted", to: "build", state: { attempts: { fix: 1, lastFailure: "f1" } } },
+      stopTo("verify"),
+    ],
+  },
+  {
+    name: "Interrupted at diagnose: the diagnosis still counts",
+    start: questState({ attempts: { fix: 3, diagnosed: false, lastFailure: "f3" } }),
+    moves: [
+      stopTo("verify"),
+      red("diagnose", "f4"),
+      { on: "interrupted", to: "build", state: { attempts: { fix: 3, diagnosed: true } } },
+      stopTo("verify"),
+      red("ask", "f5"),
+    ],
+  },
+  {
+    name: "With escalate off, a spent cap goes straight to ask",
+    start: questState({ attempts: { fix: 3, diagnosed: false, lastFailure: "f3" } }),
+    cfg: configOf({ flags: { escalate: false } }),
+    moves: [stopTo("verify"), red("ask", "f4")],
+  },
+];
+
+describe("step scenarios", () => {
+  test.each(SCENARIOS)("$name", (scenario) => {
+    play(scenario);
+  });
+});
+
+describe("step", () => {
+  const cfg = configOf();
+  const at = (node: Node, overrides: Partial<QuestState> = {}) =>
+    frozen(questState({ node, ...overrides }));
+
+  test.each([
+    { node: "build", on: "idle" },
+    { node: "verify", on: "joined" },
+    { node: "diagnose", on: "joined" },
+    { node: "ask", on: "answered" },
+  ] as const)("$on without its facts takes no edge at $node", ({ node, on }) => {
+    const s = at(node);
+    expect(step(s, on, {}, cfg)).toEqual({ state: s, effects: [] });
+    expect(step(s, on, {}, cfg).state).toBe(s);
+  });
+
+  test("an event with no edge from the node leaves the state as it was", () => {
+    const s = at("verify");
+    const result = step(s, "edited", {}, cfg);
+    expect(result).toEqual({ state: s, effects: [] });
+    expect(result.state).toBe(s);
+  });
+
+  test("a second idle while verify runs takes no edge, and stores its guard flags", () => {
+    const flag: GuardFlag = { kind: "test-skipped", path: "a.test.ts", detail: "+1 skip" };
+    const result = step(
+      at("verify"),
+      "idle",
+      frozen({ stop: stopFacts({ guardFlags: [flag] }) }),
+      cfg
+    );
+    expect(result.edge).toBeUndefined();
+    expect(result.effects).toEqual([]);
+    expect(result.state).toMatchObject({ node: "verify", guardFlags: [flag] });
+  });
+
+  test(`a stop keeps its first ${QUEST_LIMITS.guardFlags} guard flags`, () => {
+    const flags = Array.from({ length: 25 }, (_, i) => ({
+      kind: "test-deleted" as const,
+      path: `t${i}.test.ts`,
+      detail: "deleted",
+    }));
+    const { state } = step(
+      at("build"),
+      "idle",
+      frozen({ stop: stopFacts({ guardFlags: flags }) }),
+      cfg
+    );
+    expect(state.guardFlags).toEqual(flags.slice(0, QUEST_LIMITS.guardFlags));
+  });
+
+  test("build → verify returns the verifying notice before the verify entry effect", () => {
+    const { effects, edge } = step(at("build"), "idle", { stop: stopFacts() }, cfg);
+    expect(edge).toBe(EDGES.findIndex((e) => e.from === "build" && e.to === "verify"));
+    expect(effects).toEqual([
+      { kind: "notice", template: "verifying" },
+      { kind: "verify", critic: false },
+    ]);
+  });
+
+  test("interrupted changes nothing but the node", () => {
+    const s = at("diagnose", {
+      attempts: { fix: 3, diagnosed: true, lastFailure: "f4" },
+      plan: { ...PLAN, stops: 1 },
+      depth: "standard",
+    });
+    const result = step(s, "interrupted", {}, cfg);
+    expect(result.state).toEqual({ ...s, node: "build" });
+    expect(result.effects).toEqual([]);
+  });
+
+  test("a diagnosis's join resets no round, even when it reads green", () => {
+    const attempts = { fix: 3, diagnosed: true, lastFailure: "f4" };
+    const join = joinFacts({ check: "unverified", critic: "ship" });
+    const { state } = step(at("diagnose", { attempts }), "joined", { join }, cfg);
+    expect(state.attempts).toEqual(attempts);
+  });
+
+  test("depth never falls", () => {
+    const stop = stopFacts({ needsReview: false });
+    expect(step(at("build", { depth: "standard" }), "idle", { stop }, cfg).state.depth).toBe(
+      "standard"
+    );
+    const review = stopFacts({ needsReview: true });
+    expect(step(at("build", { depth: "deep" }), "idle", { stop: review }, cfg).state.depth).toBe(
+      "deep"
+    );
+  });
+
+  test.each([
+    { name: "escalation, continue", kind: "escalation", answer: "continue", extended: 0 },
+    { name: "budget, stop", kind: "budget", answer: "stop", extended: 0 },
+    { name: "budget, continue", kind: "budget", answer: "continue", extended: 1 },
+  ] as const)("leaving ask clears pending ($name)", ({ kind, answer, extended }) => {
+    const s = at("ask", { pending: { kind, question: "Continue or stop?" } });
+    const { state } = step(s, "answered", { answer }, cfg);
+    expect(state.pending).toBeUndefined();
+    expect("pending" in state).toBe(false);
+    expect(state.budget.extended).toBe(extended);
+  });
+
+  test("an answer with no question stored still leaves ask, and extends nothing", () => {
+    const { state } = step(at("ask"), "answered", { answer: "continue" }, cfg);
+    expect(state).toMatchObject({ node: "build", budget: { extended: 0 } });
+  });
+
+  test.each([
+    {
+      node: "build",
+      on: "idle",
+      facts: { stop: stopFacts({ changed: false }) },
+      outcome: "no-change",
+    },
+    { node: "ready", on: "shipped", facts: {}, outcome: "shipped" },
+    { node: "ask", on: "answered", facts: { answer: "stop" }, outcome: "abandoned" },
+  ] as const)("$node → done sets the outcome $outcome", ({ node, on, facts, outcome }) => {
+    const { state } = step(at(node), on, facts, cfg);
+    expect(state).toMatchObject({ node: "done", outcome });
+  });
+});
+
+describe("firstNode", () => {
+  test("the plan agent starts at plan, the Conductor at build", () => {
+    expect(firstNode(true)).toBe("plan");
+    expect(firstNode(false)).toBe("build");
+  });
+});
