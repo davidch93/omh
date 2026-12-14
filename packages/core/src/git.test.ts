@@ -203,6 +203,23 @@ test("with a split index, reads the shared index and writes no new one", async (
   expect(await shared()).toEqual(before);
 });
 
+test("asks no file-system monitor, whose daemon would die with every hash", async () => {
+  await using repo = await gitRepo();
+  await commit(repo, FIRST);
+  const asked = join(repo.path, ".git", "asked");
+  const monitor = join(repo.path, ".git", "monitor");
+  await writeFile(monitor, `#!/bin/sh\ntouch "${asked}"\nexit 1\n`, { mode: 0o755 });
+  await repo.git("config", "core.fsmonitor", monitor);
+  await changeEverything(repo.path);
+
+  ok(await treeHash(repo.path));
+  const afterHash = await readdir(join(repo.path, ".git"));
+  await status(repo);
+
+  expect(afterHash).not.toContain("asked");
+  expect(await readdir(join(repo.path, ".git"))).toContain("asked");
+});
+
 /**
  * Runs `body` in a child that inherits `env`, the way OpenCode passes its environment on, and
  * returns what it returns. `body` sees `cwd` and the modules' exports.
