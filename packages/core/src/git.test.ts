@@ -276,6 +276,25 @@ test("before the first commit there is no head, and outside a repo git's reason 
 
   expect(await headTree(repo.path)).toEqual({ kind: "no-head" });
   expect(await headTree(outside.path)).toEqual({ kind: "failed", reason: said.stderr.trim() });
+  expect(await baseRef(outside.path)).toEqual({ kind: "failed", reason: said.stderr.trim() });
+});
+
+test("once the signal aborts, every read fails rather than fall back", async () => {
+  await using repo = await gitRepo();
+  const head = await commit(repo, FIRST);
+  const signal = AbortSignal.abort();
+
+  const reads = await Promise.all([
+    treeHash(repo.path, { signal }),
+    headTree(repo.path, { signal }),
+    topLevel(repo.path, { signal }),
+    baseRef(repo.path, { signal }),
+    baseRef(repo.path, { base: head, signal }),
+    diffStat(repo.path, head, head, { signal }),
+    diff(repo.path, head, head, { signal }),
+  ]);
+
+  expect(new Set(reads.map((read) => read.kind))).toEqual(new Set(["failed"]));
 });
 
 test("the top level is the work tree's root from any directory in it, resolved through links", async () => {
@@ -477,6 +496,9 @@ test("a configured base counts from where HEAD forked from it, and an unknown on
   await repo.git("update-ref", "refs/remotes/origin/develop", ahead);
   await repo.git("update-ref", "refs/remotes/origin/main", ahead);
 
-  expect(await baseRef(repo.path, "origin/develop")).toEqual({ kind: "ok", ref: fork });
-  expect(await baseRef(repo.path, "no-such-base")).toEqual({ kind: "ok", ref: "no-such-base" });
+  expect(await baseRef(repo.path, { base: "origin/develop" })).toEqual({ kind: "ok", ref: fork });
+  expect(await baseRef(repo.path, { base: "no-such-base" })).toEqual({
+    kind: "ok",
+    ref: "no-such-base",
+  });
 });
