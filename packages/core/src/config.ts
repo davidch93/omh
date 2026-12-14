@@ -34,7 +34,10 @@ const section = <Shape extends z.ZodRawShape>(shape: Shape) => {
 const ConfigSchema = z.strictObject({
   /** The project's check command. Left out, OMH looks for it in the project's `AGENTS.md`. */
   check: z.string().min(1).optional(),
-  /** A regular expression that also counts a command as the check, such as a wrapper script. */
+  /**
+   * A regular expression that also counts a command as the check, such as a wrapper script. It
+   * must match the whole command, and a command that chains another never counts.
+   */
   checkMatch: z
     .string()
     .min(1)

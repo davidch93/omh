@@ -1,0 +1,81 @@
+import { expect, test } from "bun:test";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { configOf, tempDir } from "../testing";
+import { resolveCheck } from "./check";
+
+const fence = "```";
+const noCheck = configOf();
+
+async function checkOf(agents: string): Promise<string | undefined> {
+  await using dir = await tempDir();
+  await writeFile(join(dir.path, "AGENTS.md"), agents);
+  return resolveCheck(dir.path, noCheck);
+}
+
+test("the check option wins over AGENTS.md", async () => {
+  await using dir = await tempDir();
+  await writeFile(
+    join(dir.path, "AGENTS.md"),
+    `## Checks\n\n${fence}sh\nbun run check\n${fence}\n`
+  );
+  expect(await resolveCheck(dir.path, configOf({ check: "make check" }))).toBe("make check");
+});
+
+test("with no AGENTS.md, or no heading for it, no check resolves and the work is unverified", async () => {
+  await using dir = await tempDir();
+  expect(await resolveCheck(dir.path, noCheck)).toBeUndefined();
+  expect(await checkOf("# Project\n\nRun `make` to build.\n")).toBeUndefined();
+  expect(await checkOf("## Checks\n\nNothing to run yet.\n\n## Build\n\n`make`\n")).toBeUndefined();
+});
+
+test.each([
+  ["a fenced block", `## Checks\n\n${fence}sh\nbun run check\n${fence}\n`, "bun run check"],
+  ["inline code", "## Testing\n\nRun `npm test` before you push.\n", "npm test"],
+  [
+    "a heading nested under another",
+    `# Dev\n\n## Setup\n\n${fence}\nbun install\n${fence}\n\n### Validation\n\n${fence}\nmake check\n${fence}\n`,
+    "make check",
+  ],
+  ["a heading in any case, closed by hashes", "### CHECK ###\n\n`just check`\n", "just check"],
+  [
+    "the fenced block, before inline code earlier in the section",
+    `## Checks\n\nCI runs \`tsc\` too.\n\n${fence}sh\nbun run check\n${fence}\n`,
+    "bun run check",
+  ],
+  [
+    "a subsection's block, which belongs to its section",
+    `## Checks\n\n### All of them\n\n${fence}\nmake check\n${fence}\n`,
+    "make check",
+  ],
+  [
+    "the block's first command: blank lines, comments and a prompt skipped",
+    `## Checks\n\n${fence}sh\n\n# everything CI runs\n$ uvx prek run --all-files\nuvx prek\n${fence}\n`,
+    "uvx prek run --all-files",
+  ],
+  ["a tilde fence", "## Checks\n\n~~~\nmake check\n~~~\n", "make check"],
+  ["a fence left open", `## Checks\n\n${fence}\nmake check\n`, "make check"],
+  [
+    "the next section named for it, when the first has no command",
+    "## Testing\n\nSee below.\n\n## Checks\n\n`make check`\n",
+    "make check",
+  ],
+])("AGENTS.md gives the check in %s", async (_, agents, check) => {
+  expect(await checkOf(agents)).toBe(check);
+});
+
+test.each([
+  [
+    "after the section ends at a heading of its level",
+    "## Checks\n\nThere are none.\n\n## Build\n\n`make`\n",
+  ],
+  ["inside a fence, where a heading is no heading", `${fence}\n## Checks\n\`make\`\n${fence}\n`],
+  ["under a heading with another name", "## Checks and tests\n\n`make check`\n"],
+])("AGENTS.md gives no check from code %s", async (_, agents) => {
+  expect(await checkOf(agents)).toBeUndefined();
+});
+
+test("this repo's own AGENTS.md gives its check", async () => {
+  const root = join(import.meta.dir, "..", "..", "..", "..");
+  expect(await resolveCheck(root, noCheck)).toBe("bun run check");
+});

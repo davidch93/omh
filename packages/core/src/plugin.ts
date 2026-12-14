@@ -1,4 +1,5 @@
 import { parseConfig } from "./config";
+import { receipts } from "./gate/receipts";
 import { topLevel } from "./git";
 import type { HostPort } from "./host/port";
 import { scopeHost } from "./host/scope";
@@ -23,7 +24,7 @@ export interface StartInput {
   now?: () => number;
 }
 
-export const MODULES: readonly OmhModule[] = [];
+export const MODULES: readonly OmhModule[] = [receipts];
 
 /**
  * What the features give the runner. A piece no feature has built yet throws when a quest reaches
