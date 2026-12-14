@@ -1,9 +1,12 @@
 // The run store: one JSON file per session under `<dir>/runs/`, and the only reader and writer of
 // that format. Only `runtime/` imports it, so the runner stays the one writer of state.
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { QUEST_VERSION, type QuestState, QuestStateSchema } from "../graph/quest";
+
+/** How long `prune` keeps a file of `runs/` that nothing has written. */
+export const RUN_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
 
 export interface Store {
   /**
@@ -18,6 +21,12 @@ export interface Store {
    * aside.
    */
   save(state: QuestState): Promise<void>;
+  /**
+   * Removes the run files, backups and stray temp files that nothing has written for
+   * `RUN_RETENTION_MS` before `now`, so `runs/` does not grow with every session. A session resumed
+   * after that starts afresh. Never throws: a file it cannot read or remove stays.
+   */
+  prune(now: number): Promise<void>;
 }
 
 export interface StoreOptions {
@@ -58,7 +67,25 @@ export function createStore(dir: string, options: StoreOptions = {}): Store {
         throw failure;
       }
     },
+    prune: async (now) => {
+      const names = await readdir(runs).catch(() => []);
+      await Promise.all(
+        names.filter((name) => OWN.test(name)).map((name) => removeIfStale(join(runs, name), now))
+      );
+    },
   };
+}
+
+/** What `save` and `load` leave in `runs/`: a state, a set-aside file, or a temp file a kill left. */
+const OWN = /\.(json|bak|tmp)$/;
+
+async function removeIfStale(path: string, now: number): Promise<void> {
+  try {
+    const file = await stat(path);
+    if (file.isFile() && now - file.mtimeMs >= RUN_RETENTION_MS) await rm(path, { force: true });
+  } catch {
+    // Gone already, or unreadable: either way there is nothing to do until the next start.
+  }
 }
 
 async function readState(path: string): Promise<Read> {
