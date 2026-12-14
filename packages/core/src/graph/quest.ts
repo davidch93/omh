@@ -157,9 +157,16 @@ export const QuestStateSchema = z.object({
   }),
   stats: z.object({
     startedAt: EpochMs,
+    /** The Conductor's tool calls. */
     toolCalls: Count,
     editCalls: Count,
     firstEditAt: EpochMs.optional(),
+    /** The time the Conductor's tool calls ran, as the host timed them. */
+    toolMs: z.number().nonnegative(),
+    /** The Conductor's model requests (#26). */
+    steps: Count,
+    /** The latest move into `ready`, so a quest a later prompt closes there ends at it. */
+    readyAt: EpochMs.optional(),
     /** The context size of each model request, for the trace's p90. */
     inputTokens: z.array(Count).max(QUEST_LIMITS.inputTokenSamples),
   }),
@@ -196,7 +203,14 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     attempts: { fix: 0, diagnosed: false },
     found: [],
     budget: { tokens: 0, usd: 0, ms: 0, warned: false, extended: 0, seen: {} },
-    stats: { startedAt: start.at, toolCalls: 0, editCalls: 0, inputTokens: [] },
+    stats: {
+      startedAt: start.at,
+      toolCalls: 0,
+      editCalls: 0,
+      toolMs: 0,
+      steps: 0,
+      inputTokens: [],
+    },
   };
 }
 
