@@ -78,10 +78,14 @@ function attempts(s: QuestState, edge: Edge, join: Join | undefined): QuestState
   return s.attempts;
 }
 
-/** A budget question answered `continue` extends the budget by half once more (#26). */
+/**
+ * `continue` to the escalation question buys fresh fix rounds, still cut short by a repeated
+ * failure, but no second diagnosis. To the budget question, it extends the budget by half (#26).
+ */
 function leaveAsk(s: QuestState, event: Event): QuestState {
   const { question, ...rest } = s;
-  const extend = question === "budget" && event.on === "answered" && event.answer === "continue";
-  if (!extend) return rest;
+  if (event.on !== "answered" || event.answer !== "continue") return rest;
+  if (question === "escalation") return { ...rest, attempts: { ...s.attempts, fix: 0 } };
+  if (question !== "budget") return rest;
   return { ...rest, budget: { ...s.budget, extended: s.budget.extended + 1, warned: false } };
 }

@@ -58,6 +58,9 @@ const joinTo = (to: Node, join: Partial<Join> = {}): Move => ({
 const red = (to: Node, failure: string) => joinTo(to, { check: "fail", failure });
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
+/** The ladder after a diagnosis and the red that followed it. */
+const SPENT = { fix: 3, diagnosed: true, lastFailure: "f5" };
+const keepFixing: Move = { event: { on: "answered", answer: "continue" }, to: "build" };
 const PLAN = {
   file: "/home/me/.opencode/plan/fix-login.md",
   inTree: false,
@@ -148,16 +151,28 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "Keep fixing buys one round: the next red asks again",
-    start: questState({
-      node: "ask",
-      question: "escalation",
-      attempts: { fix: 3, diagnosed: true, lastFailure: "f5" },
-    }),
+    name: "Keep fixing buys fresh rounds, and a repeated failure cuts them short",
+    start: questState({ node: "ask", question: "escalation", attempts: SPENT }),
     moves: [
-      { event: { on: "answered", answer: "continue" }, to: "build" },
+      { ...keepFixing, state: { attempts: { fix: 0, diagnosed: true } } },
       stopTo("verify"),
-      { ...red("ask", "f6"), state: { question: "escalation", attempts: { fix: 3 } } },
+      { ...red("build", "f6"), state: { attempts: { fix: 1, lastFailure: "f6" } } },
+      stopTo("verify"),
+      { ...red("ask", "f6"), state: { question: "escalation" } },
+    ],
+  },
+  {
+    name: "Keep fixing: once the fresh rounds are spent, the next red asks again, with no diagnosis",
+    start: questState({ node: "ask", question: "escalation", attempts: SPENT }),
+    cfg: configOf({ fix: { maxRounds: 2 } }),
+    moves: [
+      keepFixing,
+      stopTo("verify"),
+      red("build", "f6"),
+      stopTo("verify"),
+      red("build", "f7"),
+      stopTo("verify"),
+      { ...red("ask", "f8"), effects: [{ kind: "ask", question: "escalation" }] },
     ],
   },
   {
@@ -366,12 +381,15 @@ describe("step", () => {
   });
 
   test.each([
-    { name: "escalation, continue", kind: "escalation", answer: "continue", extended: 0 },
-    { name: "budget, stop", kind: "budget", answer: "stop", extended: 0 },
-    { name: "budget, continue", kind: "budget", answer: "continue", extended: 1 },
-  ] as const)("leaving ask clears its question ($name)", ({ kind, answer, extended }) => {
-    const { state } = step(at("ask", { question: kind }), { on: "answered", answer }, cfg);
+    { name: "escalation, continue", kind: "escalation", answer: "continue", fix: 0, extended: 0 },
+    { name: "escalation, stop", kind: "escalation", answer: "stop", fix: 3, extended: 0 },
+    { name: "budget, continue", kind: "budget", answer: "continue", fix: 3, extended: 1 },
+    { name: "budget, stop", kind: "budget", answer: "stop", fix: 3, extended: 0 },
+  ] as const)("leaving ask clears its question ($name)", ({ kind, answer, fix, extended }) => {
+    const s = at("ask", { question: kind, attempts: SPENT });
+    const { state } = step(s, { on: "answered", answer }, cfg);
     expect("question" in state).toBe(false);
+    expect(state.attempts).toEqual({ ...SPENT, fix });
     expect(state.budget.extended).toBe(extended);
   });
 
