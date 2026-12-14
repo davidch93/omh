@@ -4,13 +4,12 @@ import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { EDGES } from "./edges";
 import { type GuardFlag, QUEST_LIMITS, type QuestState } from "./quest";
 import { firstNode, step } from "./step";
-import type { Effect, Event, Facts, Join, Node, NoticeTemplate, StopFacts } from "./types";
+import type { Effect, Event, Join, Node, NoticeTemplate, StopFacts } from "./types";
 
 type Subset<T> = T extends object ? { [K in keyof T]?: Subset<T[K]> } : T;
 
 interface Move {
-  on: Event;
-  facts?: Facts;
+  event: Event;
   /** Runs before `step`, as the runner's `prepare` steps and a feature's `update` do (#15). */
   prepare?: (s: QuestState) => QuestState;
   to: Node;
@@ -39,7 +38,7 @@ function play({ start = questState(), cfg = configOf(), moves }: Scenario): Ques
   let s = start;
   for (const [index, move] of moves.entries()) {
     const before = frozen(move.prepare ? move.prepare(s) : s);
-    const result = step(before, move.on, frozen(move.facts ?? {}), frozen(cfg));
+    const result = step(before, frozen(move.event), frozen(cfg));
     expect({ index, node: result.state.node }).toEqual({ index, node: move.to });
     if (move.state) expect(result.state).toMatchObject(move.state);
     if (move.effects) expect(result.effects).toEqual(move.effects);
@@ -49,13 +48,11 @@ function play({ start = questState(), cfg = configOf(), moves }: Scenario): Ques
 }
 
 const stopTo = (to: Node, stop: Partial<StopFacts> = {}): Move => ({
-  on: "idle",
-  facts: { stop: stopFacts(stop) },
+  event: { on: "idle", stop: stopFacts(stop) },
   to,
 });
 const joinTo = (to: Node, join: Partial<Join> = {}): Move => ({
-  on: "joined",
-  facts: { join: joinFacts(join) },
+  event: { on: "joined", join: joinFacts(join) },
   to,
 });
 const red = (to: Node, failure: string) => joinTo(to, { check: "fail", failure });
@@ -88,7 +85,7 @@ const SCENARIOS: Scenario[] = [
     moves: [
       { ...stopTo("verify"), effects: [notice("verifying"), { kind: "verify", critic: false }] },
       { ...joinTo("ready"), state: { readyTree: "t1", depth: "direct" } },
-      { on: "shipped", to: "done", state: { outcome: "shipped" } },
+      { event: { on: "shipped" }, to: "done", state: { outcome: "shipped" } },
     ],
   },
   {
@@ -133,8 +130,7 @@ const SCENARIOS: Scenario[] = [
       stopTo("verify"),
       { ...red("ask", "f5"), effects: [{ kind: "ask", question: "escalation" }] },
       {
-        on: "answered",
-        facts: { answer: "stop" },
+        event: { on: "answered", answer: "stop" },
         prepare: asked("escalation"),
         to: "done",
         state: { outcome: "abandoned" },
@@ -149,7 +145,7 @@ const SCENARIOS: Scenario[] = [
     name: "Deep: verify per step, the Critic and ready only after the last tick",
     start: questState({ node: "plan" }),
     moves: [
-      { on: "approved", prepare: approve, to: "build", effects: [{ kind: "pinPlan" }] },
+      { event: { on: "approved" }, prepare: approve, to: "build", effects: [{ kind: "pinPlan" }] },
       {
         ...stopTo("verify", { needsReview: true }),
         prepare: tick(1),
@@ -170,7 +166,7 @@ const SCENARIOS: Scenario[] = [
     start: questState({ node: "plan" }),
     cfg: configOf({ plan: { maxStopsPerStep: 1 } }),
     moves: [
-      { on: "approved", prepare: approve, to: "build" },
+      { event: { on: "approved" }, prepare: approve, to: "build" },
       stopTo("verify"),
       joinTo("build"),
       stopTo("verify"),
@@ -183,10 +179,9 @@ const SCENARIOS: Scenario[] = [
     name: "Budget: ask on budget, then continue extends it",
     start: questState({ budget: { ...questState().budget, warned: true } }),
     moves: [
-      { on: "budget", to: "ask", effects: [{ kind: "ask", question: "budget" }] },
+      { event: { on: "budget" }, to: "ask", effects: [{ kind: "ask", question: "budget" }] },
       {
-        on: "answered",
-        facts: { answer: "continue" },
+        event: { on: "answered", answer: "continue" },
         prepare: asked("budget"),
         to: "build",
         state: { budget: { extended: 1, warned: false } },
@@ -221,7 +216,11 @@ const SCENARIOS: Scenario[] = [
     start: questState({ attempts: { fix: 1, diagnosed: false, lastFailure: "f1" } }),
     moves: [
       stopTo("verify"),
-      { on: "interrupted", to: "build", state: { attempts: { fix: 1, lastFailure: "f1" } } },
+      {
+        event: { on: "interrupted" },
+        to: "build",
+        state: { attempts: { fix: 1, lastFailure: "f1" } },
+      },
       stopTo("verify"),
     ],
   },
@@ -231,7 +230,11 @@ const SCENARIOS: Scenario[] = [
     moves: [
       stopTo("verify"),
       red("diagnose", "f4"),
-      { on: "interrupted", to: "build", state: { attempts: { fix: 3, diagnosed: true } } },
+      {
+        event: { on: "interrupted" },
+        to: "build",
+        state: { attempts: { fix: 3, diagnosed: true } },
+      },
       stopTo("verify"),
       red("ask", "f5"),
     ],
@@ -254,33 +257,29 @@ describe("step", () => {
   const cfg = configOf();
   const at = (node: Node, overrides: Partial<QuestState> = {}) =>
     frozen(questState({ node, ...overrides }));
+  const idle = (stop: Partial<StopFacts> = {}): Event =>
+    frozen({ on: "idle", stop: stopFacts(stop) });
 
-  test.each([
-    { node: "build", on: "idle" },
-    { node: "verify", on: "joined" },
-    { node: "diagnose", on: "joined" },
-    { node: "ask", on: "answered" },
-  ] as const)("$on without its facts takes no edge at $node", ({ node, on }) => {
-    const s = at(node);
-    expect(step(s, on, {}, cfg)).toEqual({ state: s, effects: [] });
-    expect(step(s, on, {}, cfg).state).toBe(s);
+  test("an event cannot arrive without what its edges read", () => {
+    // @ts-expect-error: a stop carries its facts
+    const stop: Event = { on: "idle" };
+    // @ts-expect-error: a join carries its result
+    const join: Event = { on: "joined" };
+    // @ts-expect-error: an answer carries the user's choice
+    const answer: Event = { on: "answered" };
+    expect([stop, join, answer].map((e) => e.on)).toEqual(["idle", "joined", "answered"]);
   });
 
   test("an event with no edge from the node leaves the state as it was", () => {
     const s = at("verify");
-    const result = step(s, "edited", {}, cfg);
+    const result = step(s, { on: "edited" }, cfg);
     expect(result).toEqual({ state: s, effects: [] });
     expect(result.state).toBe(s);
   });
 
   test("a second idle while verify runs takes no edge, and stores its guard flags", () => {
     const flag: GuardFlag = { kind: "test-skipped", path: "a.test.ts", detail: "+1 skip" };
-    const result = step(
-      at("verify"),
-      "idle",
-      frozen({ stop: stopFacts({ guardFlags: [flag] }) }),
-      cfg
-    );
+    const result = step(at("verify"), idle({ guardFlags: [flag] }), cfg);
     expect(result.edge).toBeUndefined();
     expect(result.effects).toEqual([]);
     expect(result.state).toMatchObject({ node: "verify", guardFlags: [flag] });
@@ -292,18 +291,13 @@ describe("step", () => {
       path: `t${i}.test.ts`,
       detail: "deleted",
     }));
-    const { state } = step(
-      at("build"),
-      "idle",
-      frozen({ stop: stopFacts({ guardFlags: flags }) }),
-      cfg
-    );
+    const { state } = step(at("build"), idle({ guardFlags: flags }), cfg);
     expect(state.guardFlags).toEqual(flags.slice(0, QUEST_LIMITS.guardFlags));
   });
 
   test("build → verify returns the verifying notice before the verify entry effect", () => {
-    const { effects, edge } = step(at("build"), "idle", { stop: stopFacts() }, cfg);
-    expect(edge).toBe(EDGES.findIndex((e) => e.from === "build" && e.to === "verify"));
+    const { effects, edge } = step(at("build"), idle(), cfg);
+    expect(edge).toBe(EDGES.find((e) => e.from === "build" && e.to === "verify"));
     expect(effects).toEqual([
       { kind: "notice", template: "verifying" },
       { kind: "verify", critic: false },
@@ -316,7 +310,7 @@ describe("step", () => {
       plan: { ...PLAN, stops: 1 },
       depth: "standard",
     });
-    const result = step(s, "interrupted", {}, cfg);
+    const result = step(s, { on: "interrupted" }, cfg);
     expect(result.state).toEqual({ ...s, node: "build" });
     expect(result.effects).toEqual([]);
   });
@@ -324,19 +318,15 @@ describe("step", () => {
   test("a diagnosis's join resets no round, even when it reads green", () => {
     const attempts = { fix: 3, diagnosed: true, lastFailure: "f4" };
     const join = joinFacts({ check: "unverified", critic: "ship" });
-    const { state } = step(at("diagnose", { attempts }), "joined", { join }, cfg);
+    const { state } = step(at("diagnose", { attempts }), { on: "joined", join }, cfg);
     expect(state.attempts).toEqual(attempts);
   });
 
   test("depth never falls", () => {
-    const stop = stopFacts({ needsReview: false });
-    expect(step(at("build", { depth: "standard" }), "idle", { stop }, cfg).state.depth).toBe(
-      "standard"
-    );
-    const review = stopFacts({ needsReview: true });
-    expect(step(at("build", { depth: "deep" }), "idle", { stop: review }, cfg).state.depth).toBe(
-      "deep"
-    );
+    const quiet = idle({ needsReview: false });
+    expect(step(at("build", { depth: "standard" }), quiet, cfg).state.depth).toBe("standard");
+    const review = idle({ needsReview: true });
+    expect(step(at("build", { depth: "deep" }), review, cfg).state.depth).toBe("deep");
   });
 
   test.each([
@@ -345,28 +335,23 @@ describe("step", () => {
     { name: "budget, continue", kind: "budget", answer: "continue", extended: 1 },
   ] as const)("leaving ask clears pending ($name)", ({ kind, answer, extended }) => {
     const s = at("ask", { pending: { kind, question: "Continue or stop?" } });
-    const { state } = step(s, "answered", { answer }, cfg);
+    const { state } = step(s, { on: "answered", answer }, cfg);
     expect(state.pending).toBeUndefined();
     expect("pending" in state).toBe(false);
     expect(state.budget.extended).toBe(extended);
   });
 
   test("an answer with no question stored still leaves ask, and extends nothing", () => {
-    const { state } = step(at("ask"), "answered", { answer: "continue" }, cfg);
+    const { state } = step(at("ask"), { on: "answered", answer: "continue" }, cfg);
     expect(state).toMatchObject({ node: "build", budget: { extended: 0 } });
   });
 
   test.each([
-    {
-      node: "build",
-      on: "idle",
-      facts: { stop: stopFacts({ changed: false }) },
-      outcome: "no-change",
-    },
-    { node: "ready", on: "shipped", facts: {}, outcome: "shipped" },
-    { node: "ask", on: "answered", facts: { answer: "stop" }, outcome: "abandoned" },
-  ] as const)("$node → done sets the outcome $outcome", ({ node, on, facts, outcome }) => {
-    const { state } = step(at(node), on, facts, cfg);
+    { node: "build", event: idle({ changed: false }), outcome: "no-change" },
+    { node: "ready", event: { on: "shipped" }, outcome: "shipped" },
+    { node: "ask", event: { on: "answered", answer: "stop" }, outcome: "abandoned" },
+  ] as const)("$node → done sets the outcome $outcome", ({ node, event, outcome }) => {
+    const { state } = step(at(node), event, cfg);
     expect(state).toMatchObject({ node: "done", outcome });
   });
 });

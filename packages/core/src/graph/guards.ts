@@ -10,10 +10,12 @@ import type { Join, StopFacts } from "./types";
 export const green = (join: Join): boolean => join.check !== "fail" && join.critic !== "fix";
 
 /**
- * A question is open, or a report is still to come, whose end wakes the Conductor again. A shell
- * left running does not count: a dev server never ends and would hold `build` for good (#6).
+ * The stop is not the end of the work: a question waits on its answer, a `/goal` drives another
+ * round, or a report is still to come, whose end wakes the Conductor again. A shell left running
+ * does not count: a dev server never ends and would hold `build` for good (#6).
  */
-export const pending = (stop: StopFacts): boolean => stop.asking || stop.background.reports > 0;
+export const pending = (stop: StopFacts): boolean =>
+  stop.asking || stop.goalActive || stop.background.reports > 0;
 
 /** The streak's first red, or a failure unlike the last one. */
 export const progressed = (s: QuestState, join: Join): boolean =>

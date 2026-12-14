@@ -19,14 +19,16 @@ describe("green", () => {
 
 describe("pending", () => {
   test.each([
-    { asking: false, reports: 0, shells: 0, pending: false },
-    { asking: true, reports: 0, shells: 0, pending: true },
-    { asking: false, reports: 1, shells: 0, pending: true },
+    { asking: false, goal: false, reports: 0, shells: 0, pending: false },
+    { asking: true, goal: false, reports: 0, shells: 0, pending: true },
+    { asking: false, goal: true, reports: 0, shells: 0, pending: true },
+    { asking: false, goal: false, reports: 1, shells: 0, pending: true },
     // A dev server never ends, so a shell left running holds nothing.
-    { asking: false, reports: 0, shells: 2, pending: false },
-  ])("asking $asking, $reports reports, $shells shells: $pending", (row) => {
+    { asking: false, goal: false, reports: 0, shells: 2, pending: false },
+  ])("asking $asking, goal $goal, $reports reports, $shells shells: $pending", (row) => {
     const stop = stopFacts({
       asking: row.asking,
+      goalActive: row.goal,
       background: { reports: row.reports, shells: row.shells },
     });
     expect(pending(stop)).toBe(row.pending);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { configOf, questState, stopFacts } from "../testing";
+import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { ENTRY } from "./nodes";
 import { NodeSchema } from "./types";
 
@@ -19,7 +19,8 @@ describe("ENTRY", () => {
   });
 
   test("diagnose runs the diagnosis", () => {
-    expect(ENTRY.diagnose?.(questState(), {}, cfg)).toEqual([{ kind: "diagnose" }]);
+    const event = { on: "joined", join: joinFacts({ check: "fail" }) } as const;
+    expect(ENTRY.diagnose?.(questState(), event, cfg)).toEqual([{ kind: "diagnose" }]);
   });
 
   const DUE = { needsReview: true, reviewCovers: false, stepsLeft: false } as const;
@@ -34,11 +35,12 @@ describe("ENTRY", () => {
     ({ needsReview, reviewCovers, stepsLeft, critic }) => {
       const s = questState(stepsLeft ? { plan: PLAN_LEFT } : {});
       const stop = stopFacts({ needsReview, reviewCovers });
-      expect(ENTRY.verify?.(s, { stop }, cfg)).toEqual([{ kind: "verify", critic }]);
+      expect(ENTRY.verify?.(s, { on: "idle", stop }, cfg)).toEqual([{ kind: "verify", critic }]);
     }
   );
 
-  test("verify without stop facts runs no Critic", () => {
-    expect(ENTRY.verify?.(questState(), {}, cfg)).toEqual([{ kind: "verify", critic: false }]);
+  test("verify entered by an event other than a stop runs no Critic", () => {
+    const entered = ENTRY.verify?.(questState(), { on: "interrupted" }, cfg);
+    expect(entered).toEqual([{ kind: "verify", critic: false }]);
   });
 });

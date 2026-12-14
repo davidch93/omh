@@ -7,7 +7,7 @@ import type { GuardFlag, QuestState } from "./quest";
 export const NodeSchema = z.enum(["plan", "build", "verify", "diagnose", "ready", "ask", "done"]);
 export type Node = z.infer<typeof NodeSchema>;
 
-export const EventSchema = z.enum([
+export const EventNameSchema = z.enum([
   "approved",
   "idle",
   "joined",
@@ -17,7 +17,7 @@ export const EventSchema = z.enum([
   "budget",
   "interrupted",
 ]);
-export type Event = z.infer<typeof EventSchema>;
+export type EventName = z.infer<typeof EventNameSchema>;
 
 /** A question OMH asks the user at `ask`, stored as `pending.kind` until the quest leaves. */
 export const QuestionKindSchema = z.enum(["escalation", "budget"]);
@@ -52,15 +52,19 @@ export interface Join {
 /** The user's choice at `ask`: the ids of the question's options (#15). */
 export type Choice = "continue" | "stop";
 
-/**
- * What an event carries: `idle` the stop, `joined` the join, `answered` the choice. Without it, the
- * event takes no edge.
- */
-export interface Facts {
-  stop?: StopFacts;
-  join?: Join;
-  answer?: Choice;
+/** What an event carries for its edges to read. The other events carry nothing. */
+interface Carries {
+  idle: { stop: StopFacts };
+  joined: { join: Join };
+  answered: { answer: Choice };
 }
+
+type EventMap = {
+  [E in EventName]: E extends keyof Carries ? { on: E } & Carries[E] : { on: E };
+};
+/** An event with what its edges read, so none can arrive without it. */
+export type Event = EventMap[EventName];
+export type EventOf<E extends EventName> = EventMap[E];
 
 export type NoticeTemplate = "verifying" | "green" | "red" | "step" | "diagnosing" | "diagnosis";
 
@@ -76,20 +80,14 @@ export type Effect =
   /** Does nothing without a plan (#30). */
   | { kind: "pinPlan" };
 
-/** An edge guard. It sees only its event's fact, so it can never read one the event lacks. */
-export type Guard<Fact> = (s: QuestState, fact: Fact, cfg: Config) => boolean;
+/** An edge guard. It gets the event its edge is on, so it reads only what that event carries. */
+export type Guard<E extends Event> = (s: QuestState, event: E, cfg: Config) => boolean;
 
-interface EventFacts {
-  idle: StopFacts;
-  joined: Join;
-  answered: Choice;
-}
-
-interface EdgeOn<E extends Event> {
+interface EdgeOn<E extends EventName> {
   from: Node;
   on: E;
   to: Node;
-  when?: Guard<E extends keyof EventFacts ? EventFacts[E] : undefined>;
+  when?: Guard<EventOf<E>>;
   /** Skipped while its flag is off. */
   flag?: keyof Config["flags"];
   /**
@@ -105,4 +103,4 @@ interface EdgeOn<E extends Event> {
   note: string;
 }
 
-export type Edge = { [E in Event]: EdgeOn<E> }[Event];
+export type Edge = { [E in EventName]: EdgeOn<E> }[EventName];

@@ -4,22 +4,22 @@ import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { EDGES } from "./edges";
 import type { QuestState } from "./quest";
 import { step } from "./step";
-import type { Edge, Event, Facts, Node } from "./types";
+import type { Edge, Event, Join, Node, StopFacts } from "./types";
 
 interface Input {
   state: QuestState;
-  on: Event;
-  facts?: Facts;
+  event: Event;
   cfg?: Config;
 }
 
 const at = (node: Node, overrides: Partial<QuestState> = {}) => questState({ node, ...overrides });
 const label = (e: Edge) => `${e.from} ${e.on} → ${e.to}: ${e.note}`;
-const taken = ({ state, on, facts = {}, cfg = configOf() }: Input) =>
-  step(state, on, facts, cfg).edge;
+const taken = ({ state, event, cfg = configOf() }: Input) => step(state, event, cfg).edge;
 
-const red = { join: joinFacts({ check: "fail", failure: "f1" }) };
-const green = { join: joinFacts() };
+const idle = (stop: Partial<StopFacts> = {}): Event => ({ on: "idle", stop: stopFacts(stop) });
+const joined = (join: Partial<Join> = {}): Event => ({ on: "joined", join: joinFacts(join) });
+const red = joined({ check: "fail", failure: "f1" });
+const green = joined();
 const spent = { attempts: { fix: 3, diagnosed: false, lastFailure: "f0" } };
 const plan = (done: boolean) => ({
   plan: {
@@ -36,114 +36,110 @@ const flagOff = (flag: keyof Config["flags"]) => configOf({ flags: { [flag]: fal
 const CASES: { edge: string; select: Input; miss: Input }[] = [
   {
     edge: "plan approved → build: you switch to the Conductor = approved",
-    select: { state: at("plan"), on: "approved" },
-    miss: { state: at("build"), on: "approved" },
+    select: { state: at("plan"), event: { on: "approved" } },
+    miss: { state: at("build"), event: { on: "approved" } },
   },
   {
     edge: "build budget → ask: budget spent",
-    select: { state: at("build"), on: "budget" },
-    miss: { state: at("build"), on: "budget", cfg: flagOff("budget") },
+    select: { state: at("build"), event: { on: "budget" } },
+    miss: { state: at("build"), event: { on: "budget" }, cfg: flagOff("budget") },
   },
   {
     edge: "build idle → verify: stops, tree changed",
-    select: { state: at("build"), on: "idle", facts: { stop: stopFacts() } },
+    select: { state: at("build"), event: idle() },
     miss: {
       state: at("build"),
-      on: "idle",
-      facts: { stop: stopFacts({ background: { reports: 1, shells: 0 } }) },
+      event: idle({ background: { reports: 1, shells: 0 } }),
     },
   },
   {
     edge: "build idle → done: stops, no change",
-    select: { state: at("build"), on: "idle", facts: { stop: stopFacts({ changed: false }) } },
+    select: { state: at("build"), event: idle({ changed: false }) },
     miss: {
       state: at("build"),
-      on: "idle",
-      facts: { stop: stopFacts({ changed: false, goalActive: true }) },
+      event: idle({ changed: false, goalActive: true }),
     },
   },
   {
     edge: "verify budget → ask: budget spent",
-    select: { state: at("verify"), on: "budget" },
-    miss: { state: at("verify"), on: "budget", cfg: flagOff("budget") },
+    select: { state: at("verify"), event: { on: "budget" } },
+    miss: { state: at("verify"), event: { on: "budget" }, cfg: flagOff("budget") },
   },
   {
     edge: "verify interrupted → build: you interrupt",
-    select: { state: at("verify"), on: "interrupted" },
-    miss: { state: at("ready"), on: "interrupted" },
+    select: { state: at("verify"), event: { on: "interrupted" } },
+    miss: { state: at("ready"), event: { on: "interrupted" } },
   },
   {
     edge: "verify joined → build: green, plan steps left",
-    select: { state: at("verify", plan(false)), on: "joined", facts: green },
-    miss: { state: at("verify", plan(true)), on: "joined", facts: green },
+    select: { state: at("verify", plan(false)), event: green },
+    miss: { state: at("verify", plan(true)), event: green },
   },
   {
     edge: "verify joined → ready: green",
-    select: { state: at("verify"), on: "joined", facts: green },
-    miss: { state: at("verify"), on: "joined", facts: red },
+    select: { state: at("verify"), event: green },
+    miss: { state: at("verify"), event: red },
   },
   {
     edge: "verify joined → build: red, rounds left, progress made",
-    select: { state: at("verify"), on: "joined", facts: red },
-    miss: { state: at("verify", spent), on: "joined", facts: red },
+    select: { state: at("verify"), event: red },
+    miss: { state: at("verify", spent), event: red },
   },
   {
     edge: "verify joined → diagnose: rounds spent or no progress",
-    select: { state: at("verify", spent), on: "joined", facts: red },
-    miss: { state: at("verify", spent), on: "joined", facts: red, cfg: flagOff("escalate") },
+    select: { state: at("verify", spent), event: red },
+    miss: { state: at("verify", spent), event: red, cfg: flagOff("escalate") },
   },
   {
     edge: "verify joined → ask: still red",
     select: {
       state: at("verify", { attempts: { ...spent.attempts, diagnosed: true } }),
-      on: "joined",
-      facts: red,
+      event: red,
     },
-    miss: { state: at("verify", spent), on: "joined", facts: green },
+    miss: { state: at("verify", spent), event: green },
   },
   {
     edge: "diagnose budget → ask: budget spent",
-    select: { state: at("diagnose"), on: "budget" },
-    miss: { state: at("diagnose"), on: "budget", cfg: flagOff("budget") },
+    select: { state: at("diagnose"), event: { on: "budget" } },
+    miss: { state: at("diagnose"), event: { on: "budget" }, cfg: flagOff("budget") },
   },
   {
     edge: "diagnose interrupted → build: you interrupt",
-    select: { state: at("diagnose"), on: "interrupted" },
-    miss: { state: at("ask"), on: "interrupted" },
+    select: { state: at("diagnose"), event: { on: "interrupted" } },
+    miss: { state: at("ask"), event: { on: "interrupted" } },
   },
   {
     edge: "diagnose joined → ask: diagnosis failed",
     select: {
       state: at("diagnose"),
-      on: "joined",
-      facts: { join: joinFacts({ critic: "error" }) },
+      event: joined({ critic: "error" }),
     },
-    miss: { state: at("diagnose"), on: "joined", facts: { join: joinFacts({ critic: "ship" }) } },
+    miss: { state: at("diagnose"), event: joined({ critic: "ship" }) },
   },
   {
     edge: "diagnose joined → build: one more fix",
-    select: { state: at("diagnose"), on: "joined", facts: { join: joinFacts({ critic: "ship" }) } },
-    miss: { state: at("diagnose"), on: "joined", facts: { join: joinFacts({ critic: "error" }) } },
+    select: { state: at("diagnose"), event: joined({ critic: "ship" }) },
+    miss: { state: at("diagnose"), event: joined({ critic: "error" }) },
   },
   {
     edge: "ready edited → build: edited",
-    select: { state: at("ready"), on: "edited" },
-    miss: { state: at("build"), on: "edited" },
+    select: { state: at("ready"), event: { on: "edited" } },
+    miss: { state: at("build"), event: { on: "edited" } },
   },
   {
     edge: "ready shipped → done: shipped",
-    select: { state: at("ready"), on: "shipped" },
-    miss: { state: at("build"), on: "shipped" },
+    select: { state: at("ready"), event: { on: "shipped" } },
+    miss: { state: at("build"), event: { on: "shipped" } },
   },
   {
     edge: "ask answered → done: you stop",
-    select: { state: at("ask"), on: "answered", facts: { answer: "stop" } },
-    miss: { state: at("ask"), on: "answered", facts: { answer: "continue" } },
+    select: { state: at("ask"), event: { on: "answered", answer: "stop" } },
+    miss: { state: at("ask"), event: { on: "answered", answer: "continue" } },
   },
   {
     edge: "ask answered → build: you continue",
-    select: { state: at("ask"), on: "answered", facts: { answer: "continue" } },
-    miss: { state: at("ask"), on: "answered", facts: { answer: "stop" } },
+    select: { state: at("ask"), event: { on: "answered", answer: "continue" } },
+    miss: { state: at("ask"), event: { on: "answered", answer: "stop" } },
   },
 ];
 
@@ -153,7 +149,7 @@ describe("EDGES", () => {
   });
 
   test.each(CASES.map((c, index) => ({ ...c, index })))("$edge", ({ select, miss, index }) => {
-    expect(taken(select)).toBe(index);
-    expect(taken(miss)).not.toBe(index);
+    expect(taken(select)).toBe(EDGES[index]);
+    expect(taken(miss)).not.toBe(EDGES[index]);
   });
 });
