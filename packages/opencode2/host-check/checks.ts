@@ -3,7 +3,7 @@
 // probe plugin recorded. A check throws to fail.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
-import { AGENT, type Idle } from "@omh/core";
+import { AGENT, type Idle, type UsageUpdate } from "@omh/core";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL } from "../src/hooks/tools";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
@@ -456,6 +456,37 @@ export const CHECKS: readonly Check[] = [
       await env.waitFor((r) => r.event === "interrupted" && r.session === session, since);
       await inactive(env, session);
       expect(rows(env, "idle", session, since).length === 0, "a stop followed the interrupt");
+    },
+  },
+  {
+    name: "onUsage: one report for each model request of a session, its title's included (#7, #59)",
+    run: async (env) => {
+      const { session, since } = await prompt(env, "check:usage", [
+        shell("echo one"),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      await inactive(env, session);
+      const sent = env.model.requests("check:usage").length;
+      // The last report can follow the stop. The stub counts 10 prompt tokens for each request.
+      const last = (r: Row) => (r.usage as UsageUpdate).input === 10 * sent;
+      await env.waitFor((r) => r.event === "usage" && r.session === session && last(r), since);
+      const reported = rows(env, "usage", session, since).length;
+      expect(reported === sent, `${sent} requests gave ${reported} reports`);
+    },
+  },
+  {
+    name: "onUsage: a Scout's report names the session that started it (#59)",
+    run: async (env) => {
+      const scout = { agent: AGENT.explore, description: "probe", prompt: "probe" };
+      const { session, since } = await prompt(
+        env,
+        "check:scout-usage",
+        [{ tools: [{ name: "subagent", args: scout }] }, { text: "done" }, { text: "done" }],
+        AGENT.conductor
+      );
+      const parentOf = (r: Row) => (r.usage as UsageUpdate).session.parentID;
+      await env.waitFor((r) => r.event === "usage" && parentOf(r) === session, since);
     },
   },
   {

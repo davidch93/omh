@@ -92,8 +92,8 @@ export interface HostPort {
    */
   onCompaction(fn: (session: SessionRef) => Promise<void>): Promise<Release>;
   /**
-   * A report follows each model request, a compaction's included, but not one that was
-   * interrupted.
+   * A report follows each model request, a title's and a compaction's included, but not one that
+   * was interrupted.
    */
   onUsage(fn: (usage: UsageUpdate) => Promise<void>): Promise<Release>;
   /** `fn` resolves to the reply the user sees, which reaches no agent and starts no turn. */
