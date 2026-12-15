@@ -14,12 +14,12 @@ const HEREDOC = /(?<!<)(<<-?[ \t]*["'\\]?([\w.-]+).*)\n(?:.*\n)*?[ \t]*\2[ \t]*(
  * Each command of `script`, in order and trimmed: split on `&&`, `||`, `;`, `|`, a lone `&` and a
  * newline, none of them inside quotes or escaped. An `&` in a redirection, such as `2>&1` or `&>`,
  * splits nothing. A subshell, `$(…)` or backticks are not parsed, so a separator inside one splits
- * too: `(cd x && git push)` gives `(cd x` and `git push)`. A heredoc's body is input, not commands,
- * so it is left out: an apostrophe in a commit message would otherwise quote the rest of the script.
+ * too: `(cd x && git push)` gives `(cd x` and `git push)`. A heredoc's body and a comment are not
+ * commands, so they are left out: an apostrophe in one would otherwise quote the rest of the script.
  * A `\` at a line's end joins it to the next.
  */
 export function splitCommands(script: string): string[] {
-  const line = script.replace(HEREDOC, "$1").replace(/\\\n/g, " ");
+  const line = script.replace(HEREDOC, "$1");
   const commands: string[] = [];
   let start = 0;
   let i = 0;
@@ -37,33 +37,36 @@ export function splitCommands(script: string): string[] {
     i += Math.max(width, 1);
   }
   commands.push(line.slice(start));
-  return commands.map((command) => command.trim()).filter((command) => command !== "");
+  return commands
+    .map((command) => command.replace(/\\\n/g, " ").trim())
+    .filter((command) => command !== "");
 }
 
 /**
- * Where the quoted text, escaped character or comment that starts at `i` ends, or `i` when none
- * starts there. Inside double quotes a backslash still escapes the next character; inside single
- * quotes nothing does.
+ * Where the quoted text or escaped character that starts at `i` ends, or `i` when none starts
+ * there. Inside double quotes and `$'…'` a backslash still escapes the next character; inside
+ * single quotes nothing does.
  */
 function quotedEnd(line: string, i: number): number {
   const char = line.charAt(i);
   if (char === "\\") return i + 2;
-  if (char === "#" && /^\s?$/.test(line.charAt(i - 1))) {
-    const end = line.indexOf("\n", i);
-    return end === -1 ? line.length : end;
-  }
   if (char !== "'" && char !== '"') return i;
+  const escapes = char === '"' || line.charAt(i - 1) === "$";
   let end = i + 1;
   while (end < line.length && line.charAt(end) !== char) {
-    end += char === '"' && line.charAt(end) === "\\" ? 2 : 1;
+    end += escapes && line.charAt(end) === "\\" ? 2 : 1;
   }
   return end + 1;
 }
 
-/** How many characters the separator at `i` takes, or 0 when none starts there. */
+/** How many characters the separator at `i` takes, a comment's included, or 0 when none starts there. */
 function separatorAt(line: string, i: number): number {
   if (PAIRS.has(line.slice(i, i + 2))) return 2;
   const char = line.charAt(i);
+  // A comment runs to its line's end, even past a `\` there.
+  if (char === "#" && /^[\s;&|()]?$/.test(line.charAt(i - 1))) {
+    return `${line}\n`.indexOf("\n", i) - i;
+  }
   if (!SINGLES.has(char)) return 0;
   if (char !== "&") return 1;
   // `>&2`, `<&0` and `&>file` redirect: they run no other command.
@@ -73,19 +76,30 @@ function separatorAt(line: string, i: number): number {
 
 /** What may stand before a command's name: a subshell's or a group's opening, and the keywords. */
 const OPENING = /^(?:[({!\s]|(?:do|then|else|elif|if|while|until|time)\s)+/;
-const WORD = /(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s"'\\])+/gs;
-const QUOTED = /"((?:\\.|[^"\\])*)"|'([^']*)'|\\(.)/gs;
+/** A `)` and a redirection end a word with no space before them: `git push) 2>&1`, `git push>log`. */
+const WORD = /(?:"(?:\\.|[^"\\])*"|\$'(?:\\.|[^'\\])*'|'[^']*'|\\.|[^\s"'\\)<>])+/gs;
+const QUOTED = /"((?:\\.|[^"\\])*)"|\$'((?:\\.|[^'\\])*)'|'([^']*)'|\\(.)/gs;
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 
 /**
  * The words of a command that `splitCommands` gave, quotes removed, from its name on: what opens a
- * subshell or a loop's body is cut, with the `)` that ends one, and so is each `VAR=x` before it.
+ * subshell or a loop's body is cut, and so is each `VAR=x` before the name.
  */
 export function wordsOf(command: string): string[] {
-  const alone = command.replace(OPENING, "").replace(/[)\s]+$/, "");
-  const words = (alone.match(WORD) ?? []).map((word) => word.replace(QUOTED, "$1$2$3"));
+  const words = (command.replace(OPENING, "").match(WORD) ?? []).map((word) =>
+    word.replace(QUOTED, "$1$2$3$4")
+  );
   const name = words.findIndex((word) => !ASSIGNMENT.test(word));
   return name === -1 ? [] : words.slice(name);
+}
+
+/**
+ * How many subshells a command that `splitCommands` gave opens and closes, outside quotes. A `$(…)`
+ * split between commands counts as one, and a `$(…)` within the command is left out.
+ */
+export function subshellsOf(command: string): { opened: number; closed: number } {
+  const bare = command.replace(QUOTED, "").replace(/\$\([^()]*\)/g, "");
+  return { opened: bare.split("(").length - 1, closed: bare.split(")").length - 1 };
 }
 
 /** How a line that counts runs the check: alone, or piped into `tail`, which counts under `pipefail`. */
