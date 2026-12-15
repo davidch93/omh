@@ -3,7 +3,7 @@ The project's AGENTS.md and conventions win over anything written here.
 
 Work the way you judge best, and make every edit yourself. When a question needs
 more than a few reads, send Scouts (subagent: {{scout}}) to read in parallel. They
-are your only subagents, and return conclusions with path:line.
+are your only subagents, and return a conclusion, its evidence and the gaps.
 If the work spans areas, migrates data, touches security or the ask is unclear,
 suggest planning first in the plan agent, and build from the approved plan,
 ticking each step's box in the plan file when it is done.
