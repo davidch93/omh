@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { budget } from "./budget";
-import { QUEST_LIMITS } from "./graph/quest";
 import { AGENT, type UsageUpdate } from "./host/types";
 import {
   conductorIdle,
@@ -36,22 +35,23 @@ async function bookedBy(omh: Started) {
   const state = await omh.ctx.runner.read("s1");
   if (state === undefined) throw new Error("no quest in s1");
   const { tokens, usd } = state.budget;
-  const { steps, inputTokens } = state.stats;
-  return { tokens, usd, steps, inputTokens };
+  return { tokens, usd, steps: state.stats.steps };
 }
 
-test("each report books one request, and the next transition row carries the totals", async () => {
-  await using omh = await questing();
+const requests = async (omh: Started) => (await omh.rows()).filter((row) => row.kind === "request");
+/** The rows of `s1`'s first two requests, written at 7 ms. */
+const ROW = { v: 1, kind: "request", ts: 7, session: "s1", quest: 1 } as const;
+const FIRST_ROW = { ...ROW, input: 9_000, cache_read: 5_000, output: 100, usd: 0.25 };
+const SECOND_ROW = { ...ROW, input: 500, cache_read: 14_000, output: 200, usd: 0.25 };
+
+test("each report books one request and writes its row, and the next transition carries the totals", async () => {
+  await using omh = await questing({ now: () => 7 });
 
   await omh.driver.emitUsage(FIRST);
   await omh.driver.emitUsage(SECOND);
 
-  expect(await bookedBy(omh)).toEqual({
-    tokens: 9_800,
-    usd: 0.5,
-    steps: 2,
-    inputTokens: [14_000, 14_500],
-  });
+  expect(await bookedBy(omh)).toEqual({ tokens: 9_800, usd: 0.5, steps: 2 });
+  expect(await requests(omh)).toEqual([FIRST_ROW, SECOND_ROW]);
   await omh.driver.emitIdle(conductorIdle());
   const moved = (await omh.rows()).find((row) => row.kind === "transition");
   expect(moved).toMatchObject({ steps: 2, tokens: 9_800, usd: 0.5 });
@@ -66,6 +66,7 @@ test("a repeated report books nothing, and neither does one that comes late", as
   await omh.driver.emitUsage(SECOND);
   await omh.driver.emitUsage(FIRST);
   expect(await omh.ctx.runner.read("s1")).toEqual(before);
+  expect(await requests(omh)).toHaveLength(2);
 
   await omh.driver.emitUsage(THIRD);
   expect(await bookedBy(omh)).toMatchObject({ tokens: 10_600, usd: 0.75, steps: 3 });
@@ -81,7 +82,7 @@ test("the next report makes up for a lost one", async () => {
 });
 
 test("a helper's report books into its parent's quest, from its own totals, and adds no step", async () => {
-  await using omh = await questing();
+  await using omh = await questing({ now: () => 7 });
   const critic = { id: "h1", parentID: "s1" };
   await omh.driver.emitUsage(FIRST);
 
@@ -89,44 +90,42 @@ test("a helper's report books into its parent's quest, from its own totals, and 
   await omh.driver.emitUsage(usage({ input: 700, cacheRead: 400, output: 80, usd: 0.25 }, critic));
   await omh.driver.emitUsage(SECOND);
 
-  expect(await bookedBy(omh)).toEqual({
-    tokens: 9_800 + 780,
-    usd: 0.75,
-    steps: 2,
-    inputTokens: [14_000, 14_500],
-  });
+  expect(await bookedBy(omh)).toEqual({ tokens: 9_800 + 780, usd: 0.75, steps: 2 });
+  expect(await requests(omh)).toEqual([
+    FIRST_ROW,
+    { ...ROW, helper: "h1", input: 400, cache_read: 0, output: 50, usd: 0.125 },
+    { ...ROW, helper: "h1", input: 300, cache_read: 400, output: 30, usd: 0.125 },
+    SECOND_ROW,
+  ]);
   expect(await omh.ctx.runner.read("h1")).toBeUndefined();
 });
 
-test("with the budget flag off, the steps and prompt sizes are still kept, and no budget is", async () => {
-  await using omh = await questing({ options: { flags: { budget: false } } });
+test("with the budget flag off, the steps and the rows are still kept, and no budget is", async () => {
+  await using omh = await questing({ now: () => 7, options: { flags: { budget: false } } });
 
   await omh.driver.emitUsage(FIRST);
   await omh.driver.emitUsage(SECOND);
   await omh.driver.emitUsage(SECOND);
 
-  expect(await bookedBy(omh)).toEqual({
-    tokens: 0,
-    usd: 0,
-    steps: 2,
-    inputTokens: [14_000, 14_500],
-  });
+  expect(await bookedBy(omh)).toEqual({ tokens: 0, usd: 0, steps: 2 });
+  expect(await requests(omh)).toEqual([FIRST_ROW, SECOND_ROW]);
 });
 
-test("the next quest books only what its own requests add", async () => {
+test("a request reported after the quest's end is that quest's row, and not the next one's", async () => {
   const stop = stopFacts({ changed: false });
   const parts = () => ({ ...stubParts(), facts: async () => ({ kind: "ok", stop }) as const });
-  await using omh = await questing({ parts });
+  await using omh = await questing({ now: () => 7, parts });
   await omh.driver.emitUsage(FIRST);
   await omh.driver.emitIdle(conductorIdle());
   // The host reports a run's last request after its stop.
   await omh.driver.emitUsage(SECOND);
+  expect((await omh.rows()).slice(-2)).toMatchObject([{ kind: "done", steps: 1 }, SECOND_ROW]);
 
   await omh.driver.emitUserPrompt(userPrompt("Now fix the docs", { spent: spentBy(SECOND) }));
   await omh.driver.emitUsage(THIRD);
 
-  expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 2 });
-  expect(await bookedBy(omh)).toEqual({ tokens: 800, usd: 0.25, steps: 1, inputTokens: [15_500] });
+  expect(await bookedBy(omh)).toEqual({ tokens: 800, usd: 0.25, steps: 1 });
+  expect((await requests(omh)).map((row) => row.quest)).toEqual([1, 1, 2]);
 });
 
 test("a session that worked before its first quest books only what came after the prompt", async () => {
@@ -137,7 +136,7 @@ test("a session that worked before its first quest books only what came after th
   await omh.driver.emitUserPrompt(userPrompt("Fix the failing test", { spent: spentBy(FIRST) }));
   await omh.driver.emitUsage(SECOND);
 
-  expect(await bookedBy(omh)).toEqual({ tokens: 700, usd: 0.25, steps: 1, inputTokens: [14_500] });
+  expect(await bookedBy(omh)).toEqual({ tokens: 700, usd: 0.25, steps: 1 });
 });
 
 test("a quest that a held prompt starts books only what comes after its first edit", async () => {
@@ -153,7 +152,7 @@ test("a quest that a held prompt starts books only what comes after its first ed
   await omh.driver.emitUsage(THIRD);
 
   expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 2 });
-  expect(await bookedBy(omh)).toEqual({ tokens: 800, usd: 0.25, steps: 1, inputTokens: [15_500] });
+  expect(await bookedBy(omh)).toEqual({ tokens: 800, usd: 0.25, steps: 1 });
 });
 
 test("a report that comes after the next quest's prompt counted it books nothing there", async () => {
@@ -165,21 +164,5 @@ test("a report that comes after the next quest's prompt counted it books nothing
   await omh.driver.emitUsage(SECOND);
 
   expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 2 });
-  expect(await bookedBy(omh)).toEqual({ tokens: 0, usd: 0, steps: 0, inputTokens: [] });
-});
-
-test("past the cap, the latest prompt sizes are kept, and every step still counts", async () => {
-  await using omh = await questing();
-  const full = Array.from({ length: QUEST_LIMITS.inputTokenSamples }, (_, i) => i);
-  await omh.ctx.runner.update("s1", (s) => ({
-    ...s,
-    stats: { ...s.stats, steps: full.length, inputTokens: full },
-  }));
-
-  await omh.driver.emitUsage(FIRST);
-  await omh.driver.emitUsage(SECOND);
-
-  const { steps, inputTokens } = await bookedBy(omh);
-  expect(steps).toBe(full.length + 2);
-  expect(inputTokens).toEqual([...full.slice(2), 14_000, 14_500]);
+  expect(await bookedBy(omh)).toEqual({ tokens: 0, usd: 0, steps: 0 });
 });

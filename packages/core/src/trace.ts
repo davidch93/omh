@@ -52,8 +52,8 @@ function rowOf<K extends string, S extends z.ZodRawShape>(kind: K, shape: S) {
 /**
  * The quest's running totals, from `state.budget` and `state.stats`. A reader diffs consecutive
  * transitions for what a node spent, and reads a quest that no prompt closed from its last row.
- * The host reports a request once its tools have run, and a run's last one after the stop, so a row
- * misses the request it was written in, such as the one that pushed, and the next row has it.
+ * `tokens`, `usd` and `steps` miss the request the row was written in, such as the one that pushed:
+ * its `request` row comes later in the file.
  */
 const totals = {
   /** Non-cached input plus output, as the budget counts them. */
@@ -86,6 +86,24 @@ const StartRowSchema = rowOf("start", {
 const PromptRowSchema = rowOf("prompt", {
   /** The quest's node when the prompt came. */
   node: NodeSchema,
+});
+
+/**
+ * One model request, from the host's report of it: what it added to its session's totals. A report
+ * that was lost is in the next one's row. The host reports a request once its tools have run, and a
+ * run's last one after the stop, so a quest's last rows can follow its `done` row. `ts` is when the
+ * report came. It doesn't say who made the request, so the host's own for a title has a row too, as
+ * does another agent's when the user switches in the quest's session.
+ */
+const RequestRowSchema = rowOf("request", {
+  /** The session of the helper that made it. Absent for the quest's own session. */
+  helper: Text.optional(),
+  /** Input not read from the cache. With `cache_read`, the size of the prompt. */
+  input: Count,
+  cache_read: Count,
+  output: Count,
+  /** 0 for a model with no configured cost, so price one from its tokens. */
+  usd: Usd,
 });
 
 const TransitionRowSchema = rowOf("transition", {
@@ -209,13 +227,12 @@ const DoneRowSchema = rowOf("done", {
   ...totals,
   /** Absent when the quest made no edit. */
   first_edit_ms: Ms.optional(),
-  /** The context size of the Conductor's requests. Absent when none reported one. */
-  input_tokens_p90: Count.optional(),
 });
 
 export const TraceRowSchema = z.discriminatedUnion("kind", [
   StartRowSchema,
   PromptRowSchema,
+  RequestRowSchema,
   TransitionRowSchema,
   ReceiptRowSchema,
   ShipRowSchema,
@@ -249,7 +266,7 @@ export function totalsOf({ budget, stats }: QuestState): Totals {
  * into `ready` when it was closed there, so the user's time away never counts.
  */
 export function doneRow(state: QuestState, outcome: DoneEntry["outcome"], ts: number): DoneEntry {
-  const { startedAt, readyAt, firstEditAt, inputTokens } = state.stats;
+  const { startedAt, readyAt, firstEditAt } = state.stats;
   const end = outcome === "ready" ? (readyAt ?? ts) : ts;
   const row: DoneEntry = {
     kind: "done",
@@ -262,15 +279,7 @@ export function doneRow(state: QuestState, outcome: DoneEntry["outcome"], ts: nu
     ...totalsOf(state),
   };
   if (firstEditAt !== undefined) row.first_edit_ms = Math.max(0, firstEditAt - startedAt);
-  const p90 = nearestRank(inputTokens, 0.9);
-  if (p90 !== undefined) row.input_tokens_p90 = p90;
   return row;
-}
-
-/** The smallest value with at least `share` of them at or below it. */
-function nearestRank(values: readonly number[], share: number): number | undefined {
-  const sorted = values.toSorted((a, b) => a - b);
-  return sorted[Math.ceil(share * sorted.length) - 1];
 }
 
 export interface TraceFailed {
