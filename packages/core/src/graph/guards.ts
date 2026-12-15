@@ -15,7 +15,7 @@ export const green = (join: Pick<Join, "check" | "critic">): boolean =>
  * round, or a report is still to come, whose end wakes the Conductor again. A shell left running
  * does not count: a dev server never ends and would hold `build` for good (#6).
  */
-export const pending = (stop: StopFacts): boolean =>
+export const pending = (stop: Pick<StopFacts, "asking" | "goalActive" | "background">): boolean =>
   stop.asking || stop.goalActive || stop.background.reports > 0;
 
 /**
