@@ -247,6 +247,15 @@ describe("inbound hooks", () => {
     expect(seen).toEqual([false, true, false]);
   });
 
+  test("a call keeps its own timeout when a handler asks for pipefail alone", async () => {
+    const { host, driver } = createFakeHost();
+    await host.onToolBefore(async () => ({ pipefail: true }));
+    const push = shell("git push | tail -5");
+    expect(await driver.emitToolBefore(push)).toEqual({ kind: "allowed", pipefail: true });
+    driver.setPipefail(false);
+    expect(await driver.emitToolBefore(push)).toEqual({ kind: "allowed" });
+  });
+
   test("a shell without pipefail runs the call without it", async () => {
     const { host, driver } = createFakeHost();
     driver.setPipefail(false);
@@ -261,12 +270,12 @@ describe("inbound hooks", () => {
     expect(seen).toEqual([false]);
   });
 
-  test("a timeout returned for a call that is not a shell call rejects", async () => {
+  test("a change returned for a call that is not a shell call rejects", async () => {
     const { host, driver } = createFakeHost();
     await host.onToolBefore(async () => ({ timeoutMs: 600_000 }));
 
     await expect(driver.emitToolBefore(edit(["/repo/a.ts"]))).rejects.toThrow(
-      'only a shell call takes a timeout, not "patch"'
+      'only a shell call can be changed, not "patch"'
     );
   });
 

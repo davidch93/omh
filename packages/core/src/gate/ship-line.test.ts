@@ -71,6 +71,18 @@ describe("shipIn", () => {
     expect(shipIn(line, "/repo")?.movesHead).toBe(movesHead);
   });
 
+  test.each([
+    ["git push 2>&1 | tail -5", true],
+    ["cd ../other && git push -u origin x 2>&1 | tail -5", true],
+    ["(cd ../other && git push) 2>&1 | tail -3", true],
+    ["git push", false],
+    ["git push | head -5", false],
+    ["git push; git status | tail -5", false],
+    ["git push 2>&1 | tail -5; git status", false],
+  ])("in %j, the push is the last command but for a pipe into tail: %j", (line, intoTail) => {
+    expect(shipIn(line, "/repo")?.intoTail).toBe(intoTail);
+  });
+
   test("ship.patterns adds commands by their first words", () => {
     const patterns = ["npm publish", " "];
     expect(shipIn("cd pkg && npm publish --access public", "/repo", patterns)?.dir).toBe(

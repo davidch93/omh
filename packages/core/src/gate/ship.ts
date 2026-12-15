@@ -16,7 +16,7 @@ import { receiptOn } from "./receipts";
 import { type Ship, shipIn } from "./ship-line";
 
 /** What `shipCheck` judges, read before the push runs. */
-export interface Push extends Ship {
+export interface Push extends Omit<Ship, "intoTail"> {
   /** The project's check, or `undefined` when none resolves. */
   check: string | undefined;
   /** The tree of the commit pushed, or `undefined` before the first commit. */
@@ -177,7 +177,8 @@ export const shipGuard: OmhModule = {
       }));
       if (refusal !== undefined) throw new ToolRefusal(refusal);
       passed.set(call, { dir: attempt.dir, tree: attempt.movesHead ? undefined : tree });
-      return undefined;
+      // Else `tail` exits 0 for a push that failed, and the quest would end as shipped.
+      return attempt.intoTail ? { pipefail: true } : undefined;
     });
     await ctx.host.onToolAfter(async (call, result) => {
       const push = passed.take(call);
