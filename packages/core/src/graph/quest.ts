@@ -1,6 +1,6 @@
 // One session's quest state: the graph's memory, saved at every transition by `runtime/store.ts`.
 import { z } from "zod";
-import { NodeSchema, QuestionKindSchema } from "./types";
+import { CheckResultSchema, CriticResultSchema, NodeSchema, QuestionKindSchema } from "./types";
 
 /** Bump it, with a migration in the store, when a saved state would no longer parse. */
 export const QUEST_VERSION = 1;
@@ -124,13 +124,13 @@ export const QuestStateSchema = z.object({
   readyTree: Tree.optional(),
   /** The tree of the quest's latest push, which passed the ship guard. */
   shippedTree: Tree.optional(),
-  /** The tree of the last join `step` took an edge on, whatever its verdict. */
-  joinedTree: Tree.optional(),
   /**
-   * That join was green with plan steps left. A tick changes no tree, so once the plan is done the
-   * same tree is verified again, for its review and `ready`.
+   * The latest join of `verify`, whatever its verdict: a stop with nothing new since it is not
+   * verified again (`judged`). A diagnosis's join says nothing of the tree, so it is not kept.
    */
-  stepsLeft: z.boolean().optional(),
+  lastJoin: z
+    .object({ tree: Tree, check: CheckResultSchema, critic: CriticResultSchema })
+    .optional(),
   plan: PlanSchema.optional(),
   outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
   receipts: z.array(ReceiptSchema).max(QUEST_LIMITS.receipts),
@@ -229,6 +229,11 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
       inputTokens: [],
     },
   };
+}
+
+/** A receipt with exit 0 for exactly `tree`. */
+export function passing(state: QuestState, tree: string): Receipt | undefined {
+  return state.receipts.findLast((receipt) => receipt.tree === tree && receipt.exit === 0);
 }
 
 /**

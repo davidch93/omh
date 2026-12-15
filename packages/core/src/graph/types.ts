@@ -23,6 +23,10 @@ export type EventName = z.infer<typeof EventNameSchema>;
 export const QuestionKindSchema = z.enum(["escalation", "budget"]);
 export type QuestionKind = z.infer<typeof QuestionKindSchema>;
 
+/** What a join says of the check and of the Critic. The state keeps both (`QuestState.lastJoin`). */
+export const CheckResultSchema = z.enum(["pass", "fail", "unverified"]);
+export const CriticResultSchema = z.enum(["ship", "fix", "skipped", "error"]);
+
 /** What the runner reads at a stop, before `step` (`verify/facts.ts`, #21). */
 export interface StopFacts {
   tree: string;
@@ -43,8 +47,8 @@ export interface StopFacts {
 /** The result of `verify` or `diagnose`. */
 export interface Join {
   tree: string;
-  check: "pass" | "fail" | "unverified";
-  critic: "ship" | "fix" | "skipped" | "error";
+  check: z.infer<typeof CheckResultSchema>;
+  critic: z.infer<typeof CriticResultSchema>;
   /** The check's failure signature, or a hash of the blocking defects when only the Critic is red. */
   failure?: string;
 }

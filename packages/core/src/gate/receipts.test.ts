@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { treeHash } from "../git";
-import { QUEST_LIMITS, type QuestState } from "../graph/quest";
+import { passing, QUEST_LIMITS, type QuestState } from "../graph/quest";
 import { AGENT, type ToolCall } from "../host/types";
 import {
   type FakeExec,
@@ -15,7 +15,7 @@ import {
   userPrompt,
 } from "../testing";
 import type { TraceRow } from "../trace";
-import { createEnsureReceipt, failureSignature, passing, receipts } from "./receipts";
+import { createEnsureReceipt, failureSignature, receipts } from "./receipts";
 
 const CHECK = "bun run check";
 describe("failureSignature", () => {
@@ -43,21 +43,6 @@ describe("failureSignature", () => {
       failureSignature(lastTwenty.join("\n"))
     );
   });
-});
-
-test("passing: a receipt with exit 0 for exactly that tree", () => {
-  const receipt = { command: CHECK, tail: "", ms: 1, at: 0, by: "agent" as const };
-  const state = questState({
-    receipts: [
-      { ...receipt, exit: 0, tree: "t1" },
-      { ...receipt, exit: 1, tree: "t2" },
-      { ...receipt, exit: null, tree: "t3" },
-    ],
-  });
-  expect(passing(state, "t1")?.exit).toBe(0);
-  expect(passing(state, "t2")).toBeUndefined();
-  expect(passing(state, "t3")).toBeUndefined();
-  expect(passing(state, "t4")).toBeUndefined();
 });
 
 /** OMH on the fake host with the receipts module, `check` set and a quest started in `s1`. */

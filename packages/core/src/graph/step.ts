@@ -57,9 +57,8 @@ function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   const review = event.on === "idle" && event.stop.needsReview;
   if (edge.to === "verify" && review && s.depth === "direct") next.depth = "standard";
   if (edge.to === "ready" && join) next.readyTree = join.tree;
-  if (join) {
-    next.joinedTree = join.tree;
-    next.stepsLeft = edge.bounded === "steps";
+  if (join && edge.from === "verify") {
+    next.lastJoin = { tree: join.tree, check: join.check, critic: join.critic };
   }
   if (edge.outcome) next.outcome = edge.outcome;
   if (edge.from === "ask") return leaveAsk(next, event);

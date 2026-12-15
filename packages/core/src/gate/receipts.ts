@@ -4,18 +4,13 @@
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { treeHash } from "../git";
-import { QUEST_LIMITS, type QuestState, type Receipt } from "../graph/quest";
+import { passing, QUEST_LIMITS, type QuestState, type Receipt } from "../graph/quest";
 import { AGENT, type ToolCall, type ToolResult } from "../host/types";
 import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
 import type { LongEffectContext } from "../runtime/runner";
 import type { TraceEntry } from "../trace";
 import { resolveCheck } from "./check";
 import { type Form, type MatchOptions, matches, runsCheck } from "./commands";
-
-/** A receipt with exit 0 for exactly `tree`. */
-export function passing(state: QuestState, tree: string): Receipt | undefined {
-  return state.receipts.findLast((receipt) => receipt.tree === tree && receipt.exit === 0);
-}
 
 /** The receipt a verdict on `tree` rests on: a passing one, else its latest failing one. */
 export function receiptOn(state: QuestState, tree: string): Receipt | undefined {
