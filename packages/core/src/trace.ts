@@ -173,7 +173,7 @@ const ShipRowSchema = rowOf("ship", {
       "unreadable",
     ])
     .optional(),
-  /** The sentence the Conductor or the user read. */
+  /** What the Conductor or the user read. After a failed run by OMH, it holds the output's end. */
   reason: Text.optional(),
 });
 
