@@ -87,6 +87,25 @@ test("stops whose tree cannot be hashed stay at build, and tell the Conductor on
   expect(rows.at(-1)).toMatchObject({ during: "facts", reason: expect.stringContaining("nested") });
 });
 
+test("a pending stop, which would verify nothing anyway, posts nothing, and the next one tells", async () => {
+  await using omh = await startOnFake();
+  await breakTree(omh.repo);
+  const facts = createFacts(omh.ctx);
+  const session = { id: "s1" };
+
+  await facts(questState(), conductorIdle({ background: { reports: 1, shells: 0 } }), live());
+  omh.driver.setGoal(session, { text: "Make the suite pass" });
+  await facts(questState(), conductorIdle(), live());
+  omh.driver.setGoal(session, undefined);
+  omh.driver.setOpenQuestion(session, true);
+  await facts(questState(), conductorIdle(), live());
+  expect(posted(omh)).toEqual([]);
+
+  omh.driver.setOpenQuestion(session, false);
+  await facts(questState(), conductorIdle(), live());
+  expect(posted(omh)).toHaveLength(1);
+});
+
 test("the next quest, or another session, is told again", async () => {
   await using omh = await startOnFake();
   await breakTree(omh.repo);
