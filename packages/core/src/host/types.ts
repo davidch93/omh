@@ -243,7 +243,9 @@ export type Permissions = z.infer<typeof PermissionsSchema>;
 
 /**
  * A field left out keeps the host's value. `name` and `color` come from the cast in `@omh/assets`.
- * A transform of a host agent starts with no `prompt` and no `permissions`, and what it sets comes
+ * `prompt` comes after the host's own prompt and never replaces it, since that prompt holds the
+ * host's tool guidance, and the model reads it under the agent's id, never its `name` (#23). A
+ * transform of a host agent starts with no `prompt` and no `permissions`, and what it sets comes
  * after the host's instructions and rules. The rules of an agent OMH registers or transforms, the
  * host's and OMH's, hold even where the project's rules allow more. An `internal` agent is started
  * only by `createHelper`: no picker lists it, and the subagent tool refuses it.
