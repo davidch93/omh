@@ -15,7 +15,7 @@ import { createIdleHook } from "./hooks/idle";
 import { createPromptHook } from "./hooks/prompt";
 import { createToolHooks, hasPipefail } from "./hooks/tools";
 import { createUsageHook } from "./hooks/usage";
-import { createNotices } from "./notices";
+import { createNotices, type Wait } from "./notices";
 import { createQueries } from "./queries";
 import { createValidator } from "./safety";
 import { createSessions } from "./sessions";
@@ -28,9 +28,14 @@ export interface HostOptions {
    * call runs with `pipefail`.
    */
   shell?: string | undefined;
+  /** Waits out a quiet notice's delay: a timer, unless a test says otherwise. */
+  wait?: Wait;
 }
 
-export function createOpenCodeHost(ctx: Plugin.Context, { log, shell }: HostOptions): HostPort {
+export function createOpenCodeHost(
+  ctx: Plugin.Context,
+  { log, shell, wait }: HostOptions
+): HostPort {
   const listen = createEvents(ctx, log);
   const sessions = createSessions(ctx);
   const live: LiveHelpers = new Map();
@@ -43,7 +48,7 @@ export function createOpenCodeHost(ctx: Plugin.Context, { log, shell }: HostOpti
     pipefail: hasPipefail(shell),
   });
   const idle = createIdleHook(ctx, deps);
-  const notices = createNotices(ctx, listen);
+  const notices = createNotices(ctx, listen, wait);
   const context = createContextHooks(ctx, {
     ...deps,
     submitFor: (session) => live.get(session)?.submit,

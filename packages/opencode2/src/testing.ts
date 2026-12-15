@@ -2,7 +2,7 @@
 // so its tests drive hooks and events as the host would, with no running OpenCode.
 import type { HostPort } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
-import { createOpenCodeHost } from "./host";
+import { createOpenCodeHost, type HostOptions } from "./host";
 import type { Rule } from "./rules";
 import type { Usage } from "./vocabulary";
 
@@ -341,13 +341,14 @@ export interface LogLine {
 /** The adapter on a stub context, with every line it logged. `shell` is the user's login shell. */
 export function stubHost(
   init: StubInit = {},
-  { shell }: { shell?: string } = {}
+  { shell, wait }: Omit<HostOptions, "log"> = {}
 ): { stub: Stub; host: HostPort; lines: LogLine[] } {
   const stub = createStub(init);
   const lines: LogLine[] = [];
   const host = createOpenCodeHost(stub.context, {
     log: (event, fields) => lines.push({ event, fields }),
     shell,
+    ...(wait ? { wait } : {}),
   });
   return { stub, host, lines };
 }
