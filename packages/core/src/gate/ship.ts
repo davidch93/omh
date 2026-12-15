@@ -1,7 +1,8 @@
 // The ship guard (#19): nothing the Conductor pushes leaves without a passing receipt on the tree of
 // the commit it pushes, unless the user says yes. It reads `HEAD^{tree}`, not the work tree, since a
-// push sends commits. It guides the Conductor and is no security boundary: a line can hide a push
-// from it, and the user can always push from their own terminal.
+// push sends commits. When nothing has run the check, OMH runs it while the push waits (#60). It
+// guides the Conductor and is no security boundary: a line can hide a push from it, and the user can
+// always push from their own terminal.
 import { headTree, topLevel, treeHash } from "../git";
 import type { QuestState } from "../graph/quest";
 import { ToolRefusal } from "../host/port";
@@ -11,7 +12,15 @@ import type { TraceEntry } from "../trace";
 import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
 import { readLeftOut } from "./left-out";
-import { type Push, type ShipVerdict, shipCheck, unreadable } from "./ship-check";
+import { createEnsureReceipt, type EnsureReceipt } from "./receipts";
+import {
+  failedCheck,
+  type Push,
+  runningCheck,
+  type ShipVerdict,
+  shipCheck,
+  unreadable,
+} from "./ship-check";
 import { type Ship, shipIn } from "./ship-line";
 
 type ShipRow = Extract<TraceEntry, { kind: "ship" }>;
@@ -22,17 +31,13 @@ export const shipGuard: OmhModule = {
   register: async (ctx) => {
     /** The pushes that may run. */
     const passed = createCalls<Passed>();
-    /**
-     * By session, the quest and the tree of the commit last refused over the files it leaves out. In
-     * memory, so after a reload it may be refused once more.
-     */
-    const told = new Map<string, string>();
+    const guard: Guard = { ctx, ensureReceipt: createEnsureReceipt(ctx), told: new Map() };
     await ctx.host.onToolBefore(async (call, signal) => {
       const attempt = attemptOf(ctx, call);
       if (attempt === undefined) return undefined;
       // The adapter lets a call run when its handler throws anything but a refusal (rule 7), so a
       // guard that fails refuses.
-      const { refusal, ...judged } = await guard(ctx, attempt, told, signal).catch(
+      const { refusal, ...judged } = await decide(guard, attempt, signal).catch(
         (failure: unknown): Judged => ({
           refusal: `OMH could not judge this push: ${messageOf(failure)}. Ask the user to push it.`,
         })
@@ -52,6 +57,16 @@ export const shipGuard: OmhModule = {
     });
   },
 };
+
+interface Guard {
+  ctx: ModuleContext;
+  ensureReceipt: EnsureReceipt;
+  /**
+   * By session, the quest and the tree of the commit last refused over the files it leaves out. In
+   * memory, so after a reload it may be refused once more.
+   */
+  told: Map<string, string>;
+}
 
 interface Passed {
   dir: string;
@@ -86,15 +101,11 @@ function attemptOf({ config }: ModuleContext, call: ToolCall): Attempt | undefin
 }
 
 /** Judges the push, asks the user if it must, and writes the row. */
-async function guard(
-  ctx: ModuleContext,
-  attempt: Attempt,
-  told: Map<string, string>,
-  signal: AbortSignal
-): Promise<Judged> {
+async function decide(guard: Guard, attempt: Attempt, signal: AbortSignal): Promise<Judged> {
+  const { ctx } = guard;
   const { session, command } = attempt;
-  const state = await ctx.runner.read(session);
-  const { verdict, tree, work } = await judge(ctx, attempt, state, told, signal);
+  const { state, verdict, push } = await judge(guard, attempt, signal);
+  const tree = push?.headTree;
   const { refusal, ...ruling } = await settle(verdict, (question) =>
     ctx.host.ask({ id: session }, question, { signal })
   );
@@ -105,26 +116,60 @@ async function guard(
     if (verdict.kind !== "ok" && verdict.rule !== undefined) row.rule = verdict.rule;
     await ctx.trace.append(row);
   }
-  return { refusal, tree, work };
+  return { refusal, tree, work: push?.leftOut?.quest.length === 0 ? push.workTree : undefined };
+}
+
+interface Judgement {
+  /** The session's quest, as the verdict read it. */
+  state: QuestState | undefined;
+  verdict: ShipVerdict;
+  /** `undefined` when git could not read the commit. */
+  push?: Push;
+}
+
+/**
+ * The verdict on the push. When a run of the check is the next step, OMH makes it, once, instead of
+ * sending the Conductor to. A pass speaks for the tree it left, which may hold a file the check
+ * wrote, and `HEAD` may have moved meanwhile, so then everything is read again, as for a new push.
+ */
+async function judge(guard: Guard, attempt: Attempt, signal: AbortSignal): Promise<Judgement> {
+  const first = await look(guard, attempt, signal);
+  const { state, verdict, push } = first;
+  const unchecked = verdict.kind === "refuse" && verdict.rule === "no-receipt";
+  // When git cannot hash the work tree, a run would speak for no tree.
+  if (!unchecked || !state || !push?.check || !push.workTree) return first;
+  const { check, workTree } = push;
+  const { ctx, ensureReceipt } = guard;
+  const { session } = attempt;
+  await ctx.host.postNotice({ id: session }, runningCheck(check, workTree));
+  const ran = await ensureReceipt(state, workTree, {
+    signal,
+    update: (fn) => ctx.runner.update(session, fn),
+  });
+  if (ran.kind === "aborted") return first;
+  if (ran.kind === "receipt" && ran.receipt.exit !== 0) {
+    return { ...first, verdict: failedCheck(check, ran.receipt) };
+  }
+  return look(guard, attempt, signal);
 }
 
 /** Reads what the push would send, and what is there beside it, and gives the verdict. */
-async function judge(
-  ctx: ModuleContext,
+async function look(
+  { ctx, told }: Guard,
   attempt: Attempt,
-  state: QuestState | undefined,
-  told: Map<string, string>,
   signal: AbortSignal
-): Promise<Omit<Passed, "dir"> & { verdict: ShipVerdict }> {
+): Promise<Judgement> {
   const { session, dir } = attempt;
+  const state = await ctx.runner.read(session);
   const head = await headTree(dir, { signal });
-  if (head.kind === "failed") return { verdict: unreadable(dir, head.reason) };
+  if (head.kind === "failed") return { state, verdict: unreadable(dir, head.reason) };
   const tree = treeIn(head);
-  const read = await pushOf(ctx, attempt, state?.startTree, tree, signal);
   const commit = JSON.stringify([state?.quest, tree]);
-  const verdict = shipCheck(state, { ...read, told: told.get(session) === commit });
+  const read = await pushOf(ctx, attempt, state?.startTree, tree, signal);
+  const push = { ...read, told: told.get(session) === commit };
+  const verdict = shipCheck(state, push);
   if (verdict.kind === "refuse" && verdict.rule === "uncommitted") told.set(session, commit);
-  return { verdict, tree, work: read.leftOut?.quest.length === 0 ? read.workTree : undefined };
+  return { state, verdict, push };
 }
 
 const treeIn = (head: Awaited<ReturnType<typeof headTree>>) =>

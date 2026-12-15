@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { Receipt } from "../graph/quest";
+import { NoticeSchema } from "../host/types";
 import { questState } from "../testing";
-import { type Push, shipCheck } from "./ship-check";
+import { failedCheck, type Push, runningCheck, shipCheck } from "./ship-check";
 
 const CHECK = "bun run check";
 const HEAD = "1a2b3c4d5e";
@@ -33,6 +34,45 @@ const push = (overrides: Partial<Push> = {}): Push => ({
 /** The verdict in a quest that holds `held`. */
 const judge = (held: Receipt[], overrides?: Partial<Push>) =>
   shipCheck(questState({ receipts: held }), push(overrides));
+
+describe("OMH's run of the check before a push", () => {
+  test("is announced with the check and the tree it runs on", () => {
+    expect(runningCheck(CHECK, WORK)).toMatchInlineSnapshot(`
+      {
+        "label": "OMH ▸ running bun run check on 9f8e7d6 before the push",
+        "text": "OMH started running bun run check on 9f8e7d6 before the push.",
+      }
+    `);
+    const long = runningCheck(`make \\\n  ${"x".repeat(80)}`, WORK);
+    expect(NoticeSchema.parse(long)).toEqual(long);
+    expect(long.label).toContain(`running make \\ ${"x".repeat(52)}… on`);
+  });
+
+  test("that fails refuses the push, with the last 40 lines of its output", () => {
+    expect(
+      failedCheck(CHECK, receipt(WORK, 1, "(fail) adds\n\n1 fail\n\n"))
+    ).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": 
+      "OMH ran \`bun run check\` on your working tree before the push, and it fails. Fix it, or tell the user why not.
+
+      (fail) adds
+
+      1 fail"
+      ,
+        "rule": "red",
+      }
+    `);
+    const lines = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`);
+    const long = failedCheck(CHECK, receipt(WORK, 1, lines.join("\n")));
+    expect(long.kind === "refuse" && long.reason.split("\n\n")[1]).toBe(
+      lines.slice(-40).join("\n")
+    );
+    const silent = failedCheck(CHECK, receipt(WORK, null));
+    expect(silent.kind === "refuse" && silent.reason).toEndWith("\n\n(no output)");
+  });
+});
 
 describe("shipCheck", () => {
   test("a passing check on the commit's tree lets the push run, whatever else the tree saw", () => {
@@ -97,7 +137,7 @@ describe("shipCheck", () => {
       expect(refused).toMatchInlineSnapshot(`
         {
           "kind": "refuse",
-          "reason": "OMH: the check passed on your working tree, but the commit you're pushing leaves out src/b.ts, src/b.test.ts. Commit what this change needs, delete only files you made, then push. If one is not part of this change, leave it and push again: OMH then asks the user.",
+          "reason": "OMH: the commit you're pushing (tree \`1a2b3c4\`) leaves out src/b.ts, src/b.test.ts. Commit what this change needs, delete only files you made, then push in a separate command. If one is not part of this change, leave it and push again: OMH then asks the user.",
           "rule": "uncommitted",
         }
       `);
@@ -173,23 +213,16 @@ describe("shipCheck", () => {
         }
       `);
     });
-
-    test("refuses while a change of the quest's is left out, which another run would not settle", () => {
-      const leftOut = { quest: ["b.ts"], earlier: ["notes.md"] };
-      expect(judge(failed, { workTree: WORK, leftOut })).toMatchInlineSnapshot(`
-        {
-          "kind": "refuse",
-          "reason": "OMH: the commit you're pushing (tree \`1a2b3c4\`) has no passing check and leaves out b.ts. Commit what this change needs, delete only files you made, run \`bun run check\`, then push in a separate command. If one is not part of this change, leave it and push again: OMH then asks the user.",
-          "rule": "uncommitted",
-        }
-      `);
-    });
   });
 
-  test("with no run anywhere, refuses over a change of the quest's before asking for one", () => {
+  test("refuses over a change of the quest's in the same words whatever the check said, and asks for no run", () => {
     const leftOut = { quest: ["b.ts"], earlier: ["notes.md"] };
-    const refused = judge([], { workTree: WORK, leftOut });
-    expect(refused).toEqual(judge([receipt(WORK, 1)], { workTree: WORK, leftOut }));
+    const beside = { workTree: WORK, leftOut };
+    const refused = judge([receipt(WORK, 0)], beside);
+    expect(refused).toMatchObject({ kind: "refuse", rule: "uncommitted" });
+    expect(judge([receipt(WORK, 1)], beside)).toEqual(refused);
+    expect(judge([], beside)).toEqual(refused);
+    expect(refused.kind === "refuse" && refused.reason).not.toContain(CHECK);
     expect(judge([], { workTree: WORK, leftOut: { ...leftOut, quest: [] } })).toEqual(judge([]));
   });
 
