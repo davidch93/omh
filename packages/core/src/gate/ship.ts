@@ -9,6 +9,7 @@ import { AGENT, type Answer, type Question, type ToolCall } from "../host/types"
 import type { ModuleContext, OmhModule } from "../runtime/module";
 import { cut, short } from "../text";
 import type { TraceEntry } from "../trace";
+import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
 import { receiptOn } from "./receipts";
 import { type Ship, shipIn } from "./ship-line";
@@ -89,29 +90,38 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
 export const shipGuard: OmhModule = {
   name: "ship",
   register: async (ctx) => {
+    /** The pushes that may run. */
+    const passed = createCalls<Passed>();
     await ctx.host.onToolBefore(async (call, signal) => {
       const attempt = attemptOf(ctx, call);
       if (attempt === undefined) return undefined;
       // The adapter lets a call run when its handler throws anything but a refusal (rule 7), so a
       // guard that fails refuses.
-      const refusal = await guard(ctx, attempt, signal).catch(
-        (failure: unknown) =>
-          `OMH could not judge this push: ${messageOf(failure)}. Ask the user to push it.`
-      );
+      const { refusal, tree } = await guard(ctx, attempt, signal).catch((failure: unknown) => ({
+        refusal: `OMH could not judge this push: ${messageOf(failure)}. Ask the user to push it.`,
+        tree: undefined,
+      }));
       if (refusal !== undefined) throw new ToolRefusal(refusal);
+      passed.set(call, { dir: attempt.dir, tree: attempt.movesHead ? undefined : tree });
       return undefined;
     });
     await ctx.host.onToolAfter(async (call, result) => {
-      const attempt = result.exitCode === 0 ? attemptOf(ctx, call) : undefined;
-      if (attempt === undefined) return;
-      // A push moves no `HEAD`, so this is the tree the guard judged. With no check and the user's
-      // yes, a commit earlier in the line may have moved it since, and then this is the one pushed.
-      const head = await headTree(attempt.dir, { signal: ctx.signal });
-      if (head.kind !== "ok") return;
-      await ctx.runner.dispatch(attempt.session, { on: "shipped", tree: head.tree });
+      const push = passed.take(call);
+      if (push === undefined || result.exitCode !== 0) return;
+      const tree = push.tree ?? treeIn(await headTree(push.dir, { signal: ctx.signal }));
+      if (tree !== undefined) await ctx.runner.dispatch(call.session.id, { on: "shipped", tree });
     });
   },
 };
+
+interface Passed {
+  dir: string;
+  /**
+   * The tree the guard judged, since a command after the push may move `HEAD` to one nobody checked.
+   * `undefined` when one before it could, with the user's yes: then `HEAD` names it once it ran.
+   */
+  tree: string | undefined;
+}
 
 interface Attempt extends Ship {
   session: string;
@@ -131,16 +141,16 @@ function attemptOf({ config }: ModuleContext, call: ToolCall): Attempt | undefin
 
 type ShipRow = Extract<TraceEntry, { kind: "ship" }>;
 
-/** Judges the push, writes its row, and resolves to the refusal, if any. */
+/** Judges the push, writes its row, and resolves to the refusal, if any, and the tree it judged. */
 async function guard(
   ctx: ModuleContext,
   attempt: Attempt,
   signal: AbortSignal
-): Promise<string | undefined> {
+): Promise<{ refusal: string | undefined; tree: string | undefined }> {
   const { session, command, dir } = attempt;
   const state = await ctx.runner.read(session);
   const head = await headTree(dir, { signal });
-  const tree = head.kind === "ok" ? head.tree : undefined;
+  const tree = treeIn(head);
   const verdict =
     head.kind === "failed"
       ? refuse(
@@ -157,8 +167,11 @@ async function guard(
     if (tree !== undefined) row.tree = tree;
     await ctx.trace.append(row);
   }
-  return refusal;
+  return { refusal, tree };
 }
+
+const treeIn = (head: Awaited<ReturnType<typeof headTree>>) =>
+  head.kind === "ok" ? head.tree : undefined;
 
 async function pushOf(
   ctx: ModuleContext,

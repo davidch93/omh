@@ -9,6 +9,7 @@ import { AGENT, type ToolCall, type ToolResult } from "../host/types";
 import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
 import type { LongEffectContext } from "../runtime/runner";
 import type { TraceEntry } from "../trace";
+import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
 import { type Form, type MatchOptions, matches, runsCheck } from "./commands";
 
@@ -17,37 +18,23 @@ export function receiptOn(state: QuestState, tree: string): Receipt | undefined 
   return passing(state, tree) ?? state.receipts.findLast((receipt) => receipt.tree === tree);
 }
 
-/** The most runs kept waiting for their result: a call the host drops never delivers one. */
-const STARTS_KEPT = 32;
-
 /** The Conductor's runs of the check, witnessed through the tool hooks. */
 export const receipts: OmhModule = {
   name: "receipts",
   register: async (ctx) => {
-    /** The tree each counted run started on, by session and call, until its result. */
-    const starts = new Map<string, string>();
-    const key = (call: ToolCall) => JSON.stringify([call.session.id, call.id]);
+    /** The tree each counted run started on. */
+    const starts = createCalls<string>();
     await ctx.host.onToolBefore(async (call, signal) => {
       const run = await conductorRun(ctx, call);
       if (!run?.form) return undefined;
       const start = await treeHash(ctx.root, { signal });
-      if (start.kind === "ok") {
-        starts.set(key(call), start.tree);
-        for (const oldest of starts.keys()) {
-          if (starts.size <= STARTS_KEPT) break;
-          starts.delete(oldest);
-        }
-      }
+      if (start.kind === "ok") starts.set(call, start.tree);
       // Past the shell's own timeout the host moves the run to the background, where its exit code
       // reaches no hook, and OMH would run the check again on the same tree (#5).
       const timeoutMs = ctx.config.checkTimeoutMs;
       return run.form === "piped" ? { timeoutMs, pipefail: true } : { timeoutMs };
     });
-    await ctx.host.onToolAfter((call, result) => {
-      const start = starts.get(key(call));
-      starts.delete(key(call));
-      return witness(ctx, call, result, start);
-    });
+    await ctx.host.onToolAfter((call, result) => witness(ctx, call, result, starts.take(call)));
   },
 };
 

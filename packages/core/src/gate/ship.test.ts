@@ -404,4 +404,30 @@ describe("shipped", () => {
     expect(await shippedTree()).toBe(await headOf(omh));
     expect(await verdicts(omh)).toEqual(["ok", "ok", "ok"]);
   });
+
+  test("names the tree the guard judged, not one committed later in the line", async () => {
+    await using omh = await questing();
+    await ran(omh, shell(omh, CHECK));
+    const judged = await headOf(omh);
+
+    const line = shell(omh, "git push && git commit -qam later");
+    expect(await omh.driver.emitToolBefore(line)).toEqual(allowed);
+    await commit(omh, "later.ts");
+    await omh.driver.emitToolAfter(line, { exitCode: 0, output: "", ms: 1_000 });
+
+    expect((await omh.ctx.runner.read("s1"))?.shippedTree).toBe(judged);
+  });
+
+  test("names the new commit when the user lets a commit and its push run in one line", async () => {
+    await using omh = await questing({
+      ...answers({ kind: "option", id: "push" }),
+      options: {},
+    });
+    const line = shell(omh, "git commit -qam x && git push");
+    expect(await omh.driver.emitToolBefore(line)).toEqual(allowed);
+    await commit(omh, "x.ts");
+    await omh.driver.emitToolAfter(line, { exitCode: 0, output: "", ms: 1_000 });
+
+    expect((await omh.ctx.runner.read("s1"))?.shippedTree).toBe(await headOf(omh));
+  });
 });
