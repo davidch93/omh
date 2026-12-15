@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { treeHash } from "../git";
 import { type GitRepo, gitRepo } from "../testing";
@@ -68,8 +68,7 @@ test("a file the quest deleted is its own, though git pairs it with the user's c
 
 test("says nothing when the trees match, one is missing or git cannot read either side", async () => {
   await using repo = await gitRepo();
-  await mkdir(join(repo.path, "sub"));
-  await write(repo, "sub/a.ts", "1\n");
+  await write(repo, "a.ts", "1\n");
   const head = await commit(repo);
   await write(repo, "notes.md", "the user's\n");
   const work = await workTree(repo);
