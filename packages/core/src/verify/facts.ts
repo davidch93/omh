@@ -1,5 +1,6 @@
 // The facts of a stop at `build`, read before `step` decides where the quest goes.
 import { treeHash } from "../git";
+import { pending } from "../graph/guards";
 import type { FeatureContext } from "../runtime/module";
 import type { RunnerParts } from "../runtime/runner";
 import { unhashable } from "./notices";
@@ -18,9 +19,11 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
       ctx.host.hasOpenQuestion(session),
       ctx.host.activeGoal(session),
     ]);
+    const waits = { asking, goalActive: goal !== undefined, background };
     if (hashed.kind === "failed") {
-      // An interrupt fails the hash too, and a notice would restart the run the user stopped.
-      if (!signal.aborted && told.get(session.id) !== state.quest) {
+      // A pending stop verifies nothing anyway. An interrupt fails the hash too, and a notice would
+      // restart the run the user stopped.
+      if (!pending(waits) && !signal.aborted && told.get(session.id) !== state.quest) {
         await ctx.host.postNotice(session, unhashable(hashed.reason));
         told.set(session.id, state.quest);
       }
@@ -37,9 +40,7 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
         guardFlags: [],
         needsReview: false,
         reviewCovers: false,
-        asking,
-        goalActive: goal !== undefined,
-        background,
+        ...waits,
       },
     };
   };
