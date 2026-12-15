@@ -9,7 +9,7 @@ const call = (kind: "schedule" | "shell", agent: string): ToolCall =>
     ? { id: "m/c1", session: { id: "s1" }, tool: "shell", agent, kind, command: "ls", cwd: "/r" }
     : { id: "m/c2", session: { id: "s1" }, tool: "automation_create", agent, kind };
 
-test("the Conductor is a primary agent in the cast's name and colour, on the host's model, tools and rules", async () => {
+test("the Conductor is a primary agent in the cast's name and colour, on the host's model, tools and rules, which may start only Scouts", async () => {
   await using started = await startOnFake({ modules: [conductor] });
 
   const registered = started.driver.calls.flatMap((c) =>
@@ -23,6 +23,7 @@ test("the Conductor is a primary agent in the cast's name and colour, on the hos
       prompt: expect.any(String),
       name: CAST.conductor.name,
       color: CAST.conductor.color,
+      permissions: { subagents: [AGENT.explore] },
     } satisfies AgentDef,
   ]);
 });
