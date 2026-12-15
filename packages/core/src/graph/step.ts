@@ -84,13 +84,21 @@ function attempts(s: QuestState, edge: Edge, join: Join | undefined): QuestState
 }
 
 /**
- * `continue` to the escalation question buys fresh fix rounds, still cut short by a repeated
- * failure, but no second diagnosis. To the budget question, it extends the budget by half (#26).
+ * What the user's word buys, their prompt as much as `continue` to the escalation question: fresh
+ * rounds, still cut short by a repeated failure, but no second diagnosis. The loops are capped
+ * because no user is in them, and now one is.
  */
+export const freshRounds = (s: QuestState): QuestState => ({
+  ...s,
+  reopened: 0,
+  attempts: { ...s.attempts, fix: 0 },
+});
+
+/** To the budget question, `continue` extends the budget by half (#26). */
 function leaveAsk(s: QuestState, event: Event): QuestState {
   const { question, ...rest } = s;
   if (event.on !== "answered" || event.answer !== "continue") return rest;
-  if (question === "escalation") return { ...rest, attempts: { ...s.attempts, fix: 0 } };
+  if (question === "escalation") return freshRounds(rest);
   if (question !== "budget") return rest;
   return { ...rest, budget: { ...s.budget, extended: s.budget.extended + 1, warned: false } };
 }

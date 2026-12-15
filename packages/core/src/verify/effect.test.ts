@@ -242,6 +242,22 @@ test("a red that the Conductor's own run has passed since goes green on the same
   expect(await quest(omh)).toMatchObject({ node: "ready", attempts: { fix: 0 } });
 });
 
+test("in a repo that was already red, the user's next task gets its own rounds, not a question", async () => {
+  await using omh = await questing(() => FAILS);
+  await stop(omh);
+  // The Conductor says the failure is an old one, and the user moves on.
+  await stop(omh);
+  await omh.driver.emitUserPrompt(userPrompt("That one is known, leave it. Now rename the flag"));
+  await change(omh, "second");
+
+  await stop(omh);
+
+  expect(felt(omh)).toEqual([VERIFYING, "exec", red(1), VERIFYING, "exec", red(1)]);
+  await change(omh, "third");
+  await stop(omh);
+  expect(felt(omh).slice(-3)).toEqual([VERIFYING, "exec", "ask"]);
+});
+
 test("a repeated failure asks the user, and after Keep fixing a stop with no change asks nothing", async () => {
   await using omh = await questing(() => FAILS, {
     script: { ask: () => ({ kind: "option", id: "continue" }) },
