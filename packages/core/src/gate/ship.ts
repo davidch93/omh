@@ -44,6 +44,8 @@ const EVIDENCE_CHARS = 200;
 export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdict {
   const { check, headTree: tree, workTree, movesHead } = push;
   if (tree === undefined && !movesHead) return { kind: "ok" };
+  // It went out with a pass or the user's yes, so the PR opened for it asks nothing twice.
+  if (tree !== undefined && tree === state?.shippedTree && !movesHead) return { kind: "ok" };
   if (check === undefined) {
     return ask(
       "No project check found (set `check`, or add a Checks section to AGENTS.md). Push unverified?"
