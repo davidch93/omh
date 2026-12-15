@@ -12,7 +12,7 @@ import {
   type QuestStart,
   type QuestState,
 } from "../graph/quest";
-import { firstNode, step } from "../graph/step";
+import { firstNode, freshRounds, step } from "../graph/step";
 import type {
   Edge,
   Effect,
@@ -354,7 +354,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       asks.close(state.session);
       await apply(state, { on: "answered", answer: "continue" }, stopped);
     } else {
-      await keep(state, withFollowUp(state, prompt.text), stopped);
+      await keep(state, freshRounds(withFollowUp(state, prompt.text)), stopped);
     }
   }
 
