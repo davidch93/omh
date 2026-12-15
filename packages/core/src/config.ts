@@ -58,6 +58,7 @@ const ConfigSchema = z.strictObject({
   scout: section({ model }),
   budget: section({ tokens: wholePositive(2_000_000), usd: positive(20), minutes: positive(120) }),
   mask: section({ minChars: count(2_000), minAgeTurns: count(10), batchTurns: wholePositive(20) }),
+  /** Each names a command that ships by its first words, such as `npm publish`. */
   ship: section({ patterns }),
   guards: section({ testGlobs: patterns, gateFiles: patterns }),
   flags: section({ escalate: flag, critic: flag, mask: flag, card: flag, budget: flag }),
