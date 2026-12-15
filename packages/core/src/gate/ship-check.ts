@@ -1,7 +1,8 @@
 // What the ship guard (#19) says of a push: let it run, refuse it or ask the user, and in which
 // words. Pure: `ship.ts` reads what it judges.
 import type { QuestState, Receipt } from "../graph/quest";
-import { cut, short } from "../text";
+import type { Notice } from "../host/types";
+import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, short } from "../text";
 import type { TraceEntry } from "../trace";
 import type { LeftOut } from "./left-out";
 import { receiptOn } from "./receipts";
@@ -48,6 +49,23 @@ export const unreadable = (dir: string, reason: string): ShipVerdict =>
     "unreadable",
     `OMH: git could not read the commit you're pushing in \`${dir}\`: ` +
       `${cut(reason, EVIDENCE_CHARS)}. Fix that, or name the directory in full, then push.`
+  );
+
+/** Posted while the push waits for OMH's run of the check on `tree`, the work tree. */
+export function runningCheck(check: string, tree: string): Notice {
+  const what = `running ${cut(check, COMMAND_CHARS)} on ${short(tree)} before the push`;
+  return { label: `OMH ▸ ${what}`, text: `OMH started ${what}.` };
+}
+
+/**
+ * For a push whose check OMH ran, when it failed. The Conductor has not seen this failure, so it
+ * gets a turn to fix it. The same commit pushed again is a question.
+ */
+export const failedCheck = (check: string, { tail }: Receipt): ShipVerdict =>
+  refuse(
+    "red",
+    `OMH ran \`${check}\` on your working tree before the push, and it fails. Fix it, or tell the ` +
+      `user why not.\n\n${lastLines(tail, FAILURE_LINES) || "(no output)"}`
   );
 
 /**
@@ -97,12 +115,13 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
 /**
  * A run of the check reads the work tree, so it speaks for the commit only when the two match. What
  * the quest changed, the Conductor can commit, so that comes first. Then `no-receipt` means that a
- * run settles the push, or tells the user what they are asked about.
+ * run settles the push, or tells the user what they are asked about, so `ship.ts` makes that run.
+ * The Conductor reads its refusal only when the run could not settle it.
  *
  * Not all that changed during the quest is the Conductor's: the user may have edited a file, or the
  * check written one. So a commit is refused over its files once, and pushed again it is a question.
  * A file that keeps changing, such as a dev server's log, outdates every run. The question then goes
- * by the quest's latest, since asking for one more would refuse that push for good.
+ * by the quest's latest, since one more would be outdated too.
  */
 function withNoPass(
   state: QuestState,
@@ -112,21 +131,14 @@ function withNoPass(
 ): ShipVerdict {
   const receipt = receiptOn(state, tree);
   const run = workTree === undefined ? undefined : receiptOn(state, workTree);
-  const passed = run?.exit === 0;
   const unsettled = leftOut !== undefined && leftOut.quest.length > 0;
   // A commit that failed on its own is the user's to judge, unless the fix is what it leaves out.
-  if (unsettled && !told && (passed || receipt === undefined)) {
-    const files = listed(leftOut.quest);
-    const exit =
-      "If one is not part of this change, leave it and push again: OMH then asks the user.";
+  if (unsettled && !told && (run?.exit === 0 || receipt === undefined)) {
     return refuse(
       "uncommitted",
-      passed
-        ? "OMH: the check passed on your working tree, but the commit you're pushing leaves out " +
-            `${files}. Commit what this change needs, delete only files you made, then push. ${exit}`
-        : `OMH: ${commitOf(tree)} has no passing check and leaves out ${files}. Commit what this ` +
-            `change needs, delete only files you made, run \`${check}\`, then push in a separate ` +
-            `command. ${exit}`
+      `OMH: ${commitOf(tree)} leaves out ${listed(leftOut.quest)}. Commit what this change needs, ` +
+        "delete only files you made, then push in a separate command. If one is not part of this " +
+        "change, leave it and push again: OMH then asks the user."
     );
   }
   if (receipt !== undefined) {
@@ -174,8 +186,7 @@ const changesIn = ({ quest, earlier }: LeftOut) =>
     : "changes that this commit leaves out and that were there before this quest: " +
       listed(earlier);
 
-const lastLine = ({ tail }: Receipt) =>
-  cut(tail.trimEnd().split("\n").at(-1) ?? "", EVIDENCE_CHARS) || "no output";
+const lastLine = ({ tail }: Receipt) => cut(lastLines(tail, 1), EVIDENCE_CHARS) || "no output";
 
 const listed = (paths: string[]) => cut(paths.join(", "), EVIDENCE_CHARS);
 
