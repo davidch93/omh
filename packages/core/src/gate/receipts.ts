@@ -1,6 +1,6 @@
 // Prior Incantato (#16): the Conductor's own run of the check is the receipt, recorded from the exit
 // code the host reports for the tree the run speaks for (`verdictTree`). OMH runs the check itself
-// only when no receipt matches the tree being verified (`ensureReceipt`, called by #21's verify).
+// only when no receipt matches the tree that `verify/effect.ts` asks about (`createEnsureReceipt`).
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { treeHash } from "../git";
@@ -64,8 +64,8 @@ async function witness(
   const run = await conductorRun(ctx, call);
   const gives = run && givenBy(run, result);
   if (run === undefined || gives === undefined) return;
-  // A row names its tree, so with no tree nothing is written: the stop's facts tell the user once
-  // (#21).
+  // A row names its tree, so with no tree nothing is written: the stop's facts say so once
+  // (`verify/facts.ts`).
   const tree =
     gives.kind === "receipt"
       ? await verdictTree(ctx, gives.exit, start, ctx.signal)

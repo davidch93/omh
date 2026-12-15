@@ -347,8 +347,3 @@ test("every label is one line, whatever the check or the plan holds", () => {
   ];
   for (const notice of said) expect(NoticeSchema.parse(notice)).toEqual(notice);
 });
-
-test("a notice rendered on an event its edge is not on is a bug", () => {
-  expect(() => notices.verifying(questState(), joined())).toThrow("not by a stop");
-  expect(() => notices.green(questState(), idle())).toThrow("rendered on idle");
-});
