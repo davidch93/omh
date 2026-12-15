@@ -467,10 +467,8 @@ export const CHECKS: readonly Check[] = [
       ]);
       await stopOf(env, session, since);
       await inactive(env, session);
+      await lastReport(env, "check:usage", session, since);
       const sent = env.model.requests("check:usage").length;
-      // The last report can follow the stop. The stub counts 10 prompt tokens for each request.
-      const last = (r: Row) => (r.usage as UsageUpdate).input === 10 * sent;
-      await env.waitFor((r) => r.event === "usage" && r.session === session && last(r), since);
       const reported = rows(env, "usage", session, since).length;
       expect(reported === sent, `${sent} requests gave ${reported} reports`);
     },
@@ -485,18 +483,18 @@ export const CHECKS: readonly Check[] = [
       ]);
       await stopOf(env, session, since);
       await inactive(env, session);
+      const last = await lastReport(env, "check:spent", session, since);
       const second = Date.now();
       await env.client.session.prompt({ sessionID: session, text: "check:spent again" });
       await stopOf(env, session, second);
       const [before, after] = rows(env, "prompt", session, since).map(
         (r) => (r.prompt as UserPrompt).spent
       );
-      const last = rows(env, "usage", session, since).findLast((r) => r.t < second);
       const said = JSON.stringify({ ...after, session: { id: session } });
       expect(before?.input === 0, `a new session had spent ${JSON.stringify(before)}`);
       expect(
-        said === JSON.stringify(last?.usage),
-        `the prompt says ${said}, the last report ${JSON.stringify(last?.usage)}`
+        said === JSON.stringify(last.usage),
+        `the prompt says ${said}, the last report ${JSON.stringify(last.usage)}`
       );
     },
   },
@@ -596,6 +594,16 @@ async function inactive(env: Env, session: string, timeoutMs = 20_000): Promise<
     await Bun.sleep(100);
   }
   throw new Error("the session's run did not end");
+}
+
+/**
+ * The report of the session's latest request, which can follow the stop. The stub counts 10 prompt
+ * tokens for each request it gets with `marker`.
+ */
+function lastReport(env: Env, marker: string, session: string, since: number): Promise<Row> {
+  const input = 10 * env.model.requests(marker).length;
+  const reported = (r: Row) => (r.usage as UsageUpdate).input === input;
+  return env.waitFor((r) => r.event === "usage" && r.session === session && reported(r), since);
 }
 
 const rows = (env: Env, event: string, session: string, since: number) =>
