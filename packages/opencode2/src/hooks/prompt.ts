@@ -1,4 +1,5 @@
-// `onUserPrompt` on the host's `prompt` hook, with the session's agent read at that moment (#6).
+// `onUserPrompt` on the host's `prompt` hook, with the session's agent (#6) and totals (#59) read at
+// that moment.
 import { type HostPort, UserPromptSchema } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { SessionPrompt } from "@opencode/plugin/promise/session";

@@ -1,6 +1,6 @@
-// What OMH reads of a session, asked of the host when it is needed: the agent, the directory and the
-// rules can change at any time. Only a session's ref, whose parent never changes, is kept, and for
-// usage, whether the session runs here, until the host reports that it moved.
+// What OMH reads of a session, asked of the host when it is needed: the agent, the directory, the
+// rules and the totals can change at any time. Only a session's ref, whose parent never changes, is
+// kept, and for usage, whether the session runs here, until the host reports that it moved.
 import type { SessionRef, UserPrompt } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";

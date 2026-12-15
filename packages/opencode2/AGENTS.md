@@ -9,7 +9,7 @@ Under `src/`:
 - `index.ts`: the plugin entry, a default `{ id, setup }`. It refuses an unsupported release, reads `OMH_DEBUG` and `SHELL`, creates the host and calls core's `start()`.
 - `host.ts`: wires `HostPort` from the modules below, and nothing else.
 - `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `context`, `usage`), each built on `handlers.ts`. `inflight.ts` aborts a running hook's signal when the user interrupts.
-- `vocabulary.ts`: the one map from OpenCode's tool names and argument keys to OMH's words.
+- `vocabulary.ts`: the one map from OpenCode's tool names, argument keys and token counts to OMH's words.
 - `experimental.ts`: every experimental OpenCode call, each behind one function.
 - `agents.ts`, `rules.ts`: the agents OMH registers or transforms, and their permissions as host rules kept over the project's.
 - `helpers.ts`: read-only helper sessions that answer through one `submit` tool.

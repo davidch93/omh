@@ -1,4 +1,5 @@
-// The one place that reads OpenCode's tool names and argument keys into OMH's words (rule 1).
+// The one place that reads OpenCode's tool names, argument keys and token counts into OMH's words
+// (rule 1).
 import { resolve } from "node:path";
 import {
   type Idle,

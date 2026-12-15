@@ -81,7 +81,9 @@ const StartRowSchema = rowOf("start", {
 
 /**
  * Each prompt to a quest already open, one that closes it included, written before its effect. It
- * ends a wait for the user, so a reader can leave that time out. It never holds the prompt's text.
+ * never holds the prompt's text. After a stop, it ends a wait for the user that began at the last
+ * `request` row, so a reader can leave that time out. One typed while the agent works gets its row
+ * at once too, in the middle of a step, and nothing in the row tells the two apart.
  */
 const PromptRowSchema = rowOf("prompt", {
   /** The quest's node when the prompt came. */
@@ -92,8 +94,8 @@ const PromptRowSchema = rowOf("prompt", {
  * One model request, from the host's report of it: what it added to its session's totals. A report
  * that was lost is in the next one's row. The host reports a request once its tools have run, and a
  * run's last one after the stop, so a quest's last rows can follow its `done` row. `ts` is when the
- * report came. It doesn't say who made the request, so the host's own for a title has a row too, as
- * does another agent's when the user switches in the quest's session.
+ * report came. It doesn't say who made the request, so the host's own for a title has a row too. So
+ * does another agent's when the user switches in the quest's session, until its next quest starts.
  */
 const RequestRowSchema = rowOf("request", {
   /** The session of the helper that made it. Absent for the quest's own session. */
