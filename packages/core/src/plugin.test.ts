@@ -277,6 +277,21 @@ test("start, stop, then start again leaves exactly one live registration of each
   });
 });
 
+test("OMH registers the Conductor and transforms the Scouts, and gives the Conductor no tool", async () => {
+  await using repo = await gitRepo();
+  const { host, driver } = createFakeHost();
+
+  const stop = await start(host, { directory: repo.path });
+  const calls = driver.calls.map((call) => call.method);
+  const registered = driver.agent(AGENT.conductor)?.id;
+  await stop();
+
+  // A tool reaches the host only through `createHelper`, whose `submit` lives in the helper's own
+  // session, and a command through `registerCommand`: OMH's start makes neither call.
+  expect(calls).toEqual(["registerAgent", "transformAgent"]);
+  expect(registered).toBe(AGENT.conductor);
+});
+
 test("start registers the runner's hooks once, then each module, which gets root, trace, now and runner", async () => {
   await using repo = await gitRepo();
   const { host, driver } = createFakeHost();

@@ -32,6 +32,7 @@ const LAYERS = [
       "plan",
       "conductor",
       "scouts",
+      "readonly",
       "budget",
       "map",
       "report",
