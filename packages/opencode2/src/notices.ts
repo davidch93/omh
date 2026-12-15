@@ -1,5 +1,7 @@
 // `postNotice` on the host's `session.synthetic` (#6). Whatever is posted while a run is open continues
-// that run, `resume: false` or not, so a quiet notice waits here until the run has ended (#60).
+// that run, `resume: false` or not, so a quiet notice waits here until the run has ended (#60), and a
+// second more: an ending `opencode run` waits for all the inbox holds, which `resume: false` never
+// empties, so a notice posted right then keeps it from exiting (#64).
 import type { HostPort, Notice, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { HostEvent, Listen } from "./events";
@@ -11,14 +13,24 @@ const RUN_ENDS: ReadonlySet<HostEvent["type"]> = new Set([
   "session.execution.interrupted",
 ]);
 
+const QUIET_DELAY_MS = 1_000;
+
+export type Wait = (ms: number) => Promise<void>;
+
+const sleep: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export interface Notices extends Pick<HostPort, "postNotice"> {
   /** Listens for the end of each run: hold it with `onIdle`, whose handlers post the quiet ones. */
   hold(): Promise<Release>;
 }
 
-export function createNotices(host: Pick<Plugin.Context, "session">, listen: Listen): Notices {
-  /** By session, the quiet notice that waits for the run to end. */
-  const waiting = new Map<string, Notice>();
+export function createNotices(
+  host: Pick<Plugin.Context, "session">,
+  listen: Listen,
+  wait: Wait = sleep
+): Notices {
+  /** By session, the quiet notice not yet posted. Each post has its own entry, so a newer one shows. */
+  const waiting = new Map<string, { notice: Notice }>();
 
   const post = async (sessionID: string, { label, text }: Notice, options = {}) => {
     const metadata = { source: "omh" };
@@ -26,10 +38,13 @@ export function createNotices(host: Pick<Plugin.Context, "session">, listen: Lis
   };
 
   const atRunEnd = async ({ type, data: { sessionID } }: HostEvent) => {
-    const notice = RUN_ENDS.has(type) ? waiting.get(sessionID) : undefined;
-    if (notice === undefined) return;
+    const entry = RUN_ENDS.has(type) ? waiting.get(sessionID) : undefined;
+    if (entry === undefined) return;
+    await wait(QUIET_DELAY_MS);
+    // Replaced, dropped by a release, or posted for another of the run's end events.
+    if (waiting.get(sessionID) !== entry) return;
     waiting.delete(sessionID);
-    await post(sessionID, notice, { resume: false });
+    await post(sessionID, entry.notice, { resume: false });
   };
 
   return {
@@ -42,7 +57,7 @@ export function createNotices(host: Pick<Plugin.Context, "session">, listen: Lis
     }),
     postNotice: async ({ id }, notice) => {
       waiting.delete(id);
-      if (notice.quiet) waiting.set(id, notice);
+      if (notice.quiet) waiting.set(id, { notice });
       else await post(id, notice);
     },
   };
