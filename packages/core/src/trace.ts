@@ -136,7 +136,22 @@ const ShipRowSchema = rowOf("ship", {
   tree: Text.optional(),
   /** `confirmed` and `declined` are the user's answer when the guard asked. */
   verdict: z.enum(["ok", "refused", "confirmed", "declined"]),
-  /** Why the guard refused or asked. */
+  /**
+   * The guard's rule that refused or asked, for a reader to count. `elsewhere` is another worktree
+   * or repo, and `unreadable` a commit git could not read. Absent on `ok`.
+   */
+  rule: z
+    .enum([
+      "no-check",
+      "elsewhere",
+      "commit-first",
+      "uncommitted",
+      "no-receipt",
+      "red",
+      "unreadable",
+    ])
+    .optional(),
+  /** The sentence the Conductor or the user read. */
   reason: Text.optional(),
 });
 
