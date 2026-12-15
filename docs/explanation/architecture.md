@@ -18,6 +18,7 @@ flowchart LR
   build["build · Conductor, the only writer"] -->|"stops, tree changed"| verify
   build -->|"stops, no change"| done
   build -->|"stops on the tree it pushed"| done
+  build -->|"stops on a tree already judged"| build
   verify{{"verify · check ∥ Critic, then join"}} -->|"green, plan steps left"| build
   verify -->|green| ready(["ready · you push"])
   verify -->|"red · ≤ 3 rounds, stops on no progress"| build
@@ -76,6 +77,7 @@ Within one node and event, the first edge whose flag is on and whose edge guard 
 | `plan`     | `approved`    |                                                | `build`    |                 | pin the plan, if one was written |
 | `build`    | `budget`      |                                                | `ask`      | flag `budget`   | ask about the budget             |
 | `build`    | `idle`        | the tree it pushed, nothing pending, plan done | `done`     |                 |                                  |
+| `build`    | `idle`        | a tree OMH already judged, nothing pending     | `build`    |                 |                                  |
 | `build`    | `idle`        | tree changed, nothing pending                  | `verify`   |                 | notice `verifying`               |
 | `build`    | `idle`        | tree unchanged, nothing pending                | `done`     |                 |                                  |
 | `verify`   | `budget`      |                                                | `ask`      | flag `budget`   | ask about the budget             |
@@ -98,7 +100,9 @@ Green means the check did not fail and the Critic asked for no fix. So a project
 
 `idle` fires at every stop, including a turn that ends on a question and one that leaves a background job running, such as a Scout, whose end wakes the Conductor again. So `build` leaves on `idle` only when nothing is pending: no question or form is open, no `/goal` drives another round, and no report is still to come, from a Scout or another job. Otherwise a quest could end at `done`, or run the Critic, before the Conductor has read its Scouts, and a goal's later edits would land after the quest ended. A shell the Conductor left running does not count, because a dev server never ends and would hold `build` for good. The first stop after the goal ends moves on as usual, to `verify` or `done`. The Conductor's prompt asks it to use the question tool rather than end a turn with a question: the tool holds the turn open, while a question in plain text stops like finished work (#6, #23).
 
-The Conductor often pushes before its first stop: it edits, runs the check, commits and pushes in one run. The ship guard passes a push only with a passing receipt on that tree and a review where one is needed, so a stop on the very tree it pushed ends the quest as `shipped`, with no second verify. Verifying it again would cost the Conductor a turn, and the `green` notice would ask it to push what it has already pushed. A stop after more edits verifies as usual (#19).
+The Conductor often pushes before its first stop: it edits, runs the check, commits and pushes in one run. The ship guard passes a push only with a passing receipt on that tree and a review where one is needed, so a stop on the very tree it pushed ends the quest as `shipped`, with no second verify. Verifying it again would cost the Conductor a turn, for a `green` notice about work it has already pushed. A stop after more edits verifies as usual (#19).
+
+A stop on the tree of the last join, its `joinedTree`, changes nothing (#21). The `red` notice tells the Conductor to fix the failures or tell the user why not, and telling the user stops on the same tree. So does a question in plain text. Verifying that tree again would repeat the failure, which reads as no progress, and the quest would go to a diagnosis or a question while the user still reads the reply. So the quest stays at `build` with no notice, the run ends, and the next move is the user's. The ship guard still stands between that tree and a push. One tree is judged twice: one that went green with plan steps left, once the plan is done. The Conductor's ticks are in the plan file, outside the work tree, so the last tick changes no tree, and that tree still needs its review and `ready`.
 
 More often the Conductor reports that the work is ready, and the user's next prompt says what to do with it. A prompt at `ready` is held, because only what follows tells whether it asks to ship the work ("push it") or for new work. A push ships the quest it came in, along `ready → done`. The Conductor's first edit, or a stop on a changed tree, closes the quest at `ready` and starts the next one from the held prompt, its time and its tree, so the new work is measured and reviewed as its own change. Deciding at the prompt would split each task the user ships by asking into two quests, and the ship guard would judge the push in a quest with no change and no review. A prompt at `done`, or one to the plan agent, starts the next quest at once (#15).
 
@@ -158,7 +162,7 @@ Why a tree: `idle` fires at every stop, including a question halfway through the
 
 A red `verify` sends the Conductor back with one notice. It carries the check's failing output and the Critic's blocking defects, so one round answers both.
 
-1. **Fix rounds**, at most `fix.maxRounds` (3). Each needs progress: if the failure repeats, the ladder moves on to the diagnosis without spending the remaining rounds. A failure is compared by its signature, the last lines of the check's output with durations, hashes and numbers stripped, or the blocking defects when only the Critic is red.
+1. **Fix rounds**, at most `fix.maxRounds` (3). A round is a changed tree that is still red: a stop on the tree OMH already judged spends none (section 2). Each needs progress: if the failure repeats, the ladder moves on to the diagnosis without spending the remaining rounds. A failure is compared by its signature, the last lines of the check's output with durations, hashes and numbers stripped, or the blocking defects when only the Critic is red.
 2. **One diagnosis**, behind the `escalate` flag. The Critic reads the failing output, the open defects and the diff in a fresh context, and returns the root cause and the smallest fix. The Conductor gets one more attempt. If that attempt ends on a new failure, it can still spend the rounds a repeat left.
 3. **The user.** Once the diagnosis is used, a red with no round left or a repeated failure asks the user, and so does a diagnosis that failed, with the last failure as evidence. They choose to stop, or to continue: back at `build` with fresh fix rounds, still cut short when a failure repeats, but no second diagnosis, so OMH asks again once those are spent.
 

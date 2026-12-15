@@ -17,6 +17,17 @@ export const green = (join: Join): boolean => join.check !== "fail" && join.crit
 export const pending = (stop: StopFacts): boolean =>
   stop.asking || stop.goalActive || stop.background.reports > 0;
 
+/**
+ * OMH has judged this very tree, so another verify would only repeat its verdict. Except once the
+ * plan is done on a tree that went green with steps left: no verify has reviewed that one yet.
+ */
+export const judged = (s: QuestState, stop: StopFacts, cfg: Config): boolean =>
+  stop.tree === s.joinedTree && !(s.stepsLeft === true && planDone(s, cfg));
+
+/** The diff needs a review that no earlier one covers, and the plan is done. */
+export const reviewDue = (s: QuestState, stop: StopFacts, cfg: Config): boolean =>
+  stop.needsReview && stop.reviewCovers === false && planDone(s, cfg);
+
 /** The streak's first red, or a failure unlike the last one. */
 export const progressed = (s: QuestState, join: Join): boolean =>
   s.attempts.fix === 0 || join.failure !== s.attempts.lastFailure;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { configOf, joinFacts, questState, stopFacts } from "../testing";
-import { green, pending, planDone, progressed } from "./guards";
+import { green, judged, pending, planDone, progressed } from "./guards";
 import type { Plan } from "./quest";
 
 describe("green", () => {
@@ -32,6 +32,39 @@ describe("pending", () => {
       background: { reports: row.reports, shells: row.shells },
     });
     expect(pending(stop)).toBe(row.pending);
+  });
+});
+
+describe("judged", () => {
+  const plan = (done: boolean): Plan => ({
+    file: "/home/me/.opencode/plan/fix-login.md",
+    inTree: false,
+    steps: [{ text: "Fix it", done }],
+    approved: true,
+    stops: 1,
+  });
+
+  test.each([
+    { name: "no join yet", state: {}, judged: false },
+    { name: "another tree", state: { joinedTree: "t0" }, judged: false },
+    { name: "the last join's tree", state: { joinedTree: "t1" }, judged: true },
+    {
+      name: "a passed step, with steps still left",
+      state: { joinedTree: "t1", stepsLeft: true, plan: plan(false) },
+      judged: true,
+    },
+    {
+      name: "a passed step, and the plan done since",
+      state: { joinedTree: "t1", stepsLeft: true, plan: plan(true) },
+      judged: false,
+    },
+    {
+      name: "a red on the last step",
+      state: { joinedTree: "t1", stepsLeft: false, plan: plan(true) },
+      judged: true,
+    },
+  ])("$name: $judged", ({ state, judged: expected }) => {
+    expect(judged(questState(state), stopFacts(), configOf())).toBe(expected);
   });
 });
 
