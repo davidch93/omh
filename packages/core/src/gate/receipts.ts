@@ -1,6 +1,7 @@
 // Prior Incantato (#16): the Conductor's own run of the check is the receipt, recorded from the exit
 // code the host reports for the tree the run speaks for (`verdictTree`). OMH runs the check itself
-// only when no receipt matches the tree that `verify/effect.ts` asks about (`createEnsureReceipt`).
+// (`createEnsureReceipt`) only when no receipt matches the tree that a stop (`verify/effect.ts`) or a
+// push (`ship.ts`) asks about.
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { treeHash } from "../git";
@@ -147,7 +148,8 @@ async function atRoot(cwd: string, root: string): Promise<boolean> {
 }
 
 export type Ensured =
-  | { kind: "receipt"; receipt: Receipt }
+  /** `ran`: OMH ran the check for this call, instead of finding the receipt in the quest. */
+  | { kind: "receipt"; receipt: Receipt; ran: boolean }
   /** No check resolves. */
   | { kind: "unverified" }
   /** The caller's `signal` aborted while the check ran, so nothing was recorded. */
@@ -155,8 +157,8 @@ export type Ensured =
 
 /**
  * The receipt that verifies `tree`: a passing one, else a failing one, else OMH's own run of the
- * check, recorded through `update`. `signal` and `update` are the verify effect's, so a recording
- * queues behind the stop's dispatch instead of waiting on it.
+ * check, recorded through `update`. `signal` and `update` are the caller's: from the verify effect, a
+ * recording queues behind the stop's dispatch instead of waiting on it.
  */
 export type EnsureReceipt = (
   state: QuestState,
@@ -174,7 +176,7 @@ export function createEnsureReceipt(ctx: FeatureContext): EnsureReceipt {
   const running = new Map<string, Promise<Ensured>>();
   return async (state, tree, effect) => {
     const held = receiptOn(state, tree);
-    if (held !== undefined) return { kind: "receipt", receipt: held };
+    if (held !== undefined) return { kind: "receipt", receipt: held, ran: false };
     const key = JSON.stringify([state.session, tree]);
     for (;;) {
       let run = running.get(key);
@@ -214,17 +216,18 @@ async function runCheck(
     at: ctx.now(),
     by: "omh",
   };
+  const ensured: Ensured = { kind: "receipt", receipt, ran: true };
   const named = await verdictTree(ctx, exit, tree, signal);
   if (signal.aborted) return { kind: "aborted" };
   // With no tree to name, the pass answers this call and is recorded for none.
-  if (named === undefined) return { kind: "receipt", receipt };
+  if (named === undefined) return ensured;
   receipt.tree = named;
   const quest = await record(update, receipt);
   if (quest !== undefined) {
     const { command, ms, by } = receipt;
     await row(ctx, session, quest, { command, exit, tree: named, ms, by, counted: true });
   }
-  return { kind: "receipt", receipt };
+  return ensured;
 }
 
 /**

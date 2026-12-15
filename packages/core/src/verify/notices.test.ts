@@ -86,6 +86,27 @@ describe("green", () => {
     `);
   });
 
+  test("on OMH's run before the stop, as at a push, is quiet too, and says nothing of a push", () => {
+    const s = questState({ receipts: [receipt()] });
+    expect(notices.green(s, joined())).toMatchInlineSnapshot(`
+      {
+        "label": "OMH ✓ bun run check passed on 1a2b3c4",
+        "quiet": true,
+        "text": "OMH ✓ bun run check passed on 1a2b3c4 (ran once, 1m52s)",
+      }
+    `);
+  });
+
+  test("on OMH's run at the stop is not quiet, since the Conductor has not heard of it", () => {
+    const s = questState({ receipts: [receipt()] });
+    expect(notices.green(s, joined({ ranCheck: true }))).toMatchInlineSnapshot(`
+      {
+        "label": "OMH ✓ bun run check passed on 1a2b3c4",
+        "text": "OMH ✓ bun run check passed on 1a2b3c4 (ran once, 1m52s) · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
+      }
+    `);
+  });
+
   test("is not quiet once a Critic ran, whatever its verdict", () => {
     const s = questState({ receipts: [receipt({ by: "agent" })], reviews: [review("ship")] });
     for (const critic of ["ship", "error"] as const) {

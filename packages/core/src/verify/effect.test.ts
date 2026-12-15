@@ -21,7 +21,7 @@ const CHECK = "bun run check";
 describe("joinOf", () => {
   const ran = (exit: number, tail = ""): Ensured => {
     const receipt: Receipt = { command: CHECK, exit, tree: "t1", tail, ms: 1, at: 0, by: "omh" };
-    return { kind: "receipt", receipt };
+    return { kind: "receipt", receipt, ran: true };
   };
   const checks = {
     pass: ran(0),
@@ -62,8 +62,14 @@ describe("joinOf", () => {
       tree: "t1",
       check,
       critic,
+      ranCheck: check !== "unverified",
       ...(failure === undefined ? {} : { failure }),
     });
+  });
+
+  test("on a receipt the stop found, says that OMH ran no check", () => {
+    const found = { ...ran(0), ran: false } as Ensured;
+    expect(joinOf("t1", found)).toEqual({ ...joinOf("t1", checks.pass), ranCheck: false });
   });
 
   test("the check's failure and the Critic's differ, and neither is empty", () => {
@@ -154,7 +160,7 @@ test("a stop on the Conductor's own passing run posts its verdict alone, quietly
   expect(await quest(omh)).toMatchObject({ node: "ready" });
 });
 
-test("a tree that OMH's own run has passed is verified without a run or a wait, and not quietly", async () => {
+test("a tree that OMH's own run passed before the stop is verified without a run or a wait, quietly", async () => {
   await using omh = await questing(() => ({ exitCode: 0 }));
   await stop(omh);
   await change(omh, "second");
@@ -165,7 +171,7 @@ test("a tree that OMH's own run has passed is verified without a run or a wait, 
 
   await stop(omh);
 
-  expect(felt(omh).slice(-2)).toEqual([PASSED, PASSED]);
+  expect(felt(omh).slice(-2)).toEqual([PASSED, `quiet: ${PASSED}`]);
   expect(felt(omh).filter((call) => call === "exec")).toHaveLength(2);
 });
 
