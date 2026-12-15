@@ -101,7 +101,10 @@ export interface RunnerParts {
     /** Runs in the queue (#30). */
     pinPlan(effect: EffectOf<"pinPlan">, ctx: EffectContext): Promise<void>;
   };
-  notices: Readonly<Record<NoticeTemplate, (state: QuestState, event: Event) => Notice>>;
+  /** One that returns `undefined` has nothing to say, and nothing is posted. */
+  notices: Readonly<
+    Record<NoticeTemplate, (state: QuestState, event: Event) => Notice | undefined>
+  >;
   questions: Readonly<Record<QuestionKind, (state: QuestState) => ChoiceQuestion>>;
 }
 
@@ -245,7 +248,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   async function inQueue(ctx: EffectContext, effect: EffectOf<"notice" | "pinPlan">) {
     if (effect.kind === "pinPlan") return options.effects.pinPlan(effect, ctx);
     const notice = options.notices[effect.template](ctx.state, ctx.event);
-    await host.postNotice({ id: ctx.session }, notice);
+    if (notice !== undefined) await host.postNotice({ id: ctx.session }, notice);
   }
 
   async function join(ctx: EffectContext, effect: EffectOf<"verify" | "diagnose">) {

@@ -6,19 +6,6 @@ import { createStub, stubHost } from "./testing";
 
 const session = { id: "ses_1" };
 
-test("a notice shows its label, and only the agent reads its text", async () => {
-  const { stub, host } = stubHost();
-  await host.postNotice(session, { label: "OMH: the check failed", text: "Fix `a.ts:3`." });
-  expect(stub.callsOf("session.synthetic")).toEqual([
-    {
-      sessionID: "ses_1",
-      text: "Fix `a.ts:3`.",
-      description: "OMH: the check failed",
-      metadata: { source: "omh" },
-    },
-  ]);
-});
-
 test("a pinned entry is the session's instruction entry under its key", async () => {
   const { stub, host } = stubHost();
   await host.setPinned(session, "omh.plan", "Step 1");

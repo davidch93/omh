@@ -1,5 +1,11 @@
 // Text a person or the Conductor reads in a notice, a question or a refusal.
 
+/** The most of the check's command that a label holds. */
+export const COMMAND_CHARS = 60;
+
+/** How much of a failing check's output the Conductor reads to fix it. */
+export const FAILURE_LINES = 40;
+
 /** A tree's prefix, as OMH shows it. */
 export const short = (tree: string): string => tree.slice(0, 7);
 
@@ -10,3 +16,7 @@ export function cut(text: string, max: number): string {
   const chars = [...oneLine(text)];
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
 }
+
+/** The last `count` lines of a command's output, without the blank ones at its end. */
+export const lastLines = (output: string, count: number): string =>
+  output.trimEnd().split("\n").slice(-count).join("\n");

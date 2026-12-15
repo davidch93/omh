@@ -305,7 +305,7 @@ test("OMH's own modules register the Conductor and the Scouts, and no tool", asy
   expect(calls.filter((method) => !registrations.includes(method))).toEqual([]);
 });
 
-test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor's own check run, and run nothing", async () => {
+test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor's own check run, with one quiet notice and no run", async () => {
   await using omh = await startOnFake({
     modules: MODULES,
     parts: wire,
@@ -348,15 +348,10 @@ test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor
   ]);
   expect((await omh.rows()).at(-1)).toMatchObject({ steps: 1, tokens: 9_100, usd: 0.25 });
   expect(driver.calls.map((made) => made.method)).not.toContain("exec");
-  const texts = driver.calls.flatMap((made) =>
-    made.method === "postNotice" ? [made.args[1].text.replace(/\b[0-9a-f]{7}\b/g, "<tree>")] : []
+  const notices = driver.calls.flatMap((made) =>
+    made.method === "postNotice" ? [made.args[1]] : []
   );
-  expect(texts).toMatchInlineSnapshot(`
-    [
-      "OMH started verifying tree <tree>.",
-      "OMH ✓ bun run check passed on <tree> (your run, witnessed) · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
-    ]
-  `);
+  expect(notices).toMatchObject([{ quiet: true }]);
 });
 
 test("a push the user asks for at ready ships the quest that went green", async () => {

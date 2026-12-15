@@ -56,21 +56,43 @@ describe("verifying", () => {
   });
 
   test("names the Critic when a review is due", () => {
-    const { label } = notices.verifying(questState(), idle({ needsReview: true }));
-    expect(label).toMatchInlineSnapshot(`"OMH ▸ verifying 1a2b3c4 with the Critic"`);
+    const notice = notices.verifying(questState(), idle({ needsReview: true }));
+    expect(notice?.label).toMatchInlineSnapshot(`"OMH ▸ verifying 1a2b3c4 with the Critic"`);
+  });
+
+  test("says nothing when the tree has passed and no review is due, since there is no wait", () => {
+    const after = (held: Receipt, stop: Partial<StopFacts> = {}) =>
+      notices.verifying(questState({ receipts: [held] }), idle(stop));
+    expect(after(receipt({ by: "agent" }))).toBeUndefined();
+    expect(after(receipt({ by: "omh" }))).toBeUndefined();
+
+    const said = notices.verifying(questState(), idle());
+    expect(after(failed())).toEqual(said);
+    expect(after(receipt({ tree: "another" }))).toEqual(said);
+    expect(after(receipt(), { needsReview: true })?.label).toEndWith("with the Critic");
   });
 });
 
 describe("green", () => {
-  test("on the Conductor's own run, names the check without the pipe around it", () => {
+  test("on the Conductor's own run is quiet, gives the result only, and names the check without the pipe around it", () => {
     const command = "cd /Users/me/a/long/way/down/to/the/project && bun run check 2>&1 | tail -40";
     const s = questState({ receipts: [receipt({ by: "agent", command })] });
     expect(notices.green(s, joined())).toMatchInlineSnapshot(`
       {
         "label": "OMH ✓ bun run check passed on 1a2b3c4",
-        "text": "OMH ✓ bun run check passed on 1a2b3c4 (your run, witnessed) · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
+        "quiet": true,
+        "text": "OMH ✓ bun run check passed on 1a2b3c4 (your run, witnessed)",
       }
     `);
+  });
+
+  test("is not quiet once a Critic ran, whatever its verdict", () => {
+    const s = questState({ receipts: [receipt({ by: "agent" })], reviews: [review("ship")] });
+    for (const critic of ["ship", "error"] as const) {
+      const { quiet, text } = notices.green(s, joined({ critic }));
+      expect(quiet).toBeUndefined();
+      expect(text).toContain("(your run, witnessed) · Critic: ");
+    }
   });
 
   test("on OMH's run with a Critic that shipped, says how long it ran and what it kept", () => {
@@ -337,8 +359,9 @@ test("the red and green name a long command by its first 60 characters", () => {
 test("every label is one line, whatever the check or the plan holds", () => {
   const command = "make \\\n  check";
   const s = round(1, { receipts: [failed({ command })], reviews: [review("fix")] });
+  const verifying = notices.verifying(s, idle({ needsReview: true }));
   const said = [
-    notices.verifying(s, idle({ needsReview: true })),
+    ...(verifying ? [verifying] : []),
     notices.green(questState({ receipts: [receipt({ command })] }), joined()),
     notices.red(s, joined({ check: "fail", critic: "fix" })),
     notices.step(s, joined()),
