@@ -205,6 +205,7 @@ test("a stop on a changed tree after a prompt held at ready starts the next ques
   await omh.driver.emitUserPrompt(userPrompt("Regenerate the client"));
   // Written by a shell command, so no edit call reports it.
   await writeFile(join(omh.repo.path, "client.ts"), "generated\n");
+  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 10 });
 
   await omh.driver.emitIdle(conductorIdle());
 
@@ -343,7 +344,7 @@ test("any other prompt is a follow-up: the latest five, each cut to its cap", as
   expect(state).toMatchObject({ quest: 1, node: "build" });
 });
 
-test("a stop at ready verifies again once the tree changed since its green, and not before", async () => {
+test("a stop at ready verifies again once the Conductor changed the tree since its green, and not before", async () => {
   const root = { path: "" };
   let facts = 0;
   const parts = onRealTree(() => root.path);
@@ -365,7 +366,14 @@ test("a stop at ready verifies again once the tree changed since its green, and 
   expect(facts).toBe(1);
   expect(await quest(omh)).toMatchObject({ node: "ready" });
 
+  // A file that something else writes, with no tool call, such as a dev server's log.
+  await writeFile(join(omh.repo.path, "dev.log"), "GET /\n");
+  await omh.driver.emitIdle(conductorIdle());
+  expect(facts).toBe(1);
+  expect(await quest(omh)).toMatchObject({ node: "ready" });
+
   await writeFile(join(omh.repo.path, "a.ts"), "fixed again\n");
+  await omh.driver.emitToolAfter(edit("c1"), { exitCode: null, output: "", ms: null });
   await omh.driver.emitIdle(conductorIdle());
 
   expect(facts).toBe(2);

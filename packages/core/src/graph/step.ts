@@ -58,8 +58,10 @@ function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   if (edge.to === "verify" && review && s.depth === "direct") next.depth = "standard";
   if (edge.to === "ready" && join) next.readyTree = join.tree;
   if (join && edge.from === "verify") {
-    next.lastJoin = { tree: join.tree, check: join.check, critic: join.critic };
+    const { tree, check, critic } = join;
+    next.lastJoin = { tree, check, critic, toolCalls: s.stats.toolCalls };
   }
+  if (edge.bounded === "reopened") next.reopened = s.reopened + 1;
   if (edge.outcome) next.outcome = edge.outcome;
   if (edge.from === "ask") return leaveAsk(next, event);
   // Saved with the transition, so the answer finds it even if OMH restarts before it asks.

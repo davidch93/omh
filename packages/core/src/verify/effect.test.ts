@@ -145,8 +145,10 @@ test("a tree that already has a passing receipt is verified without a run", asyn
   await using omh = await questing(() => ({ exitCode: 0 }));
   await stop(omh);
   await change(omh, "second");
+  await shell(omh, "sed -i s/first/second/ a.ts");
   await stop(omh);
   await change(omh, "first");
+  await shell(omh, "git checkout a.ts");
 
   await stop(omh);
 
@@ -169,6 +171,36 @@ test("a check that fixes files and passes goes green on the tree it left, once",
   expect(felt(omh)).toEqual([VERIFYING, "exec", PASSED]);
   expect(green?.readyTree).toBe(green?.receipts[0]?.tree);
   expect(await quest(omh)).toEqual(green);
+});
+
+test("a dev server that writes a log into the tree does not loop: each stop after the green does nothing", async () => {
+  await using omh = await questing(() => ({ exitCode: 0 }));
+  const log = join(omh.repo.path, "dev.log");
+  await stop(omh);
+
+  for (const line of ["one", "two", "three"]) {
+    await writeFile(log, `${line}\n`);
+    await stop(omh);
+  }
+
+  expect(felt(omh)).toEqual([VERIFYING, "exec", PASSED]);
+  expect(await quest(omh)).toMatchObject({ node: "ready", reopened: 0 });
+});
+
+test("a Conductor that runs a tool after every green while the tree moves is stopped by the cap", async () => {
+  await using omh = await questing(() => ({ exitCode: 0 }), {
+    options: { fix: { maxRounds: 2 } },
+  });
+  await stop(omh);
+
+  for (const line of ["one", "two", "three", "four"]) {
+    await writeFile(join(omh.repo.path, "dev.log"), `${line}\n`);
+    await shell(omh, "git status --short");
+    await stop(omh);
+  }
+
+  expect(felt(omh).filter((call) => call === "exec")).toHaveLength(3);
+  expect(await quest(omh)).toMatchObject({ node: "ready", reopened: 2 });
 });
 
 test("with no check the quest is ready but unverified, and nothing runs", async () => {

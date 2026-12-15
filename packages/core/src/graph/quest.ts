@@ -129,8 +129,16 @@ export const QuestStateSchema = z.object({
    * verified again (`judged`). A diagnosis's join says nothing of the tree, so it is not kept.
    */
   lastJoin: z
-    .object({ tree: Tree, check: CheckResultSchema, critic: CriticResultSchema })
+    .object({
+      tree: Tree,
+      check: CheckResultSchema,
+      critic: CriticResultSchema,
+      /** `stats.toolCalls` at the join, so a later stop can tell whether any work came after it. */
+      toolCalls: Count,
+    })
     .optional(),
+  /** Times the quest left `ready` for more work with no word from the user in between. */
+  reopened: Count,
   plan: PlanSchema.optional(),
   outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
   receipts: z.array(ReceiptSchema).max(QUEST_LIMITS.receipts),
@@ -218,6 +226,7 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     forceReview: false,
     nudged: false,
     attempts: { fix: 0, diagnosed: false },
+    reopened: 0,
     found: [],
     budget: { tokens: 0, usd: 0, ms: 0, warned: false, extended: 0, seen: {} },
     stats: {

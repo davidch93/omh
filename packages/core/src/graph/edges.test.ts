@@ -22,7 +22,9 @@ const shipped: Event = { on: "shipped", tree: "t1" };
 const red = joined({ check: "fail", failure: "f1" });
 const green = joined();
 const spent = { attempts: { fix: 3, diagnosed: false, lastFailure: "f0" } };
-const judged = { lastJoin: { tree: "t1", check: "fail", critic: "skipped" } } as const;
+const judged = {
+  lastJoin: { tree: "t1", check: "fail", critic: "skipped", toolCalls: 0 },
+} as const;
 const plan = (done: boolean) => ({
   plan: {
     file: "/home/me/.opencode/plan/fix-login.md",
@@ -138,8 +140,8 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
   },
   {
     edge: "ready edited → build: edited",
-    select: { state: at("ready"), event: { on: "edited" } },
-    miss: { state: at("build"), event: { on: "edited" } },
+    select: { state: at("ready", { reopened: 2 }), event: { on: "edited" } },
+    miss: { state: at("ready", { reopened: 3 }), event: { on: "edited" } },
   },
   {
     edge: "ready shipped → done: shipped",
