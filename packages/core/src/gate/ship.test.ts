@@ -287,25 +287,21 @@ describe("a push beside files that were uncommitted before the quest", () => {
     expect(asked(omh)).toEqual([]);
   });
 
-  test("is asked about when each run of the check writes a file that git does not ignore", async () => {
-    await using omh = await questing(yes);
-    const report = join(omh.repo.path, "coverage.xml");
-    const check = async (text: string) => {
+  test("is asked about the second time, when each failing run rewrites a report git does not ignore", async () => {
+    await using omh = await questing(yes, { "notes.md": "mine\n" });
+    await work(omh, ["b.ts"]);
+    const check = async (report: string) => {
       const call = shell(omh, CHECK);
       await omh.driver.emitToolBefore(call);
-      await writeFile(report, text);
-      await omh.driver.emitToolAfter(call, { exitCode: 0, output: "ok\n", ms: 1 });
+      await writeFile(join(omh.repo.path, "junit.xml"), report);
+      await omh.driver.emitToolAfter(call, { exitCode: 1, output: "2 fail\n", ms: 1 });
     };
-    await commit(omh, "b.ts");
 
     await check("run 1\n");
-    await ran(omh, shell(omh, "git push"));
-    await rm(report);
-    await ran(omh, shell(omh, "git push"));
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
     await check("run 2\n");
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
-    expect(await rules(omh)).toEqual(["uncommitted", "no-receipt", "uncommitted"]);
-    expect(await verdicts(omh)).toEqual(["refused", "refused", "confirmed"]);
+    expect(await rules(omh)).toEqual(["uncommitted", "red"]);
   });
 
   test("asks with no paths when git has lost the tree the quest started on", async () => {
