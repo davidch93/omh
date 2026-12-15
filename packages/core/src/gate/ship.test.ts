@@ -647,6 +647,20 @@ describe("shipped", () => {
     expect(await verdicts(omh)).toEqual(["ok", "ok", "ok"]);
   });
 
+  test("is not raised by a failed push piped into tail, which runs with pipefail", async () => {
+    await using omh = await questing();
+    await ran(omh, shell(omh, CHECK));
+    const failed = { exitCode: 1, output: "! [rejected] main -> main (fetch first)\n" };
+
+    const piped = { ...allowed, pipefail: true } as const;
+    expect(await ran(omh, shell(omh, "git push 2>&1 | tail -5"), failed)).toEqual(piped);
+    expect((await omh.ctx.runner.read("s1"))?.shippedTree).toBeUndefined();
+
+    for (const line of ["git push", "git push | head -5", "git log | head -1; git push | tail"]) {
+      expect(await omh.driver.emitToolBefore(shell(omh, line))).toEqual(allowed);
+    }
+  });
+
   test("names the tree the guard judged, not one committed later in the line", async () => {
     await using omh = await questing();
     await ran(omh, shell(omh, CHECK));

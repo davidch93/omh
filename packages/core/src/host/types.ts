@@ -137,9 +137,9 @@ export type ToolResult = z.infer<typeof ToolResultSchema>;
 export const ToolChangeSchema = z.object({
   /**
    * Keeps the command in the foreground at least this long. Past its timeout the host moves it to
-   * the background, and its exit code then reaches no hook.
+   * the background, and its exit code then reaches no hook. Left out, the call keeps its own.
    */
-  timeoutMs: z.number().int().positive(),
+  timeoutMs: z.number().int().positive().optional(),
   /**
    * Runs the call with `pipefail` on, so a pipeline reports the exit code of its first command that
    * fails, not its last one's. The host has no such option, and a shell without it would ignore

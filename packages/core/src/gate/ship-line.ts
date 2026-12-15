@@ -1,6 +1,6 @@
 // Finding the push or PR command in a shell line, and where it runs. The ship guard (#19) judges it.
 import { resolve } from "node:path";
-import { splitCommands, subshellsOf, wordsOf } from "./commands";
+import { endsInTail, splitCommands, subshellsOf, wordsOf } from "./commands";
 
 /** The commands that ship, by their first words. `ship.patterns` adds more. */
 const SHIPS = ["git push", "gh pr create", "glab mr create"] as const;
@@ -33,6 +33,11 @@ export interface Ship {
   dir: string;
   /** A command before it can move `HEAD`, so the commit it pushes may not exist yet. */
   movesHead: boolean;
+  /**
+   * It is the line's last command but for a pipe into `tail`, the line's only one. `tail` hides its
+   * exit code unless the line runs with `pipefail`.
+   */
+  intoTail: boolean;
 }
 
 /**
@@ -50,12 +55,14 @@ export function shipIn(
   let movesHead = false;
   /** Where each open subshell started: its `cd` ends with it. */
   const outer: string[] = [];
-  for (const command of splitCommands(line)) {
+  const commands = splitCommands(line);
+  const tailed = endsInTail(line) ? commands.length - 2 : undefined;
+  for (const [at, command] of commands.entries()) {
     const { opened, closed } = subshellsOf(command);
     outer.push(...Array<string>(opened).fill(dir));
     const { words, runsIn } = withoutGitOptions(wordsOf(command), dir);
     const [name, sub = ""] = words;
-    if (isShip(words, names)) ship = { dir: runsIn, movesHead };
+    if (isShip(words, names)) ship = { dir: runsIn, movesHead, intoTail: at === tailed };
     if (name === "git" && MOVES_HEAD.has(sub)) movesHead = true;
     if (name === "cd") dir = resolve(dir, sub);
     if (closed > 0) dir = outer.splice(-closed)[0] ?? dir;

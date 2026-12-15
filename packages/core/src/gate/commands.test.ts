@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { checkAlone, matches, splitCommands, wordsOf } from "./commands";
+import { checkAlone, endsInTail, matches, splitCommands, wordsOf } from "./commands";
 
 test.each([
   ["bun run check", ["bun run check"]],
@@ -83,6 +83,29 @@ test.each([
   ["echo $'it\\'s (ok)' b", ["echo", "it\\'s (ok)", "b"]],
 ])("the words of %j", (command, words) => {
   expect(wordsOf(command)).toEqual(words);
+});
+
+test.each([
+  ["git push 2>&1 | tail -5", true],
+  ["git push|tail", true],
+  ["cd x && git push | tail -n 5", true],
+  ["git push |\n  tail -5 # the summary\n", true],
+  ["(cd x && git push | tail -5)", true],
+  ['gh pr create --body "a | b" | tail -1', true],
+  ["git fetch || git push | tail -5", true],
+  ["git push", false],
+  ["git push; tail -5", false],
+  ["git push || tail -5", false],
+  ["git push | tail -5; git status", false],
+  ["git push | tail -f", false],
+  ["git push | tail -5 push.log", false],
+  ["git push | head -5", false],
+  ["git push | tee push.log | tail -5", false],
+  ["git push | cat; tail -5", false],
+  ["git log | head -1 && git push | tail -5", false],
+  ['gh pr create --body "a | tail -5"', false],
+])("%j ends in a pipe into tail, its only one: %j", (line, ends) => {
+  expect(endsInTail(line)).toBe(ends);
 });
 
 const CHECK = "bun run check";

@@ -18,9 +18,18 @@ const HEREDOC = /(?<!<)(<<-?[ \t]*["'\\]?([\w.-]+).*)\n(?:.*\n)*?[ \t]*\2[ \t]*(
  * commands, so they are left out: an apostrophe in one would otherwise quote the rest of the script.
  * A `\` at a line's end joins it to the next.
  */
-export function splitCommands(script: string): string[] {
+export const splitCommands = (script: string): string[] => partsOf(script).map(({ text }) => text);
+
+interface Part {
+  /** The command. */
+  text: string;
+  /** The separator that ends it, or a comment. Empty for the last command, unless one follows it. */
+  end: string;
+}
+
+function partsOf(script: string): Part[] {
   const line = script.replace(HEREDOC, "$1");
-  const commands: string[] = [];
+  const parts: Part[] = [];
   let start = 0;
   let i = 0;
   while (i < line.length) {
@@ -31,15 +40,15 @@ export function splitCommands(script: string): string[] {
     }
     const width = separatorAt(line, i);
     if (width > 0) {
-      commands.push(line.slice(start, i));
+      parts.push({ text: line.slice(start, i), end: line.slice(i, i + width) });
       start = i + width;
     }
     i += Math.max(width, 1);
   }
-  commands.push(line.slice(start));
-  return commands
-    .map((command) => command.replace(/\\\n/g, " ").trim())
-    .filter((command) => command !== "");
+  parts.push({ text: line.slice(start), end: "" });
+  return parts
+    .map(({ text, end }) => ({ text: text.replace(/\\\n/g, " ").trim(), end }))
+    .filter(({ text }) => text !== "");
 }
 
 /**
@@ -151,6 +160,19 @@ export function runsCheck(line: string, check: string, options: MatchOptions): b
   return splitCommands(line).some((command) =>
     isCheck(normalize(command).replace(REDIRECTS, ""), check, options.checkMatch)
   );
+}
+
+/**
+ * Whether `line` ends in a pipe into `tail`, in the form `matches` counts, and has no other pipe.
+ * Then `pipefail` changes only what that pipe reports. With another it could stop the line: in
+ * `git log | head -1 && git push | tail -5`, `head` closes its pipe early, which fails `git log`,
+ * and the push never runs.
+ */
+export function endsInTail(line: string): boolean {
+  const parts = partsOf(line);
+  const last = wordsOf(parts.at(-1)?.text ?? "").join(" ");
+  const pipes = parts.filter(({ end }) => end.startsWith("|") && end !== "||");
+  return pipes.length === 1 && parts.at(-2)?.end === "|" && TAIL.test(`| ${last}`);
 }
 
 function isCheck(command: string, check: string, checkMatch: string | undefined): boolean {

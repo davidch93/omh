@@ -85,7 +85,7 @@ export interface FakeDriver {
   emitUserPrompt(prompt: UserPrompt): Promise<void>;
   /**
    * Stops at the first handler that throws `ToolRefusal`. Any other throw rejects, as does a
-   * timeout returned for a call that is not a shell call. Aborting `signal` is the host dropping
+   * change returned for a call that is not a shell call. Aborting `signal` is the host dropping
    * the call; left out, it never aborts.
    */
   emitToolBefore(call: ToolCall, signal?: AbortSignal): Promise<ToolBeforeOutcome>;
@@ -159,13 +159,11 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
 
   /** How the call runs, as the adapter would run it with `changes`. */
   const allowed = (call: ToolCall, changes: readonly ToolChange[]): ToolBeforeOutcome => {
-    if (changes.length === 0) return { kind: "allowed" };
-    const timeoutMs = Math.max(...changes.map((change) => change.timeoutMs));
-    if (!pipefailSupported || !changes.some((change) => change.pipefail)) {
-      return { kind: "allowed", timeoutMs };
-    }
+    const longest = Math.max(0, ...changes.map((change) => change.timeoutMs ?? 0));
+    const runs = { kind: "allowed" as const, ...(longest > 0 ? { timeoutMs: longest } : {}) };
+    if (!pipefailSupported || !changes.some((change) => change.pipefail)) return runs;
     piped.add(callKey(call));
-    return { kind: "allowed", timeoutMs, pipefail: true };
+    return { ...runs, pipefail: true };
   };
 
   const ask = async (session: SessionRef, input: Question, signal: AbortSignal) => {
@@ -356,7 +354,7 @@ function scripted<F>(fn: F | undefined, method: string): F {
 /** The adapter changes a shell call's input only, so a change to any other call is a bug. */
 function shellChange(call: ToolCall, change: ToolChange): ToolChange {
   if (call.kind !== "shell") {
-    throw new Error(`fake host: only a shell call takes a timeout, not "${call.tool}"`);
+    throw new Error(`fake host: only a shell call can be changed, not "${call.tool}"`);
   }
   return ToolChangeSchema.parse(change);
 }
