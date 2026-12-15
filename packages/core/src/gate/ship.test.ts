@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { treeHash } from "../git";
 import type { Receipt } from "../graph/quest";
 import { AGENT, type Answer } from "../host/types";
 import {
@@ -762,6 +763,32 @@ describe("shipped", () => {
     for (const line of ["git push", "git push | head -5", "git log | head -1; git push | tail"]) {
       expect(await omh.driver.emitToolBefore(shell(omh, line))).toEqual(allowed);
     }
+  });
+
+  test("names the work tree too, while it holds nothing of the quest's that the commit lacks", async () => {
+    await using omh = await questing();
+    const shippedWork = async () => (await omh.ctx.runner.read("s1"))?.shippedWork;
+    await ran(omh, shell(omh, CHECK));
+    await ran(omh, shell(omh, "git push"));
+    expect(await shippedWork()).toBeUndefined();
+
+    // A pass on the commit lets the push run, with the quest's own new file still uncommitted.
+    await commit(omh, "b.ts");
+    await ran(omh, shell(omh, CHECK));
+    await writeFile(join(omh.repo.path, "c.ts"), "export {};\n");
+    await ran(omh, shell(omh, "git push"));
+    expect(await shippedWork()).toBeUndefined();
+    expect(await verdicts(omh)).toEqual(["ok", "ok"]);
+
+    await using beside = await questing({}, { "notes.md": "mine\n" });
+    await beside.repo.git("stash", "--include-untracked", "-q");
+    await ran(beside, shell(beside, CHECK));
+    await beside.repo.git("stash", "pop", "-q");
+    const work = await treeHash(beside.repo.path);
+    await ran(beside, shell(beside, "git push"));
+    expect((await beside.ctx.runner.read("s1"))?.shippedWork).toBe(
+      work.kind === "ok" ? work.tree : "no tree"
+    );
   });
 
   test("names the tree the guard judged, not one committed later in the line", async () => {

@@ -83,6 +83,7 @@ const FULL = questState({
   question: "escalation",
   held: { ask: "Push it", tree: "t2", at: 901_000 },
   shippedTree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+  shippedWork: "t3",
 });
 
 /** `state` with the value at `path` replaced. */

@@ -61,8 +61,11 @@ interface Carries {
   idle: { stop: StopFacts };
   joined: { join: Join };
   answered: { answer: Choice };
-  /** The tree of the commit pushed, as the ship guard checked it (#19). */
-  shipped: { tree: string };
+  /**
+   * The tree of the commit pushed, as the ship guard checked it (#19). `work` is the work tree at
+   * the push, when all it holds beyond that commit was there before the quest (#58).
+   */
+  shipped: { tree: string; work?: string | undefined };
 }
 
 type EventMap = {

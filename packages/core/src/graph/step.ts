@@ -43,7 +43,7 @@ function admits(edge: Edge, s: QuestState, event: Event, cfg: Config): boolean {
 }
 
 function remember(s: QuestState, event: Event): QuestState {
-  if (event.on === "shipped") return { ...s, shippedTree: event.tree };
+  if (event.on === "shipped") return { ...s, shippedTree: event.tree, shippedWork: event.work };
   if (event.on !== "idle") return s;
   return { ...s, guardFlags: event.stop.guardFlags.slice(0, QUEST_LIMITS.guardFlags) };
 }
