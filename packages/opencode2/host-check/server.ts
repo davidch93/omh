@@ -1,6 +1,6 @@
 // A private OpenCode server for the host check: its own HOME and XDG directories under a temp root,
 // one git project whose config names the stub model and the probe plugin, and a client for it.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OpenCode } from "@opencode/client/promise";
@@ -25,9 +25,18 @@ export interface Env {
   rows(): Row[];
   /** A new session in the project, running `agent` or the default one. */
   session(agent?: string): Promise<string>;
+  /** Runs `opencode run` against the server, and kills one still running after `timeoutMs`. */
+  runCli(message: string, timeoutMs: number): Promise<CliRun>;
   /** Resolves to the first row since `since` that `match` accepts, or throws after `timeoutMs`. */
   waitFor(match: (row: Row) => boolean, since: number, timeoutMs?: number): Promise<Row>;
   stop(): Promise<void>;
+}
+
+export interface CliRun {
+  exitCode: number;
+  /** Whether it was still running after the timeout. */
+  killed: boolean;
+  stderr: string;
 }
 
 const PASSWORD = "host-check";
@@ -37,7 +46,9 @@ const STARTUP_MS = 30_000;
 
 export async function startEnv(opencode: string): Promise<Env> {
   const version = Bun.spawnSync([opencode, "--version"]).stdout.toString().trim();
-  const root = mkdtempSync(join(tmpdir(), "omh-host-check-"));
+  // Resolved, since `opencode run` names its real working directory: under macOS's linked temp dir
+  // the server would load the project a second time, with a second copy of the plugin.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "omh-host-check-")));
   const dir = (name: string) => {
     const path = join(root, name);
     mkdirSync(path, { recursive: true });
@@ -57,17 +68,17 @@ export async function startEnv(opencode: string): Promise<Env> {
 
   try {
     initProject(project, model.url, { out, debug: debugLog });
+    const isolated = {
+      ...inherited(),
+      HOME: dir("home"),
+      XDG_DATA_HOME: dir("xdg-data"),
+      XDG_STATE_HOME: dir("xdg-state"),
+      XDG_CACHE_HOME: dir("xdg-cache"),
+      OPENCODE_CONFIG_DIR: dir("config"),
+    };
     server = Bun.spawn([opencode, "serve", "--hostname", "127.0.0.1", "--port", "0"], {
       cwd: project,
-      env: {
-        ...inherited(),
-        HOME: dir("home"),
-        XDG_DATA_HOME: dir("xdg-data"),
-        XDG_STATE_HOME: dir("xdg-state"),
-        XDG_CACHE_HOME: dir("xdg-cache"),
-        OPENCODE_CONFIG_DIR: dir("config"),
-        OPENCODE_SERVER_PASSWORD: PASSWORD,
-      },
+      env: { ...isolated, OPENCODE_SERVER_PASSWORD: PASSWORD },
       stdout: "pipe",
       stderr: Bun.file(join(root, "server.log")),
     });
@@ -101,8 +112,26 @@ export async function startEnv(opencode: string): Promise<Env> {
       const location = { directory: project };
       return (await client.session.create(agent ? { location, agent } : { location })).id;
     };
+    const runCli = async (message: string, timeoutMs: number): Promise<CliRun> => {
+      const run = Bun.spawn([opencode, "run", "--server", url, message], {
+        cwd: project,
+        env: { ...isolated, PWD: project, OPENCODE_PASSWORD: PASSWORD },
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "pipe",
+      });
+      let killed = false;
+      const timer = setTimeout(() => {
+        killed = true;
+        run.kill();
+      }, timeoutMs);
+      const [exitCode, stderr] = await Promise.all([run.exited, new Response(run.stderr).text()]);
+      clearTimeout(timer);
+      return { exitCode, killed, stderr };
+    };
     const shell = process.env.SHELL;
-    return { version, root, project, debugLog, shell, model, client, rows, session, waitFor, stop };
+    const files = { version, root, project, debugLog, shell };
+    return { ...files, model, client, rows, session, runCli, waitFor, stop };
   } catch (error) {
     await stop();
     const why = error instanceof Error ? error.message : String(error);

@@ -192,6 +192,27 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "onIdle, postNotice: `opencode run` exits 0 after a quiet notice, having taken one request (#64)",
+    run: async (env) => {
+      const marker = "check:quiet-notice";
+      // The check above ran the same marker, so only what this run adds is counted.
+      const earlier = withTools(env, marker).length;
+      env.model.script({ when: marker, text: "first stop" });
+      const since = Date.now();
+      const run = await env.runCli(marker, 10_000);
+      expect(!run.killed, "`opencode run` had not exited after 10 s");
+      expect(run.exitCode === 0, `\`opencode run\` exited ${run.exitCode}: ${run.stderr}`);
+      const { session } = await env.waitFor((r) => r.event === "idle", since);
+      await until(async () => {
+        const inbox = await env.client.session.inbox.list({ sessionID: String(session) });
+        return JSON.stringify(inbox).includes(PROBE.quietNotice);
+      }, "the quiet notice never reached the session's inbox");
+      await inactive(env, String(session));
+      const taken = withTools(env, marker).length - earlier;
+      expect(taken === 1, `the run took ${taken} requests, not 1`);
+    },
+  },
+  {
     name: "onIdle: the user's interrupt aborts a stop's signal (#6)",
     run: async (env) => {
       const { session, since } = await prompt(env, "check:hold", [{ text: "stop" }]);
