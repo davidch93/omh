@@ -174,7 +174,7 @@ function changeShell(
     return false;
   }
   if (args.background) return false;
-  const longest = Math.max(...changes.map((change) => change.timeoutMs));
+  const longest = Math.max(0, ...changes.map((change) => change.timeoutMs ?? 0));
   const raise = longest > (args.timeout || DEFAULT_SHELL_TIMEOUT_MS);
   const pipefail = shell.pipefail && changes.some((change) => change.pipefail);
   if (!raise && !pipefail) return false;

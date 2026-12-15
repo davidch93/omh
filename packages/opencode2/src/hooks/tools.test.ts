@@ -264,6 +264,21 @@ describe("pipefail", () => {
     expect(hasPipefail(undefined)).toBe(false);
   });
 
+  test("asked for alone, it leaves the call's own timeout", async () => {
+    const { stub, host } = stubHost({ sessions }, { shell: "/bin/zsh" });
+    await host.onToolBefore(async () => ({ pipefail: true }));
+    const command = "git push 2>&1 | tail -5";
+    const run = async (input: object) =>
+      (await stub.fire("tool:execute.before", toolBefore({ command, ...input }))).input;
+
+    const prefixed = `set -o pipefail; ${command}`;
+    expect(await run({})).toEqual({ command: prefixed });
+    expect(await run({ timeout: 5_000 })).toEqual({ command: prefixed, timeout: 5_000 });
+
+    await host.onToolBefore(async () => ({ timeoutMs: 600_000 }));
+    expect(await run({})).toEqual({ command: prefixed, timeout: 600_000 });
+  });
+
   test("a call sent to the background is left alone", async () => {
     const { stub, seen } = await pipefailHost("/bin/zsh");
     const before = await stub.fire(
