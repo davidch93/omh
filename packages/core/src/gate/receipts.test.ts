@@ -4,13 +4,14 @@ import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { treeHash } from "../git";
 import { passing, QUEST_LIMITS, type QuestState } from "../graph/quest";
-import { AGENT, type ToolCall } from "../host/types";
+import { AGENT } from "../host/types";
 import {
   type FakeExec,
-  type FakeToolResult,
   questState,
+  ran,
   type Started,
   type StartOptions,
+  shell,
   startOnFake,
   userPrompt,
 } from "../testing";
@@ -50,19 +51,6 @@ async function questing(options: StartOptions = {}): Promise<Started> {
   const omh = await startOnFake({ modules: [receipts], options: { check: CHECK }, ...options });
   await omh.driver.emitUserPrompt(userPrompt("Fix the failing test"));
   return omh;
-}
-
-/** The Conductor's shell call in `s1`, at the repo's top level as the host names it. */
-function shell(omh: Started, command: string, overrides: Partial<ToolCall> = {}): ToolCall {
-  const call = { id: randomUUID(), session: { id: "s1" }, tool: "shell", agent: AGENT.conductor };
-  return { ...call, kind: "shell", command, cwd: omh.repo.path, ...overrides } as ToolCall;
-}
-
-/** `call` through both tool hooks, as the host runs it: exit 0 in a second, unless `result` says. */
-async function ran(omh: Started, call: ToolCall, result: Partial<FakeToolResult> = {}) {
-  const before = await omh.driver.emitToolBefore(call);
-  await omh.driver.emitToolAfter(call, { exitCode: 0, output: "", ms: 1_000, ...result });
-  return before;
 }
 
 const quest = async (omh: Started): Promise<QuestState> => {
