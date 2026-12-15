@@ -8,8 +8,13 @@ const fence = "```";
 const noCheck = configOf();
 
 async function checkOf(agents: string): Promise<string | undefined> {
+  return await checkIn({ "AGENTS.md": agents });
+}
+
+/** The check a project with these instruction files gives. */
+async function checkIn(files: Record<string, string>): Promise<string | undefined> {
   await using dir = await tempDir();
-  await writeFile(join(dir.path, "AGENTS.md"), agents);
+  for (const [name, text] of Object.entries(files)) await writeFile(join(dir.path, name), text);
   // Awaited here: returned as a promise, the read would race the directory's removal.
   return await resolveCheck(dir.path, noCheck);
 }
@@ -28,6 +33,17 @@ test("with no AGENTS.md, or no heading for it, no check resolves and the work is
   expect(await resolveCheck(dir.path, noCheck)).toBeUndefined();
   expect(await checkOf("# Project\n\nRun `make` to build.\n")).toBeUndefined();
   expect(await checkOf("## Checks\n\nNothing to run yet.\n\n## Build\n\n`make`\n")).toBeUndefined();
+});
+
+test("CLAUDE.md gives the check when AGENTS.md is missing or names none, as OpenCode reads both", async () => {
+  const claude = `## Checks\n\n${fence}sh\nmake check\n${fence}\n`;
+  expect(await checkIn({ "CLAUDE.md": claude })).toBe("make check");
+  expect(await checkIn({ "AGENTS.md": "# Project\n\nRun `make`.\n", "CLAUDE.md": claude })).toBe(
+    "make check"
+  );
+  expect(
+    await checkIn({ "AGENTS.md": "## Checks\n\n`bun run check`\n", "CLAUDE.md": claude })
+  ).toBe("bun run check");
 });
 
 test.each([
