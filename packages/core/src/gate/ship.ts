@@ -37,56 +37,71 @@ const ask = (question: string): ShipVerdict => ({ kind: "ask", question });
 const EVIDENCE_CHARS = 200;
 
 /**
- * The first rule that applies wins. A refusal names the one action that settles it. A commit whose
- * check failed is asked about instead: the user can push it from their own terminal, so a refusal
- * would protect nothing.
+ * The first rule that applies wins. It refuses when the Conductor can settle it, and the refusal
+ * names the one action that does. It asks when only the user can. A commit whose check failed is
+ * asked about too: the user can push it from their own terminal, so a refusal would protect nothing.
  */
 export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdict {
-  const { check, headTree: tree, workTree, movesHead } = push;
-  if (tree === undefined && !movesHead) return { kind: "ok" };
+  const { check, movesHead } = push;
+  if (push.headTree === undefined && !movesHead) return { kind: "ok" };
+  // The guard reads `HEAD` before the line runs, so a commit the line makes has no tree yet.
+  const tree = movesHead ? undefined : push.headTree;
   // It went out with a pass or the user's yes, so the PR opened for it asks nothing twice.
-  if (tree !== undefined && tree === state?.shippedTree && !movesHead) return { kind: "ok" };
+  if (tree !== undefined && tree === state?.shippedTree) return { kind: "ok" };
   if (check === undefined) {
     return ask(
       "No project check found (set `check`, or add a Checks section to AGENTS.md). Push unverified?"
     );
   }
-  // The guard reads `HEAD` before the line runs, so it would judge the commit before this one.
-  if (tree === undefined || movesHead) {
+  const receipt = state && tree !== undefined ? receiptOn(state, tree) : undefined;
+  if (state === undefined || tree === undefined || receipt === undefined) {
+    return withNoReceipt(state, tree, check, push);
+  }
+  if (receipt.exit === 0) return { kind: "ok" };
+  if (passedUncommitted(state, push)) return UNCOMMITTED;
+  const last = cut(receipt.tail.trimEnd().split("\n").at(-1) ?? "", EVIDENCE_CHARS);
+  return ask(`The check fails on ${commitOf(tree)}: ${last || "no output"}. Push anyway?`);
+}
+
+/** Asks where no run of the check could give a receipt. Elsewhere the Conductor can get one. */
+function withNoReceipt(
+  state: QuestState | undefined,
+  tree: string | undefined,
+  check: string,
+  push: Push
+): ShipVerdict {
+  // The prompt that should have started one found no tree to start from.
+  if (state === undefined) {
+    return ask("OMH has no quest in this session, so it recorded no check run. Push unverified?");
+  }
+  if (!push.inRoot) {
+    return ask(
+      `OMH records check runs only in \`${push.root}\`, where OpenCode was opened, so it has none ` +
+        `for the commit you're pushing from \`${push.dir}\`. Push unverified?`
+    );
+  }
+  if (tree === undefined) {
     return refuse(
       "OMH checks the commit you push before your command runs. Commit first, then push in a " +
         "separate command."
     );
   }
-  const commit = `the commit you're pushing (tree \`${short(tree)}\`)`;
-  // The prompt that should have started one found no tree to start from, so no run was recorded.
-  if (state === undefined) {
-    return ask(
-      `OMH has no quest in this session, so it holds no check run for ${commit}. Push unverified?`
-    );
-  }
-  const receipt = receiptOn(state, tree);
-  if (receipt?.exit === 0) return { kind: "ok" };
-  if (workTree !== undefined && passing(state, workTree)) {
-    return refuse(
-      "OMH: the check passed on your working tree, but it differs from the commit you're pushing. " +
-        "Commit or remove those changes (`git status` lists them), then push."
-    );
-  }
-  if (receipt !== undefined) {
-    const last = cut(receipt.tail.trimEnd().split("\n").at(-1) ?? "", EVIDENCE_CHARS);
-    return ask(`The check fails on ${commit}: ${last || "no output"}. Push anyway?`);
-  }
-  if (!push.inRoot) {
-    return refuse(
-      `OMH: ${commit} has no passing check, and a run in \`${push.dir}\` gives none: OMH records ` +
-        `only those in \`${push.root}\`. Ask the user to push it, or to open OpenCode there.`
-    );
-  }
+  if (passedUncommitted(state, push)) return UNCOMMITTED;
   return refuse(
-    `OMH: ${commit} has no passing check. Run \`${check}\` on it, then push in a separate command.`
+    `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
+      "separate command."
   );
 }
+
+const UNCOMMITTED = refuse(
+  "OMH: the check passed on your working tree, but it differs from the commit you're pushing. " +
+    "Commit or remove those changes (`git status` lists them), then push."
+);
+
+const passedUncommitted = (state: QuestState, { workTree }: Push) =>
+  workTree !== undefined && passing(state, workTree) !== undefined;
+
+const commitOf = (tree: string) => `the commit you're pushing (tree \`${short(tree)}\`)`;
 
 /** Refuses the Conductor's pushes that `shipCheck` does not pass, and raises `shipped` for the rest. */
 export const shipGuard: OmhModule = {

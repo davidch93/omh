@@ -152,14 +152,15 @@ Each id is a constant in `host/types.ts` (#4). Each display name comes from the 
 
 ### The ship guard
 
-The guard reads the Conductor's shell line before it runs, and judges the commit the line would push: the tree of `HEAD`, not the work tree, so an uncommitted fix cannot vouch for a broken commit. A passing receipt on that tree lets the push run. Otherwise the guard refuses when the Conductor can settle it, and the refusal names how. It asks the user when only they can: no check resolves, the session has no quest to hold a receipt, or the check fails on that commit (#19).
+The guard reads the Conductor's shell line before it runs, and judges the commit the line would push: the tree of `HEAD`, not the work tree, so an uncommitted fix cannot vouch for a broken commit. A passing receipt on that tree lets the push run. Otherwise the guard refuses when the Conductor can settle it, and the refusal names how. It asks the user when only they can: no check resolves, no receipt can exist for the commit, or the check fails on it (#19).
 
 - **Why a red commit is a question**: the user can push from their own terminal, so a refusal would protect nothing. It would only teach them to push outside OMH whenever the repo was red before they asked.
 - **Why a commit and a push in one line are refused**: the guard reads `HEAD` before the line runs, so in `git commit -am x && git push` it would judge the commit before the one pushed, and that one often has a pass. The same goes for `git pull --rebase && git push`.
-- **Why a push from another worktree is refused**: receipts come only from runs at the root OpenCode was opened in. A push after `cd ../other`, or by `git -C ../other`, is judged on that worktree's own commit, and running the check there would leave no receipt. So the refusal sends the Conductor to the user, not to the check.
+- **Why a push from another worktree is a question**: a quest is bound to the work tree OpenCode was opened in. Only check runs there give receipts, and only its changes reach `verify`. A push after `cd ../other`, or by `git -C ../other`, is judged on that worktree's own commit, and no run the Conductor could make there would let it through. The same holds in a session with no quest. To get OMH's checks in a worktree, open OpenCode in it.
+- **Why a commit already pushed goes out again unasked**: a push and then `gh pr create`, each in its own call, is how most PRs are opened. The commit went out with a pass or the user's yes, so in the same quest the PR for it needs no second answer. The quest keeps the tree the guard judged, not the one `HEAD` names after the line, which a later command in it may have moved.
 - **Why a guard that fails refuses**: the adapter catches a handler's error and lets the call run (rule 7), so the guard turns its own into a refusal.
 
-It is a guardrail for the Conductor, not a security boundary. It splits a line as the shell does, past quotes, heredocs, comments and subshells, but it does not expand or run anything: a push hidden in a variable, an `eval` or a script passes unseen.
+It is a guardrail for the Conductor, not a security boundary. It splits a line as the shell does, past quotes, heredocs, comments and subshells, but it does not expand or run anything: a push hidden in a variable, a `$(…)`, an `eval` or a script passes unseen.
 
 ## 4. Depths
 
