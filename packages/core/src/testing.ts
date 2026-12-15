@@ -6,8 +6,14 @@ import { join } from "node:path";
 import { type Config, parseConfig } from "./config";
 import { firstQuest, type QuestState } from "./graph/quest";
 import type { Join, StopFacts } from "./graph/types";
-import { createFakeHost, type FakeDriver, type FakeScripts } from "./host/fake";
-import { AGENT, type Idle, type UserPrompt } from "./host/types";
+import {
+  createFakeHost,
+  type FakeDriver,
+  type FakeScripts,
+  type FakeToolResult,
+  type ToolBeforeOutcome,
+} from "./host/fake";
+import { AGENT, type Idle, type ToolCall, type UserPrompt } from "./host/types";
 import { type StartInput, type Stop, start } from "./plugin";
 import { run } from "./proc";
 import type { FeatureContext, ModuleContext, OmhModule } from "./runtime/module";
@@ -181,6 +187,32 @@ export async function startOnFake(options: StartOptions = {}): Promise<Started> 
 export function userPrompt(text: string, overrides: Partial<UserPrompt> = {}): UserPrompt {
   const id = randomUUID();
   return { id, session: { id: "s1" }, text, agent: AGENT.conductor, ...overrides };
+}
+
+/** The Conductor's shell call in `s1`, with a new id, at the repo's top level as the host names it. */
+export function shell(
+  { repo }: Pick<Started, "repo">,
+  command: string,
+  overrides: Partial<ToolCall> = {}
+): ToolCall {
+  const call = { id: randomUUID(), session: { id: "s1" }, tool: "shell", agent: AGENT.conductor };
+  return { ...call, kind: "shell", command, cwd: repo.path, ...overrides } as ToolCall;
+}
+
+/**
+ * `call` through the tool hooks as the host runs it: exit 0 in a second, unless `result` says. A
+ * refused call never runs, so it has no result.
+ */
+export async function ran(
+  { driver }: Pick<Started, "driver">,
+  call: ToolCall,
+  result: Partial<FakeToolResult> = {}
+): Promise<ToolBeforeOutcome> {
+  const before = await driver.emitToolBefore(call);
+  if (before.kind === "allowed") {
+    await driver.emitToolAfter(call, { exitCode: 0, output: "", ms: 1_000, ...result });
+  }
+  return before;
 }
 
 /** A stop of the Conductor in primary session `s1`, with no job running. */
