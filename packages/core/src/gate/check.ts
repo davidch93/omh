@@ -14,8 +14,25 @@ const INSTRUCTIONS = ["AGENTS.md", "CLAUDE.md"] as const;
 /** A heading with one of these names, in any case and at any level, holds the check. */
 const HEADINGS: ReadonlySet<string> = new Set(["validation", "checks", "check", "testing"]);
 
+/**
+ * A fenced block holds the check only when its language names a shell, or nothing: a `ts` or
+ * `json` block under `## Testing` shows how to write a test, and run as the check it fails forever.
+ */
+const SHELL_FENCES: ReadonlySet<string> = new Set([
+  "",
+  "sh",
+  "bash",
+  "zsh",
+  "ksh",
+  "fish",
+  "shell",
+  "console",
+  "shellsession",
+]);
+
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+/** The fence, then the first word of its info string: the block's language. */
+const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)/;
 const INLINE_CODE = /`([^`]+)`/;
 
 /**
@@ -36,12 +53,12 @@ export async function resolveCheck(
 
 type Block =
   | { kind: "heading"; level: number; name: string }
-  | { kind: "fence"; lines: string[] }
+  | { kind: "fence"; shell: boolean; lines: string[] }
   | { kind: "line"; text: string };
 
 /**
  * The first command of the first section, under a heading named for the check, that has one: its
- * first fenced block's first command, or else its first inline code. A section runs to the next
+ * first shell block's first command, or else its first inline code. A section runs to the next
  * heading of the same level or higher, so a heading nested inside it adds to it.
  */
 function checkIn(markdown: string): string | undefined {
@@ -59,7 +76,7 @@ function checkIn(markdown: string): string | undefined {
 
 function commandIn(section: readonly Block[]): string | undefined {
   for (const block of section) {
-    const command = block.kind === "fence" ? firstCommand(block.lines) : undefined;
+    const command = block.kind === "fence" && block.shell ? firstCommand(block.lines) : undefined;
     if (command !== undefined) return command;
   }
   for (const block of section) {
@@ -79,10 +96,12 @@ function blocksOf(markdown: string): Block[] {
       else fence.lines.push(line);
       continue;
     }
-    const marker = FENCE.exec(line)?.[1];
+    const opened = FENCE.exec(line);
+    const marker = opened?.[1];
     if (marker !== undefined) {
       fence = { marker, lines: [] };
-      blocks.push({ kind: "fence", lines: fence.lines });
+      const shell = SHELL_FENCES.has((opened?.[2] ?? "").toLowerCase());
+      blocks.push({ kind: "fence", shell, lines: fence.lines });
       continue;
     }
     const heading = HEADING.exec(line);
@@ -99,11 +118,18 @@ function closes(line: string, marker: string): boolean {
   return closing !== undefined && closing[0] === marker[0] && closing.length >= marker.length;
 }
 
-/** The block's first line that runs something: blank lines and comments skipped, a `$ ` prompt cut. */
+/**
+ * The block's first line that runs something, with the lines a trailing `\` continues it onto:
+ * blank lines and comments skipped, a `$ ` prompt cut.
+ */
 function firstCommand(lines: readonly string[]): string | undefined {
-  for (const line of lines) {
-    const command = line.trim().replace(/^\$[ \t]+/, "");
-    if (command !== "" && !command.startsWith("#")) return command;
+  const commands = lines.map((line) => line.trim().replace(/^\$[ \t]+/, ""));
+  const at = commands.findIndex((command) => command !== "" && !command.startsWith("#"));
+  if (at === -1) return undefined;
+  let command = commands[at] ?? "";
+  for (const next of commands.slice(at + 1)) {
+    if (!command.endsWith("\\")) break;
+    command = `${command.slice(0, -1).trimEnd()} ${next}`;
   }
-  return undefined;
+  return command;
 }

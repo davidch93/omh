@@ -70,6 +70,21 @@ test.each([
     `## Checks\n\n${fence}sh\n\n# everything CI runs\n$ uvx prek run --all-files\nuvx prek\n${fence}\n`,
     "uvx prek run --all-files",
   ],
+  [
+    "a command a trailing backslash continues",
+    `## Checks\n\n${fence}bash\nuv run ruff check . && \\\n  uv run pytest\n${fence}\n`,
+    "uv run ruff check . && uv run pytest",
+  ],
+  [
+    "a shell block, past an example in another language",
+    `## Testing\n\n${fence}ts\nimport { test } from "bun:test";\n${fence}\n\n${fence}console\n$ make check\n${fence}\n`,
+    "make check",
+  ],
+  [
+    "inline code, when the section's only block is an example",
+    `## Testing\n\n${fence}json\n{ "a": 1 }\n${fence}\n\nRun \`bun test\`.\n`,
+    "bun test",
+  ],
   ["a tilde fence", "## Checks\n\n~~~\nmake check\n~~~\n", "make check"],
   ["a fence left open", `## Checks\n\n${fence}\nmake check\n`, "make check"],
   [
@@ -88,6 +103,10 @@ test.each([
   ],
   ["inside a fence, where a heading is no heading", `${fence}\n## Checks\n\`make\`\n${fence}\n`],
   ["under a heading with another name", "## Checks and tests\n\n`make check`\n"],
+  [
+    "in a block in another language",
+    `## Testing\n\n${fence}python\ndef test_a(): pass\n${fence}\n`,
+  ],
 ])("AGENTS.md gives no check from code %s", async (_, agents) => {
   expect(await checkOf(agents)).toBeUndefined();
 });
