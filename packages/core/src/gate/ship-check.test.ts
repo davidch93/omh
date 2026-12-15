@@ -209,6 +209,32 @@ describe("shipCheck", () => {
     });
   });
 
+  test("asks by the quest's latest run when files that keep changing outdate each one", () => {
+    const leftOut = { quest: ["dev.log"], earlier: ["notes.md"] };
+    const told = { workTree: WORK, leftOut, told: true };
+    expect(judge([receipt("w1", 1), receipt("w2", 0)], told)).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "The last run of the check passed, and your working tree has changed since. This commit leaves out: dev.log, notes.md. Push anyway?",
+        "rule": "uncommitted",
+      }
+    `);
+    expect(judge([receipt("w1", 0), receipt("w2", 1, "2 fail")], told)).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "The last run of the check failed (2 fail), and your working tree has changed since. This commit leaves out: dev.log, notes.md. Push anyway?",
+        "rule": "red",
+      }
+    `);
+
+    // Each of these the Conductor can still settle with a run.
+    const run = judge([]);
+    expect(judge([receipt("w1", 0)], { ...told, leftOut: { ...leftOut, quest: [] } })).toEqual(run);
+    const next = questState({ receipts: [receipt("w1", 0)] });
+    next.stats.startedAt = 1;
+    expect(shipCheck(next, push(told))).toEqual(run);
+  });
+
   test("on a commit whose check failed, asks with the output's last line", () => {
     expect(judge([receipt(HEAD, 1, "1 pass\n 2 fail\n\n")])).toMatchInlineSnapshot(`
       {
