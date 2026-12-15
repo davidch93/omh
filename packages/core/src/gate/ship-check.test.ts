@@ -69,8 +69,12 @@ describe("OMH's run of the check before a push", () => {
     expect(long.kind === "refuse" && long.reason.split("\n\n")[1]).toBe(
       lines.slice(-40).join("\n")
     );
-    const silent = failedCheck(CHECK, receipt(WORK, null));
-    expect(silent.kind === "refuse" && silent.reason).toEndWith("\n\n(no output)");
+    const hung = failedCheck(CHECK, receipt(WORK, null));
+    expect(hung.kind === "refuse" && hung.reason).toMatchInlineSnapshot(`
+      "OMH ran \`bun run check\` on your working tree before the push, and it did not finish. Fix it, or tell the user why not.
+
+      (no output)"
+    `);
   });
 });
 

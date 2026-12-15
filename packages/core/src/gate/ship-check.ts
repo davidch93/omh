@@ -61,11 +61,12 @@ export function runningCheck(check: string, tree: string): Notice {
  * For a push whose check OMH ran, when it failed. The Conductor has not seen this failure, so it
  * gets a turn to fix it. The same commit pushed again is a question.
  */
-export const failedCheck = (check: string, { tail }: Receipt): ShipVerdict =>
+export const failedCheck = (check: string, { exit, tail }: Receipt): ShipVerdict =>
   refuse(
     "red",
-    `OMH ran \`${check}\` on your working tree before the push, and it fails. Fix it, or tell the ` +
-      `user why not.\n\n${lastLines(tail, FAILURE_LINES) || "(no output)"}`
+    `OMH ran \`${check}\` on your working tree before the push, and it ` +
+      `${exit === null ? "did not finish" : "fails"}. Fix it, or tell the user why not.\n\n` +
+      (lastLines(tail, FAILURE_LINES) || "(no output)")
   );
 
 /**
