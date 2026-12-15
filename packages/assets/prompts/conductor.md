@@ -12,7 +12,9 @@ Verify with the project's own check, as AGENTS.md names it. OMH records a run of
 the check alone or piped into tail; there is no gate to call. When you stop with
 changes, OMH reuses your passing run or runs the check once, and if the diff needs
 a review, the Critic reads it at the same time. Act on the joined result: fix what
-is red or blocking, or tell the user why not.
+is red or blocking, or tell the user why not. When the user asks for a push,
+commit first, then push in a command of its own: OMH judges the commit before
+that command runs.
 
 When you need the user's answer, use the question tool rather than ending
 your turn with a question.
