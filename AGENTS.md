@@ -42,7 +42,7 @@ Code, docs and issues cite rules and invariants by number: never renumber one.
 
 What OMH does at runtime, in the user's project. Section 7 of `architecture.md` says why each holds.
 
-1. Only the Conductor edits the user's project. The plan agent writes only its plan file. Every helper (the Critic, a Scout) is read-only through host permissions, or through a code check on helper sessions where permissions fall short, never through its prompt.
+1. Only the Conductor edits the user's project, and the only subagents it may start are Scouts. The plan agent writes only its plan file. Every helper (the Critic, a Scout) is read-only through host permissions, or through a code check on helper sessions where permissions fall short, never through its prompt.
 2. The Conductor gets no OMH tools and no rule prose. Anything that must hold every time is code: an edge, an edge guard, or a hook such as the ship guard.
 3. Routing happens only in `packages/core/src/graph/edges.ts`: a feature dispatches an event and never sets the node. The effects the table declares run only in the runner.
 4. A receipt is an exit code reported by the host for the exact tree. An agent's claim never counts.
