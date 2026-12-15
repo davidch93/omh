@@ -59,6 +59,14 @@ describe("shipCheck", () => {
     expect(judge([receipt(HEAD, 0)], { inRoot: false, dir: "/other" })).toEqual(ok);
   });
 
+  test("a commit this quest already pushed may go out again, as a PR, unless the line makes another", () => {
+    const shipped = questState({ receipts: [receipt(HEAD, 1)], shippedTree: HEAD });
+    expect(shipCheck(shipped, push())).toEqual({ kind: "ok" });
+    expect(shipCheck(shipped, push({ check: undefined }))).toEqual({ kind: "ok" });
+    expect(shipCheck(shipped, push({ movesHead: true })).kind).toBe("refuse");
+    expect(shipCheck(shipped, push({ headTree: WORK })).kind).toBe("refuse");
+  });
+
   test("with no check, asks", () => {
     expect(judge([], { check: undefined })).toMatchInlineSnapshot(`
       {
@@ -321,6 +329,28 @@ describe("a push the guard asks about", () => {
       },
     ]);
     expect(await shipRows(omh)).toMatchObject([{ verdict: "confirmed", reason: question }]);
+  });
+
+  test("then opened as a PR asks nothing more, until another commit", async () => {
+    const { omh } = await pushRed(answers({ kind: "option", id: "push" }));
+    await using _ = omh;
+
+    expect(await ran(omh, shell(omh, "gh pr create --fill"))).toEqual(allowed);
+    expect(asked(omh)).toHaveLength(1);
+    expect(await verdicts(omh)).toEqual(["confirmed", "ok"]);
+
+    await commit(omh, "b.ts");
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
+  });
+
+  test("and that failed is asked about again", async () => {
+    await using omh = await questing({
+      ...answers({ kind: "option", id: "push" }),
+      options: {},
+    });
+    await ran(omh, shell(omh, "git push"), { exitCode: 1 });
+    await ran(omh, shell(omh, "git push"));
+    expect(asked(omh)).toHaveLength(2);
   });
 
   test.each([
