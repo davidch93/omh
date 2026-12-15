@@ -3,7 +3,7 @@
 // probe plugin recorded. A check throws to fail.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
-import { AGENT } from "@omh/core";
+import { AGENT, type Idle } from "@omh/core";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL } from "../src/hooks/tools";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
@@ -148,6 +148,23 @@ export const CHECKS: readonly Check[] = [
         10_000
       );
       expect(released.aborted === true, "the stop's signal did not abort on the interrupt");
+    },
+  },
+  {
+    name: "onIdle: a stop counts the shells left running, and one's end wakes the agent to a stop with fewer (#6, #21)",
+    run: async (env) => {
+      const { session, since } = await prompt(env, "check:shells", [
+        shell("sleep 1", { background: true }),
+        { text: "left it running" },
+        { text: "it ended" },
+      ]);
+      const stopWith = (shells: number, after: number) =>
+        env.waitFor((r) => {
+          const idle = r.event === "idle" && r.session === session ? r.idle : undefined;
+          return (idle as Idle | undefined)?.background.shells === shells;
+        }, after);
+      const left = await stopWith(1, since);
+      await stopWith(0, left.t);
     },
   },
   {

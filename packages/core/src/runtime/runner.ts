@@ -288,7 +288,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       return transition(saved, await prepared(saved, event.on), event, signal);
     }
     if (saved.node !== "ready") return stopAt(saved, event.idle, signal);
-    const left = await leaveReady(saved, signal);
+    const left = await leaveReady(saved, event.idle, signal);
     if (left === undefined) return { state: saved, settled: DONE };
     const moved = await stopAt(left.state, event.idle, signal);
     return { ...moved, settled: Promise.all([left.settled, moved.settled]).then(() => undefined) };
@@ -305,8 +305,12 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
    * a prompt held there asked for, or else back to `build` on `edited`. The stop then counts as one
    * at `build`.
    */
-  async function leaveReady(state: QuestState, signal: AbortSignal): Promise<Applied | undefined> {
-    if (untouched(state)) return undefined;
+  async function leaveReady(
+    state: QuestState,
+    idle: Idle,
+    signal: AbortSignal
+  ): Promise<Applied | undefined> {
+    if (untouched(state, idle.background)) return undefined;
     const hashed = await treeHash(root, { signal });
     if (dropped(signal)) return undefined;
     if (hashed.kind === "failed") {

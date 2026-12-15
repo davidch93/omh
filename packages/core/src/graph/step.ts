@@ -4,7 +4,7 @@ import { EDGES } from "./edges";
 import { green } from "./guards";
 import { ENTRY } from "./nodes";
 import { QUEST_LIMITS, type QuestState } from "./quest";
-import type { Edge, Effect, Event, Guard, Join } from "./types";
+import type { Edge, Effect, Event, Guard, Join, StopFacts } from "./types";
 
 export interface Step {
   /** `s` itself when the event changes nothing. */
@@ -51,11 +51,9 @@ function remember(s: QuestState, event: Event): QuestState {
 /** Moves the quest along `edge`, and the counters with it. `interrupted` moves none. */
 function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   const join = event.on === "joined" ? event.join : undefined;
-  const next: QuestState = { ...s, node: edge.to, attempts: attempts(s, edge, join) };
+  const entry = edge.to === "verify" && event.on === "idle" ? enterVerify(s, event.stop) : {};
+  const next: QuestState = { ...s, ...entry, node: edge.to, attempts: attempts(s, edge, join) };
   if (edge.bounded === "steps" && s.plan) next.plan = { ...s.plan, stops: s.plan.stops + 1 };
-  // Depth rises to `standard` here, never falls, and is set to `deep` at plan approval (#29).
-  const review = event.on === "idle" && event.stop.needsReview;
-  if (edge.to === "verify" && review && s.depth === "direct") next.depth = "standard";
   if (edge.to === "ready" && join) next.readyTree = join.tree;
   if (join && edge.from === "verify") {
     const { tree, check, critic } = join;
@@ -68,6 +66,12 @@ function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   const asks = edge.effects?.find((effect) => effect.kind === "ask");
   if (asks?.kind === "ask") next.question = asks.question;
   return next;
+}
+
+function enterVerify(s: QuestState, stop: StopFacts): Pick<QuestState, "depth" | "shells"> {
+  // Depth rises to `standard` here, never falls, and is set to `deep` at plan approval (#29).
+  const depth = stop.needsReview && s.depth === "direct" ? "standard" : s.depth;
+  return { depth, shells: stop.background.shells };
 }
 
 /**
