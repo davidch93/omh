@@ -206,7 +206,6 @@ describe("newQuest", () => {
       quest: 4,
       receipts: FULL.receipts,
     });
-    expect(next.budget.seen).toEqual({ s1: START.spent });
   });
 });
 

@@ -200,10 +200,7 @@ export function createStub(init: StubInit = {}): Stub {
       create: async (input: Partial<StubSession> & StubSession["location"]) => {
         record("session.create", input);
         const id = `ses_helper${++ids}`;
-        sessions.set(
-          id,
-          stubSession(id, { location: { directory }, ...structuredClone(input), id })
-        );
+        sessions.set(id, stubSession(id, { location: { directory }, ...structuredClone(input) }));
         return session(id);
       },
       prompt: async (input: { sessionID: string; text: string }) => {
