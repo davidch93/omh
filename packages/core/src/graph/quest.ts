@@ -107,6 +107,7 @@ const UsageTotalsSchema = z.object({
   output: Count,
   usd: z.number().nonnegative(),
 });
+export type UsageTotals = z.infer<typeof UsageTotalsSchema>;
 
 export const QuestStateSchema = z.object({
   v: z.literal(QUEST_VERSION),
@@ -187,7 +188,10 @@ export const QuestStateSchema = z.object({
     firstEditAt: EpochMs.optional(),
     /** The time the Conductor's tool calls ran, as the host timed them. */
     toolMs: z.number().nonnegative(),
-    /** The Conductor's model requests (#26). */
+    /**
+     * The model requests of the quest's own session, not a helper's. A report doesn't say who made
+     * the request, so the host's own for a title or a compaction counts beside the Conductor's.
+     */
     steps: Count,
     /** The latest move into `ready`, so a quest closed there ends its work at it. */
     readyAt: EpochMs.optional(),

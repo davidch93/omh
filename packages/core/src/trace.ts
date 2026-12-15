@@ -52,6 +52,8 @@ function rowOf<K extends string, S extends z.ZodRawShape>(kind: K, shape: S) {
 /**
  * The quest's running totals, from `state.budget` and `state.stats`. A reader diffs consecutive
  * transitions for what a node spent, and reads a quest that no prompt closed from its last row.
+ * The host reports a request once its tools have run, and a run's last one after the stop, so a row
+ * misses the request it was written in, such as the one that pushed, and the next row has it.
  */
 const totals = {
   /** Non-cached input plus output, as the budget counts them. */
@@ -62,7 +64,7 @@ const totals = {
   edit_calls: Count,
   /** The time the Conductor's tool calls ran, as the host timed them. */
   tool_ms: Ms,
-  /** The Conductor's model requests. */
+  /** The model requests of the quest's own session, as `stats.steps` counts them. */
   steps: Count,
 };
 
