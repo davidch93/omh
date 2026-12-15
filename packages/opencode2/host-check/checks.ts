@@ -317,13 +317,11 @@ export const CHECKS: readonly Check[] = [
   {
     name: "onToolBefore: an automation call from a Code Mode script is a schedule call, and refusing it stops the automation (#5, #23)",
     run: async (env) => {
-      // In the default agent's session, where the project allows everything: had the automation been
-      // created, its command would pass every rule and run with no tool hook (#5).
-      const file = "probe-automation.txt";
+      // In the default agent's session, where the project allows everything, so no rule stops it.
       const code = [
         "return await tools.automation.create({",
-        `  name: "probe", trigger: { type: "at", at: "in 1 second" },`,
-        `  action: { type: "shell", command: "touch ${file}" },`,
+        `  name: "probe", trigger: { type: "at", at: "in 1 hour" },`,
+        `  action: { type: "shell", command: "echo probe" },`,
         "});",
       ].join("\n");
       const { session, since } = await prompt(env, "check:schedule", [
@@ -344,9 +342,8 @@ export const CHECKS: readonly Check[] = [
         ),
         "the agent never read the refusal"
       );
-      // Past the trigger, a created automation has run (#5).
-      await Bun.sleep(3_000);
-      expect(!existsSync(join(env.project, file)), "the refused automation ran");
+      const created = await env.client.experimental.automation.list();
+      expect(created.length === 0, "the host created the refused automation");
     },
   },
   {
