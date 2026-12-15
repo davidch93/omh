@@ -4,7 +4,7 @@
 import type { Config } from "../config";
 import { treeHash } from "../git";
 import { EDGES } from "../graph/edges";
-import { untouched } from "../graph/guards";
+import { shipped, untouched } from "../graph/guards";
 import {
   firstQuest,
   NOTHING_SPENT,
@@ -318,8 +318,8 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       await fault(state, "facts", hashed.reason);
       return undefined;
     }
-    const shipped = state.node === "done" && hashed.tree === state.shippedTree;
-    if (shipped || hashed.tree === state.readyTree) return undefined;
+    if (state.node === "done" && shipped(state, hashed.tree)) return undefined;
+    if (hashed.tree === state.readyTree) return undefined;
     if (state.held) return { state: await startHeld(state, state.held), settled: DONE };
     return transition(state, state, { on: "edited" }, signal);
   }

@@ -116,6 +116,21 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    name: "Pushed beside the user's own files: a stop on that work tree ends the quest too",
+    moves: [
+      { event: { on: "shipped", tree: "t1", work: "w1" }, to: "build" },
+      { ...stopTo("done", { tree: "w1" }), state: { outcome: "shipped" }, effects: [] },
+    ],
+  },
+  {
+    name: "Pushed twice: only the latest push's work tree counts",
+    moves: [
+      { event: { on: "shipped", tree: "t1", work: "w1" }, to: "build" },
+      { event: { on: "shipped", tree: "t2" }, to: "build", state: { shippedWork: undefined } },
+      stopTo("verify", { tree: "w1" }),
+    ],
+  },
+  {
     name: "Pushed, then edited: the stop verifies the new tree as usual",
     moves: [
       { event: { on: "shipped", tree: "t1" }, to: "build" },

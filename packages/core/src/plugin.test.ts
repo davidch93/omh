@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CAST } from "@omh/assets";
@@ -10,6 +10,7 @@ import {
   createFakeHost,
   gitRepo,
   ran,
+  type Started,
   shell,
   startOnFake,
   tempDir,
@@ -395,6 +396,53 @@ test("a push the user asks for at ready ships the quest that went green", async 
     "ready -shipped-> done",
     "done",
   ]);
+});
+
+describe("a push beside the user's uncommitted notes, which they said yes to", () => {
+  /** Edits, runs the check, commits the edit alone and pushes it, all before the first stop. */
+  async function pushed(check: { exitCode: number; output: string }) {
+    const omh = await startOnFake({
+      modules: MODULES,
+      parts: wire,
+      options: { check: "bun run check", flags: { critic: false, escalate: false } },
+      script: { ask: () => ({ kind: "option", id: "push" }) },
+    });
+    const write = (file: string) => writeFile(join(omh.repo.path, file), `${file}\n`);
+    await omh.repo.git("commit", "--allow-empty", "-qm", "first");
+    await write("notes.md");
+    await omh.driver.emitUserPrompt(userPrompt("Fix the test and push it"));
+    await write("a.ts");
+    await ran(omh, shell(omh, "bun run check"), check);
+    await omh.repo.git("add", "a.ts");
+    await omh.repo.git("commit", "-qm", "fix");
+    await ran(omh, shell(omh, "git push"));
+    return { ...omh, write };
+  }
+  const methods = (omh: Started) => omh.driver.calls.map((call) => call.method);
+
+  test.each([
+    { exitCode: 0, output: "2 pass\n" },
+    { exitCode: 1, output: "1 fail\n" },
+  ])(
+    "ends the quest as shipped at the next stop, with no notice: exit $exitCode",
+    async (check) => {
+      await using omh = await pushed(check);
+      await omh.driver.emitIdle(conductorIdle());
+
+      expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "done", outcome: "shipped" });
+      expect(methods(omh)).toContain("ask");
+      expect(methods(omh)).not.toContain("postNotice");
+    }
+  );
+
+  test("leaves what the Conductor changes after it to be verified", async () => {
+    await using omh = await pushed({ exitCode: 1, output: "1 fail\n" });
+    await omh.write("b.ts");
+    await omh.driver.emitIdle(conductorIdle());
+
+    expect((await omh.ctx.runner.read("s1"))?.outcome).toBeUndefined();
+    expect(methods(omh)).toContain("postNotice");
+  });
 });
 
 test("a quest that starts in the plan agent and switches with no plan writes no fault", async () => {
