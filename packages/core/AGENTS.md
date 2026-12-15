@@ -33,6 +33,6 @@ A file imports only from its own layer or a lower one. A new top-level module go
 
 `@omh/core/testing` holds the shared helpers: `createFakeHost()`, `questState()`, `configOf()`, `stopFacts()`, `joinFacts()`, `tempDir()` and `gitRepo()`, whose `git()` sets an author and turns commit signing off. Drive a feature through the fake host and assert on its call log.
 
-`startOnFake()` starts OMH on the fake host in a new repo, with `stubParts()` unless a test passes its own pieces, and gives the module context and the trace's rows. `userPrompt()` and `conductorIdle()` build the Conductor's prompts and stops in session `s1`, each prompt with a new id, since the scoped host drops a repeat.
+`startOnFake()` starts OMH on the fake host in a new repo, with `stubParts()` unless a test passes its own pieces, and gives the module context and the trace's rows. A test that crosses features passes `wire` from `plugin.ts`, for OMH's own pieces. `userPrompt()` and `conductorIdle()` build the Conductor's prompts and stops in session `s1`, each prompt with a new id, since the scoped host drops a repeat.
 
 `bench/` holds benchmarks, named `*.bench.ts` so that `bun test` and CI skip them. `bun run bench` times the tree hash on a generated 10 K-file repo: run it after a change to `treeHash`.

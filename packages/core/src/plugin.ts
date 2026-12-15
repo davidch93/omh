@@ -1,6 +1,6 @@
 import { conductor } from "./conductor";
 import { parseConfig } from "./config";
-import { receipts } from "./gate/receipts";
+import { createEnsureReceipt, receipts } from "./gate/receipts";
 import { topLevel } from "./git";
 import type { HostPort } from "./host/port";
 import { scopeHost } from "./host/scope";
@@ -10,6 +10,9 @@ import type { Cleanup, FeatureContext, ModuleContext, OmhModule } from "./runtim
 import { createRunner, type RunnerParts } from "./runtime/runner";
 import { scouts } from "./scouts";
 import { createTrace } from "./trace";
+import { createVerify } from "./verify/effect";
+import { createFacts } from "./verify/facts";
+import { createEscalation, createNotices } from "./verify/notices";
 
 export type Stop = () => Promise<void>;
 
@@ -30,27 +33,24 @@ export const MODULES: readonly OmhModule[] = [conductor, scouts, receipts];
 
 /**
  * What the features give the runner. A piece no feature has built yet throws when a quest reaches
- * it, and the runner writes a `fault` row, so until #21 each of the Conductor's stops writes one.
- * #21 builds the facts, `verify`, its notices and the escalation question, #22 `diagnose` and its
- * notices, #26 the budget question, and #29 and #30 the plan's `prepare` steps and `pinPlan`.
+ * it, and the runner writes a `fault` row: `diagnose` and its notice (#22), which `flags.escalate`
+ * switches off, and the budget question (#26), which nothing raises yet. #29 and #30 add the plan's
+ * `prepare` steps and `pinPlan`, which does nothing while no quest holds a plan.
  */
-function wire(_ctx: FeatureContext): RunnerParts {
+export function wire(ctx: FeatureContext): RunnerParts {
   const missing = (what: string) => (): never => {
     throw new Error(`OMH has no ${what} yet`);
   };
   return {
     prepare: [],
-    facts: missing("stop facts"),
-    effects: { verify: missing("verify"), diagnose: missing("diagnose"), pinPlan: missing("plan") },
-    notices: {
-      verifying: missing("verifying notice"),
-      green: missing("green notice"),
-      red: missing("red notice"),
-      step: missing("step notice"),
-      diagnosing: missing("diagnosing notice"),
-      diagnosis: missing("diagnosis notice"),
+    facts: createFacts(ctx),
+    effects: {
+      verify: createVerify(createEnsureReceipt(ctx)),
+      diagnose: missing("diagnose"),
+      pinPlan: async () => {},
     },
-    questions: { escalation: missing("escalation question"), budget: missing("budget question") },
+    notices: { ...createNotices(ctx.config), diagnosis: missing("diagnosis notice") },
+    questions: { escalation: createEscalation(ctx.config), budget: missing("budget question") },
   };
 }
 
