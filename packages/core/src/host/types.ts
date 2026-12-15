@@ -66,8 +66,8 @@ export type Idle = z.infer<typeof IdleSchema>;
 
 /**
  * What a tool does, read from the host's tool name by the adapter's one map. A `read` call only reads
- * or searches, so repeating it brings its output back. A `schedule` call manages automations, whose
- * actions the host runs later with no tool hook, such as a shell command (#5).
+ * or searches, so repeating it brings its output back. A `schedule` call manages automations: the
+ * host runs an automation's shell command later, with no tool hook (#5).
  */
 export const ToolKindSchema = z.enum(["shell", "edit", "read", "schedule", "other"]);
 export type ToolKind = z.infer<typeof ToolKindSchema>;

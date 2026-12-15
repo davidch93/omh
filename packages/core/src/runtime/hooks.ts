@@ -1,6 +1,6 @@
 // The host hooks that drive quests (#15). Only the Conductor's primary sessions have quests: a
 // prompt, stop or tool call by any other agent, a helper's included, never moves the graph, so a
-// user who picks another agent gets the host without OMH.
+// user who picks another agent, such as `build`, gets no quest.
 import type { QuestState } from "../graph/quest";
 import type { ScopedHost } from "../host/scope";
 import { AGENT, type Idle, type SessionRef, type ToolCall, type ToolResult } from "../host/types";
