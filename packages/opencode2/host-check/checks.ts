@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AGENT } from "@omh/core";
-import { BACKGROUND_REFUSAL, hasPipefail } from "../src/hooks/tools";
+import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL } from "../src/hooks/tools";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
 import type { Env } from "./server";
@@ -60,7 +60,7 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    name: "onToolBefore, onToolAfter: pipefail makes a pipe report its first failure, under $SHELL (#16)",
+    name: "onToolBefore, onToolAfter: pipefail makes a pipe report its first failure under $SHELL, unseen by the model (#16)",
     run: async (env) => {
       // The first line names the shell the host ran, so the check sees it is the one the adapter read.
       const failing = `sh -c 'echo ${PROBE.pipefailMarker}; exit 3' | tail -1`;
@@ -85,6 +85,11 @@ export const CHECKS: readonly Check[] = [
       expect(basename(ran) === named, `the host ran ${ran}, but SHELL names ${named}`);
       expect(result.pipefail === true, "the piped call's result does not report pipefail");
       expect(result.exitCode === 3, `the piped call's exit code is ${result.exitCode}, not 3`);
+      // The model reads its own command back, so it never learns the prefix and starts writing a
+      // `set -o pipefail; …` line, which `matches` would not count.
+      const sent = JSON.stringify(env.model.requests("check:pipefail").map((r) => r.messages));
+      expect(sent.includes(PROBE.pipefailMarker), "no model request carried the piped call");
+      expect(!sent.includes(PIPEFAIL.trim()), "the model read OMH's pipefail prefix back");
     },
   },
   {
