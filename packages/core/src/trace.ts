@@ -99,7 +99,7 @@ const TransitionRowSchema = rowOf("transition", {
 const receiptFields = {
   command: Text,
   exit: ReceiptSchema.shape.exit,
-  /** Hashed after the run. */
+  /** The receipt's tree. A run that gave none names the tree it left. */
   tree: Text,
   by: ReceiptSchema.shape.by,
   /** As the host timed the run. */
