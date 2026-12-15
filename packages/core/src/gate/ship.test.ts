@@ -76,13 +76,14 @@ describe("shipCheck", () => {
     `);
   });
 
-  test("with no quest, asks, since no run of the check would be recorded", () => {
+  test("with no quest, asks, since no run of the check was recorded", () => {
     expect(shipCheck(undefined, push())).toMatchInlineSnapshot(`
       {
         "kind": "ask",
-        "question": "OMH has no quest in this session, so it holds no check run for the commit you're pushing (tree \`1a2b3c4\`). Push unverified?",
+        "question": "OMH has no quest in this session, so it recorded no check run. Push unverified?",
       }
     `);
+    expect(shipCheck(undefined, push({ movesHead: true }))).toEqual(shipCheck(undefined, push()));
   });
 
   test("after a command that can move HEAD, refuses, even with a pass on the old commit", () => {
@@ -131,13 +132,20 @@ describe("shipCheck", () => {
     `);
   });
 
-  test("outside the work tree OMH records, refuses without sending the Conductor to the check", () => {
-    expect(judge([], { inRoot: false, dir: "/other" })).toMatchInlineSnapshot(`
+  test("outside the work tree OMH records, asks, since no run there would give a receipt", () => {
+    const outside = { inRoot: false, dir: "/other" };
+    const asks = judge([], outside);
+    expect(asks).toMatchInlineSnapshot(`
       {
-        "kind": "refuse",
-        "reason": "OMH: the commit you're pushing (tree \`1a2b3c4\`) has no passing check, and a run in \`/other\` gives none: OMH records only those in \`/repo\`. Ask the user to push it, or to open OpenCode there.",
+        "kind": "ask",
+        "question": "OMH records check runs only in \`/repo\`, where OpenCode was opened, so it has none for the commit you're pushing from \`/other\`. Push unverified?",
       }
     `);
+    expect(judge([receipt(HEAD, 0)], { ...outside, movesHead: true })).toEqual(asks);
+    // A tree checked at the root speaks for the same tree anywhere.
+    expect(judge([receipt(HEAD, 1, "2 fail")], outside)).toEqual(
+      judge([receipt(HEAD, 1, "2 fail")])
+    );
   });
 
   test("before the first commit there is nothing to push, unless the same line makes it", () => {
@@ -222,7 +230,7 @@ describe("a push by the Conductor", () => {
   });
 
   test("from another worktree is judged on that worktree's commit, however the line gets there", async () => {
-    await using omh = await questing();
+    await using omh = await questing(answers({ kind: "option", id: "cancel" }));
     await ran(omh, shell(omh, CHECK));
     const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
     await omh.repo.git("worktree", "add", "-q", other);
@@ -238,9 +246,10 @@ describe("a push by the Conductor", () => {
       for (const call of pushes) {
         expect(await ran(omh, call)).toMatchObject({
           kind: "refused",
-          reason: expect.stringContaining(`a run in \`${other}\` gives none`),
+          reason: expect.stringContaining(`the commit you're pushing from \`${other}\``),
         });
       }
+      expect(asked(omh)).toHaveLength(pushes.length);
     } finally {
       await omh.repo.git("worktree", "remove", "--force", other);
     }
