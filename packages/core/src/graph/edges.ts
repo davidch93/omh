@@ -1,7 +1,7 @@
 // Every route a quest can take. The runtime, the tests, the trace and the Mermaid export all read
 // this table, and nothing else routes (invariant 3). Within one `from` and `on`, the first edge
 // whose flag is on and whose guard passes wins, so order matters.
-import { green, pending, planDone, progressed } from "./guards";
+import { green, judged, pending, planDone, progressed } from "./guards";
 import type { Edge, Effect, Node, NoticeTemplate, QuestionKind } from "./types";
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
@@ -26,7 +26,7 @@ export const EDGES: readonly Edge[] = [
   },
   budgetSpent("build"),
   // The ship guard passed this very tree (#19). Verifying it again would cost a turn of the
-  // Conductor, and its notice would ask it to push what it has pushed.
+  // Conductor, for a notice about work it has already pushed.
   {
     from: "build",
     on: "idle",
@@ -34,6 +34,15 @@ export const EDGES: readonly Edge[] = [
     when: (s, { stop }, cfg) => stop.tree === s.shippedTree && !pending(stop) && planDone(s, cfg),
     outcome: "shipped",
     note: "stops on the tree it pushed",
+  },
+  // The Conductor may answer a red by telling the user why not, which stops on the same tree.
+  // Verifying that again would repeat the failure, and escalate while the user reads the reply.
+  {
+    from: "build",
+    on: "idle",
+    to: "build",
+    when: (s, { stop }, cfg) => judged(s, stop, cfg) && !pending(stop),
+    note: "stops on a tree OMH already judged",
   },
   {
     from: "build",

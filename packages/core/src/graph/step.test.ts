@@ -54,7 +54,10 @@ const joinTo = (to: Node, join: Partial<Join> = {}): Move => ({
   event: { on: "joined", join: joinFacts(join) },
   to,
 });
-const red = (to: Node, failure: string) => joinTo(to, { check: "fail", failure });
+const red = (to: Node, failure: string, tree = "t1") =>
+  joinTo(to, { check: "fail", failure, tree });
+/** A fix, then the stop that verifies it: a stop on the judged tree would verify nothing. */
+const fixed = (tree: string) => stopTo("verify", { tree });
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
 /** The ladder after a diagnosis and the red that followed it. */
@@ -127,23 +130,23 @@ const SCENARIOS: Scenario[] = [
     moves: [
       stopTo("verify"),
       red("build", "f1"),
-      stopTo("verify"),
-      red("build", "f2"),
-      stopTo("verify"),
-      { ...red("build", "f3"), state: { attempts: { fix: 3, diagnosed: false } } },
-      stopTo("verify"),
+      fixed("t2"),
+      red("build", "f2", "t2"),
+      fixed("t3"),
+      { ...red("build", "f3", "t3"), state: { attempts: { fix: 3, diagnosed: false } } },
+      fixed("t4"),
       {
-        ...red("diagnose", "f4"),
+        ...red("diagnose", "f4", "t4"),
         state: { attempts: { fix: 3, diagnosed: true } },
         effects: [notice("diagnosing"), { kind: "diagnose" }],
       },
       {
-        ...joinTo("build", { check: "unverified", critic: "ship" }),
+        ...joinTo("build", { check: "unverified", critic: "ship", tree: "t4" }),
         effects: [notice("diagnosis")],
       },
-      stopTo("verify"),
+      fixed("t5"),
       {
-        ...red("ask", "f5"),
+        ...red("ask", "f5", "t5"),
         state: { question: "escalation" },
         effects: [{ kind: "ask", question: "escalation" }],
       },
@@ -157,8 +160,8 @@ const SCENARIOS: Scenario[] = [
       { ...keepFixing, state: { attempts: { fix: 0, diagnosed: true } } },
       stopTo("verify"),
       { ...red("build", "f5"), state: { attempts: { fix: 1, lastFailure: "f5" } } },
-      stopTo("verify"),
-      { ...red("ask", "f5"), state: { question: "escalation" } },
+      fixed("t2"),
+      { ...red("ask", "f5", "t2"), state: { question: "escalation" } },
     ],
   },
   {
@@ -169,10 +172,10 @@ const SCENARIOS: Scenario[] = [
       keepFixing,
       stopTo("verify"),
       red("build", "f6"),
-      stopTo("verify"),
-      red("build", "f7"),
-      stopTo("verify"),
-      { ...red("ask", "f8"), effects: [{ kind: "ask", question: "escalation" }] },
+      fixed("t2"),
+      red("build", "f7", "t2"),
+      fixed("t3"),
+      { ...red("ask", "f8", "t3"), effects: [{ kind: "ask", question: "escalation" }] },
     ],
   },
   {
@@ -180,13 +183,38 @@ const SCENARIOS: Scenario[] = [
     moves: [
       stopTo("verify"),
       red("build", "f1"),
+      fixed("t2"),
+      { ...red("diagnose", "f1", "t2"), state: { attempts: { fix: 1, diagnosed: true } } },
+      joinTo("build", { check: "unverified", critic: "ship", tree: "t2" }),
+      fixed("t3"),
+      { ...red("build", "f2", "t3"), state: { attempts: { fix: 2, lastFailure: "f2" } } },
+      fixed("t4"),
+      red("ask", "f2", "t4"),
+    ],
+  },
+  {
+    name: "Red, and the Conductor stops on that tree: it stays at build, spends no round, and the fix verifies",
+    moves: [
       stopTo("verify"),
-      { ...red("diagnose", "f1"), state: { attempts: { fix: 1, diagnosed: true } } },
-      joinTo("build", { check: "unverified", critic: "ship" }),
+      { ...red("build", "f1"), state: { joinedTree: "t1", attempts: { fix: 1 } } },
+      { ...stopTo("build"), state: { attempts: { fix: 1, lastFailure: "f1" } }, effects: [] },
+      { ...stopTo("build"), effects: [] },
+      fixed("t2"),
+      joinTo("ready", { tree: "t2" }),
+    ],
+  },
+  {
+    name: "Keep fixing, then a stop with no change: nothing is asked or verified",
+    start: questState({ node: "ask", question: "escalation", attempts: SPENT, joinedTree: "t1" }),
+    moves: [keepFixing, { ...stopTo("build"), effects: [] }],
+  },
+  {
+    name: "Pushed a tree that was judged red, on the user's yes: the stop ends the quest",
+    moves: [
       stopTo("verify"),
-      { ...red("build", "f2"), state: { attempts: { fix: 2, lastFailure: "f2" } } },
-      stopTo("verify"),
-      red("ask", "f2"),
+      red("build", "f1"),
+      { event: { on: "shipped", tree: "t1" }, to: "build" },
+      { ...stopTo("done"), state: { outcome: "shipped" } },
     ],
   },
   {
@@ -217,10 +245,31 @@ const SCENARIOS: Scenario[] = [
       { event: { on: "approved" }, prepare: approve, to: "build" },
       stopTo("verify"),
       joinTo("build"),
-      stopTo("verify"),
-      { ...joinTo("build"), state: { plan: { stops: 2 } } },
-      stopTo("verify"),
-      joinTo("ready"),
+      fixed("t2"),
+      { ...joinTo("build", { tree: "t2" }), state: { plan: { stops: 2 } } },
+      // The cap ends the plan, so the same tree is due its review and `ready`.
+      fixed("t2"),
+      joinTo("ready", { tree: "t2" }),
+    ],
+  },
+  {
+    name: "Deep: a stop with no change after a passed step spends no stop of the cap",
+    start: questState({ node: "plan" }),
+    moves: [
+      { event: { on: "approved" }, prepare: approve, to: "build" },
+      { ...stopTo("verify"), prepare: tick(1) },
+      joinTo("build"),
+      { ...stopTo("build"), state: { plan: { stops: 1 } }, effects: [] },
+    ],
+  },
+  {
+    name: "Deep: red on the last step stays at build until the tree changes",
+    start: questState({ node: "plan" }),
+    moves: [
+      { event: { on: "approved" }, prepare: approve, to: "build" },
+      { ...stopTo("verify"), prepare: tick(2) },
+      { ...red("build", "f1"), state: { stepsLeft: false } },
+      { ...stopTo("build"), effects: [] },
     ],
   },
   {
@@ -296,8 +345,8 @@ const SCENARIOS: Scenario[] = [
         to: "build",
         state: { attempts: { fix: 3, diagnosed: true } },
       },
-      stopTo("verify"),
-      red("ask", "f5"),
+      fixed("t2"),
+      red("ask", "f5", "t2"),
     ],
   },
   {
