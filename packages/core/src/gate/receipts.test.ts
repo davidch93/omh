@@ -451,6 +451,30 @@ describe("ensureReceipt", () => {
     expect(await receiptRows(omh)).toEqual([]);
   });
 
+  test("a call that shares a run another call's abort ends runs the check itself", async () => {
+    const started = Promise.withResolvers<void>();
+    let runs = 0;
+    const exec = () => {
+      runs += 1;
+      if (runs > 1) return { exitCode: 1, output: "2 fail\n" };
+      started.resolve();
+      return new Promise<never>(() => {});
+    };
+    await using omh = await questing({ script: { exec } });
+    const [tree, state] = [await treeOf(omh), await quest(omh)];
+    const interrupted = new AbortController();
+    const ensure = createEnsureReceipt(omh.ctx);
+
+    const first = ensure(state, tree, effectOf(omh, interrupted.signal));
+    await started.promise;
+    const second = ensure(state, tree, effectOf(omh));
+    interrupted.abort();
+
+    expect(await first).toEqual({ kind: "aborted" });
+    expect(await second).toMatchObject({ kind: "receipt", receipt: { exit: 1, tree } });
+    expect(runs).toBe(2);
+  });
+
   test("with no check, the work is unverified and nothing runs", async () => {
     await using omh = await questing({ options: {} });
     const ensure = createEnsureReceipt(omh.ctx);
