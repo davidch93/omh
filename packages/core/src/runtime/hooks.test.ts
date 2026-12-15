@@ -219,6 +219,19 @@ test("a stop on a tree changed and pushed after a prompt at ready starts no ques
   expect(await quest(omh)).toMatchObject({ quest: 1, node: "done", shippedTree: pushed });
 });
 
+test("a stop after a push at ready that left only the user's files starts no quest", async () => {
+  await using omh = await atReady();
+  await omh.driver.emitUserPrompt(userPrompt("Regenerate the client and push it"));
+  await writeFile(join(omh.repo.path, "client.ts"), "generated\n");
+  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 10 });
+  const work = await treeOf(omh.repo.path);
+  await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: "the commit's", work });
+
+  await omh.driver.emitIdle(conductorIdle());
+
+  expect(await quest(omh)).toMatchObject({ quest: 1, node: "done", shippedWork: work });
+});
+
 test("the first edit after a prompt held at ready closes the quest there, and starts the next from the prompt", async () => {
   let now = 0;
   await using omh = await atReady(() => now);

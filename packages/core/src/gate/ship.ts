@@ -186,22 +186,23 @@ export const shipGuard: OmhModule = {
       if (attempt === undefined) return undefined;
       // The adapter lets a call run when its handler throws anything but a refusal (rule 7), so a
       // guard that fails refuses.
-      const { refusal, tree } = await guard(ctx, attempt, told, signal).catch(
-        (failure: unknown) => ({
+      const { refusal, ...judged } = await guard(ctx, attempt, told, signal).catch(
+        (failure: unknown): Judged => ({
           refusal: `OMH could not judge this push: ${messageOf(failure)}. Ask the user to push it.`,
-          tree: undefined,
         })
       );
       if (refusal !== undefined) throw new ToolRefusal(refusal);
-      passed.set(call, { dir: attempt.dir, tree: attempt.movesHead ? undefined : tree });
+      passed.set(call, { dir: attempt.dir, ...(attempt.movesHead ? {} : judged) });
       // Else `tail` exits 0 for a push that failed, and the quest would end as shipped.
       return attempt.intoTail ? { pipefail: true } : undefined;
     });
     await ctx.host.onToolAfter(async (call, result) => {
       const push = passed.take(call);
       if (push === undefined || result.exitCode !== 0) return;
-      const tree = push.tree ?? treeIn(await headTree(push.dir, { signal: ctx.signal }));
-      if (tree !== undefined) await ctx.runner.dispatch(call.session.id, { on: "shipped", tree });
+      const { dir, work } = push;
+      const tree = push.tree ?? treeIn(await headTree(dir, { signal: ctx.signal }));
+      if (tree === undefined) return;
+      await ctx.runner.dispatch(call.session.id, { on: "shipped", tree, work });
     });
   },
 };
@@ -212,7 +213,14 @@ interface Passed {
    * The tree the guard judged, since a command after the push may move `HEAD` to one nobody checked.
    * `undefined` when one before it could, with the user's yes: then `HEAD` names it once it ran.
    */
-  tree: string | undefined;
+  tree?: string | undefined;
+  /** The work tree then, when the commit leaves out nothing that the quest changed. */
+  work?: string | undefined;
+}
+
+/** What the guard made of a push, with the refusal if it may not run. */
+interface Judged extends Omit<Passed, "dir"> {
+  refusal?: string | undefined;
 }
 
 interface Attempt extends Ship {
@@ -231,31 +239,16 @@ function attemptOf({ config }: ModuleContext, call: ToolCall): Attempt | undefin
   return ship && { ...ship, session: session.id, command };
 }
 
-/** Judges the push, writes its row, and resolves to the refusal, if any, and the tree it judged. */
+/** Judges the push, asks the user if it must, and writes the row. */
 async function guard(
   ctx: ModuleContext,
   attempt: Attempt,
   told: Map<string, string>,
   signal: AbortSignal
-): Promise<{ refusal: string | undefined; tree: string | undefined }> {
-  const { session, command, dir } = attempt;
+): Promise<Judged> {
+  const { session, command } = attempt;
   const state = await ctx.runner.read(session);
-  const head = await headTree(dir, { signal });
-  const tree = treeIn(head);
-  const verdict =
-    head.kind === "failed"
-      ? refuse(
-          "unreadable",
-          `OMH: git could not read the commit you're pushing in \`${dir}\`: ` +
-            `${cut(head.reason, EVIDENCE_CHARS)}. Fix that, or name the directory in full, then push.`
-        )
-      : shipCheck(state, {
-          ...(await pushOf(ctx, attempt, state?.startTree, tree, signal)),
-          told: tree !== undefined && told.get(session) === tree,
-        });
-  if (verdict.kind === "refuse" && verdict.rule === "uncommitted" && tree !== undefined) {
-    told.set(session, tree);
-  }
+  const { verdict, tree, work } = await judge(ctx, attempt, state, told, signal);
   const { refusal, ...ruling } = await settle(verdict, (question) =>
     ctx.host.ask({ id: session }, question, { signal })
   );
@@ -266,7 +259,37 @@ async function guard(
     if (verdict.kind !== "ok" && verdict.rule !== undefined) row.rule = verdict.rule;
     await ctx.trace.append(row);
   }
-  return { refusal, tree };
+  return { refusal, tree, work };
+}
+
+/** Reads what the push would send, and what is there beside it, and gives the verdict. */
+async function judge(
+  ctx: ModuleContext,
+  attempt: Attempt,
+  state: QuestState | undefined,
+  told: Map<string, string>,
+  signal: AbortSignal
+): Promise<Omit<Passed, "dir"> & { verdict: ShipVerdict }> {
+  const { session, dir } = attempt;
+  const head = await headTree(dir, { signal });
+  if (head.kind === "failed") {
+    const verdict = refuse(
+      "unreadable",
+      `OMH: git could not read the commit you're pushing in \`${dir}\`: ` +
+        `${cut(head.reason, EVIDENCE_CHARS)}. Fix that, or name the directory in full, then push.`
+    );
+    return { verdict };
+  }
+  const tree = treeIn(head);
+  const read = await pushOf(ctx, attempt, state?.startTree, tree, signal);
+  const verdict = shipCheck(state, {
+    ...read,
+    told: tree !== undefined && told.get(session) === tree,
+  });
+  if (verdict.kind === "refuse" && verdict.rule === "uncommitted" && tree !== undefined) {
+    told.set(session, tree);
+  }
+  return { verdict, tree, work: read.leftOut?.quest.length === 0 ? read.workTree : undefined };
 }
 
 const treeIn = (head: Awaited<ReturnType<typeof headTree>>) =>

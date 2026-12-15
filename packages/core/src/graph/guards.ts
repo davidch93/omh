@@ -27,6 +27,13 @@ export const untouched = (s: QuestState, { shells }: StopFacts["background"]): b
   s.stats.toolCalls === s.lastJoin?.toolCalls && shells >= s.shells;
 
 /**
+ * The quest's latest push took all its work, and nothing has changed since. A file that was there
+ * before the quest, such as the user's notes, stays in the work tree and is no work of its own.
+ */
+export const shipped = (s: QuestState, tree: string): boolean =>
+  tree === s.shippedTree || tree === s.shippedWork;
+
+/**
  * OMH has judged this very tree, and another verify would only repeat its verdict. Two things change
  * a verdict and no tree, and neither costs a run:
  * - The plan is done since a green that left steps: the ticks are in the plan file, and that tree

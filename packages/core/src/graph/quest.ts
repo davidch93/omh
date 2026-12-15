@@ -125,6 +125,8 @@ export const QuestStateSchema = z.object({
   readyTree: Tree.optional(),
   /** The tree of the quest's latest push, which passed the ship guard. */
   shippedTree: Tree.optional(),
+  /** The work tree at that push, when all it holds beyond the commit was there before the quest. */
+  shippedWork: Tree.optional(),
   /**
    * The latest join of `verify`, whatever its verdict: a stop with nothing new since it is not
    * verified again (`judged`). A diagnosis's join says nothing of the tree, so it is not kept.

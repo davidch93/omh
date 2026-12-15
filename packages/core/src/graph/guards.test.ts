@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { configOf, joinFacts, questState, stopFacts } from "../testing";
-import { green, judged, pending, planDone, progressed } from "./guards";
+import { green, judged, pending, planDone, progressed, shipped } from "./guards";
 import type { Plan, QuestState, Receipt } from "./quest";
 import type { Join } from "./types";
 
@@ -26,6 +26,12 @@ describe("green", () => {
   ] as const)("check $check, Critic $critic: $green", ({ check, critic, green: expected }) => {
     expect(green(joinFacts({ check, critic }))).toBe(expected);
   });
+});
+
+test("shipped: the tree of the push, or the work tree it left nothing of the quest's in", () => {
+  const pushed = questState({ shippedTree: "t1", shippedWork: "w1" });
+  expect(["t1", "w1", "t2"].map((tree) => shipped(pushed, tree))).toEqual([true, true, false]);
+  expect(shipped(questState(), "t1")).toBe(false);
 });
 
 describe("pending", () => {
