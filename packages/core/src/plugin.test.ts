@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdir, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
+import { CAST } from "@omh/assets";
 import { AGENT } from "./host/types";
 import { start } from "./plugin";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
@@ -277,19 +278,21 @@ test("start, stop, then start again leaves exactly one live registration of each
   });
 });
 
-test("OMH registers the Conductor and transforms the Scouts, and gives the Conductor no tool", async () => {
+test("OMH's own modules register the Conductor and the Scouts, and no tool", async () => {
   await using repo = await gitRepo();
   const { host, driver } = createFakeHost();
 
   const stop = await start(host, { directory: repo.path });
   const calls = driver.calls.map((call) => call.method);
-  const registered = driver.agent(AGENT.conductor)?.id;
+  const conductor = driver.agent(AGENT.conductor);
+  const scout = driver.agent(AGENT.explore, { id: AGENT.explore, mode: "subagent" });
   await stop();
 
-  // A tool reaches the host only through `createHelper`, whose `submit` lives in the helper's own
-  // session, and a command through `registerCommand`: OMH's start makes neither call.
-  expect(calls).toEqual(["registerAgent", "transformAgent"]);
-  expect(registered).toBe(AGENT.conductor);
+  expect([conductor?.name, scout?.name]).toEqual([CAST.conductor.name, CAST.scout.name]);
+  // Agents and commands are all a start registers. A tool would take another call, as a helper's
+  // `submit` does, which lives in the helper's own session.
+  const registrations = ["registerAgent", "transformAgent", "registerCommand"];
+  expect(calls.filter((method) => !registrations.includes(method))).toEqual([]);
 });
 
 test("start registers the runner's hooks once, then each module, which gets root, trace, now and runner", async () => {

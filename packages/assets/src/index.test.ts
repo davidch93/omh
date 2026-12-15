@@ -15,7 +15,7 @@ test("the Conductor's prompt stays within 60 lines, and says MUST, NEVER, ALWAYS
   const lines = PROMPTS.conductor.trimEnd().split("\n");
   const absolutes = [
     ...PROMPTS.conductor.matchAll(/\b(?:MUST|NEVER|ALWAYS)\b/g),
-    ...PROMPTS.conductor.matchAll(/\bdo not\b/gi),
+    ...PROMPTS.conductor.matchAll(/\bdo\s+not\b/gi),
   ];
 
   expect(lines.length).toBeLessThanOrEqual(60);
