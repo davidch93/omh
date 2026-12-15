@@ -7,6 +7,7 @@ import { EDGES } from "../graph/edges";
 import { untouched } from "../graph/guards";
 import {
   firstQuest,
+  NOTHING_SPENT,
   newQuest,
   QUEST_LIMITS,
   type QuestStart,
@@ -388,11 +389,14 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     const hashed = await treeHash(root, { signal: stopped });
     if (hashed.kind === "failed" || stopped.aborted) return undefined;
     const node = firstNode(prompt.agent === AGENT.plan);
-    return { ask: prompt.text, tree: hashed.tree, node, at: now() };
+    return { ask: prompt.text, tree: hashed.tree, node, at: now(), spent: prompt.spent };
   }
 
-  const startHeld = (state: QuestState, held: Held) =>
-    open(state.session, state, { ...held, node: "build" });
+  /** What was spent between the held prompt and now is already booked into `state`'s quest. */
+  function startHeld(state: QuestState, held: Held): Promise<QuestState> {
+    const spent = state.budget.seen[state.session] ?? NOTHING_SPENT;
+    return open(state.session, state, { ...held, node: "build", spent });
+  }
 
   /** Closes `prev`'s quest, if any, starts the next from `start`, and resolves to it as saved. */
   async function open(session: string, prev: QuestState | undefined, start: QuestStart) {

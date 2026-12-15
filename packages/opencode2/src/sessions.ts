@@ -1,11 +1,12 @@
 // What OMH reads of a session, asked of the host when it is needed: the agent, the directory and the
 // rules can change at any time. Only a session's ref, whose parent never changes, is kept, and for
 // usage, whether the session runs here, until the host reports that it moved.
-import type { SessionRef } from "@omh/core";
+import type { SessionRef, UserPrompt } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import type { Rule } from "./rules";
 import { remember } from "./shared";
+import { spentOf } from "./vocabulary";
 
 type Host = Pick<Plugin.Context, "session" | "agent" | "location">;
 
@@ -33,6 +34,8 @@ export interface SessionFacts {
   directory: string;
   /** The session's own rules, which come after the agent's and the project's. */
   rules: readonly Rule[];
+  /** The totals its last usage report gave. */
+  spent: UserPrompt["spent"];
 }
 
 export interface Sessions {
@@ -75,6 +78,7 @@ export function createSessions(host: Host): Sessions {
       agent: info.agent,
       directory: info.location.directory,
       rules: info.permissions ?? [],
+      spent: spentOf(info),
     };
   };
 

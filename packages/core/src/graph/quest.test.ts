@@ -23,8 +23,8 @@ const receipt = (tree: string, overrides: Partial<Receipt> = {}): Receipt => ({
   ...overrides,
 });
 
-/** The usage totals the host last reported for the quest's own session. */
-const OWN_USAGE = { input: 90_000, cacheRead: 400_000, output: 30_000, usd: 1.25 };
+/** What a session has spent. */
+const SPENT = { input: 90_000, cacheRead: 400_000, output: 30_000, usd: 1.25 };
 
 /** Every field set, optional ones included. */
 const FULL = questState({
@@ -67,7 +67,7 @@ const FULL = questState({
     warned: true,
     extended: 1,
     seen: {
-      s1: OWN_USAGE,
+      s1: SPENT,
       "critic-1": { input: 20_000, cacheRead: 0, output: 1_500, usd: 0.1 },
     },
   },
@@ -159,10 +159,16 @@ describe("QuestStateSchema", () => {
   });
 });
 
-const START: QuestStart = { ask: "Add a logout button", tree: "t9", node: "plan", at: 5_000 };
+const START: QuestStart = {
+  ask: "Add a logout button",
+  tree: "t9",
+  node: "plan",
+  at: 5_000,
+  spent: { ...SPENT, output: 31_000 },
+};
 
 describe("firstQuest", () => {
-  test("starts quest 1 at the given node and tree, on the caller's clock, and parses", () => {
+  test("starts quest 1 at the given node, tree, time and totals, and parses", () => {
     const state = firstQuest("s7", START);
 
     expect(state).toMatchObject({
@@ -181,6 +187,7 @@ describe("firstQuest", () => {
         steps: 0,
         inputTokens: [],
       },
+      budget: { tokens: 0, usd: 0, seen: { s7: START.spent } },
     });
     expect(QuestStateSchema.parse(state)).toEqual(state);
   });
@@ -195,22 +202,15 @@ test("passing: a receipt with exit 0 for exactly that tree", () => {
 });
 
 describe("newQuest", () => {
-  test("counts up and starts afresh, keeping the receipts and the session's own usage", () => {
+  test("counts up and starts afresh, keeping only the receipts", () => {
     const next = newQuest(deepFreeze(structuredClone(FULL)), START);
 
     expect(next).toEqual({
       ...firstQuest(FULL.session, START),
       quest: 4,
       receipts: FULL.receipts,
-      budget: { ...firstQuest(FULL.session, START).budget, seen: { s1: OWN_USAGE } },
     });
-  });
-
-  test("a session with no usage of its own booked starts the next quest with none", () => {
-    const seen = { "scout-1": { input: 5, cacheRead: 0, output: 1, usd: 0 } };
-    const prev = questState({ budget: { ...questState().budget, seen } });
-
-    expect(newQuest(prev, START).budget.seen).toEqual({});
+    expect(next.budget.seen).toEqual({ s1: START.spent });
   });
 });
 

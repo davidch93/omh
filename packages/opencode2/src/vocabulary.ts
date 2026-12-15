@@ -6,6 +6,7 @@ import {
   type ToolCall,
   ToolCallSchema,
   type ToolKind,
+  type UserPrompt,
 } from "@omh/core";
 import { z } from "zod";
 import type { Validate } from "./safety";
@@ -172,6 +173,27 @@ function textOf(content: unknown): string {
   return parsed.data
     .flatMap((part) => (part.type === "text" && part.text ? [part.text] : []))
     .join("\n");
+}
+
+/** A session's running totals, as its info and its usage reports both carry them (#7). */
+export interface Usage {
+  readonly cost: number;
+  readonly tokens: {
+    readonly input: number;
+    readonly output: number;
+    readonly reasoning: number;
+    readonly cache: { readonly read: number; readonly write: number };
+  };
+}
+
+/** The five token fields are disjoint, and their sum is the session's total. */
+export function spentOf({ tokens, cost }: Usage): UserPrompt["spent"] {
+  return {
+    input: tokens.input + tokens.cache.write,
+    cacheRead: tokens.cache.read,
+    output: tokens.output + tokens.reasoning,
+    usd: cost,
+  };
 }
 
 /** A job still running at a stop, as `experimental.idle` lists it: `sessionID` owns it. */

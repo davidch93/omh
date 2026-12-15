@@ -75,7 +75,9 @@ describe("inbound hooks", () => {
       seen.push(`usage ${usage.input}+${usage.output}`);
     });
 
-    await driver.emitUserPrompt({ id: "m1", session, text: "fix it", agent: AGENT.conductor });
+    const spent = { input: 0, cacheRead: 0, output: 0, usd: 0 };
+    const prompt = { id: "m1", session, text: "fix it", agent: AGENT.conductor, spent };
+    await driver.emitUserPrompt(prompt);
     await driver.emitToolAfter(shell("bun test"), { exitCode: 1, output: "1 fail", ms: 1_200 });
     await driver.emitIdle({
       session: { id: "s2", parentID: "s1" },

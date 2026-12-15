@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { budget } from "./budget";
 import { QUEST_LIMITS } from "./graph/quest";
-import type { UsageUpdate } from "./host/types";
+import { AGENT, type UsageUpdate } from "./host/types";
 import {
   conductorIdle,
   type Started,
@@ -24,6 +24,9 @@ const usage = (totals: Omit<UsageUpdate, "session">, session = { id: "s1" }): Us
   session,
   ...totals,
 });
+
+/** The same totals, as the session's next prompt carries them. */
+const spentBy = ({ session: _, ...spent }: UsageUpdate) => spent;
 
 const FIRST = usage({ input: 9_000, cacheRead: 5_000, output: 100, usd: 0.25 });
 const SECOND = usage({ input: 9_500, cacheRead: 19_000, output: 300, usd: 0.5 });
@@ -119,11 +122,50 @@ test("the next quest books only what its own requests add", async () => {
   // The host reports a run's last request after its stop.
   await omh.driver.emitUsage(SECOND);
 
-  await omh.driver.emitUserPrompt(userPrompt("Now fix the docs"));
+  await omh.driver.emitUserPrompt(userPrompt("Now fix the docs", { spent: spentBy(SECOND) }));
   await omh.driver.emitUsage(THIRD);
 
   expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 2 });
   expect(await bookedBy(omh)).toEqual({ tokens: 800, usd: 0.25, steps: 1, inputTokens: [15_500] });
+});
+
+test("a session that worked before its first quest books only what came after the prompt", async () => {
+  await using omh = await startOnFake({ modules: [budget] });
+  // Another agent's work, or OMH's own from before it was installed here.
+  await omh.driver.emitUsage(FIRST);
+
+  await omh.driver.emitUserPrompt(userPrompt("Fix the failing test", { spent: spentBy(FIRST) }));
+  await omh.driver.emitUsage(SECOND);
+
+  expect(await bookedBy(omh)).toEqual({ tokens: 700, usd: 0.25, steps: 1, inputTokens: [14_500] });
+});
+
+test("a quest that a held prompt starts books only what comes after its first edit", async () => {
+  await using omh = await questing();
+  await omh.driver.emitUsage(FIRST);
+  await omh.driver.emitIdle(conductorIdle());
+  await omh.driver.emitUserPrompt(userPrompt("Add a footer", { spent: spentBy(FIRST) }));
+  await omh.driver.emitUsage(SECOND);
+
+  const edit = { id: "c1", session: { id: "s1" }, tool: "edit", agent: AGENT.conductor } as const;
+  const result = { exitCode: null, output: "", ms: null };
+  await omh.driver.emitToolAfter({ ...edit, kind: "edit", paths: ["/a.ts"] }, result);
+  await omh.driver.emitUsage(THIRD);
+
+  expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 2 });
+  expect(await bookedBy(omh)).toEqual({ tokens: 800, usd: 0.25, steps: 1, inputTokens: [15_500] });
+});
+
+test("a report that comes after the next quest's prompt counted it books nothing there", async () => {
+  await using omh = await questing();
+  await omh.driver.emitUsage(FIRST);
+
+  const replan = { agent: AGENT.plan, spent: spentBy(SECOND) };
+  await omh.driver.emitUserPrompt(userPrompt("Plan it", replan));
+  await omh.driver.emitUsage(SECOND);
+
+  expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 2 });
+  expect(await bookedBy(omh)).toEqual({ tokens: 0, usd: 0, steps: 0, inputTokens: [] });
 });
 
 test("past the cap, the latest prompt sizes are kept, and every step still counts", async () => {
