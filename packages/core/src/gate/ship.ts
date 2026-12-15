@@ -23,8 +23,8 @@ export const shipGuard: OmhModule = {
     /** The pushes that may run. */
     const passed = createCalls<Passed>();
     /**
-     * By session, the tree of the commit last refused over the files it leaves out. In memory, so
-     * after a reload it may be refused once more.
+     * By session, the quest and the tree of the commit last refused over the files it leaves out. In
+     * memory, so after a reload it may be refused once more.
      */
     const told = new Map<string, string>();
     await ctx.host.onToolBefore(async (call, signal) => {
@@ -121,13 +121,9 @@ async function judge(
   if (head.kind === "failed") return { verdict: unreadable(dir, head.reason) };
   const tree = treeIn(head);
   const read = await pushOf(ctx, attempt, state?.startTree, tree, signal);
-  const verdict = shipCheck(state, {
-    ...read,
-    told: tree !== undefined && told.get(session) === tree,
-  });
-  if (verdict.kind === "refuse" && verdict.rule === "uncommitted" && tree !== undefined) {
-    told.set(session, tree);
-  }
+  const commit = JSON.stringify([state?.quest, tree]);
+  const verdict = shipCheck(state, { ...read, told: told.get(session) === commit });
+  if (verdict.kind === "refuse" && verdict.rule === "uncommitted") told.set(session, commit);
   return { verdict, tree, work: read.leftOut?.quest.length === 0 ? read.workTree : undefined };
 }
 
