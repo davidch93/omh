@@ -338,7 +338,13 @@ test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor
   const rows = (await omh.rows()).map((row) =>
     row.kind === "transition" ? `${row.from} -${row.on}-> ${row.to}` : row.kind
   );
-  expect(rows).toEqual(["start", "receipt", "build -idle-> verify", "verify -joined-> ready"]);
+  expect(rows).toEqual([
+    "start",
+    "receipt",
+    "request",
+    "build -idle-> verify",
+    "verify -joined-> ready",
+  ]);
   expect((await omh.rows()).at(-1)).toMatchObject({ steps: 1, tokens: 9_100, usd: 0.25 });
   expect(driver.calls.map((made) => made.method)).not.toContain("exec");
   const texts = driver.calls.flatMap((made) =>

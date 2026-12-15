@@ -28,7 +28,6 @@ export const QUEST_LIMITS = {
   /** Per review. The Critic's `submit` schema shares both, so every review it returns fits. */
   defects: 20,
   whyChars: 400,
-  inputTokenSamples: 500,
 } as const;
 
 const Count = z.number().int().nonnegative();
@@ -196,8 +195,6 @@ export const QuestStateSchema = z.object({
     steps: Count,
     /** The latest move into `ready`, so a quest closed there ends its work at it. */
     readyAt: EpochMs.optional(),
-    /** The context size of each model request, for the trace's p90. */
-    inputTokens: z.array(Count).max(QUEST_LIMITS.inputTokenSamples),
   }),
   /** The question OMH asked the user and waits on, recorded by the edge into `ask`. */
   question: QuestionKindSchema.optional(),
@@ -256,7 +253,6 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
       editCalls: 0,
       toolMs: 0,
       steps: 0,
-      inputTokens: [],
     },
   };
 }

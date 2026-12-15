@@ -79,7 +79,6 @@ const FULL = questState({
     toolMs: 95_000,
     steps: 31,
     readyAt: 900_000,
-    inputTokens: [41_000],
   },
   question: "escalation",
   held: { ask: "Push it", tree: "t2", at: 901_000 },
@@ -117,7 +116,6 @@ describe("QuestStateSchema", () => {
     ["stats", "toolCalls"],
     ["stats", "toolMs"],
     ["stats", "steps"],
-    ["stats", "inputTokens", 0],
     ["receipts", 0, "ms"],
     ["reviews", 0, "defects", 0, "line"],
   ];
@@ -149,7 +147,6 @@ describe("QuestStateSchema", () => {
     [["found"], Array(QUEST_LIMITS.found + 1).fill(FULL.found[0])],
     [["found", 0, "text"], "x".repeat(QUEST_LIMITS.foundChars + 1)],
     [["found", 0, "anchors"], Array(QUEST_LIMITS.anchors + 1).fill("src/a.ts:1")],
-    [["stats", "inputTokens"], Array(QUEST_LIMITS.inputTokenSamples + 1).fill(1)],
   ])("rejects %p past its cap", (path, value) => {
     expect(QuestStateSchema.safeParse(withValue(FULL, path, value)).success).toBe(false);
   });
@@ -185,7 +182,6 @@ describe("firstQuest", () => {
         editCalls: 0,
         toolMs: 0,
         steps: 0,
-        inputTokens: [],
       },
       budget: { tokens: 0, usd: 0, seen: { s7: START.spent } },
     });
