@@ -64,7 +64,7 @@ export function createNotices(config: Config): Omit<RunnerParts["notices"], "dia
       const at = steps.findIndex((step) => !step.done);
       const next = `next: ${cut(steps[at]?.text ?? "", STEP_CHARS)}`;
       if (at < 1) {
-        const none = "no step of the plan is ticked yet";
+        const none = "step 1 of the plan is not ticked yet";
         return { label: `OMH ✓ checked, but ${none}`, text: dotted("Checked ✓", none, next) };
       }
       return {
