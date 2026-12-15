@@ -11,6 +11,17 @@ test.each(Object.entries(PROMPTS))(
   }
 );
 
+test("the Conductor's prompt stays within 60 lines, and says MUST, NEVER, ALWAYS or do not at most twice", () => {
+  const lines = PROMPTS.conductor.trimEnd().split("\n");
+  const absolutes = [
+    ...PROMPTS.conductor.matchAll(/\b(?:MUST|NEVER|ALWAYS)\b/g),
+    ...PROMPTS.conductor.matchAll(/\bdo not\b/gi),
+  ];
+
+  expect(lines.length).toBeLessThanOrEqual(60);
+  expect(absolutes.length).toBeLessThanOrEqual(2);
+});
+
 test.each(Object.entries(CAST))(
   "the %s is named `<Character> — <Role>` with a hex colour",
   (role, persona) => {
