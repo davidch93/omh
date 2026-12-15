@@ -11,6 +11,8 @@ describe("shipIn", () => {
     "GIT_TRACE=1 git push",
     "git add . && git commit -m x && git push",
     "(cd repo && git push)",
+    "(cd repo && git push) 2>&1 | tail -3",
+    "git push>/dev/null",
     "for i in 1 2 3; do git push 2>&1 | tail -2 && break; sleep 2; done",
     "git commit -F - <<'EOF'\nfix: don't drop it\nEOF\ngit push",
     "# Let's ship it\ngit push",
@@ -43,13 +45,21 @@ describe("shipIn", () => {
     ["(cd ../other && bun install) && git push", "/repo"],
     ["(cd ../other); git push", "/repo"],
     ["(cd ../other && at=$(pwd) && git push)", "/other"],
+    ["(cd ../other && at=$(git log | head -1) && git push)", "/other"],
+    ["(cd ../other && echo 'done :)' && git push)", "/other"],
+    ["if (cd ../other && ls); then git push; fi", "/repo"],
   ])("%j runs in %s", (line, dir) => {
     expect(shipIn(line, "/repo")?.dir).toBe(dir);
+  });
+
+  test("a push after a cd that only the shell can resolve is not taken to run in the cwd", () => {
+    expect(shipIn("cd $(mktemp -d) && git push", "/repo")?.dir).not.toBe("/repo");
   });
 
   test.each([
     ["git commit -am x && git push", true],
     ["git pull --rebase && git push", true],
+    ["(git pull) 2>&1 && git push", true],
     ["git -c user.name=x commit -m y; git push", true],
     ["git switch -c x && gh pr create --fill", true],
     ["git push && git commit -am x && git push", true],

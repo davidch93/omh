@@ -160,7 +160,7 @@ The guard reads the Conductor's shell line before it runs, and judges the commit
 - **Why a commit already pushed goes out again unasked**: a push and then `gh pr create`, each in its own call, is how most PRs are opened. The commit went out with a pass or the user's yes, so in the same quest the PR for it needs no second answer. The quest keeps the tree the guard judged, not the one `HEAD` names after the line, which a later command in it may have moved.
 - **Why a guard that fails refuses**: the adapter catches a handler's error and lets the call run (rule 7), so the guard turns its own into a refusal.
 
-It is a guardrail for the Conductor, not a security boundary. It splits a line as the shell does, past quotes, heredocs, comments and subshells, but it does not expand or run anything: a push hidden in a variable, a `$(…)`, an `eval` or a script passes unseen.
+It is a guardrail for the Conductor, not a security boundary. It splits a line as the shell does, past quotes, heredocs, comments and subshells, but it does not expand or run anything: a push hidden in a variable, a `$(…)`, an `eval` or a script passes unseen, and so does one behind another command, as in `timeout 60 git push`. Of the commands that move `HEAD` it knows only git's own, so in `npm version patch && git push` it judges the commit before the new one.
 
 ## 4. Depths
 

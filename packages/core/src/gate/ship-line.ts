@@ -1,6 +1,6 @@
 // Finding the push or PR command in a shell line, and where it runs. The ship guard (#19) judges it.
 import { resolve } from "node:path";
-import { splitCommands, wordsOf } from "./commands";
+import { splitCommands, subshellsOf, wordsOf } from "./commands";
 
 /** The commands that ship, by their first words. `ship.patterns` adds more. */
 const SHIPS = ["git push", "gh pr create", "glab mr create"] as const;
@@ -51,13 +51,14 @@ export function shipIn(
   /** Where each open subshell started: its `cd` ends with it. */
   const outer: string[] = [];
   for (const command of splitCommands(line)) {
-    if (command.startsWith("(")) outer.push(dir);
+    const { opened, closed } = subshellsOf(command);
+    outer.push(...Array<string>(opened).fill(dir));
     const { words, runsIn } = withoutGitOptions(wordsOf(command), dir);
     const [name, sub = ""] = words;
     if (isShip(words, names)) ship = { dir: runsIn, movesHead };
     if (name === "git" && MOVES_HEAD.has(sub)) movesHead = true;
     if (name === "cd") dir = resolve(dir, sub);
-    if (endsSubshell(command)) dir = outer.pop() ?? dir;
+    if (closed > 0) dir = outer.splice(-closed)[0] ?? dir;
   }
   return ship;
 }
@@ -66,12 +67,6 @@ function isShip(words: readonly string[], names: readonly string[][]): boolean {
   const [name, sub, ...args] = words;
   if (name === "git" && sub === "push" && args.some((arg) => SENDS_NOTHING.has(arg))) return false;
   return names.some((named) => named.every((word, i) => words[i] === word));
-}
-
-/** It closes a `(` that an earlier command, or its own start, opened: `x=$(pwd)` closes its own. */
-function endsSubshell(command: string): boolean {
-  const inside = command.replace(/^\(/, "");
-  return inside.split(")").length > inside.split("(").length;
 }
 
 /** `git -C repo -c x=y push` as `git push`, and where its `-C` takes it from `dir`. */

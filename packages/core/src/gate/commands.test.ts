@@ -22,6 +22,7 @@ test.each([
   ['echo "say \\"a; b\\"" ; ls', ['echo "say \\"a; b\\""', "ls"]],
   ["echo a\\;b", ["echo a\\;b"]],
   ["echo 'it\\' ; ls", ["echo 'it\\'", "ls"]],
+  ["echo $'it\\'s; ok' ; ls", ["echo $'it\\'s; ok'", "ls"]],
 ])("a separator quoted or escaped splits nothing: %j", (line, commands) => {
   expect(splitCommands(line)).toEqual(commands);
 });
@@ -50,17 +51,25 @@ test.each([
   expect(splitCommands(script)).toEqual(commands);
 });
 
-test("a comment is read to its line's end, and a backslash there joins two lines", () => {
-  expect(splitCommands("# Let's push; now\ngit push")).toEqual(["# Let's push; now", "git push"]);
-  expect(splitCommands("ls # it's fine && rm x\npwd")).toEqual(["ls # it's fine && rm x", "pwd"]);
-  expect(splitCommands("echo a#b && ls")).toEqual(["echo a#b", "ls"]);
+test.each([
+  ["# Let's push; now\ngit push", ["git push"]],
+  ["ls # it's fine && rm x\npwd", ["ls", "pwd"]],
+  ["ls;# it's fine\npwd", ["ls", "pwd"]],
+  ["# a backslash joins nothing here \\\npwd", ["pwd"]],
+  ["echo a#b && ls", ["echo a#b", "ls"]],
+])("a comment is left out: %j", (script, commands) => {
+  expect(splitCommands(script)).toEqual(commands);
+});
+
+test("a backslash at a line's end joins it to the next", () => {
   expect(splitCommands("cd x && \\\n  git push \\\n  -u")).toEqual(["cd x", "git push    -u"]);
 });
 
 test.each([
   ["git  push -u origin x", ["git", "push", "-u", "origin", "x"]],
   ["(cd x", ["cd", "x"]],
-  ["((git push))", ["git", "push"]],
+  ["git push) 2>&1", ["git", "push", "2", "&1"]],
+  ["git push>push.log", ["git", "push", "push.log"]],
   ["{ git push", ["git", "push"]],
   ["do git push", ["git", "push"]],
   ["if ! git push", ["git", "push"]],
@@ -71,6 +80,7 @@ test.each([
     `git -C "my repo" -c user.name='A B' a\\ b`,
     ["git", "-C", "my repo", "-c", "user.name=A B", "a b"],
   ],
+  ["echo $'it\\'s (ok)' b", ["echo", "it\\'s (ok)", "b"]],
 ])("the words of %j", (command, words) => {
   expect(wordsOf(command)).toEqual(words);
 });
