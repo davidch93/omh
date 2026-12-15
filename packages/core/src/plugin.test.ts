@@ -329,6 +329,8 @@ test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor
   await driver.emitToolAfter({ ...call, id: "m1/c1", tool: "edit", kind: "edit", paths }, edited);
   await driver.emitToolBefore(check);
   await driver.emitToolAfter(check, { exitCode: 0, output: "120 pass\n", ms: 1_000 });
+  const session = { id: "s1" };
+  await driver.emitUsage({ session, input: 9_000, cacheRead: 5_000, output: 100, usd: 0.25 });
   await driver.emitIdle(conductorIdle());
   await driver.emitIdle(conductorIdle());
 
@@ -337,6 +339,7 @@ test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor
     row.kind === "transition" ? `${row.from} -${row.on}-> ${row.to}` : row.kind
   );
   expect(rows).toEqual(["start", "receipt", "build -idle-> verify", "verify -joined-> ready"]);
+  expect((await omh.rows()).at(-1)).toMatchObject({ steps: 1, tokens: 9_100, usd: 0.25 });
   expect(driver.calls.map((made) => made.method)).not.toContain("exec");
   const texts = driver.calls.flatMap((made) =>
     made.method === "postNotice" ? [made.args[1].text.replace(/\b[0-9a-f]{7}\b/g, "<tree>")] : []
