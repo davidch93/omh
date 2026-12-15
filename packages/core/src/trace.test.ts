@@ -18,6 +18,7 @@ const at = { ts: 1_000, session: "s1", quest: 1 } as const;
 /** One entry of each kind and variant, so a round trip that drops a field fails. */
 const ENTRIES: TraceEntry[] = [
   { kind: "start", ...at, ts: 500, node: "build", tree: "t0" },
+  { kind: "prompt", ...at, node: "ready" },
   {
     kind: "transition",
     ...at,
@@ -175,6 +176,7 @@ test("a line is one JSON object, with the shared fields first and detail last", 
 
   expect(await readFile(fileOf(dir.path), "utf8")).toMatchInlineSnapshot(`
     "{"v":1,"kind":"start","ts":500,"session":"s1","quest":1,"node":"build","tree":"t0"}
+    {"v":1,"kind":"prompt","ts":1000,"session":"s1","quest":1,"node":"ready"}
     {"v":1,"kind":"transition","ts":1000,"session":"s1","quest":1,"from":"build","on":"idle","to":"verify","note":"stops, tree changed","depth":"standard","tree":"t1","tokens":12000,"usd":0.02,"tool_calls":9,"edit_calls":2,"tool_ms":4200,"steps":6}
     {"v":1,"kind":"transition","ts":2000,"session":"s1","quest":1,"from":"verify","on":"joined","to":"build","note":"red, rounds left, progress made","depth":"standard","tree":"t1","failure":"9f2c","tokens":15000,"usd":0.03,"tool_calls":9,"edit_calls":2,"tool_ms":4200,"steps":6}
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":0,"tree":"t1","by":"agent","ms":812.5,"counted":true}

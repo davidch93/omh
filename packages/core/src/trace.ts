@@ -77,6 +77,15 @@ const StartRowSchema = rowOf("start", {
   tree: Text,
 });
 
+/**
+ * Each prompt to a quest already open, one that closes it included, written before its effect. It
+ * ends a wait for the user, so a reader can leave that time out. It never holds the prompt's text.
+ */
+const PromptRowSchema = rowOf("prompt", {
+  /** The quest's node when the prompt came. */
+  node: NodeSchema,
+});
+
 const TransitionRowSchema = rowOf("transition", {
   from: NodeSchema,
   on: EventNameSchema,
@@ -189,6 +198,7 @@ const DoneRowSchema = rowOf("done", {
 
 export const TraceRowSchema = z.discriminatedUnion("kind", [
   StartRowSchema,
+  PromptRowSchema,
   TransitionRowSchema,
   ReceiptRowSchema,
   ShipRowSchema,
