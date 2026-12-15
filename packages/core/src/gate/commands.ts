@@ -9,7 +9,8 @@ const SINGLES: ReadonlySet<string> = new Set([";", "|", "&", "\n"]);
 /**
  * Each command of `line`, in order and trimmed: split on `&&`, `||`, `;`, `|`, a lone `&` and a
  * newline, none of them inside quotes or escaped. An `&` in a redirection, such as `2>&1` or `&>`,
- * splits nothing. A subshell or `$(…)` stays inside the command that holds it.
+ * splits nothing. A subshell, `$(…)` or backticks are not parsed, so a separator inside one splits
+ * too: `(cd x && git push)` gives `(cd x` and `git push)`.
  */
 export function splitCommands(line: string): string[] {
   const commands: string[] = [];
