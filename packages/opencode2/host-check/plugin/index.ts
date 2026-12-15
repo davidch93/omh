@@ -2,7 +2,15 @@
 // `start`, with one probe module in place of OMH's features. The probe writes what each port call
 // saw as a JSON line to `options.out`, and acts on the `check:<name>` marker in a session's prompt.
 import { appendFileSync } from "node:fs";
-import { AGENT, PIN, type SessionRef, start, ToolRefusal } from "@omh/core";
+import {
+  AGENT,
+  PIN,
+  type SessionRef,
+  start,
+  type ToolCall,
+  type ToolChange,
+  ToolRefusal,
+} from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import { createDebugLog } from "../../src/debug";
@@ -44,6 +52,8 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
   const interrupted = new Set<string>();
   /** A parent woken by its helper's report would start another at each stop, without end. */
   const helped = new Set<string>();
+  /** Sessions that got their one quiet notice. */
+  const quieted = new Set<string>();
 
   await host.registerAgent({
     id: AGENT.conductor,
@@ -74,14 +84,7 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
   await host.onToolBefore(async (call, signal) => {
     write({ event: "toolBefore", session: call.session.id, call });
     if (call.kind === "schedule") throw new ToolRefusal(PROBE.scheduleRefusal);
-    if (call.kind !== "shell") return undefined;
-    if (call.command.includes(PROBE.refuseMarker)) throw new ToolRefusal(PROBE.refusal);
-    if (call.command.includes(PROBE.askMarker)) {
-      const answer = await probeAsk(host, call.session, signal, write);
-      if (answer.kind === "dismissed") throw new ToolRefusal(PROBE.refusal);
-    }
-    if (call.command.includes(PROBE.pipefailMarker)) return { timeoutMs: 20_000, pipefail: true };
-    return call.command.includes(PROBE.raiseMarker) ? { timeoutMs: 20_000 } : undefined;
+    return call.kind === "shell" ? await probeShell(host, call, signal, write) : undefined;
   });
 
   await host.onToolAfter(async (call, result) => {
@@ -94,6 +97,11 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
     const check = idle.session.parentID ? undefined : checkOf(idle.session);
     if (check === "notice" && !lastReply.includes(PROBE.afterNotice)) {
       await host.postNotice(idle.session, { label: "OMH host check", text: PROBE.notice });
+    }
+    if (check === "quiet-notice" && !quieted.has(idle.session.id)) {
+      quieted.add(idle.session.id);
+      const text = PROBE.quietNotice;
+      await host.postNotice(idle.session, { label: "OMH host check", text, quiet: true });
     }
     if (check === "hold") {
       write({ event: "holding", session: idle.session.id });
@@ -129,6 +137,28 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
     await host.interrupt(usage.session);
     write({ event: "interrupted", session: usage.session.id });
   });
+}
+
+type ShellCall = Extract<ToolCall, { kind: "shell" }>;
+
+/** What each marker in a shell command asks of the hook before the command runs. */
+async function probeShell(
+  host: Host,
+  { command, session }: ShellCall,
+  signal: AbortSignal,
+  write: Write
+): Promise<ToolChange | undefined> {
+  if (command.includes(PROBE.refuseMarker)) throw new ToolRefusal(PROBE.refusal);
+  if (command.includes(PROBE.askMarker)) {
+    const answer = await probeAsk(host, session, signal, write);
+    if (answer.kind === "dismissed") throw new ToolRefusal(PROBE.refusal);
+  }
+  if (command.includes(PROBE.holdMarker)) {
+    await host.postNotice(session, { label: "OMH host check", text: PROBE.heldNotice });
+    await Bun.sleep(PROBE.holdMs);
+  }
+  if (command.includes(PROBE.pipefailMarker)) return { timeoutMs: 20_000, pipefail: true };
+  return command.includes(PROBE.raiseMarker) ? { timeoutMs: 20_000 } : undefined;
 }
 
 async function probeAsk(host: Host, session: SessionRef, signal: AbortSignal, write: Write) {
