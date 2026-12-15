@@ -19,10 +19,12 @@ export const pending = (stop: StopFacts): boolean =>
   stop.asking || stop.goalActive || stop.background.reports > 0;
 
 /**
- * The Conductor has run no tool since the last join, so a tree that moved since is not its work: a
- * dev server's log, say. After a green, verifying that would loop, as each notice continues the run.
+ * Since the last join the Conductor has run no tool, and no shell it left running has ended. So a
+ * tree that moved is not its work: a dev server's log, say. After a green, verifying that would
+ * loop, as each notice continues the run.
  */
-export const untouched = (s: QuestState): boolean => s.stats.toolCalls === s.lastJoin?.toolCalls;
+export const untouched = (s: QuestState, { shells }: StopFacts["background"]): boolean =>
+  s.stats.toolCalls === s.lastJoin?.toolCalls && shells >= s.shells;
 
 /**
  * OMH has judged this very tree, and another verify would only repeat its verdict. Two things change
@@ -36,7 +38,7 @@ export function judged(s: QuestState, stop: StopFacts, cfg: Config): boolean {
   const last = s.lastJoin;
   if (last === undefined) return false;
   const same = last.tree === stop.tree;
-  if (green(last)) return (same || untouched(s)) && !planDone(s, cfg);
+  if (green(last)) return (same || untouched(s, stop.background)) && !planDone(s, cfg);
   // A red on a tree that moved is judged again even so: a fixer that fails leaves its fix behind.
   return same && (last.critic === "fix" || passing(s, stop.tree) === undefined);
 }

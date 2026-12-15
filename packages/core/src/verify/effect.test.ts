@@ -187,6 +187,21 @@ test("a dev server that writes a log into the tree does not loop: each stop afte
   expect(await quest(omh)).toMatchObject({ node: "ready", reopened: 0 });
 });
 
+test("a shell the Conductor left running that ends after the green is its work: the tree it left is verified", async () => {
+  await using omh = await questing(() => ({ exitCode: 0 }));
+  const stopWith = (shells: number) =>
+    omh.driver.emitIdle(conductorIdle({ background: { reports: 0, shells } }));
+  await stopWith(2);
+  await writeFile(join(omh.repo.path, "client.ts"), "generated\n");
+
+  // The dev server still runs, and the codegen's end woke the Conductor, which only replied.
+  await stopWith(1);
+  await writeFile(join(omh.repo.path, "dev.log"), "GET /\n");
+  await stopWith(1);
+
+  expect(felt(omh)).toEqual([VERIFYING, "exec", PASSED, VERIFYING, "exec", PASSED]);
+});
+
 test("a Conductor that runs a tool after every green while the tree moves is stopped by the cap", async () => {
   await using omh = await questing(() => ({ exitCode: 0 }), {
     options: { fix: { maxRounds: 2 } },
