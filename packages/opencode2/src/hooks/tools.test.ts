@@ -10,7 +10,7 @@ import {
   toolAfter,
   toolBefore,
 } from "../testing";
-import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL } from "./tools";
+import { BACKGROUND_REFUSAL, hasPipefail } from "./tools";
 
 const sessions = [stubSession("ses_1", { agent: "plan" }), stubSession("ses_2")];
 
@@ -232,7 +232,10 @@ describe("pipefail", () => {
     for (const shell of ["/bin/bash", "/bin/zsh", "/usr/bin/ksh"]) {
       const { stub, seen } = await pipefailHost(shell);
       const before = await stub.fire("tool:execute.before", toolBefore({ command: piped }));
-      expect(before.input).toEqual({ command: `${PIPEFAIL}${piped}`, timeout: 600_000 });
+      expect(before.input).toEqual({
+        command: "set -o pipefail; bun run check 2>&1 | tail -40",
+        timeout: 600_000,
+      });
       const ls = await stub.fire(
         "tool:execute.before",
         toolBefore({ command: "ls" }, { id: "c2" })
@@ -270,10 +273,6 @@ describe("pipefail", () => {
     expect(before.input).toEqual({ command: piped, background: true });
     await stub.fire("tool:execute.after", toolAfter(shellOutput(null, "", 0), before));
     expect(seen[0]?.[1].pipefail).toBe(false);
-  });
-
-  test("the prefix's wording", () => {
-    expect(PIPEFAIL).toMatchInlineSnapshot(`"set -o pipefail; "`);
   });
 });
 
