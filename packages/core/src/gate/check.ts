@@ -1,8 +1,15 @@
-// The project's check (#16): the `check` option, else the command its `AGENTS.md` gives under a
-// heading for it, else none, and the work is unverified.
+// The project's check (#16): the `check` option, else the command its `AGENTS.md` or `CLAUDE.md`
+// gives under a heading for it, else none, and the work is unverified.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Config } from "../config";
+
+/**
+ * The project's instruction files, in the order OpenCode reads them: 2.5.1 loads `CLAUDE.md` beside
+ * `AGENTS.md` unless its config turns that off, so a project with only `CLAUDE.md` names its check
+ * there.
+ */
+const INSTRUCTIONS = ["AGENTS.md", "CLAUDE.md"] as const;
 
 /** A heading with one of these names, in any case and at any level, holds the check. */
 const HEADINGS: ReadonlySet<string> = new Set(["validation", "checks", "check", "testing"]);
@@ -12,21 +19,19 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const INLINE_CODE = /`([^`]+)`/;
 
 /**
- * Read at each call, so an edit to `AGENTS.md` counts from the next run. A file that is missing or
- * cannot be read gives no check.
+ * The first instruction file that gives a check wins. Read at each call, so an edit to one counts
+ * from the next run. A file that is missing or cannot be read gives no check.
  */
 export async function resolveCheck(
   root: string,
   config: Pick<Config, "check">
 ): Promise<string | undefined> {
   if (config.check !== undefined) return config.check;
-  let text: string;
-  try {
-    text = await readFile(join(root, "AGENTS.md"), "utf8");
-  } catch {
-    return undefined;
+  for (const file of INSTRUCTIONS) {
+    const check = checkIn(await readFile(join(root, file), "utf8").catch(() => ""));
+    if (check !== undefined) return check;
   }
-  return checkIn(text);
+  return undefined;
 }
 
 type Block =
