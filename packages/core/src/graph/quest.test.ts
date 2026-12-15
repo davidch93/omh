@@ -33,6 +33,9 @@ const FULL = questState({
   depth: "deep",
   node: "verify",
   readyTree: "t2",
+  lastJoin: { tree: "t2", check: "pass", critic: "skipped", toolCalls: 38 },
+  shells: 1,
+  reopened: 2,
   plan: {
     file: "/home/me/.opencode/plan/fix-login.md",
     inTree: false,
@@ -79,6 +82,7 @@ const FULL = questState({
     inputTokens: [41_000],
   },
   question: "escalation",
+  held: { ask: "Push it", tree: "t2", at: 901_000 },
   shippedTree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
 });
 
