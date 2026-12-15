@@ -116,7 +116,16 @@ export const EDGES: readonly Edge[] = [
     effects: [notice("diagnosis")],
     note: "one more fix",
   },
-  { from: "ready", on: "edited", to: "build", note: "edited" },
+  // The `green` notice continues the run, so with no cap a Conductor that works on after each one
+  // would loop without the user. Past it, the quest waits at `ready` for their next prompt.
+  {
+    from: "ready",
+    on: "edited",
+    to: "build",
+    when: (s, _, cfg) => s.reopened < cfg.fix.maxRounds,
+    bounded: "reopened",
+    note: "edited",
+  },
   { from: "ready", on: "shipped", to: "done", outcome: "shipped", note: "shipped" },
   {
     from: "ask",

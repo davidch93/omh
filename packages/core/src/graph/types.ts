@@ -97,10 +97,10 @@ interface EdgeOn<E extends EventName> {
   /** Skipped while its flag is off. */
   flag?: keyof Config["flags"];
   /**
-   * What stops a loop from a code node back to `build`: the counter it spends, or `user` on
-   * `interrupted`, which takes an interrupt each time (#13).
+   * What stops a loop through `verify` or `diagnose` back to `build`: the counter it spends, or
+   * `user` on `interrupted`, which takes an interrupt each time (#13).
    */
-  bounded?: "fix" | "steps" | "diagnose" | "user";
+  bounded?: "fix" | "steps" | "diagnose" | "reopened" | "user";
   /** Run when the edge is taken, before the target node's entry effects. */
   effects?: readonly Effect[];
   /** How the quest ends, on an edge into `done`. */

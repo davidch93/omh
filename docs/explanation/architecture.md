@@ -62,7 +62,7 @@ A review is due when the diff needs one, the plan is done (there is none, every 
 | `approved`    | a user prompt to the Conductor while the quest is at `plan` (#15). The plan file is read first (#29).                      |
 | `idle`        | the host, when the Conductor stops (#15)                                                                                   |
 | `joined`      | the `verify` or `diagnose` effect, when it finishes (#21, #22)                                                             |
-| `edited`      | a stop at `ready` on a tree changed since its green, with no prompt held there (#15)                                       |
+| `edited`      | a stop at `ready` after the Conductor's work changed the tree since its green, with no prompt held there (#15, #21)        |
 | `shipped`     | a push or PR command that exits 0, with the tree it pushed (#19)                                                           |
 | `answered`    | the user's answer to a question from OMH, or their next prompt while it waits for one (#15)                                |
 | `interrupted` | the user, by interrupting the run while OMH verifies or diagnoses at a stop, or a restart that finds the quest there (#15) |
@@ -91,7 +91,7 @@ Within one node and event, the first edge whose flag is on and whose edge guard 
 | `diagnose` | `interrupted` |                                                | `build`    | bound: the user |                                  |
 | `diagnose` | `joined`      | the diagnosis failed                           | `ask`      |                 | ask about the failure            |
 | `diagnose` | `joined`      |                                                | `build`    | bound: diagnose | notice `diagnosis`               |
-| `ready`    | `edited`      |                                                | `build`    |                 |                                  |
+| `ready`    | `edited`      | rounds left without the user                   | `build`    | bound: reopened |                                  |
 | `ready`    | `shipped`     |                                                | `done`     |                 |                                  |
 | `ask`      | `answered`    | the user chose to stop                         | `done`     |                 |                                  |
 | `ask`      | `answered`    |                                                | `build`    |                 |                                  |
@@ -107,11 +107,16 @@ A stop on the tree of the last join changes nothing (#21). The `red` notice tell
 - **The plan is done** since a green that left steps. The Conductor's ticks are in the plan file, outside the work tree, so the last tick changes no tree, and that tree still needs its review and `ready`.
 - **The check has passed** since it failed. The fix was outside the tree, such as an install or a service started, or a flaky test passed. The receipt is the verdict (invariant 4), so the quest goes green. The Critic's blocking defects stand until the tree changes.
 
+**A green must not loop.** The `green` notice continues the Conductor's run, so each green brings another stop. If the tree moved by then, that stop would verify, post the next green and stop again, with no user in between. The tree does move on its own: a dev server the Conductor left running writes a log or a database that the project does not ignore. On a real model, one such file cost 19 check runs in 6 minutes before the run was stopped by hand. Two rules in the graph end it (#21):
+
+- **Only the Conductor's work is judged again after a green.** A stop with no tool call since the last join holds none, whatever the tree says. After a red the tree alone decides, since a fixer such as pre-commit fails and leaves its fix behind, and the ladder bounds that loop.
+- **`ready → build` has a cap**: at most `fix.maxRounds` times with no word from the user, for a Conductor that does run a tool after each green. Past it, the quest waits at `ready`, and the ship guard still checks whatever is pushed.
+
 More often the Conductor reports that the work is ready, and the user's next prompt says what to do with it. A prompt at `ready` is held, because only what follows tells whether it asks to ship the work ("push it") or for new work. A push ships the quest it came in, along `ready → done`. The Conductor's first edit, or a stop on a changed tree, closes the quest at `ready` and starts the next one from the held prompt, its time and its tree, so the new work is measured and reviewed as its own change. Deciding at the prompt would split each task the user ships by asking into two quests, and the ship guard would judge the push in a quest with no change and no review. A prompt at `done`, or one to the plan agent, starts the next quest at once (#15).
 
 OMH does a stop's work inside the stop. The idle hook holds the Conductor's run open while `verify` runs, and a status notice tells the user which tree OMH is verifying. The result's notice then continues the same run. If the user interrupts, OMH drops that work and posts nothing, and `interrupted` takes the quest back to `build`, so the next stop verifies the tree as it is then. A restart that finds the quest at `verify` or `diagnose` does the same, so no work runs detached from a stop and OMH never starts a run on its own (#6, #15).
 
-#13 checks the table in CI: every node is reachable, `done` is reachable from every node, `verify` and `diagnose` always leave, every edge from a code node back to `build` is bounded, by a counter or by the user's interrupt, and the human nodes never move on `idle`. All of it must also hold with each flag off, and with every flag off.
+#13 checks the table in CI: every node is reachable, `done` is reachable from every node, `verify` and `diagnose` always leave, every edge from a code node back to `build`, and `ready → build`, is bounded, by a counter or by the user's interrupt, and the human nodes never move on `idle`. All of it must also hold with each flag off, and with every flag off.
 
 ## 3. Components
 
