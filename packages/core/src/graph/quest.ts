@@ -124,6 +124,13 @@ export const QuestStateSchema = z.object({
   readyTree: Tree.optional(),
   /** The tree of the quest's latest push, which passed the ship guard. */
   shippedTree: Tree.optional(),
+  /** The tree of the last join `step` took an edge on, whatever its verdict. */
+  joinedTree: Tree.optional(),
+  /**
+   * That join was green with plan steps left. A tick changes no tree, so once the plan is done the
+   * same tree is verified again, for its review and `ready`.
+   */
+  stepsLeft: z.boolean().optional(),
   plan: PlanSchema.optional(),
   outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
   receipts: z.array(ReceiptSchema).max(QUEST_LIMITS.receipts),

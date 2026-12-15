@@ -51,6 +51,14 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
     miss: { state: at("build", { shippedTree: "t1", ...plan(false) }), event: idle() },
   },
   {
+    edge: "build idle → build: stops on a tree OMH already judged",
+    select: { state: at("build", { joinedTree: "t1" }), event: idle() },
+    miss: {
+      state: at("build", { joinedTree: "t1" }),
+      event: idle({ background: { reports: 1, shells: 0 } }),
+    },
+  },
+  {
     edge: "build idle → verify: stops, tree changed",
     select: { state: at("build"), event: idle() },
     miss: {
