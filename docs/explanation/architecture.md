@@ -206,7 +206,7 @@ These hold for every change. [`AGENTS.md`](../../AGENTS.md) lists them as instru
 
 4. **A receipt is an exit code reported by the host for the exact tree.** An agent's claim never counts.
 
-   Why: an agent can report a pass on a tree that has changed since, or on a piped run whose exit code belongs to `tail`. So a receipt needs the host's exit code, a run of the check alone, and the tree hashed after the run. A run piped into `tail` counts only when the adapter ran it with `pipefail` on and says so in the result: the pipe then reports the check's own failure, and `tail` reads all its input, so it cannot cut the check short. A pipe into anything else, such as `head` or `grep`, never counts. The ship guard checks the tree of the commit being pushed, `HEAD^{tree}` (#16, #19).
+   Why: an agent can report a pass on a tree that has changed since, or on a piped run whose exit code belongs to `tail`. So a receipt needs the host's exit code, a run of the check alone, and the tree it speaks for: a pass names the tree the run left, so a check that fixes files vouches for the fixed tree, and a failure names the tree it started on, since what failed may be the fix the check made. One rule holds for the Conductor's runs and OMH's own. A run piped into `tail` counts only when the adapter ran it with `pipefail` on and says so in the result: the pipe then reports the check's own failure, and `tail` reads all its input, so it cannot cut the check short. A pipe into anything else, such as `head` or `grep`, never counts. The ship guard checks the tree of the commit being pushed, `HEAD^{tree}` (#16, #19).
 
 5. **Every loop has a cap and an exit. Every optional edge has a flag, and the graph stays well-formed with any flag off.**
 

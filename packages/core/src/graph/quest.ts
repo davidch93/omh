@@ -40,8 +40,9 @@ export const ReceiptSchema = z.object({
   /** `null` when OMH's own run timed out or a signal ended it, which fails like a non-zero exit. */
   exit: z.number().int().nullable(),
   /**
-   * Hashed after the run, so a check that fixes files records the fixed tree. OMH's own run that
-   * fails names the tree it started on instead, since the failure may be the fix it made.
+   * The tree the exit code speaks for: a pass names the tree the run left, so a check that fixes
+   * files vouches for the fixed tree, and a failure names the tree it started on, since what failed
+   * may be the fix the check made. One rule for the Conductor's runs and OMH's.
    */
   tree: Tree,
   tail: z.string().max(QUEST_LIMITS.tailChars),
