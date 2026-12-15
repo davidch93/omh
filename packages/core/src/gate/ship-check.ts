@@ -17,7 +17,7 @@ export interface Push extends Omit<Ship, "intoTail"> {
   workTree: string | undefined;
   /** What the commit lacks of the work tree. `undefined` when they match, or git could not compare them. */
   leftOut: LeftOut | undefined;
-  /** The guard has already refused this commit over the files it leaves out. */
+  /** In this quest, the guard has already refused this commit over the files it leaves out. */
   told: boolean;
   /** The only work tree whose check runs give receipts. */
   root: string;

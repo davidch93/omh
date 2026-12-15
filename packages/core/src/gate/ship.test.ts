@@ -304,6 +304,22 @@ describe("a push beside files that were uncommitted before the quest", () => {
     expect(await rules(omh)).toEqual(["uncommitted", "red"]);
   });
 
+  test("is refused over the next quest's files too, on a commit this one was refused for", async () => {
+    await using omh = await questing(yes);
+    await work(omh, ["b.ts", "c.ts"], ["b.ts"]);
+    await ran(omh, shell(omh, "git push"));
+
+    await omh.driver.emitUserPrompt(userPrompt("Plan the next change", { agent: AGENT.plan }));
+    await writeFile(join(omh.repo.path, "d.ts"), "export {};\n");
+    await ran(omh, shell(omh, CHECK));
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining("leaves out d.ts."),
+    });
+    expect((await shipRows(omh)).map((row) => row.quest)).toEqual([1, 2]);
+    expect(asked(omh)).toEqual([]);
+  });
+
   test("asks with no paths when git has lost the tree the quest started on", async () => {
     await using omh = await questing(yes, { "notes.md": "mine\n" });
     await work(omh, ["b.ts"]);
