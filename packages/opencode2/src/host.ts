@@ -15,6 +15,7 @@ import { createIdleHook } from "./hooks/idle";
 import { createPromptHook } from "./hooks/prompt";
 import { createToolHooks, hasPipefail } from "./hooks/tools";
 import { createUsageHook } from "./hooks/usage";
+import { createNotices } from "./notices";
 import { createQueries } from "./queries";
 import { createValidator } from "./safety";
 import { createSessions } from "./sessions";
@@ -42,6 +43,7 @@ export function createOpenCodeHost(ctx: Plugin.Context, { log, shell }: HostOpti
     pipefail: hasPipefail(shell),
   });
   const idle = createIdleHook(ctx, deps);
+  const notices = createNotices(ctx, listen);
   const context = createContextHooks(ctx, {
     ...deps,
     submitFor: (session) => live.get(session)?.submit,
@@ -55,21 +57,14 @@ export function createOpenCodeHost(ctx: Plugin.Context, { log, shell }: HostOpti
     onUserPrompt: prompts.onUserPrompt,
     onToolBefore: tools.onToolBefore,
     onToolAfter: tools.onToolAfter,
-    onIdle: idle.onIdle,
+    onIdle: (fn) => both(notices.hold, () => idle.onIdle(fn)),
     onContext: context.onContext,
     onCompaction: context.onCompaction,
     onUsage: usage.onUsage,
     registerCommand: createCommands(ctx, sessions, log),
     registerAgent: (agent) => withToolBefore(() => agents.register(agent)),
     transformAgent: (id, fn) => withToolBefore(() => agents.transform(id, fn)),
-    postNotice: async (session, notice) => {
-      await ctx.session.synthetic({
-        sessionID: session.id,
-        text: notice.text,
-        description: notice.label,
-        metadata: { source: "omh" },
-      });
-    },
+    postNotice: notices.postNotice,
     setPinned: (session, key, text) => putEntry(ctx.session, session.id, key, text),
     clearPinned: (session, key) => removeEntry(ctx.session, session.id, key),
     ask: createAsk(ctx.session.form, listen),

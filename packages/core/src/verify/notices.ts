@@ -5,31 +5,38 @@ import type { Config } from "../config";
 import { checkAlone } from "../gate/commands";
 import { receiptOn } from "../gate/receipts";
 import { reviewDue } from "../graph/guards";
-import type { QuestState, Receipt, Review } from "../graph/quest";
-import type { Event, Join, StopFacts } from "../graph/types";
+import { passing, type QuestState, type Receipt, type Review } from "../graph/quest";
+import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
 import type { RunnerParts } from "../runtime/runner";
-import { cut, oneLine, short } from "../text";
+import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, oneLine, short } from "../text";
 
-const COMMAND_CHARS = 60;
 const REASON_CHARS = 300;
 const STEP_CHARS = 200;
-const RED_TAIL_LINES = 40;
 const ASKED_TAIL_LINES = 20;
 const DEFECTS_SHOWN = 5;
 
+type Render<N = Notice> = (state: QuestState, event: Event) => N;
+
 /** Every notice but `diagnosis`, which #22 builds beside its effect. */
-export function createNotices(config: Config): Omit<RunnerParts["notices"], "diagnosis"> {
+interface Notices extends Record<Exclude<NoticeTemplate, "verifying" | "diagnosis">, Render> {
+  /** `undefined` when there is no wait to explain. */
+  verifying: Render<Notice | undefined>;
+}
+
+export function createNotices(config: Config): Notices {
   const { maxRounds } = config.fix;
   return {
-    // Read with the result or, after an interrupt, with the user's next prompt, so the text says
-    // only what OMH started.
+    // Posted during a stop, it continues the run, so it comes only when there is a wait to explain:
+    // a check to run, or a review. Read with the result or, after an interrupt, with the user's
+    // next prompt, so the text says only what OMH started.
     verifying: (state, event) => {
       const stop = stopIn(event);
-      const critic = reviewDue(state, stop, config) ? " with the Critic" : "";
+      const review = reviewDue(state, stop, config);
+      if (!review && passing(state, stop.tree) !== undefined) return undefined;
       const tree = short(stop.tree);
       return {
-        label: `OMH ▸ verifying ${tree}${critic}`,
+        label: `OMH ▸ verifying ${tree}${review ? " with the Critic" : ""}`,
         text: `OMH started verifying tree ${tree}.`,
       };
     },
@@ -39,10 +46,17 @@ export function createNotices(config: Config): Omit<RunnerParts["notices"], "dia
       const join = joinIn(event);
       const mark = join.check === "pass" ? "✓" : "!";
       const [check, ...critic] = verdicts(state, join);
+      const label = `OMH ${mark} ${dotted(check, ...critic)}`;
+      const result = `OMH ${mark} ${check}${ranBy(state, join)}`;
+      // The Conductor saw its own run pass, and has told the user. The text comes with their next
+      // prompt, so it gives the result and asks for nothing.
+      if (passOf(state, join)?.by === "agent" && join.critic === "skipped") {
+        return { label, text: result, quiet: true };
+      }
       return {
-        label: `OMH ${mark} ${dotted(check, ...critic)}`,
+        label,
         text: dotted(
-          `OMH ${mark} ${check}${ranBy(state, join)}`,
+          result,
           ...critic,
           ...(join.check === "unverified" ? [NO_CHECK] : []),
           "Push or open a PR if the user asked for one; otherwise tell them it's ready."
@@ -54,7 +68,7 @@ export function createNotices(config: Config): Omit<RunnerParts["notices"], "dia
       const round = `OMH ✗ round ${state.attempts.fix} of ${maxRounds}`;
       const head = dotted(round, ...verdicts(state, join));
       const evidence = [
-        ...(join.check === "fail" ? [tailOf(receiptOn(state, join.tree), RED_TAIL_LINES)] : []),
+        ...(join.check === "fail" ? [tailOf(receiptOn(state, join.tree), FAILURE_LINES)] : []),
         ...(join.critic === "fix" ? blockingOf(state) : []),
       ];
       const close = "Fix these, or tell the user why not.";
@@ -163,14 +177,18 @@ function outcomeOf({ by, command, exit, tree }: Receipt): string {
   return `${name} ${verb} on ${short(tree)}`;
 }
 
+/** The pass a green rests on. None when its tree could not be hashed afterwards. */
+const passOf = (state: QuestState, join: Join): Receipt | undefined =>
+  join.check === "pass" ? receiptOn(state, join.tree) : undefined;
+
 function ranBy(state: QuestState, join: Join): string {
-  const receipt = join.check === "pass" ? receiptOn(state, join.tree) : undefined;
+  const receipt = passOf(state, join);
   if (receipt === undefined) return "";
   return receipt.by === "agent" ? " (your run, witnessed)" : ` (ran once, ${duration(receipt.ms)})`;
 }
 
 const tailOf = (receipt: Receipt | undefined, lines: number): string =>
-  receipt?.tail.trimEnd().split("\n").slice(-lines).join("\n") || "(no output)";
+  lastLines(receipt?.tail ?? "", lines) || "(no output)";
 
 /** The latest review's blocking defects as one block, or none. */
 function blockingOf(state: QuestState): string[] {

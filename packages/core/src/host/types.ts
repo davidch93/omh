@@ -213,6 +213,8 @@ export type Answer = z.infer<typeof AnswerSchema>;
 export const NoticeSchema = z.object({
   label: z.string().regex(/^[^\r\n]+$/),
   text: z.string().min(1),
+  /** Nothing for the agent to act on, so the run ends instead of continuing (`postNotice`). */
+  quiet: z.boolean().optional(),
 });
 export type Notice = z.infer<typeof NoticeSchema>;
 
