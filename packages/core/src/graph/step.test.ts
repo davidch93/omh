@@ -160,9 +160,9 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: "Keep fixing buys a round even on the failure the user saw, and a repeat cuts the rest short",
-    start: questState({ node: "ask", question: "escalation", attempts: SPENT }),
+    start: questState({ node: "ask", question: "escalation", attempts: SPENT, reopened: 3 }),
     moves: [
-      { ...keepFixing, state: { attempts: { fix: 0, diagnosed: true } } },
+      { ...keepFixing, state: { attempts: { fix: 0, diagnosed: true }, reopened: 0 } },
       stopTo("verify"),
       { ...red("build", "f5"), state: { attempts: { fix: 1, lastFailure: "f5" } } },
       fixed("t2"),

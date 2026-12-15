@@ -313,13 +313,14 @@ const effectOf = (omh: Started, signal = new AbortController().signal) => ({
 });
 
 describe("ensureReceipt", () => {
-  test("returns the tree's passing receipt, else its failing one, without running", async () => {
+  test("returns the tree's passing receipt, even before a later failure, else its latest failing one, without running", async () => {
     await using omh = await questing();
     const base = { command: CHECK, tail: "", ms: 1, at: 0, by: "agent" as const };
     const state = questState({
       receipts: [
         { ...base, exit: 1, tree: "t1" },
         { ...base, exit: 0, tree: "t1" },
+        { ...base, exit: 1, tree: "t1" },
         { ...base, exit: 2, tree: "t2" },
         { ...base, exit: 1, tree: "t2", callId: "latest" },
       ],
