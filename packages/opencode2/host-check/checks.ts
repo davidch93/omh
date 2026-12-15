@@ -60,6 +60,33 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "onToolBefore, postNotice: a shell call held past its own timeout still runs and reports its exit code, and a notice posted meanwhile adds no request (#60)",
+    run: async (env) => {
+      const timeout = 500;
+      const { session, since } = await prompt(env, "check:held", [
+        shell(`echo ${PROBE.holdMarker}; exit 3`, { timeout }),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      await inactive(env, session);
+      const before = only(env, "toolBefore", session, since, (r) => callOf(r).kind === "shell");
+      const after = only(env, "toolAfter", session, since, (r) => callOf(r).kind === "shell");
+      const held = after.t - before.t;
+      expect(
+        held > timeout,
+        `the call was held for ${held} ms, not past its ${timeout} ms timeout`
+      );
+      const result = after.result as { exitCode: unknown };
+      expect(result.exitCode === 3, `the held call's exit code is ${result.exitCode}, not 3`);
+      const requests = withTools(env, "check:held");
+      expect(requests.length === 2, `the run took ${requests.length} requests, not 2`);
+      expect(
+        requests[1]?.raw.includes(PROBE.heldNotice) === true,
+        "the notice did not come with the call's result"
+      );
+    },
+  },
+  {
     name: "onToolBefore, onToolAfter: pipefail makes a pipe report its first failure under $SHELL, unseen by the model (#16)",
     run: async (env) => {
       // The first line names the shell the host ran, so the check sees it is the one the adapter read.
@@ -134,6 +161,34 @@ export const CHECKS: readonly Check[] = [
         rows(env, "prompt", session, since).length === 1,
         "the notice arrived as a user prompt"
       );
+    },
+  },
+  {
+    name: "onIdle, postNotice: a quiet notice posted at a stop adds no request, and the agent reads it with the next prompt (#60)",
+    run: async (env) => {
+      const { session, since } = await prompt(env, "check:quiet-notice", [
+        { text: "first stop" },
+        { text: "second stop" },
+      ]);
+      await stopOf(env, session, since);
+      await until(async () => {
+        const inbox = await env.client.session.inbox.list({ sessionID: session });
+        return JSON.stringify(inbox).includes(PROBE.quietNotice);
+      }, "the quiet notice never reached the session's inbox");
+      await inactive(env, session);
+      const requests = () => withTools(env, "check:quiet-notice");
+      expect(requests().length === 1, `the first run took ${requests().length} requests, not 1`);
+
+      const second = Date.now();
+      await env.client.session.prompt({ sessionID: session, text: "probe-next-prompt" });
+      await stopOf(env, session, second);
+      await inactive(env, session);
+      const [, next, ...more] = requests();
+      expect(more.length === 0, `the next prompt took ${more.length + 1} requests, not 1`);
+      const raw = next?.raw ?? "";
+      const notice = raw.indexOf(PROBE.quietNotice);
+      expect(notice >= 0, "the next request did not carry the notice");
+      expect(notice < raw.indexOf("probe-next-prompt"), "the notice came after the prompt");
     },
   },
   {
@@ -587,13 +642,20 @@ async function openForm(env: Env, session: string, since: number): Promise<strin
 }
 
 /** Waits until the host reports no run for the session. */
-async function inactive(env: Env, session: string, timeoutMs = 20_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+const inactive = (env: Env, session: string) =>
+  until(
+    async () => !(session in (await env.client.session.active())),
+    "the session's run did not end"
+  );
+
+/** Asks the host until `met`, or throws `failure`. */
+async function until(met: () => Promise<boolean>, failure: string): Promise<void> {
+  const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
-    if (!(session in (await env.client.session.active()))) return;
+    if (await met()) return;
     await Bun.sleep(100);
   }
-  throw new Error("the session's run did not end");
+  throw new Error(failure);
 }
 
 /**
@@ -623,9 +685,12 @@ function only(
 
 const callOf = (row: Row) => row.call as { id: string; kind: string } & Record<string, unknown>;
 
-/** The first request carrying `marker` that offered tools: a title request offers none. */
+/** The requests carrying `marker` that offered tools, as a run's do: a title request offers none. */
+const withTools = (env: Env, marker: string) =>
+  env.model.requests(marker).filter((r) => r.tools.length > 0);
+
 function firstWithTools(env: Env, marker: string): Request {
-  const found = env.model.requests(marker).find((r) => r.tools.length > 0);
+  const [found] = withTools(env, marker);
   if (!found) throw new Error(`no model request carried ${marker} with tools`);
   return found;
 }
