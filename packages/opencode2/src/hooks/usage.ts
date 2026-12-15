@@ -3,6 +3,7 @@
 import { type HostPort, UsageUpdateSchema } from "@omh/core";
 import type { EventOf } from "../events";
 import { withHostSafety } from "../safety";
+import { spentOf } from "../vocabulary";
 import { createHandlers, type HookDeps } from "./handlers";
 
 export function createUsageHook({
@@ -17,10 +18,7 @@ export function createUsageHook({
     log("usage", { session: sessionID, tokens, cost });
     const usage = validate("usage", UsageUpdateSchema, {
       session: await sessions.ref(sessionID),
-      input: tokens.input + tokens.cache.write,
-      cacheRead: tokens.cache.read,
-      output: tokens.output + tokens.reasoning,
-      usd: cost,
+      ...spentOf({ tokens, cost }),
     });
     if (usage) await handlers.each((fn) => fn(usage));
   };

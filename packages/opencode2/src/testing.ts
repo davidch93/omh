@@ -4,11 +4,12 @@ import type { HostPort } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { createOpenCodeHost } from "./host";
 import type { Rule } from "./rules";
+import type { Usage } from "./vocabulary";
 
 // biome-ignore lint/suspicious/noExplicitAny: a hook's payload is the host's to type, per hook.
 type Callback = (payload: any) => unknown;
 
-export interface StubSession {
+export interface StubSession extends Usage {
   id: string;
   parentID?: string;
   agent?: string;
@@ -196,10 +197,13 @@ export function createStub(init: StubInit = {}): Stub {
         record("session.get", { sessionID });
         return session(sessionID);
       },
-      create: async (input: Omit<StubSession, "id" | "location"> & StubSession["location"]) => {
+      create: async (input: Partial<StubSession> & StubSession["location"]) => {
         record("session.create", input);
         const id = `ses_helper${++ids}`;
-        sessions.set(id, { location: { directory }, ...structuredClone(input), id });
+        sessions.set(
+          id,
+          stubSession(id, { location: { directory }, ...structuredClone(input), id })
+        );
         return session(id);
       },
       prompt: async (input: { sessionID: string; text: string }) => {
@@ -326,9 +330,10 @@ export function hostAgent(id: string, overrides: Partial<StubAgent> = {}): StubA
   return { id, name: id, mode: "primary", hidden: false, permissions: [], ...overrides };
 }
 
-/** A session in `directory`, by default the stub's. */
+/** A session in `/repo` that has spent nothing, unless `overrides` say. */
 export function stubSession(id: string, overrides: Partial<StubSession> = {}): StubSession {
-  return { id, location: { directory: "/repo" }, ...overrides };
+  const tokens = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } };
+  return { id, location: { directory: "/repo" }, cost: 0, tokens, ...overrides };
 }
 
 export interface LogLine {

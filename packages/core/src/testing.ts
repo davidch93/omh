@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Config, parseConfig } from "./config";
-import { firstQuest, type QuestState } from "./graph/quest";
+import { firstQuest, NOTHING_SPENT, type QuestState } from "./graph/quest";
 import type { Join, StopFacts } from "./graph/types";
 import {
   createFakeHost,
@@ -34,7 +34,8 @@ export { createFakeHost } from "./host/fake";
 
 /** Session `s1`'s first quest, started at `build` on tree `t0`, with `overrides` on top. */
 export function questState(overrides: Partial<QuestState> = {}): QuestState {
-  const start = { ask: "Fix the failing test", tree: "t0", node: "build", at: 0 } as const;
+  const ask = "Fix the failing test";
+  const start = { ask, tree: "t0", node: "build", at: 0, spent: NOTHING_SPENT } as const;
   return { ...firstQuest("s1", start), ...overrides };
 }
 
@@ -186,7 +187,8 @@ export async function startOnFake(options: StartOptions = {}): Promise<Started> 
 /** A prompt to the Conductor in primary session `s1`, with a new id, so it is no repeat. */
 export function userPrompt(text: string, overrides: Partial<UserPrompt> = {}): UserPrompt {
   const id = randomUUID();
-  return { id, session: { id: "s1" }, text, agent: AGENT.conductor, ...overrides };
+  const session = { id: "s1" };
+  return { id, session, text, agent: AGENT.conductor, spent: NOTHING_SPENT, ...overrides };
 }
 
 /** The Conductor's shell call in `s1`, with a new id, at the repo's top level as the host names it. */

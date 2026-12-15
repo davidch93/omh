@@ -16,7 +16,8 @@ export function createPromptHook(
       if (handlers.size === 0) return;
       const facts = await sessions.facts(p.sessionID);
       const agent = await sessions.agentOf(facts);
-      const input = { id: p.messageID, session: facts.ref, text: p.prompt.text, agent };
+      const { ref: session, spent } = facts;
+      const input = { id: p.messageID, session, text: p.prompt.text, agent, spent };
       const prompt = validate("prompt", UserPromptSchema, input);
       if (prompt) await handlers.each((fn) => fn(prompt));
     });
