@@ -9,6 +9,7 @@ import type { QuestState, Receipt, Review } from "../graph/quest";
 import type { Event, Join, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
 import type { RunnerParts } from "../runtime/runner";
+import { cut, oneLine, short } from "../text";
 
 const COMMAND_CHARS = 60;
 const REASON_CHARS = 300;
@@ -182,14 +183,7 @@ function blockingOf(state: QuestState): string[] {
 }
 
 const dotted = (...all: string[]) => all.join(" · ");
-const short = (tree: string) => tree.slice(0, 7);
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
-const oneLine = (text: string) => text.trim().replace(/\s+/g, " ");
-
-function cut(text: string, max: number): string {
-  const chars = [...oneLine(text)];
-  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
-}
 
 /** `52s` or `1m52s`. */
 function duration(ms: number): string {
