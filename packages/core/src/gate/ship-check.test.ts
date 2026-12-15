@@ -101,10 +101,6 @@ describe("shipCheck", () => {
           "rule": "uncommitted",
         }
       `);
-      expect(judge([receipt(HEAD, 1), ...passed], leaves(["src/b.ts"], []))).toMatchObject({
-        kind: "refuse",
-        rule: "uncommitted",
-      });
     });
 
     test("asks when it leaves out only what was there before the quest", () => {
@@ -155,13 +151,6 @@ describe("shipCheck", () => {
       expect(refused.kind === "refuse" && refused.reason).toContain(`leaves out ${listed}. Commit`);
       expect(asks.kind === "ask" && asks.question).toContain(`before this quest: ${listed}. Push`);
     });
-
-    test("asks about the commit's own failed run first, which a question about files would hide", () => {
-      const failed = receipt(HEAD, 1, "2 fail");
-      const red = judge([failed]);
-      expect(judge([failed, ...passed], leaves([], ["config.json"]))).toEqual(red);
-      expect(judge([failed, ...passed], { workTree: WORK, leftOut: undefined })).toEqual(red);
-    });
   });
 
   describe("with a failed run on the working tree only", () => {
@@ -204,13 +193,17 @@ describe("shipCheck", () => {
     expect(judge([], { workTree: WORK, leftOut: { ...leftOut, quest: [] } })).toEqual(judge([]));
   });
 
-  test("a commit that failed on its own is asked about, unless the work tree passed", () => {
+  test("a commit that failed on its own is asked about, unless what it leaves out fixed it", () => {
     const leftOut = { quest: ["fix.ts"], earlier: [] };
+    const earlier = { quest: [], earlier: ["config.json"] };
     const failed = receipt(HEAD, 1, "2 fail");
     const red = judge([failed]);
     expect(judge([failed], { workTree: WORK, leftOut })).toEqual(red);
     expect(judge([failed, receipt(WORK, 1)], { workTree: WORK, leftOut })).toEqual(red);
-    expect(judge([failed, receipt(WORK, 0)], { workTree: WORK, leftOut })).toMatchObject({
+    const passed = [failed, receipt(WORK, 0)];
+    expect(judge(passed, { workTree: WORK, leftOut: earlier })).toEqual(red);
+    expect(judge(passed, { workTree: WORK, leftOut: undefined })).toEqual(red);
+    expect(judge(passed, { workTree: WORK, leftOut })).toMatchObject({
       kind: "refuse",
       rule: "uncommitted",
     });
