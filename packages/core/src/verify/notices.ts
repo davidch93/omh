@@ -1,0 +1,199 @@
+// What OMH says around `verify`: a notice per edge, one for a tree it cannot hash, and the
+// escalation question. Pure: each renders from the state after the move and the event that took the
+// edge. The user sees only a notice's label, and the Conductor only its text (#6).
+import type { Config } from "../config";
+import { checkAlone } from "../gate/commands";
+import { receiptOn } from "../gate/receipts";
+import { reviewDue } from "../graph/guards";
+import type { QuestState, Receipt, Review } from "../graph/quest";
+import type { Event, Join, StopFacts } from "../graph/types";
+import type { Notice } from "../host/types";
+import type { RunnerParts } from "../runtime/runner";
+
+const COMMAND_CHARS = 60;
+const REASON_CHARS = 300;
+const STEP_CHARS = 200;
+const RED_TAIL_LINES = 40;
+const ASKED_TAIL_LINES = 20;
+const DEFECTS_SHOWN = 5;
+
+/** Every notice but `diagnosis`, which #22 builds beside its effect. */
+export function createNotices(config: Config): Omit<RunnerParts["notices"], "diagnosis"> {
+  const { maxRounds } = config.fix;
+  return {
+    // Read with the result or, after an interrupt, with the user's next prompt, so the text says
+    // only what OMH started.
+    verifying: (state, event) => {
+      const stop = stopIn(event);
+      const critic = reviewDue(state, stop, config) ? " with the Critic" : "";
+      const tree = short(stop.tree);
+      return {
+        label: `OMH ▸ verifying ${tree}${critic}`,
+        text: `OMH started verifying tree ${tree}.`,
+      };
+    },
+    // The Conductor reads a notice as the user's message, so no text tells it to push: that
+    // publishes the work, and only the user's request should start it.
+    green: (state, event) => {
+      const join = joinIn(event);
+      const mark = join.check === "pass" ? "✓" : "!";
+      const [check, ...critic] = verdicts(state, join);
+      return {
+        label: `OMH ${mark} ${dotted(check, ...critic)}`,
+        text: dotted(
+          `OMH ${mark} ${check}${ranBy(state, join)}`,
+          ...critic,
+          ...(join.check === "unverified" ? [NO_CHECK] : []),
+          "Push or open a PR if the user asked for one; otherwise tell them it's ready."
+        ),
+      };
+    },
+    red: (state, event) => {
+      const join = joinIn(event);
+      const round = `OMH ✗ round ${state.attempts.fix} of ${maxRounds}`;
+      const head = dotted(round, ...verdicts(state, join));
+      const evidence = [
+        ...(join.check === "fail" ? [tailOf(receiptOn(state, join.tree), RED_TAIL_LINES)] : []),
+        ...(join.critic === "fix" ? blockingOf(state) : []),
+      ];
+      const close = "Fix these, or tell the user why not.";
+      return { label: head, text: [head, ...evidence, close].join("\n\n") };
+    },
+    step: (state) => {
+      const steps = state.plan?.steps ?? [];
+      const at = steps.findIndex((step) => !step.done);
+      const next = `next: ${cut(steps[at]?.text ?? "", STEP_CHARS)}`;
+      if (at < 1) {
+        const none = "no step of the plan is ticked yet";
+        return { label: `OMH ✓ checked, but ${none}`, text: dotted("Checked ✓", none, next) };
+      }
+      return {
+        label: `OMH ✓ step ${at} of ${steps.length} checked`,
+        text: dotted(`Step ${at} checked ✓`, next),
+      };
+    },
+    diagnosing: (state) => {
+      const spent = state.attempts.fix >= maxRounds;
+      const why = spent ? "Fix rounds spent" : "The same failure came back";
+      const said = `${why}: the Critic is diagnosing`;
+      return { label: `OMH ▸ ${said}`, text: `${said}.` };
+    },
+  };
+}
+
+/** For a stop whose tree git cannot hash. `reason` is git's, in the user's locale. */
+export const unhashable = (reason: string): Notice => ({
+  label: "OMH ! no tree hash: this stop is unverified",
+  text:
+    "OMH could not hash the work tree, so it verified nothing at this stop: " +
+    `${cut(reason, REASON_CHARS)}. Tell the user if you cannot fix it.`,
+});
+
+/** Asked once the ladder is spent. It renders from the state alone, where the last join's tree is. */
+export function createEscalation(config: Config): RunnerParts["questions"]["escalation"] {
+  const { maxRounds } = config.fix;
+  return (state) => {
+    const { fix, diagnosed } = state.attempts;
+    const receipt = state.joinedTree && receiptOn(state, state.joinedTree);
+    const evidence =
+      receipt && receipt.exit !== 0
+        ? [`${outcomeOf(receipt)}:`, tailOf(receipt, ASKED_TAIL_LINES)]
+        : blockingOf(state);
+    return {
+      text: [
+        `Still red after ${plural(fix, "fix round")}, ${diagnosed ? "and the one diagnosis is spent" : "with no diagnosis"}.`,
+        ...evidence,
+        `Keep fixing allows up to ${plural(maxRounds, "more round")}, fewer if a failure repeats, ` +
+          `and no ${diagnosed ? "second " : ""}diagnosis.`,
+      ].join("\n\n"),
+      options: [
+        { id: "continue", label: "Keep fixing" },
+        { id: "stop", label: "Stop here" },
+      ],
+    };
+  };
+}
+
+/** The stop that entered `verify`. Only a stop does, so any other event is a bug. */
+export function stopIn(event: Event): StopFacts {
+  if (event.on !== "idle") throw new Error(`verify was entered on ${event.on}, not by a stop`);
+  return event.stop;
+}
+
+function joinIn(event: Event): Join {
+  if (event.on !== "joined") throw new Error(`a join's notice was rendered on ${event.on}`);
+  return event.join;
+}
+
+/** A line per blocking defect, as `path:line why`. */
+export const blockingLines = (review: Review): string[] =>
+  review.defects
+    .filter((defect) => defect.severity === "blocking")
+    .map(({ path, line, why }) => `${path}:${line} ${oneLine(why)}`);
+
+const NO_CHECK =
+  "Tell the user no check ran. To add one, they set OMH's `check` option, or name the command in " +
+  "a Checks section of AGENTS.md";
+
+/** The check's result, then the Critic's when it ran. */
+function verdicts(state: QuestState, join: Join): [check: string, ...critic: string[]] {
+  const check = checkResult(state, join);
+  if (join.critic === "skipped") return [check];
+  if (join.critic === "error") return [check, "Critic: no verdict"];
+  const defects = state.reviews.at(-1)?.defects ?? [];
+  const blocking = defects.filter((defect) => defect.severity === "blocking").length;
+  if (join.critic === "fix") return [check, `Critic: fix, ${blocking} blocking`];
+  const minor = defects.length - blocking;
+  return [check, minor > 0 ? `Critic: ship, ${minor} minor (kept for the PR)` : "Critic: ship"];
+}
+
+/** Names the command the result rests on, so a check that OMH read wrong shows at the first stop. */
+function checkResult(state: QuestState, join: Join): string {
+  if (join.check === "unverified") return `no check found, so ${short(join.tree)} is unverified`;
+  const receipt = receiptOn(state, join.tree);
+  // A pass whose tree could not be hashed afterwards is recorded for none.
+  return receipt ? outcomeOf(receipt) : `the check passed on ${short(join.tree)}`;
+}
+
+function outcomeOf({ by, command, exit, tree }: Receipt): string {
+  const name = cut(by === "agent" ? checkAlone(command) : command, COMMAND_CHARS);
+  // `null` is a run that timed out or that a signal ended.
+  const verb = exit === null ? "did not finish" : exit === 0 ? "passed" : "failed";
+  return `${name} ${verb} on ${short(tree)}`;
+}
+
+function ranBy(state: QuestState, join: Join): string {
+  const receipt = join.check === "pass" ? receiptOn(state, join.tree) : undefined;
+  if (receipt === undefined) return "";
+  return receipt.by === "agent" ? " (your run, witnessed)" : ` (ran once, ${duration(receipt.ms)})`;
+}
+
+const tailOf = (receipt: Receipt | undefined, lines: number): string =>
+  receipt?.tail.trimEnd().split("\n").slice(-lines).join("\n") || "(no output)";
+
+/** The latest review's blocking defects as one block, or none. */
+function blockingOf(state: QuestState): string[] {
+  const review = state.reviews.at(-1);
+  const lines = review ? blockingLines(review) : [];
+  if (lines.length === 0) return [];
+  const shown = lines.slice(0, DEFECTS_SHOWN).map((line) => `- ${line}`);
+  const more = lines.length - shown.length;
+  return [["Blocking:", ...shown, ...(more > 0 ? [`+${more} more`] : [])].join("\n")];
+}
+
+const dotted = (...all: string[]) => all.join(" · ");
+const short = (tree: string) => tree.slice(0, 7);
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+const oneLine = (text: string) => text.trim().replace(/\s+/g, " ");
+
+function cut(text: string, max: number): string {
+  const chars = [...oneLine(text)];
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
+}
+
+/** `52s` or `1m52s`. */
+function duration(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1_000));
+  const minutes = Math.floor(seconds / 60);
+  return minutes > 0 ? `${minutes}m${seconds % 60}s` : `${seconds}s`;
+}

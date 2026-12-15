@@ -97,10 +97,12 @@ export function matches(command: string, check: string, options: MatchOptions): 
     rest = rest.slice(cd[0].length);
   }
   const piped = TAIL.test(rest);
-  rest = rest.replace(TAIL, "").replace(REDIRECTS, "");
-  if (!isCheck(rest, check, options.checkMatch)) return false;
+  if (!isCheck(unpiped(rest), check, options.checkMatch)) return false;
   return piped ? "piped" : "plain";
 }
+
+/** The check in a line that `matches` counts, without the `cd`, redirects and pipe around it. */
+export const checkAlone = (command: string): string => unpiped(normalize(command).replace(CD, ""));
 
 /** One of `line`'s commands is the check, in whatever form. */
 export function runsCheck(line: string, check: string, options: MatchOptions): boolean {
@@ -114,6 +116,8 @@ function isCheck(command: string, check: string, checkMatch: string | undefined)
   if (checkMatch === undefined || UNSAFE.test(command)) return false;
   return new RegExp(`^(?:${checkMatch})$`).test(command);
 }
+
+const unpiped = (command: string) => command.replace(TAIL, "").replace(REDIRECTS, "");
 
 /** A newline ends a command, so it stays. */
 const normalize = (command: string) => command.trim().replace(/[ \t]+/g, " ");
