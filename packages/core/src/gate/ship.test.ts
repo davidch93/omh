@@ -181,9 +181,34 @@ describe("shipCheck", () => {
       `);
     });
 
-    test("refuses while a change of the quest's is left out, as with no run", () => {
+    test("refuses while a change of the quest's is left out, which another run would not settle", () => {
       const leftOut = { quest: ["b.ts"], earlier: ["notes.md"] };
-      expect(judge(failed, { workTree: WORK, leftOut })).toEqual(judge([]));
+      expect(judge(failed, { workTree: WORK, leftOut })).toMatchInlineSnapshot(`
+        {
+          "kind": "refuse",
+          "reason": "OMH: the commit you're pushing (tree \`1a2b3c4\`) has no passing check and leaves out b.ts. Commit what this change needs, delete only files you made, run \`bun run check\`, then push in a separate command.",
+          "rule": "uncommitted",
+        }
+      `);
+    });
+  });
+
+  test("with no run anywhere, refuses over a change of the quest's before asking for one", () => {
+    const leftOut = { quest: ["b.ts"], earlier: ["notes.md"] };
+    const refused = judge([], { workTree: WORK, leftOut });
+    expect(refused).toEqual(judge([receipt(WORK, 1)], { workTree: WORK, leftOut }));
+    expect(judge([], { workTree: WORK, leftOut: { ...leftOut, quest: [] } })).toEqual(judge([]));
+  });
+
+  test("a commit that failed on its own is asked about, unless the work tree passed", () => {
+    const leftOut = { quest: ["fix.ts"], earlier: [] };
+    const failed = receipt(HEAD, 1, "2 fail");
+    const red = judge([failed]);
+    expect(judge([failed], { workTree: WORK, leftOut })).toEqual(red);
+    expect(judge([failed, receipt(WORK, 1)], { workTree: WORK, leftOut })).toEqual(red);
+    expect(judge([failed, receipt(WORK, 0)], { workTree: WORK, leftOut })).toMatchObject({
+      kind: "refuse",
+      rule: "uncommitted",
     });
   });
 
@@ -489,6 +514,21 @@ describe("a push beside files that were uncommitted before the quest", () => {
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
     expect(asked(omh)).toHaveLength(1);
     expect(await shipRows(omh)).toMatchObject([{ verdict: "confirmed", rule: "red" }]);
+  });
+
+  test("is refused over the quest's own file when the check fails there, and then asks", async () => {
+    await using omh = await questing(yes, { "notes.md": "mine\n" });
+    const red = { exitCode: 1, output: "2 fail\n" };
+    await work(omh, ["b.ts", "c.ts"], ["b.ts"], red);
+
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining("has no passing check and leaves out c.ts. Commit what"),
+    });
+    await omh.repo.git("add", "c.ts");
+    await omh.repo.git("commit", "-qm", "the rest");
+    expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
+    expect(await rules(omh)).toEqual(["uncommitted", "red"]);
   });
 
   test("asks with no paths when git has lost the tree the quest started on", async () => {
