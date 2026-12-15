@@ -250,12 +250,13 @@ test("unhashable carries git's reason on one line, cut at 300 characters", () =>
 });
 
 describe("the escalation question", () => {
-  const asked = (overrides: Partial<QuestState>) => escalation(questState(overrides));
+  const red = { tree: TREE, check: "fail", critic: "skipped" } as const;
+  const asked = (overrides: Partial<QuestState>) =>
+    escalation(questState({ lastJoin: red, ...overrides }));
 
   test("after a diagnosis, says what is spent, how it fails and what Keep fixing buys", () => {
     const question = asked({
       attempts: { fix: 3, diagnosed: true },
-      joinedTree: TREE,
       receipts: [failed({ tail: "(fail) adds\n1 fail\n" })],
     });
     expect(question).toMatchInlineSnapshot(`
@@ -288,7 +289,6 @@ describe("the escalation question", () => {
   test("with no diagnosis, says so, and keeps the last 20 lines", () => {
     const { text } = asked({
       attempts: { fix: 1, diagnosed: false },
-      joinedTree: TREE,
       receipts: [failed({ tail: lines(30) })],
     });
     expect(text.split("\n").filter((line) => line.startsWith("line "))).toEqual(
@@ -308,7 +308,6 @@ describe("the escalation question", () => {
   test("when only the Critic is red, shows its blocking defects", () => {
     const { text } = asked({
       attempts: { fix: 3, diagnosed: true },
-      joinedTree: TREE,
       receipts: [receipt()],
       reviews: [review("fix", defects(2, "blocking"))],
     });

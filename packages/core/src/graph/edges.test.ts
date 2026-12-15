@@ -22,6 +22,7 @@ const shipped: Event = { on: "shipped", tree: "t1" };
 const red = joined({ check: "fail", failure: "f1" });
 const green = joined();
 const spent = { attempts: { fix: 3, diagnosed: false, lastFailure: "f0" } };
+const judged = { lastJoin: { tree: "t1", check: "fail", critic: "skipped" } } as const;
 const plan = (done: boolean) => ({
   plan: {
     file: "/home/me/.opencode/plan/fix-login.md",
@@ -52,9 +53,9 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
   },
   {
     edge: "build idle → build: stops on a tree OMH already judged",
-    select: { state: at("build", { joinedTree: "t1" }), event: idle() },
+    select: { state: at("build", judged), event: idle() },
     miss: {
-      state: at("build", { joinedTree: "t1" }),
+      state: at("build", judged),
       event: idle({ background: { reports: 1, shells: 0 } }),
     },
   },
