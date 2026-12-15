@@ -28,11 +28,21 @@ export interface Push extends Ship {
   inRoot: boolean;
 }
 
-export type ShipVerdict =
-  { kind: "ok" } | { kind: "refuse"; reason: string } | { kind: "ask"; question: string };
+type ShipRow = Extract<TraceEntry, { kind: "ship" }>;
+type Rule = NonNullable<ShipRow["rule"]>;
 
-const refuse = (reason: string): ShipVerdict => ({ kind: "refuse", reason });
-const ask = (question: string): ShipVerdict => ({ kind: "ask", question });
+export type ShipVerdict =
+  | { kind: "ok" }
+  | { kind: "refuse"; rule: Rule; reason: string }
+  /** `rule` is `undefined` only with no quest, where no row is written. */
+  | { kind: "ask"; rule: Rule | undefined; question: string };
+
+const refuse = (rule: Rule, reason: string): ShipVerdict => ({ kind: "refuse", rule, reason });
+const ask = (rule: Rule | undefined, question: string): ShipVerdict => ({
+  kind: "ask",
+  rule,
+  question,
+});
 
 const EVIDENCE_CHARS = 200;
 
@@ -50,6 +60,7 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
   if (tree !== undefined && tree === state?.shippedTree) return { kind: "ok" };
   if (check === undefined) {
     return ask(
+      "no-check",
       "No project check found (set `check`, or add a Checks section to AGENTS.md). Push unverified?"
     );
   }
@@ -60,7 +71,7 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
   if (receipt.exit === 0) return { kind: "ok" };
   if (passedUncommitted(state, push)) return UNCOMMITTED;
   const last = cut(receipt.tail.trimEnd().split("\n").at(-1) ?? "", EVIDENCE_CHARS);
-  return ask(`The check fails on ${commitOf(tree)}: ${last || "no output"}. Push anyway?`);
+  return ask("red", `The check fails on ${commitOf(tree)}: ${last || "no output"}. Push anyway?`);
 }
 
 /** Asks where no run of the check could give a receipt. Elsewhere the Conductor can get one. */
@@ -72,28 +83,35 @@ function withNoReceipt(
 ): ShipVerdict {
   // The prompt that should have started one found no tree to start from.
   if (state === undefined) {
-    return ask("OMH has no quest in this session, so it recorded no check run. Push unverified?");
+    return ask(
+      undefined,
+      "OMH has no quest in this session, so it recorded no check run. Push unverified?"
+    );
   }
   if (!push.inRoot) {
     return ask(
+      "elsewhere",
       `OMH records check runs only in \`${push.root}\`, where OpenCode was opened, so it has none ` +
         `for the commit you're pushing from \`${push.dir}\`. Push unverified?`
     );
   }
   if (tree === undefined) {
     return refuse(
+      "commit-first",
       "OMH checks the commit you push before your command runs. Commit first, then push in a " +
         "separate command."
     );
   }
   if (passedUncommitted(state, push)) return UNCOMMITTED;
   return refuse(
+    "no-receipt",
     `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
       "separate command."
   );
 }
 
 const UNCOMMITTED = refuse(
+  "uncommitted",
   "OMH: the check passed on your working tree, but it differs from the commit you're pushing. " +
     "Commit or remove those changes (`git status` lists them), then push."
 );
@@ -156,8 +174,6 @@ function attemptOf({ config }: ModuleContext, call: ToolCall): Attempt | undefin
   return ship && { ...ship, session: session.id, command };
 }
 
-type ShipRow = Extract<TraceEntry, { kind: "ship" }>;
-
 /** Judges the push, writes its row, and resolves to the refusal, if any, and the tree it judged. */
 async function guard(
   ctx: ModuleContext,
@@ -171,6 +187,7 @@ async function guard(
   const verdict =
     head.kind === "failed"
       ? refuse(
+          "unreadable",
           `OMH: git could not read the commit you're pushing in \`${dir}\`: ` +
             `${cut(head.reason, EVIDENCE_CHARS)}. Fix that, or name the directory in full, then push.`
         )
@@ -182,6 +199,7 @@ async function guard(
     const { quest } = state;
     const row: ShipRow = { kind: "ship", ts: ctx.now(), session, quest, command, ...ruling };
     if (tree !== undefined) row.tree = tree;
+    if (verdict.kind !== "ok" && verdict.rule !== undefined) row.rule = verdict.rule;
     await ctx.trace.append(row);
   }
   return { refusal, tree };

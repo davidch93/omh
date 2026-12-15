@@ -72,6 +72,7 @@ describe("shipCheck", () => {
       {
         "kind": "ask",
         "question": "No project check found (set \`check\`, or add a Checks section to AGENTS.md). Push unverified?",
+        "rule": "no-check",
       }
     `);
   });
@@ -81,6 +82,7 @@ describe("shipCheck", () => {
       {
         "kind": "ask",
         "question": "OMH has no quest in this session, so it recorded no check run. Push unverified?",
+        "rule": undefined,
       }
     `);
     expect(shipCheck(undefined, push({ movesHead: true }))).toEqual(shipCheck(undefined, push()));
@@ -91,6 +93,7 @@ describe("shipCheck", () => {
       {
         "kind": "refuse",
         "reason": "OMH checks the commit you push before your command runs. Commit first, then push in a separate command.",
+        "rule": "commit-first",
       }
     `);
   });
@@ -101,6 +104,7 @@ describe("shipCheck", () => {
       {
         "kind": "refuse",
         "reason": "OMH: the check passed on your working tree, but it differs from the commit you're pushing. Commit or remove those changes (\`git status\` lists them), then push.",
+        "rule": "uncommitted",
       }
     `);
     expect(judge([receipt(HEAD, 1), receipt(WORK, 0)], { workTree: WORK })).toEqual(refused);
@@ -111,12 +115,14 @@ describe("shipCheck", () => {
       {
         "kind": "ask",
         "question": "The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?",
+        "rule": "red",
       }
     `);
     expect(judge([receipt(HEAD, null)])).toMatchInlineSnapshot(`
       {
         "kind": "ask",
         "question": "The check fails on the commit you're pushing (tree \`1a2b3c4\`): no output. Push anyway?",
+        "rule": "red",
       }
     `);
     const long = judge([receipt(HEAD, 1, "x".repeat(300))]);
@@ -128,6 +134,7 @@ describe("shipCheck", () => {
       {
         "kind": "refuse",
         "reason": "OMH: the commit you're pushing (tree \`1a2b3c4\`) has no passing check. Run \`bun run check\` on it, then push in a separate command.",
+        "rule": "no-receipt",
       }
     `);
   });
@@ -139,6 +146,7 @@ describe("shipCheck", () => {
       {
         "kind": "ask",
         "question": "OMH records check runs only in \`/repo\`, where OpenCode was opened, so it has none for the commit you're pushing from \`/other\`. Push unverified?",
+        "rule": "elsewhere",
       }
     `);
     expect(judge([receipt(HEAD, 0)], { ...outside, movesHead: true })).toEqual(asks);
@@ -179,6 +187,7 @@ type ShipRow = Extract<TraceRow, { kind: "ship" }>;
 const shipRows = async (omh: Started) =>
   (await omh.rows()).filter((row): row is ShipRow => row.kind === "ship");
 
+const rules = async (omh: Started) => (await shipRows(omh)).map((row) => row.rule);
 const verdicts = async (omh: Started) => (await shipRows(omh)).map((row) => row.verdict);
 const asked = (omh: Started) => omh.driver.calls.filter((call) => call.method === "ask");
 const openQuestion = (omh: Started) => omh.ctx.host.hasOpenQuestion({ id: "s1" });
@@ -198,7 +207,7 @@ describe("a push by the Conductor", () => {
 
     const push = { v: 1, kind: "ship", ts: 7_000, session: "s1", quest: 1 } as const;
     expect(await shipRows(omh)).toEqual([
-      { ...push, command: "git push", tree, verdict: "refused", reason },
+      { ...push, command: "git push", tree, verdict: "refused", rule: "no-receipt", reason },
       { ...push, command: "git push", tree, verdict: "ok" },
     ]);
   });
@@ -212,6 +221,7 @@ describe("a push by the Conductor", () => {
       kind: "refused",
       reason: expect.stringContaining("the check passed on your working tree"),
     });
+    expect(await rules(omh)).toEqual(["uncommitted"]);
     await omh.repo.git("commit", "-qam", "fix");
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
   });
@@ -226,6 +236,7 @@ describe("a push by the Conductor", () => {
         reason: expect.stringContaining("Commit first, then push in a separate command."),
       });
     }
+    expect(await rules(omh)).toEqual(["commit-first", "commit-first"]);
     expect(await ran(omh, shell(omh, "git push && git status"))).toEqual(allowed);
   });
 
@@ -250,6 +261,7 @@ describe("a push by the Conductor", () => {
         });
       }
       expect(asked(omh)).toHaveLength(pushes.length);
+      expect(await rules(omh)).toEqual(pushes.map(() => "elsewhere"));
     } finally {
       await omh.repo.git("worktree", "remove", "--force", other);
     }
@@ -269,7 +281,8 @@ describe("a push by the Conductor", () => {
       `"OMH: git could not read the commit you're pushing in \`<outside>\`: fatal: not a git repository (or any of the parent directories): .git. Fix that, or name the directory in full, then push."`
     );
     expect(await said('cd "$WORKTREE" && git push')).toContain("<repo>/$WORKTREE");
-    expect(await shipRows(omh)).toMatchObject([{ verdict: "refused" }, { verdict: "refused" }]);
+    const unreadable = { verdict: "refused", rule: "unreadable" };
+    expect(await shipRows(omh)).toMatchObject([unreadable, unreadable]);
     expect((await shipRows(omh)).map((row) => row.tree)).toEqual([undefined, undefined]);
   });
 
@@ -337,7 +350,9 @@ describe("a push the guard asks about", () => {
         ],
       },
     ]);
-    expect(await shipRows(omh)).toMatchObject([{ verdict: "confirmed", reason: question }]);
+    expect(await shipRows(omh)).toMatchObject([
+      { verdict: "confirmed", rule: "red", reason: question },
+    ]);
   });
 
   test("then opened as a PR asks nothing more, until another commit", async () => {
@@ -371,7 +386,7 @@ describe("a push the guard asks about", () => {
     await using _omh = omh;
 
     expect(outcome).toMatchObject({ kind: "refused", reason: expect.stringContaining(said) });
-    expect(await shipRows(omh)).toMatchObject([{ verdict, reason: question }]);
+    expect(await shipRows(omh)).toMatchObject([{ verdict, rule: "red", reason: question }]);
   });
 
   test("tells the Conductor what OMH asked and what the user said", async () => {
@@ -389,6 +404,7 @@ describe("a push the guard asks about", () => {
       ,
       }
     `);
+    expect(await rules(omh)).toEqual(["no-check"]);
   });
 
   test("in a session with no quest, writes no row", async () => {
