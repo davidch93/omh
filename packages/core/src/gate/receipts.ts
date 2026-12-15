@@ -3,7 +3,6 @@
 // only when no receipt matches the tree being verified (`ensureReceipt`, called by #21's verify).
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
-import { resolve } from "node:path";
 import { treeHash } from "../git";
 import { QUEST_LIMITS, type QuestState, type Receipt } from "../graph/quest";
 import { AGENT, type ToolCall, type ToolResult } from "../host/types";
@@ -11,49 +10,7 @@ import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module
 import type { LongEffectContext } from "../runtime/runner";
 import type { TraceEntry } from "../trace";
 import { resolveCheck } from "./check";
-import { splitCommands } from "./commands";
-
-/** How a line that counts runs the check: alone, or piped into `tail`, which counts under `pipefail`. */
-export type Form = "plain" | "piped";
-
-export interface MatchOptions {
-  /** Where the line runs: the work tree's top level, as the host names it. */
-  cwd: string;
-  /** The same directory resolved through links. A leading `cd` counts only into one of the two. */
-  root: string;
-  /** The `checkMatch` option. */
-  checkMatch?: string | undefined;
-}
-
-const CD = /^cd (?:"([^"]*)"|'([^']*)'|(\S+)) && /;
-/**
- * `tail` reads all its input and exits 0, so it neither cuts the check short nor fails a passing run.
- * `head` closes the pipe early, and `grep` fails when nothing matches, so neither counts.
- */
-const TAIL = / ?\| ?tail(?: (?:-\d+|-[nc] ?\+?\d+|--(?:lines|bytes)=\+?\d+))?$/;
-const REDIRECTS = /(?: (?:2>&1|1?> ?\/dev\/null))+$/;
-/** Each runs another command, or hides the check's exit code. */
-const UNSAFE = /[|;&`\n]|\$\(|\b(?:ba|z|k|da)?sh -c\b/;
-
-/**
- * Whether `command` runs exactly the check, so its exit code is the check's: `[cd <root> &&] <check>
- * [2>&1] [>/dev/null]`, then for `piped`, one pipe into `tail` with at most a line or byte count.
- * `checkMatch`, a regular expression, must match the whole command, and accepts none of `|`, `;`,
- * `&`, a backtick, `$(` or `sh -c`.
- */
-export function matches(command: string, check: string, options: MatchOptions): Form | false {
-  let rest = normalize(command);
-  const cd = CD.exec(rest);
-  if (cd) {
-    const dir = resolve(options.cwd, cd[1] ?? cd[2] ?? cd[3] ?? "");
-    if (dir !== options.cwd && dir !== options.root) return false;
-    rest = rest.slice(cd[0].length);
-  }
-  const piped = TAIL.test(rest);
-  rest = rest.replace(TAIL, "").replace(REDIRECTS, "");
-  if (!isCheck(rest, check, options.checkMatch)) return false;
-  return piped ? "piped" : "plain";
-}
+import { type Form, type MatchOptions, matches, runsCheck } from "./commands";
 
 /** A receipt with exit 0 for exactly `tree`. */
 export function passing(state: QuestState, tree: string): Receipt | undefined {
@@ -201,22 +158,6 @@ async function atRoot(cwd: string, root: string): Promise<boolean> {
     return false;
   }
 }
-
-/** One of `line`'s commands is the check, in whatever form. */
-function runsCheck(line: string, check: string, options: MatchOptions): boolean {
-  return splitCommands(line).some((command) =>
-    isCheck(normalize(command).replace(REDIRECTS, ""), check, options.checkMatch)
-  );
-}
-
-function isCheck(command: string, check: string, checkMatch: string | undefined): boolean {
-  if (command === normalize(check)) return true;
-  if (checkMatch === undefined || UNSAFE.test(command)) return false;
-  return new RegExp(`^(?:${checkMatch})$`).test(command);
-}
-
-/** A newline ends a command, so it stays. */
-const normalize = (command: string) => command.trim().replace(/[ \t]+/g, " ");
 
 export type Ensured =
   | { kind: "receipt"; receipt: Receipt }
