@@ -1,3 +1,4 @@
+import { budget } from "./budget";
 import { conductor } from "./conductor";
 import { parseConfig } from "./config";
 import { createEnsureReceipt, receipts } from "./gate/receipts";
@@ -30,7 +31,7 @@ export interface StartInput {
   now?: () => number;
 }
 
-export const MODULES: readonly OmhModule[] = [conductor, scouts, receipts, shipGuard];
+export const MODULES: readonly OmhModule[] = [conductor, scouts, receipts, shipGuard, budget];
 
 /**
  * What the features give the runner. A piece no feature has built yet throws when a quest reaches
