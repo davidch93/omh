@@ -9,6 +9,8 @@ import {
   conductorIdle,
   createFakeHost,
   gitRepo,
+  ran,
+  shell,
   startOnFake,
   tempDir,
   userPrompt,
@@ -345,6 +347,44 @@ test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor
       "OMH ✓ bun run check passed on <tree> (your run, witnessed) · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
     ]
   `);
+});
+
+test("a push the user asks for at ready ships the quest that went green", async () => {
+  await using omh = await startOnFake({
+    modules: MODULES,
+    parts: wire,
+    options: { check: "bun run check", flags: { critic: false, escalate: false } },
+  });
+  const { driver, repo } = omh;
+  const questNow = async () => {
+    const state = await omh.ctx.runner.read("s1");
+    return [state?.quest, state?.node, state?.outcome];
+  };
+
+  await driver.emitUserPrompt(userPrompt("Fix the failing test"));
+  await writeFile(join(repo.path, "a.ts"), "export const a = 1;\n");
+  await repo.git("add", "-A");
+  await repo.git("commit", "-qm", "fix");
+  await ran(omh, shell(omh, "bun run check"));
+  await driver.emitIdle(conductorIdle());
+  await driver.emitIdle(conductorIdle());
+  expect(await questNow()).toEqual([1, "ready", undefined]);
+  await driver.emitUserPrompt(userPrompt("Push it"));
+  await ran(omh, shell(omh, "git push -u origin fix"));
+
+  expect(await questNow()).toEqual([1, "done", "shipped"]);
+  const rows = (await omh.rows()).map((row) =>
+    row.kind === "transition" ? `${row.from} -${row.on}-> ${row.to}` : row.kind
+  );
+  expect(rows).toEqual([
+    "start",
+    "receipt",
+    "build -idle-> verify",
+    "verify -joined-> ready",
+    "ship",
+    "ready -shipped-> done",
+    "done",
+  ]);
 });
 
 test("a quest that starts in the plan agent and switches with no plan writes no fault", async () => {
