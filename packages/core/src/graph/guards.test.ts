@@ -1,7 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { green, judged, pending, planDone, progressed } from "./guards";
-import type { Plan } from "./quest";
+import type { Plan, QuestState, Receipt } from "./quest";
+import type { Join } from "./types";
+
+const RECEIPT: Receipt = {
+  command: "bun run check",
+  exit: 0,
+  tree: "t1",
+  tail: "",
+  ms: 1,
+  at: 0,
+  by: "agent",
+};
 
 describe("green", () => {
   test.each([
@@ -44,27 +55,54 @@ describe("judged", () => {
     stops: 1,
   });
 
-  test.each([
+  const join = (check: Join["check"], critic: Join["critic"] = "skipped"): Partial<QuestState> => ({
+    lastJoin: { tree: "t1", check, critic },
+  });
+  const passed = { receipts: [{ ...RECEIPT, exit: 1 }, RECEIPT] };
+
+  const cases: { name: string; state: Partial<QuestState>; tree?: string; judged: boolean }[] = [
     { name: "no join yet", state: {}, judged: false },
-    { name: "another tree", state: { joinedTree: "t0" }, judged: false },
-    { name: "the last join's tree", state: { joinedTree: "t1" }, judged: true },
+    { name: "red, another tree", state: join("fail"), tree: "t2", judged: false },
+    { name: "red", state: join("fail"), judged: true },
+    {
+      name: "red, and the check passed since",
+      state: { ...join("fail"), ...passed },
+      judged: false,
+    },
+    {
+      name: "red, and the check passed since on another tree",
+      state: { ...join("fail"), receipts: [{ ...RECEIPT, tree: "t2" }] },
+      judged: true,
+    },
+    {
+      name: "the Critic's red beside a pass",
+      state: { ...join("pass", "fix"), ...passed },
+      judged: true,
+    },
+    {
+      name: "both red, and the check passed since: the defects stand",
+      state: { ...join("fail", "fix"), ...passed },
+      judged: true,
+    },
+    {
+      name: "a red on the last step",
+      state: { ...join("fail"), plan: plan(true) },
+      judged: true,
+    },
     {
       name: "a passed step, with steps still left",
-      state: { joinedTree: "t1", stepsLeft: true, plan: plan(false) },
+      state: { ...join("pass"), plan: plan(false) },
       judged: true,
     },
     {
       name: "a passed step, and the plan done since",
-      state: { joinedTree: "t1", stepsLeft: true, plan: plan(true) },
+      state: { ...join("pass"), plan: plan(true) },
       judged: false,
     },
-    {
-      name: "a red on the last step",
-      state: { joinedTree: "t1", stepsLeft: false, plan: plan(true) },
-      judged: true,
-    },
-  ])("$name: $judged", ({ state, judged: expected }) => {
-    expect(judged(questState(state), stopFacts(), configOf())).toBe(expected);
+  ];
+
+  test.each(cases)("$name: $judged", ({ state, tree = "t1", judged: expected }) => {
+    expect(judged(questState(state), stopFacts({ tree }), configOf())).toBe(expected);
   });
 });
 

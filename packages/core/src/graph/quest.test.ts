@@ -3,6 +3,7 @@ import { questState } from "../testing";
 import {
   firstQuest,
   newQuest,
+  passing,
   QUEST_LIMITS,
   type QuestStart,
   type QuestState,
@@ -179,6 +180,14 @@ describe("firstQuest", () => {
     });
     expect(QuestStateSchema.parse(state)).toEqual(state);
   });
+});
+
+test("passing: a receipt with exit 0 for exactly that tree", () => {
+  const receipts = [receipt("t1"), receipt("t2", { exit: 1 }), receipt("t3", { exit: null })];
+  const state = questState({ receipts });
+
+  expect(passing(state, "t1")?.exit).toBe(0);
+  for (const tree of ["t2", "t3", "t4"]) expect(passing(state, tree)).toBeUndefined();
 });
 
 describe("newQuest", () => {

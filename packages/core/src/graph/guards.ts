@@ -1,13 +1,14 @@
 // The predicates the edge guards are built from. Pure: each reads only its arguments.
 import type { Config } from "../config";
-import type { QuestState } from "./quest";
+import { passing, type QuestState } from "./quest";
 import type { Join, StopFacts } from "./types";
 
 /**
  * The check did not fail and the Critic asked for no fix. A missing check or a Critic `error`
  * still counts, and the ship guard asks the user before such a push (#19).
  */
-export const green = (join: Join): boolean => join.check !== "fail" && join.critic !== "fix";
+export const green = (join: Pick<Join, "check" | "critic">): boolean =>
+  join.check !== "fail" && join.critic !== "fix";
 
 /**
  * The stop is not the end of the work: a question waits on its answer, a `/goal` drives another
@@ -18,11 +19,19 @@ export const pending = (stop: StopFacts): boolean =>
   stop.asking || stop.goalActive || stop.background.reports > 0;
 
 /**
- * OMH has judged this very tree, so another verify would only repeat its verdict. Except once the
- * plan is done on a tree that went green with steps left: no verify has reviewed that one yet.
+ * OMH has judged this very tree, and another verify would only repeat its verdict. Two things change
+ * a verdict and no tree, and neither costs a run:
+ * - The plan is done since a green that left steps: the ticks are in the plan file, and that tree
+ *   still needs its review and `ready`.
+ * - The check has passed since it failed: the fix was outside the tree, such as an install, or the
+ *   failure was a flaky one. The Critic's defects stand until the tree changes.
  */
-export const judged = (s: QuestState, stop: StopFacts, cfg: Config): boolean =>
-  stop.tree === s.joinedTree && !(s.stepsLeft === true && planDone(s, cfg));
+export function judged(s: QuestState, stop: StopFacts, cfg: Config): boolean {
+  const last = s.lastJoin;
+  if (last?.tree !== stop.tree) return false;
+  if (green(last)) return !planDone(s, cfg);
+  return last.critic === "fix" || passing(s, stop.tree) === undefined;
+}
 
 /** The diff needs a review that no earlier one covers, and the plan is done. */
 export const reviewDue = (s: QuestState, stop: StopFacts, cfg: Config): boolean =>

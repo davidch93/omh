@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Ensured } from "../gate/receipts";
+import { type Ensured, receipts } from "../gate/receipts";
 import type { Defect, Receipt, Review } from "../graph/quest";
+import { AGENT } from "../host/types";
 import { wire } from "../plugin";
 import {
   conductorIdle,
@@ -88,6 +90,7 @@ async function questing(
   { options = {}, script = {} }: Pick<StartOptions, "script"> & { options?: object } = {}
 ): Promise<Started> {
   const omh = await startOnFake({
+    modules: [receipts],
     parts: wire,
     options: { check: CHECK, flags: { critic: false, escalate: false }, ...options },
     script: { exec, ...script },
@@ -100,6 +103,20 @@ async function questing(
 const change = (omh: Started, text: string) =>
   writeFile(join(omh.repo.path, "a.ts"), `// ${text}\n`);
 const stop = (omh: Started) => omh.driver.emitIdle(conductorIdle());
+/** The Conductor runs `command` at the root, and the host reports `exitCode`. */
+async function shell(omh: Started, command: string, exitCode = 0): Promise<void> {
+  const call = {
+    id: randomUUID(),
+    session: { id: "s1" },
+    agent: AGENT.conductor,
+    tool: "shell",
+    kind: "shell",
+    command,
+    cwd: omh.repo.path,
+  } as const;
+  await omh.driver.emitToolBefore(call);
+  await omh.driver.emitToolAfter(call, { exitCode, output: "", ms: 1 });
+}
 const quest = (omh: Started) => omh.ctx.runner.read("s1");
 /** Each call OMH made that the user or the machine feels: a notice by its first words, or the call. */
 const felt = (omh: Started) =>
@@ -178,6 +195,19 @@ test("a stop on the tree of a red join does nothing, and one on a changed tree v
   await change(omh, "second");
   await stop(omh);
   expect(felt(omh)).toEqual([VERIFYING, "exec", red(1), VERIFYING, "exec", red(2)]);
+});
+
+test("a red that the Conductor's own run has passed since goes green on the same tree, with no run", async () => {
+  await using omh = await questing(() => ({ exitCode: 1, output: "Cannot find module 'zod'\n" }));
+  await stop(omh);
+  // The fix is outside the tree: `node_modules` is ignored.
+  await shell(omh, "bun install");
+  await shell(omh, CHECK);
+
+  await stop(omh);
+
+  expect(felt(omh)).toEqual([VERIFYING, "exec", red(1), VERIFYING, PASSED]);
+  expect(await quest(omh)).toMatchObject({ node: "ready", attempts: { fix: 0 } });
 });
 
 test("a repeated failure asks the user, and after Keep fixing a stop with no change asks nothing", async () => {

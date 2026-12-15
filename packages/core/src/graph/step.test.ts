@@ -196,7 +196,7 @@ const SCENARIOS: Scenario[] = [
     name: "Red, and the Conductor stops on that tree: it stays at build, spends no round, and the fix verifies",
     moves: [
       stopTo("verify"),
-      { ...red("build", "f1"), state: { joinedTree: "t1", attempts: { fix: 1 } } },
+      { ...red("build", "f1"), state: { lastJoin: { tree: "t1" }, attempts: { fix: 1 } } },
       { ...stopTo("build"), state: { attempts: { fix: 1, lastFailure: "f1" } }, effects: [] },
       { ...stopTo("build"), effects: [] },
       fixed("t2"),
@@ -204,8 +204,24 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    name: "Diagnosed, and the Conductor stops on that tree: the diagnosis is no verdict, so it stays",
+    moves: [
+      stopTo("verify"),
+      red("build", "f1"),
+      fixed("t2"),
+      red("diagnose", "f1", "t2"),
+      joinTo("build", { check: "unverified", critic: "ship", tree: "t2" }),
+      { ...stopTo("build", { tree: "t2" }), effects: [] },
+    ],
+  },
+  {
     name: "Keep fixing, then a stop with no change: nothing is asked or verified",
-    start: questState({ node: "ask", question: "escalation", attempts: SPENT, joinedTree: "t1" }),
+    start: questState({
+      node: "ask",
+      question: "escalation",
+      attempts: SPENT,
+      lastJoin: { tree: "t1", check: "fail", critic: "skipped" },
+    }),
     moves: [keepFixing, { ...stopTo("build"), effects: [] }],
   },
   {
@@ -268,7 +284,7 @@ const SCENARIOS: Scenario[] = [
     moves: [
       { event: { on: "approved" }, prepare: approve, to: "build" },
       { ...stopTo("verify"), prepare: tick(2) },
-      { ...red("build", "f1"), state: { stepsLeft: false } },
+      red("build", "f1"),
       { ...stopTo("build"), effects: [] },
     ],
   },
