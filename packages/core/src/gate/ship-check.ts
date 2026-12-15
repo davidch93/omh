@@ -101,6 +101,8 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
  *
  * Not all that changed during the quest is the Conductor's: the user may have edited a file, or the
  * check written one. So a commit is refused over its files once, and pushed again it is a question.
+ * A file that keeps changing, such as a dev server's log, outdates every run. The question then goes
+ * by the quest's latest, since asking for one more would refuse that push for good.
  */
 function withNoPass(
   state: QuestState,
@@ -111,9 +113,9 @@ function withNoPass(
   const receipt = receiptOn(state, tree);
   const run = workTree === undefined ? undefined : receiptOn(state, workTree);
   const passed = run?.exit === 0;
-  const forgot = !told && leftOut !== undefined && leftOut.quest.length > 0;
+  const unsettled = leftOut !== undefined && leftOut.quest.length > 0;
   // A commit that failed on its own is the user's to judge, unless the fix is what it leaves out.
-  if (forgot && (passed || receipt === undefined)) {
+  if (unsettled && !told && (passed || receipt === undefined)) {
     const files = listed(leftOut.quest);
     const exit =
       "If one is not part of this change, leave it and push again: OMH then asks the user.";
@@ -130,14 +132,14 @@ function withNoPass(
   if (receipt !== undefined) {
     return ask("red", `The check fails on ${commitOf(tree)}: ${lastLine(receipt)}. Push anyway?`);
   }
-  if (run === undefined) {
-    return refuse(
-      "no-receipt",
-      `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
-        "separate command."
-    );
-  }
-  return askBeside(run, leftOut);
+  if (run !== undefined) return askBeside(run, leftOut);
+  const latest = state.receipts.findLast(({ at }) => at >= state.stats.startedAt);
+  if (unsettled && told && latest !== undefined) return askOutdated(latest, leftOut);
+  return refuse(
+    "no-receipt",
+    `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
+      "separate command."
+  );
 }
 
 /** The check ran on the work tree, and what the commit leaves out of it is the user's to settle. */
@@ -153,6 +155,16 @@ function askBeside(run: Receipt, leftOut: LeftOut | undefined): ShipVerdict {
   return ask(
     "red",
     `The check fails on your working tree: ${lastLine(run)}. ${also}. Push anyway?`
+  );
+}
+
+/** The check ran in this quest, but not on the work tree as it is now. */
+function askOutdated(run: Receipt, { quest, earlier }: LeftOut): ShipVerdict {
+  const result = run.exit === 0 ? "passed" : `failed (${lastLine(run)})`;
+  return ask(
+    run.exit === 0 ? "uncommitted" : "red",
+    `The last run of the check ${result}, and your working tree has changed since. This commit ` +
+      `leaves out: ${listed([...quest, ...earlier])}. Push anyway?`
   );
 }
 
