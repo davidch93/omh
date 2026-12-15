@@ -51,7 +51,7 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
     name: PROBE.conductorName,
     color: PROBE.conductorColor,
     prompt: PROBE.conductorPrompt,
-    permissions: { shell: { allow: ["echo"] } },
+    permissions: { shell: { allow: ["echo"] }, subagents: [AGENT.explore] },
   });
   await host.registerAgent({
     id: AGENT.critic,

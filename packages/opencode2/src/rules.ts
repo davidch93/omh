@@ -10,6 +10,8 @@ export interface Rule {
 
 const SHELL = "shell";
 const EDIT = "edit";
+/** Asked with the started agent's id, by the subagent tool and by Code Mode's `agent()` (#23). */
+const SUBAGENT = "subagent";
 
 const rule = (effect: Rule["effect"], action: string, resource = "*"): Rule => ({
   action,
@@ -24,9 +26,12 @@ const rule = (effect: Rule["effect"], action: string, resource = "*"): Rule => (
 export function agentRules(permissions: Permissions): Rule[] {
   const rules: Rule[] = [];
   if (permissions.edit) rules.push(rule(permissions.edit, EDIT));
-  const { shell } = permissions;
+  const { shell, subagents } = permissions;
   if (typeof shell === "string") rules.push(rule(shell, SHELL));
   else if (shell) rules.push(rule("deny", SHELL), ...allowlist(shell));
+  if (subagents) {
+    rules.push(rule("deny", SUBAGENT), ...subagents.map((id) => rule("allow", SUBAGENT, id)));
+  }
   return rules;
 }
 
@@ -90,6 +95,6 @@ export function refusal(
 ): string | undefined {
   const denied = resources.filter((resource) => decide(rules, action, resource) === "deny");
   if (denied.length === 0) return undefined;
-  const what = action === SHELL ? "run" : `use ${action} on`;
+  const what = action === SHELL ? "run" : action === SUBAGENT ? "start" : `use ${action} on`;
   return `OMH: the ${agent} agent may not ${what} ${denied.join(", ")}.`;
 }
