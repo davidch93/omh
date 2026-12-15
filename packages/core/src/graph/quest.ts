@@ -108,6 +108,7 @@ const UsageTotalsSchema = z.object({
   usd: z.number().nonnegative(),
 });
 export type UsageTotals = z.infer<typeof UsageTotalsSchema>;
+export const NOTHING_SPENT: UsageTotals = { input: 0, cacheRead: 0, output: 0, usd: 0 };
 
 export const QuestStateSchema = z.object({
   v: z.literal(QUEST_VERSION),
@@ -218,6 +219,8 @@ export interface QuestStart {
   node: "plan" | "build";
   /** Epoch ms, from the caller's clock. */
   at: number;
+  /** The session's totals before the quest, which it is not charged for. */
+  spent: UsageTotals;
 }
 
 export function firstQuest(session: string, start: QuestStart): QuestState {
@@ -239,7 +242,14 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     shells: 0,
     reopened: 0,
     found: [],
-    budget: { tokens: 0, usd: 0, ms: 0, warned: false, extended: 0, seen: {} },
+    budget: {
+      tokens: 0,
+      usd: 0,
+      ms: 0,
+      warned: false,
+      extended: 0,
+      seen: { [session]: start.spent },
+    },
     stats: {
       startedAt: start.at,
       toolCalls: 0,
@@ -257,18 +267,10 @@ export function passing(state: QuestState, tree: string): Receipt | undefined {
 }
 
 /**
- * The session's next quest, fresh but for the receipts, which are keyed by tree and so still hold,
- * and the session's own usage totals, which the host goes on reporting for the whole session.
+ * The session's next quest, fresh but for the receipts, which are keyed by tree and so still hold. A
+ * helper's totals stay with its quest, or `seen` would grow by one per Critic and Scout run for the
+ * session's life. A helper still running books its earlier usage again: an overcount.
  */
 export function newQuest(prev: QuestState, start: QuestStart): QuestState {
-  const next = firstQuest(prev.session, start);
-  // A helper's totals stay with its quest, or `seen` would grow by one per Critic and Scout run
-  // for the session's life. A helper still running books its earlier usage again: an overcount.
-  const own = prev.budget.seen[prev.session];
-  return {
-    ...next,
-    quest: prev.quest + 1,
-    receipts: prev.receipts,
-    budget: { ...next.budget, seen: own ? { [prev.session]: own } : {} },
-  };
+  return { ...firstQuest(prev.session, start), quest: prev.quest + 1, receipts: prev.receipts };
 }

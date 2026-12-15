@@ -27,6 +27,22 @@ export type SessionRef = z.infer<typeof SessionRefSchema>;
 /** The host's id for what a payload reports, so a hook that fires twice can be told apart. */
 const HostId = z.string().min(1);
 
+const Count = z.number().int().nonnegative();
+
+/**
+ * What a session has spent since it opened: running totals, not one request's increment, so a
+ * repeated report changes nothing and a lost one is made up by the next. A meter books the difference.
+ */
+const Spent = z.object({
+  /** Every input token not read from the cache, cache writes included. */
+  input: Count,
+  cacheRead: Count,
+  /** Reasoning tokens included. */
+  output: Count,
+  /** Priced from the model's configured cost, so 0 for a model the config gives none. */
+  usd: z.number().nonnegative(),
+});
+
 /**
  * `agent` is the agent the session runs, which may be one OMH does not name. A helper's first message
  * comes here too, its session carrying `parentID`.
@@ -36,10 +52,10 @@ export const UserPromptSchema = z.object({
   session: SessionRefSchema,
   text: z.string(),
   agent: z.string().min(1),
+  /** Before this prompt, by any agent, whether or not OMH was running. */
+  spent: Spent,
 });
 export type UserPrompt = z.infer<typeof UserPromptSchema>;
-
-const Count = z.number().int().nonnegative();
 
 /**
  * A session stopped, possibly with jobs still running. Each job's end wakes the session again. A
@@ -174,22 +190,8 @@ export const ModelRequestSchema = z.object({
 });
 export type ModelRequest = z.infer<typeof ModelRequestSchema>;
 
-const Tokens = z.number().int().nonnegative();
-
-/**
- * What a session has spent since it opened: running totals, not one request's increment, so a
- * repeated report changes nothing and a lost one is made up by the next. A meter books the difference.
- */
-export const UsageUpdateSchema = z.object({
-  session: SessionRefSchema,
-  /** Every input token not read from the cache, cache writes included. */
-  input: Tokens,
-  cacheRead: Tokens,
-  /** Reasoning tokens included. */
-  output: Tokens,
-  /** Priced from the model's configured cost, so 0 for a model the config gives none. */
-  usd: z.number().nonnegative(),
-});
+/** The session's totals after a model request. */
+export const UsageUpdateSchema = Spent.extend({ session: SessionRefSchema });
 export type UsageUpdate = z.infer<typeof UsageUpdateSchema>;
 
 /** An answer carries the chosen option's `id`; the user sees its `label`. */

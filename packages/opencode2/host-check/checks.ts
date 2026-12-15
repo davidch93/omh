@@ -3,7 +3,7 @@
 // probe plugin recorded. A check throws to fail.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
-import { AGENT, type Idle, type UsageUpdate } from "@omh/core";
+import { AGENT, type Idle, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL } from "../src/hooks/tools";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
@@ -473,6 +473,31 @@ export const CHECKS: readonly Check[] = [
       await env.waitFor((r) => r.event === "usage" && r.session === session && last(r), since);
       const reported = rows(env, "usage", session, since).length;
       expect(reported === sent, `${sent} requests gave ${reported} reports`);
+    },
+  },
+  {
+    name: "onUserPrompt: a prompt carries its session's totals, as the last report gave them (#59)",
+    run: async (env) => {
+      const { session, since } = await prompt(env, "check:spent", [
+        shell("echo one"),
+        { text: "done" },
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      await inactive(env, session);
+      const second = Date.now();
+      await env.client.session.prompt({ sessionID: session, text: "check:spent again" });
+      await stopOf(env, session, second);
+      const [before, after] = rows(env, "prompt", session, since).map(
+        (r) => (r.prompt as UserPrompt).spent
+      );
+      const last = rows(env, "usage", session, since).findLast((r) => r.t < second);
+      const said = JSON.stringify({ ...after, session: { id: session } });
+      expect(before?.input === 0, `a new session had spent ${JSON.stringify(before)}`);
+      expect(
+        said === JSON.stringify(last?.usage),
+        `the prompt says ${said}, the last report ${JSON.stringify(last?.usage)}`
+      );
     },
   },
   {

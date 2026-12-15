@@ -133,6 +133,7 @@ const prompt = (id: string, sessionId = "s1"): UserPrompt => ({
   session: { id: sessionId },
   text: "Fix the failing test",
   agent: AGENT.conductor,
+  spent: { input: 0, cacheRead: 0, output: 0, usd: 0 },
 });
 const ran = { exitCode: 0, output: "", ms: 12 };
 
