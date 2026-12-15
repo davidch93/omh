@@ -167,24 +167,31 @@ function readHostAgent(id: AgentId, agent: HostAgent): AgentDef {
   };
 }
 
+/**
+ * `prompt` goes in `instructions`, which the host sends after its own prompt. `system` would replace
+ * that prompt, with its tone, conventions and tool guidance, which the Conductor needs (#23).
+ */
 function writeRegistered(agent: HostAgent, def: AgentDef): void {
   writeMode(agent, def.mode);
   if (def.name) agent.name = def.name as HostAgent["name"];
   if (def.color) agent.color = def.color;
   const model = def.model && modelRef(def.model);
   if (model) agent.model = model as HostAgent["model"];
-  if (def.prompt !== undefined) agent.system = def.prompt;
+  if (def.prompt) agent.instructions = framed(def.id, def.prompt);
   if (def.permissions) agent.permissions.push(...agentRules(def.permissions));
 }
 
 /** Only what the transform changed is written, and its `prompt` and rules come after the host's. */
 function writeTransformed(agent: HostAgent, before: AgentDef, after: AgentDef): void {
   if (after.mode !== before.mode) writeMode(agent, after.mode);
-  if (after.name && after.name !== before.name) agent.name = after.name as HostAgent["name"];
+  const renamed = after.name !== undefined && after.name !== before.name;
+  if (renamed) agent.name = after.name as HostAgent["name"];
   if (after.color && after.color !== before.color) agent.color = after.color;
   const model = after.model !== before.model && after.model && modelRef(after.model);
   if (model) agent.model = model as HostAgent["model"];
-  if (after.prompt) agent.instructions = withPrompt(agent.instructions, after.prompt);
+  if (after.prompt || renamed) {
+    agent.instructions = withPrompt(after.id, agent.instructions, after.prompt);
+  }
   if (after.permissions) agent.permissions.push(...agentRules(after.permissions));
 }
 
@@ -194,12 +201,31 @@ function writeMode(agent: HostAgent, mode: AgentDef["mode"]): void {
   agent.hidden = mode === "internal";
 }
 
-/** The plan agent's instructions are `{ selected, unselected }`: `selected` reaches it alone (#8). */
+/**
+ * The host's instructions with OMH's prompt after them. The plan agent's are `{ selected,
+ * unselected }`, and the host sends `selected` as written (#8). Text instructions are framed anew.
+ */
 function withPrompt(
+  id: AgentId,
   instructions: HostAgent["instructions"],
-  prompt: string
+  prompt: string | undefined
 ): HostAgent["instructions"] {
-  if (instructions === undefined || instructions === "") return prompt;
-  if (typeof instructions === "string") return `${instructions}\n\n${prompt}`;
-  return { ...instructions, selected: `${instructions.selected}\n\n${prompt}` };
+  if (typeof instructions === "object") {
+    if (!prompt) return instructions;
+    return { ...instructions, selected: `${instructions.selected}\n\n${prompt}` };
+  }
+  const text = [instructions, prompt].filter((part) => part).join("\n\n");
+  return text ? framed(id, text) : instructions;
+}
+
+/**
+ * The host frames text instructions with the agent's display name, which holds a persona that no
+ * prompt may name, so OMH frames them itself, in the host's words around the agent's id (#23).
+ */
+function framed(id: AgentId, text: string): HostAgent["instructions"] {
+  const as = `the ${id} agent`;
+  return {
+    selected: `You are ${as}. Follow these instructions while you are ${as}:\n${text}`,
+    unselected: `You are no longer ${as}. Stop following the instructions you were given as ${as}. Keep following anything the user asked for.`,
+  };
 }

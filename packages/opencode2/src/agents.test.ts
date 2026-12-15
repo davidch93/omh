@@ -45,7 +45,7 @@ describe("a registered agent", () => {
       hidden: true,
       color: "#336699",
       model: { providerID: "anthropic", id: "claude-sonnet-5-5" },
-      system: "Review the diff.",
+      instructions: expect.anything(),
       permissions: [
         { action: "edit", resource: "*", effect: "deny" },
         { action: "shell", resource: "*", effect: "deny" },
@@ -54,6 +54,27 @@ describe("a registered agent", () => {
       ],
     });
     expect(stub.callsOf("agent.reload")).toHaveLength(1);
+  });
+
+  test("its prompt is framed with its id, since its display name holds a persona", async () => {
+    const { stub, host } = stubHost({ agents: agents() });
+    await host.registerAgent({
+      id: AGENT.critic,
+      mode: "internal",
+      name: "Moody — Critic",
+      prompt: "Review the diff.",
+    });
+    expect(
+      stub.agents().find((agent) => agent.id === AGENT.critic)?.instructions
+    ).toMatchInlineSnapshot(`
+        {
+          "selected": 
+        "You are the critic agent. Follow these instructions while you are the critic agent:
+        Review the diff."
+        ,
+          "unselected": "You are no longer the critic agent. Stop following the instructions you were given as the critic agent. Keep following anything the user asked for.",
+        }
+      `);
   });
 
   test("its release removes it, and the host reloads", async () => {
@@ -133,9 +154,26 @@ describe("a transformed host agent", () => {
     expect(explore).toMatchObject({
       name: "Hedwig — Scout",
       system: "Search.",
-      instructions: "Find things.\n\nReport what you find.",
+      instructions: {
+        selected: expect.stringMatching(
+          /the explore agent:\nFind things\.\n\nReport what you find\.$/
+        ),
+      },
       permissions: [],
     });
+    expect(JSON.stringify(explore)).not.toMatch(/You are the Hedwig/);
+  });
+
+  test("a rename alone frames the host's text instructions with the id; other changes leave them", async () => {
+    const { stub, host } = stubHost({ agents: agents() });
+    await host.transformAgent(AGENT.explore, (agent) => ({ ...agent, name: "Hedwig — Scout" }));
+    await host.transformAgent(AGENT.plan, (agent) => ({ ...agent, color: "#00ff00" }));
+    const [, plan, explore] = stub.agents();
+    expect(explore?.instructions).toEqual({
+      selected: expect.stringMatching(/the explore agent:\nFind things\.$/),
+      unselected: expect.stringContaining("no longer the explore agent"),
+    });
+    expect(plan?.instructions).toEqual({ selected: "Plan only.", unselected: "Plan mode is off." });
   });
 
   test("a transform that throws or breaks the schema is skipped", async () => {
