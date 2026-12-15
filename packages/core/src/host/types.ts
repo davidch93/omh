@@ -240,6 +240,8 @@ export const PermissionsSchema = z.object({
       }),
     ])
     .optional(),
+  /** The only agents it may start as subagents. Left out, the host's rules decide. */
+  subagents: z.array(AgentIdSchema).optional(),
 });
 export type Permissions = z.infer<typeof PermissionsSchema>;
 
@@ -293,7 +295,7 @@ export interface ExecOptions {
  * A helper only reads (invariant 1): besides reading, searching and `submit`, it may use only the
  * shell these allow. Both fields are required.
  */
-export type HelperPermissions = Permissions & {
+export type HelperPermissions = Omit<Permissions, "subagents"> & {
   edit: "deny";
   shell: "deny" | { allow: string[]; deny?: string[] };
 };

@@ -261,6 +261,34 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "registerAgent: an agent held to its subagents starts no other, under a project that allows all (#23)",
+    run: async (env) => {
+      const start = (agent: string): Reply => ({
+        tools: [{ name: "subagent", args: { agent, description: "probe", prompt: "probe" } }],
+      });
+      const { session, since } = await prompt(
+        env,
+        "check:subagents",
+        [start("general"), start(AGENT.explore), { text: "done" }, { text: "done" }],
+        AGENT.conductor
+      );
+      const child = await env.waitFor(
+        (r) =>
+          r.event === "prompt" &&
+          (r.prompt as { session: { parentID?: string } }).session.parentID === session,
+        since
+      );
+      const started = (child.prompt as { agent: string }).agent;
+      expect(started === AGENT.explore, `the first subagent to start is ${started}`);
+      expect(
+        toolOutputs(env.model.requests("check:subagents")).some((o) =>
+          o.includes("may not start general")
+        ),
+        "the agent never read the deny"
+      );
+    },
+  },
+  {
     name: "registerAgent: an agent's prompt comes after the host's own prompt, which stays, and never names the agent's display name (#23)",
     run: async (env) => {
       const host = await prompt(env, "check:prompt-host", [{ text: "done" }]);
