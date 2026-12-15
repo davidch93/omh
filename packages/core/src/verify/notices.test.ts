@@ -380,14 +380,13 @@ test("the red and green name a long command by its first 60 characters", () => {
 test("every label is one line, whatever the check or the plan holds", () => {
   const command = "make \\\n  check";
   const s = round(1, { receipts: [failed({ command })], reviews: [review("fix")] });
-  const verifying = notices.verifying(s, idle({ needsReview: true }));
   const said = [
-    ...(verifying ? [verifying] : []),
+    notices.verifying(s, idle({ needsReview: true })),
     notices.green(questState({ receipts: [receipt({ command })] }), joined()),
     notices.red(s, joined({ check: "fail", critic: "fix" })),
     notices.step(s, joined()),
     notices.diagnosing(s, joined()),
     unhashable("a\nb"),
   ];
-  for (const notice of said) expect(NoticeSchema.parse(notice)).toEqual(notice);
+  for (const notice of said) expect(notice).toEqual(NoticeSchema.parse(notice));
 });

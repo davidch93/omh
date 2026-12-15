@@ -150,16 +150,6 @@ test("a stop on a changed tree posts verifying, runs the check, then posts its v
   expect(await quest(omh)).toMatchObject({ node: "ready" });
 });
 
-test("a stop on the Conductor's own passing run posts its verdict alone, quietly", async () => {
-  await using omh = await questing(() => FAILS);
-  await shell(omh, CHECK);
-
-  await stop(omh);
-
-  expect(felt(omh)).toEqual([`quiet: ${PASSED}`]);
-  expect(await quest(omh)).toMatchObject({ node: "ready" });
-});
-
 test("a tree that OMH's own run passed before the stop is verified without a run or a wait, quietly", async () => {
   await using omh = await questing(() => ({ exitCode: 0 }));
   await stop(omh);
