@@ -28,8 +28,8 @@ export function createNotices(config: Config): Notices {
   const { maxRounds } = config.fix;
   return {
     // Posted during a stop, it continues the run, so it comes only when there is a wait to explain:
-    // a check to run, or a review. Read with the result or, after an interrupt, with the user's
-    // next prompt, so the text says only what OMH started.
+    // a check to run, or a review. `green` is quiet in the other case. Read with the result or,
+    // after an interrupt, with the user's next prompt, so the text says only what OMH started.
     verifying: (state, event) => {
       const stop = stopIn(event);
       const review = reviewDue(state, stop, config);
@@ -48,9 +48,10 @@ export function createNotices(config: Config): Notices {
       const [check, ...critic] = verdicts(state, join);
       const label = `OMH ${mark} ${dotted(check, ...critic)}`;
       const result = `OMH ${mark} ${check}${ranBy(state, join)}`;
-      // The Conductor saw its own run pass, and has told the user. The text comes with their next
-      // prompt, so it gives the result and asks for nothing.
-      if (passOf(state, join)?.by === "agent" && join.critic === "skipped") {
+      // The pass was there before the stop, from the Conductor's run or from OMH's at a push, so no
+      // `verifying` came first and the run may end. The text comes with the user's next prompt, so it
+      // gives the result and asks for nothing: they may just have said no to a push.
+      if (join.check === "pass" && !join.ranCheck && join.critic === "skipped") {
         return { label, text: result, quiet: true };
       }
       return {
@@ -177,12 +178,8 @@ function outcomeOf({ by, command, exit, tree }: Receipt): string {
   return `${name} ${verb} on ${short(tree)}`;
 }
 
-/** The pass a green rests on. None when its tree could not be hashed afterwards. */
-const passOf = (state: QuestState, join: Join): Receipt | undefined =>
-  join.check === "pass" ? receiptOn(state, join.tree) : undefined;
-
 function ranBy(state: QuestState, join: Join): string {
-  const receipt = passOf(state, join);
+  const receipt = join.check === "pass" ? receiptOn(state, join.tree) : undefined;
   if (receipt === undefined) return "";
   return receipt.by === "agent" ? " (your run, witnessed)" : ` (ran once, ${duration(receipt.ms)})`;
 }

@@ -269,8 +269,8 @@ describe("a run of the check that gives no receipt", () => {
       expect.objectContaining({ exit: null, tree, ms: 0, counted: false, reason: "no-exit" }),
     ]);
     const ensure = createEnsureReceipt(omh.ctx);
-    const first = await ensure(await quest(omh), tree, effectOf(omh));
-    expect(await ensure(await quest(omh), tree, effectOf(omh))).toEqual(first);
+    await ensure(await quest(omh), tree, effectOf(omh));
+    await ensure(await quest(omh), tree, effectOf(omh));
     expect(execs(omh)).toHaveLength(1);
   });
 
@@ -339,6 +339,7 @@ describe("ensureReceipt", () => {
     expect(await ensure(await quest(omh), tree, effectOf(omh))).toEqual({
       kind: "receipt",
       receipt,
+      ran: true,
     });
     expect(execs(omh).map((call) => call.args.slice(0, 1))).toEqual([[CHECK]]);
     expect(execs(omh)[0]?.args[1]).toMatchObject({ cwd: omh.ctx.root, timeoutMs: 600_000 });
@@ -368,8 +369,10 @@ describe("ensureReceipt", () => {
     ]);
     held.resolve({ exitCode: 0, output: "ok" });
     const [first, second] = await both;
+    expect(first).toMatchObject({ receipt: { tree }, ran: true });
     expect(second).toEqual(first);
-    expect(await ensure(await quest(omh), tree, effectOf(omh))).toEqual(first);
+    const later = await ensure(await quest(omh), tree, effectOf(omh));
+    expect(later).toMatchObject({ ...first, ran: false });
     expect(execs(omh)).toHaveLength(1);
     expect((await quest(omh)).receipts).toHaveLength(1);
   });
@@ -402,7 +405,8 @@ describe("ensureReceipt", () => {
     const passed = await ensure(await quest(omh), await treeOf(omh), effectOf(omh));
     const left = await treeOf(omh);
     expect(passed).toMatchObject({ receipt: { exit: 0, tree: left } });
-    expect(await ensure(await quest(omh), left, effectOf(omh))).toEqual(passed);
+    const found = await ensure(await quest(omh), left, effectOf(omh));
+    expect(found).toMatchObject({ ...passed, ran: false });
 
     exitCode = 1;
     await writeFile(join(omh.repo.path, "b.ts"), "export const b = 2;\n");

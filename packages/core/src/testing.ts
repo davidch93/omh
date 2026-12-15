@@ -61,9 +61,9 @@ export function stopFacts(overrides: Partial<StopFacts> = {}): StopFacts {
   };
 }
 
-/** A green join on tree `t1`: the check passed and no Critic ran. */
+/** A green join on tree `t1`: the check had passed before the stop, and no Critic ran. */
 export function joinFacts(overrides: Partial<Join> = {}): Join {
-  return { tree: "t1", check: "pass", critic: "skipped", ...overrides };
+  return { tree: "t1", check: "pass", critic: "skipped", ranCheck: false, ...overrides };
 }
 
 /** A new empty directory, removed with its contents when its `await using` binding ends. */
