@@ -17,6 +17,11 @@ export function passing(state: QuestState, tree: string): Receipt | undefined {
   return state.receipts.findLast((receipt) => receipt.tree === tree && receipt.exit === 0);
 }
 
+/** The receipt a verdict on `tree` rests on: a passing one, else its latest failing one. */
+export function receiptOn(state: QuestState, tree: string): Receipt | undefined {
+  return passing(state, tree) ?? state.receipts.findLast((receipt) => receipt.tree === tree);
+}
+
 /** The most runs kept waiting for their result: a call the host drops never delivers one. */
 const STARTS_KEPT = 32;
 
@@ -163,7 +168,7 @@ export type Ensured =
   | { kind: "receipt"; receipt: Receipt }
   /** No check resolves. */
   | { kind: "unverified" }
-  /** `signal` aborted while the check ran, so nothing was recorded. */
+  /** The caller's `signal` aborted while the check ran, so nothing was recorded. */
   | { kind: "aborted" };
 
 /**
@@ -179,20 +184,25 @@ export type EnsureReceipt = (
 
 /**
  * Built from the feature context, since the runner's pieces are built before the runner exists.
- * Two calls for one session's tree at once share one run.
+ * Two calls for one session's tree at once share one run. It ends with the signal of the call that
+ * started it, so a call still wanted then starts its own: the stop after an interrupt can come
+ * while the interrupted run winds down (#6).
  */
 export function createEnsureReceipt(ctx: FeatureContext): EnsureReceipt {
   const running = new Map<string, Promise<Ensured>>();
   return async (state, tree, effect) => {
-    const held = passing(state, tree) ?? state.receipts.findLast((r) => r.tree === tree);
+    const held = receiptOn(state, tree);
     if (held !== undefined) return { kind: "receipt", receipt: held };
     const key = JSON.stringify([state.session, tree]);
-    let run = running.get(key);
-    if (run === undefined) {
-      run = runCheck(ctx, state.session, tree, effect).finally(() => running.delete(key));
-      running.set(key, run);
+    for (;;) {
+      let run = running.get(key);
+      if (run === undefined) {
+        run = runCheck(ctx, state.session, tree, effect).finally(() => running.delete(key));
+        running.set(key, run);
+      }
+      const ensured = await run;
+      if (ensured.kind !== "aborted" || effect.signal.aborted) return ensured;
     }
-    return run;
   };
 }
 
