@@ -1,0 +1,271 @@
+import { describe, expect, test } from "bun:test";
+import type { Receipt } from "../graph/quest";
+import { questState } from "../testing";
+import { type Push, shipCheck } from "./ship-check";
+
+const CHECK = "bun run check";
+const HEAD = "1a2b3c4d5e";
+const WORK = "9f8e7d6c5b";
+
+const receipt = (tree: string, exit: number | null, tail = ""): Receipt => ({
+  command: CHECK,
+  exit,
+  tree,
+  tail,
+  ms: 1,
+  at: 0,
+  by: "agent",
+});
+
+const push = (overrides: Partial<Push> = {}): Push => ({
+  dir: "/repo",
+  movesHead: false,
+  check: CHECK,
+  headTree: HEAD,
+  workTree: HEAD,
+  leftOut: undefined,
+  told: false,
+  root: "/repo",
+  inRoot: true,
+  ...overrides,
+});
+
+/** The verdict in a quest that holds `held`. */
+const judge = (held: Receipt[], overrides?: Partial<Push>) =>
+  shipCheck(questState({ receipts: held }), push(overrides));
+
+describe("shipCheck", () => {
+  test("a passing check on the commit's tree lets the push run, whatever else the tree saw", () => {
+    const ok = { kind: "ok" } as const;
+    expect(judge([receipt(HEAD, 0)])).toEqual(ok);
+    expect(judge([receipt(HEAD, 1), receipt(HEAD, 0)])).toEqual(ok);
+    expect(judge([receipt(HEAD, 0), receipt(HEAD, 1)])).toEqual(ok);
+    expect(judge([receipt(HEAD, 0)], { workTree: WORK })).toEqual(ok);
+    expect(judge([receipt(HEAD, 0)], { workTree: undefined })).toEqual(ok);
+    expect(judge([receipt(HEAD, 0)], { inRoot: false, dir: "/other" })).toEqual(ok);
+  });
+
+  test("a commit this quest already pushed may go out again, as a PR, unless the line makes another", () => {
+    const shipped = questState({ receipts: [receipt(HEAD, 1)], shippedTree: HEAD });
+    expect(shipCheck(shipped, push())).toEqual({ kind: "ok" });
+    expect(shipCheck(shipped, push({ check: undefined }))).toEqual({ kind: "ok" });
+    expect(shipCheck(shipped, push({ movesHead: true })).kind).toBe("refuse");
+    const another = { headTree: WORK, workTree: WORK };
+    expect(shipCheck(shipped, push(another)).kind).toBe("refuse");
+  });
+
+  test("with no check, asks", () => {
+    expect(judge([], { check: undefined })).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "No project check found (set \`check\`, or add a Checks section to AGENTS.md). Push unverified?",
+        "rule": "no-check",
+      }
+    `);
+  });
+
+  test("with no quest, asks, since no run of the check was recorded", () => {
+    expect(shipCheck(undefined, push())).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "OMH has no quest in this session, so it recorded no check run. Push unverified?",
+        "rule": undefined,
+      }
+    `);
+    expect(shipCheck(undefined, push({ movesHead: true }))).toEqual(shipCheck(undefined, push()));
+  });
+
+  test("after a command that can move HEAD, refuses, even with a pass on the old commit", () => {
+    expect(judge([receipt(HEAD, 0)], { movesHead: true })).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": "OMH checks the commit you push before your command runs. Commit first, then push in a separate command.",
+        "rule": "commit-first",
+      }
+    `);
+  });
+
+  describe("with a pass on the working tree only", () => {
+    const passed = [receipt(WORK, 0)];
+    const leaves = (quest: string[], earlier: string[]) => ({
+      workTree: WORK,
+      leftOut: { quest, earlier },
+    });
+
+    test("refuses when the commit leaves out a change of the quest's, and names only those", () => {
+      const refused = judge(passed, leaves(["src/b.ts", "src/b.test.ts"], ["notes.md"]));
+      expect(refused).toMatchInlineSnapshot(`
+        {
+          "kind": "refuse",
+          "reason": "OMH: the check passed on your working tree, but the commit you're pushing leaves out src/b.ts, src/b.test.ts. Commit what this change needs, delete only files you made, then push. If one is not part of this change, leave it and push again: OMH then asks the user.",
+          "rule": "uncommitted",
+        }
+      `);
+      expect(judge([receipt(HEAD, 1), ...passed], leaves(["src/b.ts"], []))).toMatchObject({
+        kind: "refuse",
+        rule: "uncommitted",
+      });
+    });
+
+    test("asks when it leaves out only what was there before the quest", () => {
+      expect(judge(passed, leaves([], ["notes.md", "config.json"]))).toMatchInlineSnapshot(`
+        {
+          "kind": "ask",
+          "question": "The check passed with changes that this commit leaves out and that were there before this quest: notes.md, config.json. Push anyway?",
+          "rule": "uncommitted",
+        }
+      `);
+    });
+
+    test("asks about a commit it has refused over those files, and names them all", () => {
+      const told = { ...leaves(["src/b.ts"], ["notes.md"]), told: true };
+      expect(judge(passed, told)).toMatchInlineSnapshot(`
+        {
+          "kind": "ask",
+          "question": "The check passed with changes that this commit leaves out: src/b.ts, notes.md. Push anyway?",
+          "rule": "uncommitted",
+        }
+      `);
+      expect(judge([receipt(WORK, 1, "2 fail")], told)).toMatchInlineSnapshot(`
+        {
+          "kind": "ask",
+          "question": "The check fails on your working tree: 2 fail. It has changes that this commit leaves out: src/b.ts, notes.md. Push anyway?",
+          "rule": "red",
+        }
+      `);
+      // A run is still the Conductor's to make: it tells the user what they are asked about.
+      expect(judge([], told)).toEqual(judge([]));
+    });
+
+    test("asks, with no paths, when git could not say what it leaves out", () => {
+      expect(judge(passed, { workTree: WORK, leftOut: undefined })).toMatchInlineSnapshot(`
+        {
+          "kind": "ask",
+          "question": "The check passed on your working tree, but it differs from the commit you're pushing. Push anyway?",
+          "rule": "uncommitted",
+        }
+      `);
+    });
+
+    test("cuts a long list of paths to 200 characters", () => {
+      const many = Array.from({ length: 50 }, (_, i) => `src/file-${i}.ts`);
+      const listed = `${many.join(", ").slice(0, 199)}…`;
+      const refused = judge(passed, leaves(many, []));
+      const asks = judge(passed, leaves([], many));
+      expect(refused.kind === "refuse" && refused.reason).toContain(`leaves out ${listed}. Commit`);
+      expect(asks.kind === "ask" && asks.question).toContain(`before this quest: ${listed}. Push`);
+    });
+
+    test("asks about the commit's own failed run first, which a question about files would hide", () => {
+      const failed = receipt(HEAD, 1, "2 fail");
+      const red = judge([failed]);
+      expect(judge([failed, ...passed], leaves([], ["config.json"]))).toEqual(red);
+      expect(judge([failed, ...passed], { workTree: WORK, leftOut: undefined })).toEqual(red);
+    });
+  });
+
+  describe("with a failed run on the working tree only", () => {
+    const failed = [receipt(WORK, 1, "1 pass\n2 fail\n")];
+
+    test("asks when the commit leaves out only what was there before the quest", () => {
+      const leftOut = { quest: [], earlier: ["notes.md"] };
+      expect(judge(failed, { workTree: WORK, leftOut })).toMatchInlineSnapshot(`
+        {
+          "kind": "ask",
+          "question": "The check fails on your working tree: 2 fail. It has changes that this commit leaves out and that were there before this quest: notes.md. Push anyway?",
+          "rule": "red",
+        }
+      `);
+      expect(judge(failed, { workTree: WORK, leftOut: undefined })).toMatchInlineSnapshot(`
+        {
+          "kind": "ask",
+          "question": "The check fails on your working tree: 2 fail. It differs from the commit you're pushing. Push anyway?",
+          "rule": "red",
+        }
+      `);
+    });
+
+    test("refuses while a change of the quest's is left out, which another run would not settle", () => {
+      const leftOut = { quest: ["b.ts"], earlier: ["notes.md"] };
+      expect(judge(failed, { workTree: WORK, leftOut })).toMatchInlineSnapshot(`
+        {
+          "kind": "refuse",
+          "reason": "OMH: the commit you're pushing (tree \`1a2b3c4\`) has no passing check and leaves out b.ts. Commit what this change needs, delete only files you made, run \`bun run check\`, then push in a separate command. If one is not part of this change, leave it and push again: OMH then asks the user.",
+          "rule": "uncommitted",
+        }
+      `);
+    });
+  });
+
+  test("with no run anywhere, refuses over a change of the quest's before asking for one", () => {
+    const leftOut = { quest: ["b.ts"], earlier: ["notes.md"] };
+    const refused = judge([], { workTree: WORK, leftOut });
+    expect(refused).toEqual(judge([receipt(WORK, 1)], { workTree: WORK, leftOut }));
+    expect(judge([], { workTree: WORK, leftOut: { ...leftOut, quest: [] } })).toEqual(judge([]));
+  });
+
+  test("a commit that failed on its own is asked about, unless the work tree passed", () => {
+    const leftOut = { quest: ["fix.ts"], earlier: [] };
+    const failed = receipt(HEAD, 1, "2 fail");
+    const red = judge([failed]);
+    expect(judge([failed], { workTree: WORK, leftOut })).toEqual(red);
+    expect(judge([failed, receipt(WORK, 1)], { workTree: WORK, leftOut })).toEqual(red);
+    expect(judge([failed, receipt(WORK, 0)], { workTree: WORK, leftOut })).toMatchObject({
+      kind: "refuse",
+      rule: "uncommitted",
+    });
+  });
+
+  test("on a commit whose check failed, asks with the output's last line", () => {
+    expect(judge([receipt(HEAD, 1, "1 pass\n 2 fail\n\n")])).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?",
+        "rule": "red",
+      }
+    `);
+    expect(judge([receipt(HEAD, null)])).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "The check fails on the commit you're pushing (tree \`1a2b3c4\`): no output. Push anyway?",
+        "rule": "red",
+      }
+    `);
+    const long = judge([receipt(HEAD, 1, "x".repeat(300))]);
+    expect(long.kind === "ask" && long.question).toContain(`: ${"x".repeat(199)}….`);
+  });
+
+  test("with no run on the commit, refuses and names the check", () => {
+    expect(judge([receipt(WORK, 1)], { workTree: undefined })).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": "OMH: the commit you're pushing (tree \`1a2b3c4\`) has no passing check. Run \`bun run check\` on it, then push in a separate command.",
+        "rule": "no-receipt",
+      }
+    `);
+  });
+
+  test("outside the work tree OMH records, asks, since no run there would give a receipt", () => {
+    const outside = { inRoot: false, dir: "/other" };
+    const asks = judge([], outside);
+    expect(asks).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "OMH records check runs only in \`/repo\`, where OpenCode was opened, so it has none for the commit you're pushing from \`/other\`. Push unverified?",
+        "rule": "elsewhere",
+      }
+    `);
+    expect(judge([receipt(HEAD, 0)], { ...outside, movesHead: true })).toEqual(asks);
+    // A tree checked at the root speaks for the same tree anywhere.
+    expect(judge([receipt(HEAD, 1, "2 fail")], outside)).toEqual(
+      judge([receipt(HEAD, 1, "2 fail")])
+    );
+  });
+
+  test("before the first commit there is nothing to push, unless the same line makes it", () => {
+    expect(judge([], { headTree: undefined })).toEqual({ kind: "ok" });
+    expect(judge([], { headTree: undefined, movesHead: true })).toEqual(
+      judge([], { movesHead: true })
+    );
+  });
+});
