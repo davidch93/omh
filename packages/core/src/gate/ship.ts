@@ -3,7 +3,7 @@
 // push sends commits. It guides the Conductor and is no security boundary: a line can hide a push
 // from it, and the user can always push from their own terminal.
 import { headTree, topLevel, treeHash } from "../git";
-import { passing, type QuestState } from "../graph/quest";
+import type { QuestState, Receipt } from "../graph/quest";
 import { ToolRefusal } from "../host/port";
 import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
 import type { ModuleContext, OmhModule } from "../runtime/module";
@@ -11,6 +11,7 @@ import { cut, short } from "../text";
 import type { TraceEntry } from "../trace";
 import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
+import { type LeftOut, readLeftOut } from "./left-out";
 import { receiptOn } from "./receipts";
 import { type Ship, shipIn } from "./ship-line";
 
@@ -22,6 +23,8 @@ export interface Push extends Ship {
   headTree: string | undefined;
   /** `undefined` when git could not hash it. */
   workTree: string | undefined;
+  /** What the commit lacks of the work tree. `undefined` when they match, or git could not compare them. */
+  leftOut: LeftOut | undefined;
   /** The only work tree whose check runs give receipts. */
   root: string;
   /** The push runs in `root`, not in another worktree or repo. */
@@ -69,9 +72,11 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
     return withNoReceipt(state, tree, check, push);
   }
   if (receipt.exit === 0) return { kind: "ok" };
-  if (passedUncommitted(state, push)) return UNCOMMITTED;
-  const last = cut(receipt.tail.trimEnd().split("\n").at(-1) ?? "", EVIDENCE_CHARS);
-  return ask("red", `The check fails on ${commitOf(tree)}: ${last || "no output"}. Push anyway?`);
+  // Only a refusal goes before the commit's own failed run: a question about the files it leaves out
+  // would not tell the user that the check fails on it.
+  const uncommitted = onWorkTree(state, push);
+  if (uncommitted?.kind === "refuse") return uncommitted;
+  return ask("red", `The check fails on ${commitOf(tree)}: ${lastLine(receipt)}. Push anyway?`);
 }
 
 /** Asks where no run of the check could give a receipt. Elsewhere the Conductor can get one. */
@@ -102,22 +107,56 @@ function withNoReceipt(
         "separate command."
     );
   }
-  if (passedUncommitted(state, push)) return UNCOMMITTED;
-  return refuse(
-    "no-receipt",
-    `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
-      "separate command."
+  return (
+    onWorkTree(state, push) ??
+    refuse(
+      "no-receipt",
+      `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
+        "separate command."
+    )
   );
 }
 
-const UNCOMMITTED = refuse(
-  "uncommitted",
-  "OMH: the check passed on your working tree, but it differs from the commit you're pushing. " +
-    "Commit or remove those changes (`git status` lists them), then push."
-);
+/**
+ * The verdict when the check ran on the work tree and not on the commit, or `undefined` while the
+ * Conductor can still get the commit a run. What the quest changed, it can commit. What was there
+ * before is the user's to settle, and while it is there no run gives a receipt for the commit.
+ */
+function onWorkTree(state: QuestState, { workTree, leftOut }: Push): ShipVerdict | undefined {
+  const run = workTree === undefined ? undefined : receiptOn(state, workTree);
+  if (run === undefined) return undefined;
+  const passed = run.exit === 0;
+  if (leftOut !== undefined && leftOut.quest.length > 0) {
+    if (!passed) return undefined;
+    return refuse(
+      "uncommitted",
+      "OMH: the check passed on your working tree, but the commit you're pushing leaves out " +
+        `${listed(leftOut.quest)}. Commit what this change needs, delete only files you made, ` +
+        "then push."
+    );
+  }
+  const earlier =
+    leftOut &&
+    "changes that this commit leaves out and that were there before this quest: " +
+      listed(leftOut.earlier);
+  if (!passed) {
+    const also = earlier ? `It has ${earlier}` : "It differs from the commit you're pushing";
+    const fails = `The check fails on your working tree: ${lastLine(run)}`;
+    return ask("red", `${fails}. ${also}. Push anyway?`);
+  }
+  return ask(
+    "uncommitted",
+    earlier
+      ? `The check passed with ${earlier}. Push anyway?`
+      : "The check passed on your working tree, but it differs from the commit you're pushing. " +
+          "Push anyway?"
+  );
+}
 
-const passedUncommitted = (state: QuestState, { workTree }: Push) =>
-  workTree !== undefined && passing(state, workTree) !== undefined;
+const lastLine = ({ tail }: Receipt) =>
+  cut(tail.trimEnd().split("\n").at(-1) ?? "", EVIDENCE_CHARS) || "no output";
+
+const listed = (paths: string[]) => cut(paths.join(", "), EVIDENCE_CHARS);
 
 const commitOf = (tree: string) => `the commit you're pushing (tree \`${short(tree)}\`)`;
 
@@ -191,7 +230,7 @@ async function guard(
           `OMH: git could not read the commit you're pushing in \`${dir}\`: ` +
             `${cut(head.reason, EVIDENCE_CHARS)}. Fix that, or name the directory in full, then push.`
         )
-      : shipCheck(state, await pushOf(ctx, attempt, tree, signal));
+      : shipCheck(state, await pushOf(ctx, attempt, state?.startTree, tree, signal));
   const { refusal, ...ruling } = await settle(verdict, (question) =>
     ctx.host.ask({ id: session }, question, { signal })
   );
@@ -211,6 +250,7 @@ const treeIn = (head: Awaited<ReturnType<typeof headTree>>) =>
 async function pushOf(
   ctx: ModuleContext,
   ship: Ship,
+  startTree: string | undefined,
   headTree: string | undefined,
   signal: AbortSignal
 ): Promise<Push> {
@@ -219,12 +259,15 @@ async function pushOf(
     topLevel(ship.dir, { signal }),
     resolveCheck(ctx.root, ctx.config),
   ]);
+  const workTree = work.kind === "ok" ? work.tree : undefined;
+  const trees = { start: startTree, head: headTree, work: workTree };
   return {
     dir: ship.dir,
     movesHead: ship.movesHead,
     check,
     headTree,
-    workTree: work.kind === "ok" ? work.tree : undefined,
+    workTree,
+    leftOut: await readLeftOut(ship.dir, trees, { signal }),
     root: ctx.root,
     inRoot: top.kind === "ok" && top.dir === ctx.root,
   };
