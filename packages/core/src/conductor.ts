@@ -11,7 +11,7 @@ import type { OmhModule } from "./runtime/module";
 const SCOUT_PLACEHOLDER = "{{scout}}";
 
 /** What the Conductor reads when it calls an automation tool. */
-export const SCHEDULE_REFUSAL =
+const SCHEDULE_REFUSAL =
   "OMH: the Conductor may not use automations, because an automation runs its command later, " +
   "where OMH cannot check it. Run the command now, or tell the user what to schedule.";
 
