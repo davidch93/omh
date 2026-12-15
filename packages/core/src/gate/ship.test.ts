@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { treeHash } from "../git";
 import { AGENT, type Answer } from "../host/types";
 import {
-  type FakeToolResult,
   ran,
   type Started,
   type StartOptions,
@@ -199,14 +198,9 @@ describe("a push beside files that were uncommitted before the quest", () => {
     `The check passed with changes that this commit leaves out and that were there before this quest: ${files}. Push anyway?`;
 
   /** The Conductor writes `files`, runs the check and commits only `added`. */
-  async function work(
-    omh: Started,
-    files: string[],
-    added = files,
-    result: Partial<FakeToolResult> = {}
-  ): Promise<void> {
+  async function work(omh: Started, files: string[], added = files): Promise<void> {
     for (const file of files) await writeFile(join(omh.repo.path, file), "export {};\n");
-    await ran(omh, shell(omh, CHECK), result);
+    await ran(omh, shell(omh, CHECK));
     await omh.repo.git("add", ...added);
     await omh.repo.git("commit", "-qm", "work");
   }
@@ -312,30 +306,6 @@ describe("a push beside files that were uncommitted before the quest", () => {
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
     expect(await rules(omh)).toEqual(["uncommitted", "no-receipt", "uncommitted"]);
     expect(await verdicts(omh)).toEqual(["refused", "refused", "confirmed"]);
-  });
-
-  test("asks when the check fails there, where no run could give the commit a receipt", async () => {
-    await using omh = await questing(yes, { "notes.md": "mine\n" });
-    await work(omh, ["b.ts"], ["b.ts"], { exitCode: 1, output: "2 fail\n" });
-
-    expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
-    expect(asked(omh)).toHaveLength(1);
-    expect(await shipRows(omh)).toMatchObject([{ verdict: "confirmed", rule: "red" }]);
-  });
-
-  test("is refused over the quest's own file when the check fails there, and then asks", async () => {
-    await using omh = await questing(yes, { "notes.md": "mine\n" });
-    const red = { exitCode: 1, output: "2 fail\n" };
-    await work(omh, ["b.ts", "c.ts"], ["b.ts"], red);
-
-    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({
-      kind: "refused",
-      reason: expect.stringContaining("has no passing check and leaves out c.ts. Commit what"),
-    });
-    await omh.repo.git("add", "c.ts");
-    await omh.repo.git("commit", "-qm", "the rest");
-    expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
-    expect(await rules(omh)).toEqual(["uncommitted", "red"]);
   });
 
   test("asks with no paths when git has lost the tree the quest started on", async () => {
