@@ -173,7 +173,7 @@ describe("shipCheck", () => {
           "rule": "red",
         }
       `);
-      // A run is still the Conductor's to make: it tells the user what they are asked about.
+      // With no run yet, a run comes first: it tells the user what they are asked about.
       expect(judge([], told)).toEqual(judge([]));
     });
 
@@ -264,7 +264,7 @@ describe("shipCheck", () => {
       }
     `);
 
-    // Each of these the Conductor can still settle with a run.
+    // A run can still settle each of these.
     const run = judge([]);
     expect(judge([receipt("w1", 0)], { ...told, leftOut: { ...leftOut, quest: [] } })).toEqual(run);
     const next = questState({ receipts: [receipt("w1", 0)] });

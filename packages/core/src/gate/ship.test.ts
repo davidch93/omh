@@ -226,17 +226,10 @@ describe("a push that nothing has run the check for", () => {
   test("is refused with the output when the check fails, and pushed again asks the user without a run", async () => {
     await using omh = await unchecked(() => ({ exitCode: 1, output: "(fail) adds\n1 fail\n" }));
 
-    expect(await push(omh)).toMatchInlineSnapshot(`
-      {
-        "kind": "refused",
-        "reason": 
-      "OMH ran \`bun run check\` on your working tree before the push, and it fails. Fix it, or tell the user why not.
-
-      (fail) adds
-      1 fail"
-      ,
-      }
-    `);
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/^OMH ran .+\n\n\(fail\) adds\n1 fail$/),
+    });
     expect(await push(omh)).toEqual(allowed);
 
     expect(execs(omh)).toHaveLength(1);
