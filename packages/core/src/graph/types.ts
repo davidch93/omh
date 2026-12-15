@@ -49,6 +49,8 @@ export interface Join {
   tree: string;
   check: z.infer<typeof CheckResultSchema>;
   critic: z.infer<typeof CriticResultSchema>;
+  /** OMH ran the check for this join. Else it found a receipt, or there is no check. */
+  ranCheck: boolean;
   /** The check's failure signature, or a hash of the blocking defects when only the Critic is red. */
   failure?: string;
 }

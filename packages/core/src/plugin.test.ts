@@ -393,6 +393,31 @@ test("a push the user asks for at ready ships the quest that went green", async 
   ]);
 });
 
+test("after the user's no to a push whose check OMH ran, the stop ends the run and asks for no push", async () => {
+  await using omh = await startOnFake({
+    modules: MODULES,
+    parts: wire,
+    options: { check: "bun run check", flags: { critic: false, escalate: false } },
+    script: { ask: () => ({ kind: "option", id: "cancel" }), exec: () => ({ exitCode: 0 }) },
+  });
+  const { driver, repo } = omh;
+  await repo.git("commit", "--allow-empty", "-qm", "first");
+  await writeFile(join(repo.path, "notes.md"), "mine\n");
+  await driver.emitUserPrompt(userPrompt("Fix the test and push it"));
+  await writeFile(join(repo.path, "a.ts"), "export const a = 1;\n");
+  await repo.git("add", "a.ts");
+  await repo.git("commit", "-qm", "fix");
+
+  expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
+  const before = driver.calls.length;
+  await driver.emitIdle(conductorIdle());
+
+  expect(driver.calls.slice(before)).toMatchObject([
+    { method: "postNotice", args: [{ id: "s1" }, { quiet: true }] },
+  ]);
+  expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "ready" });
+});
+
 describe("a push beside the user's uncommitted notes, which they said yes to", () => {
   /** Edits, runs the check, commits the edit alone and pushes it, all before the first stop. */
   async function pushed(check: { exitCode: number; output: string }) {

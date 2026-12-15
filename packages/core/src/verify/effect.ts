@@ -26,6 +26,7 @@ export function joinOf(tree: string, ensured: Ensured, review?: Review): Join {
     tree: receipt?.tree ?? tree,
     check: checkOf(receipt),
     critic: review?.verdict ?? "skipped",
+    ranCheck: ensured.kind === "receipt" && ensured.ran,
   };
   const failing = join.check === "fail" ? receipt?.tail : undefined;
   if (failing !== undefined) return { ...join, failure: failureSignature(failing) };
