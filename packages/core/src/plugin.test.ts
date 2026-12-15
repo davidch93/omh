@@ -381,6 +381,7 @@ test("a push the user asks for at ready ships the quest that went green", async 
     "receipt",
     "build -idle-> verify",
     "verify -joined-> ready",
+    "prompt",
     "ship",
     "ready -shipped-> done",
     "done",
@@ -394,7 +395,7 @@ test("a quest that starts in the plan agent and switches with no plan writes no 
   await omh.driver.emitUserPrompt(userPrompt("Go"));
 
   expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "build" });
-  expect((await omh.rows()).map((row) => row.kind)).toEqual(["start", "transition"]);
+  expect((await omh.rows()).map((row) => row.kind)).toEqual(["start", "prompt", "transition"]);
 });
 
 test("start registers the runner's hooks once, then each module, which gets root, trace, now and runner", async () => {

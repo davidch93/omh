@@ -347,16 +347,17 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
 
   /** The hook table's prompt rows, in order (#15). */
   async function onPrompt(prompt: UserPrompt, state: QuestState | undefined): Promise<void> {
+    if (state === undefined || state.node === "done") return begin(prompt, state);
+    const { session, quest, node } = state;
+    await trace.append({ kind: "prompt", ts: now(), session, quest, node });
     const plan = prompt.agent === AGENT.plan;
-    if (state === undefined || state.node === "done" || (plan && state.node !== "plan")) {
-      return begin(prompt, state);
-    }
-    if (state.node === "ready") return hold(prompt, state);
-    if (!plan && state.node === "plan") {
+    if (plan && node !== "plan") return begin(prompt, state);
+    if (node === "ready") return hold(prompt, state);
+    if (!plan && node === "plan") {
       await apply(state, { on: "approved" }, stopped);
-    } else if (!plan && state.node === "ask") {
+    } else if (!plan && node === "ask") {
       // So `ask` always has an exit: after a dismissed form, an interrupt or a reload (#6).
-      asks.close(state.session);
+      asks.close(session);
       await apply(state, { on: "answered", answer: "continue" }, stopped);
     } else {
       await keep(state, freshRounds(withFollowUp(state, prompt.text)), stopped);
