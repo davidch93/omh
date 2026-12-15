@@ -10,6 +10,7 @@ export const PROBE = {
   refusal: "OMH host check: refused by onToolBefore.",
   scheduleRefusal: "OMH host check: refused an automation.",
   raiseMarker: "probe-raise-timeout",
+  askMarker: "probe-ask-first",
   pipefailMarker: "probe-pipefail",
   notice: "probe-notice-text",
   afterNotice: "probe-saw-notice",
