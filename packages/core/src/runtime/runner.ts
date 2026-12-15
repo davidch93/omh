@@ -125,7 +125,7 @@ export interface RunnerHandle extends Omit<Runner, "dispatch"> {
   dispatch(session: string, event: Dispatched, signal?: AbortSignal): Promise<Moved>;
   /** A prompt to the Conductor or the plan agent: starts, closes or moves the session's quest. */
   prompt(prompt: UserPrompt): Promise<void>;
-  /** A Conductor edit: at `ready`, it starts the quest that a prompt held there asked for. */
+  /** A Conductor edit: it starts the quest that a prompt held at `ready` asked for. */
   edit(session: string): Promise<void>;
   /** Settles once every queued call and running effect has. For the plugin's stop, after its abort. */
   drain(): Promise<void>;
@@ -287,7 +287,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     if (event.on !== "idle") {
       return transition(saved, await prepared(saved, event.on), event, signal);
     }
-    if (saved.node !== "ready") return stopAt(saved, event.idle, signal);
+    if (saved.node !== "ready" && !saved.held) return stopAt(saved, event.idle, signal);
     const left = await leaveReady(saved, event.idle, signal);
     if (left === undefined) return { state: saved, settled: DONE };
     const moved = await stopAt(left.state, event.idle, signal);
@@ -303,7 +303,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   /**
    * A stop at `ready` after work that changed the tree since its green leaves `ready`: into the quest
    * a prompt held there asked for, or else back to `build` on `edited`. The stop then counts as one
-   * at `build`.
+   * at `build`. So does a stop at `done` with a prompt still held, on a tree the push did not ship.
    */
   async function leaveReady(
     state: QuestState,
@@ -317,7 +317,8 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       await fault(state, "facts", hashed.reason);
       return undefined;
     }
-    if (hashed.tree === state.readyTree) return undefined;
+    const shipped = state.node === "done" && hashed.tree === state.shippedTree;
+    if (shipped || hashed.tree === state.readyTree) return undefined;
     if (state.held) return { state: await startHeld(state, state.held), settled: DONE };
     return transition(state, state, { on: "edited" }, signal);
   }
@@ -441,7 +442,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     edit: (session) =>
       queues.run(session, async () => {
         const state = stopped.aborted ? undefined : await load(session);
-        if (state?.node === "ready" && state.held) await startHeld(state, state.held);
+        if (state?.held) await startHeld(state, state.held);
       }),
     drain: async () => {
       await queues.drained();
@@ -455,10 +456,11 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
 
 /**
  * What the runner keeps beside `step`'s move: when the quest last entered `ready`, and a prompt held
- * there only while it waits.
+ * there while it waits, and after a push: "push it, then fix the docs" asks for new work too.
  */
 function besideStep(state: QuestState, edge: Edge, at: number): QuestState {
   if (edge.to === "ready") return { ...state, stats: { ...state.stats, readyAt: at } };
+  if (edge.on === "shipped") return state;
   const { held, ...rest } = state;
   return held === undefined ? state : rest;
 }

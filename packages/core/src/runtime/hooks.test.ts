@@ -157,9 +157,9 @@ test("a prompt at ready is held, and a push then ships the quest it came in", as
   await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 900 });
   await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: green });
 
-  const state = await quest(omh);
-  expect(state).toMatchObject({ quest: 1, node: "done", outcome: "shipped" });
-  expect(state?.held).toBeUndefined();
+  await omh.driver.emitIdle(conductorIdle());
+
+  expect(await quest(omh)).toMatchObject({ quest: 1, node: "done", outcome: "shipped" });
   expect((await omh.rows()).map(summary)).toEqual([
     "1: start",
     "1: build -idle-> verify",
@@ -167,6 +167,53 @@ test("a prompt at ready is held, and a push then ships the quest it came in", as
     "1: ready -shipped-> done",
     "1: done",
   ]);
+});
+
+test("the first edit after that push starts the next quest from the same prompt", async () => {
+  await using omh = await atReady();
+  const { green } = omh;
+  await omh.driver.emitUserPrompt(userPrompt("Push it, then add a footer"));
+  await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: green });
+
+  await omh.driver.emitToolAfter(edit("c2"), { exitCode: null, output: "", ms: null });
+
+  expect(await quest(omh)).toMatchObject({
+    quest: 2,
+    ask: "Push it, then add a footer",
+    node: "build",
+    startTree: green,
+  });
+});
+
+test("a stop on a tree changed after that push starts the next quest, which verifies it", async () => {
+  await using omh = await atReady();
+  await omh.driver.emitUserPrompt(userPrompt("Push it, then regenerate the client"));
+  await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: omh.green });
+  await writeFile(join(omh.repo.path, "client.ts"), "generated\n");
+  await omh.driver.emitToolAfter(shell("c2"), { exitCode: 0, output: "", ms: 10 });
+
+  await omh.driver.emitIdle(conductorIdle());
+
+  expect((await omh.rows()).slice(3).map(summary)).toEqual([
+    "1: ready -shipped-> done",
+    "1: done",
+    "2: start",
+    "2: build -idle-> verify",
+    "2: verify -joined-> ready",
+  ]);
+});
+
+test("a stop on a tree changed and pushed after a prompt at ready starts no quest", async () => {
+  await using omh = await atReady();
+  await omh.driver.emitUserPrompt(userPrompt("Regenerate the client and push it"));
+  await writeFile(join(omh.repo.path, "client.ts"), "generated\n");
+  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 10 });
+  const pushed = await treeOf(omh.repo.path);
+  await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: pushed });
+
+  await omh.driver.emitIdle(conductorIdle());
+
+  expect(await quest(omh)).toMatchObject({ quest: 1, node: "done", shippedTree: pushed });
 });
 
 test("the first edit after a prompt held at ready closes the quest there, and starts the next from the prompt", async () => {
