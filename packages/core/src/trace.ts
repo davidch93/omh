@@ -120,7 +120,10 @@ const ReceiptRowSchema = z.discriminatedUnion("counted", [
 /** One per push or PR command the ship guard saw. */
 const ShipRowSchema = rowOf("ship", {
   command: Text,
-  /** The tree of the commit pushed. Absent when git could not read it, which refuses the push. */
+  /**
+   * The tree of the commit pushed. Absent when git could not read it, which refuses the push, and
+   * before the first commit.
+   */
   tree: Text.optional(),
   /** `confirmed` and `declined` are the user's answer when the guard asked. */
   verdict: z.enum(["ok", "refused", "confirmed", "declined"]),

@@ -1,6 +1,7 @@
 import { conductor } from "./conductor";
 import { parseConfig } from "./config";
 import { createEnsureReceipt, receipts } from "./gate/receipts";
+import { shipGuard } from "./gate/ship";
 import { topLevel } from "./git";
 import type { HostPort } from "./host/port";
 import { scopeHost } from "./host/scope";
@@ -29,7 +30,7 @@ export interface StartInput {
   now?: () => number;
 }
 
-export const MODULES: readonly OmhModule[] = [conductor, scouts, receipts];
+export const MODULES: readonly OmhModule[] = [conductor, scouts, receipts, shipGuard];
 
 /**
  * What the features give the runner. A piece no feature has built yet throws when a quest reaches
