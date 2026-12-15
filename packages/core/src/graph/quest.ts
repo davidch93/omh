@@ -175,8 +175,8 @@ export const QuestStateSchema = z.object({
     warned: z.boolean(),
     extended: Count,
     /**
-     * By session id, the totals already booked, so only the difference of a report is booked. The
-     * quest's own session, and each helper session this quest started.
+     * By session id, the totals the next report is measured from, so only its difference is booked.
+     * The quest's own session starts at what it had spent before the quest, a helper's at nothing.
      */
     seen: z.record(z.string().min(1), UsageTotalsSchema),
   }),
