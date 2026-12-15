@@ -282,6 +282,17 @@ describe("a push beside files that were uncommitted before the quest", () => {
     expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
   });
 
+  test("is refused over a forgotten file, though it was refused before for having no run", async () => {
+    await using omh = await questing(yes);
+    await ran(omh, shell(omh, "git push"));
+    await writeFile(join(omh.repo.path, "c.ts"), "export {};\n");
+    await ran(omh, shell(omh, CHECK));
+
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
+    expect(await rules(omh)).toEqual(["no-receipt", "uncommitted"]);
+    expect(asked(omh)).toEqual([]);
+  });
+
   test("is asked about when each run of the check writes a file that git does not ignore", async () => {
     await using omh = await questing(yes);
     const report = join(omh.repo.path, "coverage.xml");
