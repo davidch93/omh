@@ -110,6 +110,12 @@ describe("judged", () => {
       judged: true,
     },
     {
+      name: "a passed step, another tree and no tool run, but a shell left running has ended",
+      state: { ...join("pass"), ...replied, shells: 1, plan: plan(false) },
+      tree: "t2",
+      judged: false,
+    },
+    {
       name: "a passed step, then work on the next",
       state: { ...join("pass"), ...worked, plan: plan(false) },
       tree: "t2",

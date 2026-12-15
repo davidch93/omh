@@ -137,6 +137,11 @@ export const QuestStateSchema = z.object({
       toolCalls: Count,
     })
     .optional(),
+  /**
+   * The shells the Conductor had left running at the stop that last entered `verify`. With fewer at a
+   * later stop, one has ended, and may have changed the tree (`untouched`).
+   */
+  shells: Count,
   /** Times the quest left `ready` for more work with no word from the user in between. */
   reopened: Count,
   plan: PlanSchema.optional(),
@@ -226,6 +231,7 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     forceReview: false,
     nudged: false,
     attempts: { fix: 0, diagnosed: false },
+    shells: 0,
     reopened: 0,
     found: [],
     budget: { tokens: 0, usd: 0, ms: 0, warned: false, extended: 0, seen: {} },
