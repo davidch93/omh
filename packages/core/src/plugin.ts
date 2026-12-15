@@ -1,3 +1,4 @@
+import { conductor } from "./conductor";
 import { parseConfig } from "./config";
 import { receipts } from "./gate/receipts";
 import { topLevel } from "./git";
@@ -7,6 +8,7 @@ import { omhDir } from "./paths";
 import { registerHooks } from "./runtime/hooks";
 import type { Cleanup, FeatureContext, ModuleContext, OmhModule } from "./runtime/module";
 import { createRunner, type RunnerParts } from "./runtime/runner";
+import { scouts } from "./scouts";
 import { createTrace } from "./trace";
 
 export type Stop = () => Promise<void>;
@@ -24,12 +26,12 @@ export interface StartInput {
   now?: () => number;
 }
 
-export const MODULES: readonly OmhModule[] = [receipts];
+export const MODULES: readonly OmhModule[] = [conductor, scouts, receipts];
 
 /**
  * What the features give the runner. A piece no feature has built yet throws when a quest reaches
- * it, and the runner writes a `fault` row: no quest can, since the Conductor comes with #23. #21
- * builds the facts, `verify`, its notices and the escalation question, #22 `diagnose` and its
+ * it, and the runner writes a `fault` row, so until #21 each of the Conductor's stops writes one.
+ * #21 builds the facts, `verify`, its notices and the escalation question, #22 `diagnose` and its
  * notices, #26 the budget question, and #29 and #30 the plan's `prepare` steps and `pinPlan`.
  */
 function wire(_ctx: FeatureContext): RunnerParts {
