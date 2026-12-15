@@ -119,6 +119,7 @@ test("a prompt at done starts the next quest, keeps the receipts and clears the 
     node: "build",
     receipts: [receipt],
   });
+  expect((await omh.rows()).slice(-2).map(summary)).toEqual(["1: done", "2: start"]);
   expect(omh.driver.calls.filter((c) => c.method === "clearPinned").map((c) => c.args)).toEqual([
     [s1, PIN.plan],
     [s1, PIN.card],
@@ -164,6 +165,7 @@ test("a prompt at ready is held, and a push then ships the quest it came in", as
     "1: start",
     "1: build -idle-> verify",
     "1: verify -joined-> ready",
+    "1: prompt",
     "1: ready -shipped-> done",
     "1: done",
   ]);
@@ -195,6 +197,7 @@ test("a stop on a tree changed after that push starts the next quest, which veri
   await omh.driver.emitIdle(conductorIdle());
 
   expect((await omh.rows()).slice(3).map(summary)).toEqual([
+    "1: prompt",
     "1: ready -shipped-> done",
     "1: done",
     "2: start",
@@ -261,6 +264,7 @@ test("a stop on a changed tree after a prompt held at ready starts the next ques
     "1: start",
     "1: build -idle-> verify",
     "1: verify -joined-> ready",
+    "1: prompt",
     "1: done",
     "2: start",
     "2: build -idle-> verify",
@@ -301,6 +305,7 @@ test("a prompt to the plan agent outside plan closes the quest as replanned, and
   expect(await quest(omh)).toMatchObject({ quest: 2, ask: "Plan it properly", node: "plan" });
   expect(await omh.rows()).toMatchObject([
     { kind: "start", quest: 1, node: "build" },
+    { kind: "prompt", quest: 1, node: "build" },
     { kind: "done", quest: 1, outcome: "replanned" },
     { kind: "start", quest: 2, node: "plan" },
   ]);
@@ -367,8 +372,25 @@ test("a prompt to the Conductor at ask closes OMH's open question and answers co
   const state = await quest(omh);
   expect(state).toMatchObject({ node: "build", attempts: { fix: 0 } });
   expect(state?.question).toBeUndefined();
-  expect((await omh.rows()).at(-1)).toMatchObject({ from: "ask", on: "answered", to: "build" });
+  expect((await omh.rows()).slice(-2)).toMatchObject([
+    { kind: "prompt", node: "ask" },
+    { from: "ask", on: "answered", to: "build" },
+  ]);
   expect(omh.driver.calls.filter((c) => c.method === "postNotice")).toHaveLength(1);
+});
+
+test("a prompt to an open quest writes one row, with the node it found and not its text", async () => {
+  let now = 1;
+  await using omh = await startOnFake({ now: () => now });
+  await omh.driver.emitUserPrompt(userPrompt("Fix the test"));
+  expect((await omh.rows()).map(summary)).toEqual(["1: start"]);
+
+  now = 2;
+  await omh.driver.emitUserPrompt(userPrompt("Keep the old name"));
+
+  expect((await omh.rows()).slice(1)).toEqual([
+    { v: 1, kind: "prompt", ts: 2, session: "s1", quest: 1, node: "build" },
+  ]);
 });
 
 test("any other prompt is a follow-up: the latest five, each cut to its cap", async () => {
