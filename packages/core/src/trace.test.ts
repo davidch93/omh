@@ -19,6 +19,8 @@ const at = { ts: 1_000, session: "s1", quest: 1 } as const;
 const ENTRIES: TraceEntry[] = [
   { kind: "start", ...at, ts: 500, node: "build", tree: "t0" },
   { kind: "prompt", ...at, node: "ready" },
+  { kind: "request", ...at, input: 1_200, cache_read: 30_000, output: 450, usd: 0.02 },
+  { kind: "request", ...at, helper: "h1", input: 900, cache_read: 0, output: 80, usd: 0 },
   {
     kind: "transition",
     ...at,
@@ -122,7 +124,6 @@ const ENTRIES: TraceEntry[] = [
     tool_ms: 42_000,
     steps: 30,
     first_edit_ms: 60_000,
-    input_tokens_p90: 80_000,
     detail: "closed by a stop on the tree it pushed",
   },
   {
@@ -178,6 +179,8 @@ test("a line is one JSON object, with the shared fields first and detail last", 
   expect(await readFile(fileOf(dir.path), "utf8")).toMatchInlineSnapshot(`
     "{"v":1,"kind":"start","ts":500,"session":"s1","quest":1,"node":"build","tree":"t0"}
     {"v":1,"kind":"prompt","ts":1000,"session":"s1","quest":1,"node":"ready"}
+    {"v":1,"kind":"request","ts":1000,"session":"s1","quest":1,"input":1200,"cache_read":30000,"output":450,"usd":0.02}
+    {"v":1,"kind":"request","ts":1000,"session":"s1","quest":1,"helper":"h1","input":900,"cache_read":0,"output":80,"usd":0}
     {"v":1,"kind":"transition","ts":1000,"session":"s1","quest":1,"from":"build","on":"idle","to":"verify","note":"stops, tree changed","depth":"standard","tree":"t1","tokens":12000,"usd":0.02,"tool_calls":9,"edit_calls":2,"tool_ms":4200,"steps":6}
     {"v":1,"kind":"transition","ts":2000,"session":"s1","quest":1,"from":"verify","on":"joined","to":"build","note":"red, rounds left, progress made","depth":"standard","tree":"t1","failure":"9f2c","tokens":15000,"usd":0.03,"tool_calls":9,"edit_calls":2,"tool_ms":4200,"steps":6}
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":0,"tree":"t1","by":"agent","ms":812.5,"counted":true}
@@ -190,7 +193,7 @@ test("a line is one JSON object, with the shared fields first and detail last", 
     {"v":1,"kind":"budget","ts":1000,"session":"s1","quest":1,"level":"warn","tokens":1600000,"usd":16}
     {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"build","during":"facts","reason":"git write-tree: timed out"}
     {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"verify","during":"verify","reason":"check runner threw"}
-    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"shipped","depth":"standard","wall_ms":300000,"tokens":90000,"usd":0.4,"tool_calls":55,"edit_calls":4,"tool_ms":42000,"steps":30,"first_edit_ms":60000,"input_tokens_p90":80000,"detail":"closed by a stop on the tree it pushed"}
+    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"shipped","depth":"standard","wall_ms":300000,"tokens":90000,"usd":0.4,"tool_calls":55,"edit_calls":4,"tool_ms":42000,"steps":30,"first_edit_ms":60000,"detail":"closed by a stop on the tree it pushed"}
     {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"no-change","depth":"direct","wall_ms":5000,"tokens":800,"usd":0,"tool_calls":0,"edit_calls":0,"tool_ms":0,"steps":1}
     "
   `);
@@ -449,7 +452,7 @@ test("a write or a read that fails is a value, not a throw", async () => {
   expect(await createTrace(dir.path).read()).toMatchObject({ kind: "failed" });
 });
 
-/** Started at 1 s, with a first edit, two runs' tool time and ten requests' context sizes. */
+/** Started at 1 s, with a first edit and two runs' tool time. */
 const WORKED = questState({
   depth: "standard",
   budget: { ...questState().budget, tokens: 52_000, usd: 0.4 },
@@ -461,11 +464,10 @@ const WORKED = questState({
     toolMs: 9_500,
     steps: 10,
     readyAt: 61_000,
-    inputTokens: [10, 90, 20, 80, 30, 70, 40, 60, 50, 100],
   },
 });
 
-test("a done row carries the totals, the first edit and the nearest-rank p90", () => {
+test("a done row carries the totals and the first edit", () => {
   expect(doneRow(WORKED, "shipped", 90_000)).toEqual({
     kind: "done",
     ts: 90_000,
@@ -481,7 +483,6 @@ test("a done row carries the totals, the first edit and the nearest-rank p90", (
     tool_ms: 9_500,
     steps: 10,
     first_edit_ms: 3_000,
-    input_tokens_p90: 90,
   });
 });
 
@@ -494,6 +495,5 @@ test("a done row leaves out what the quest never had, instead of a 0", () => {
   const row = doneRow(questState(), "no-change", 5);
 
   expect(row).not.toContainKey("first_edit_ms");
-  expect(row).not.toContainKey("input_tokens_p90");
   expect(TraceRowSchema.safeParse({ ...row, v: 1 }).success).toBe(true);
 });
