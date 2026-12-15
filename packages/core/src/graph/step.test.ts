@@ -56,8 +56,13 @@ const joinTo = (to: Node, join: Partial<Join> = {}): Move => ({
 });
 const red = (to: Node, failure: string, tree = "t1") =>
   joinTo(to, { check: "fail", failure, tree });
-/** A fix, then the stop that verifies it: a stop on the judged tree would verify nothing. */
-const fixed = (tree: string) => stopTo("verify", { tree });
+/** One more tool call by the Conductor, as `runtime/hooks.ts` counts it. */
+const worked = (s: QuestState): QuestState => ({
+  ...s,
+  stats: { ...s.stats, toolCalls: s.stats.toolCalls + 1 },
+});
+/** A fix, then the stop that verifies it: a stop with nothing new would verify nothing. */
+const fixed = (tree: string): Move => ({ ...stopTo("verify", { tree }), prepare: worked });
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
 /** The ladder after a diagnosis and the red that followed it. */
@@ -220,7 +225,7 @@ const SCENARIOS: Scenario[] = [
       node: "ask",
       question: "escalation",
       attempts: SPENT,
-      lastJoin: { tree: "t1", check: "fail", critic: "skipped" },
+      lastJoin: { tree: "t1", check: "fail", critic: "skipped", toolCalls: 0 },
     }),
     moves: [keepFixing, { ...stopTo("build"), effects: [] }],
   },
@@ -295,6 +300,22 @@ const SCENARIOS: Scenario[] = [
       { event: { on: "edited" }, to: "build", effects: [] },
       stopTo("verify", { tree: "t2" }),
       { ...joinTo("ready", { tree: "t2" }), state: { readyTree: "t2" } },
+    ],
+  },
+  {
+    name: "Edited after each green with no word from the user: ready holds once the rounds are spent",
+    cfg: configOf({ fix: { maxRounds: 2 } }),
+    moves: [
+      stopTo("verify"),
+      joinTo("ready"),
+      { event: { on: "edited" }, to: "build", state: { reopened: 1 } },
+      fixed("t2"),
+      joinTo("ready", { tree: "t2" }),
+      { event: { on: "edited" }, to: "build", state: { reopened: 2 } },
+      fixed("t3"),
+      joinTo("ready", { tree: "t3" }),
+      { event: { on: "edited" }, to: "ready", effects: [] },
+      { event: { on: "shipped", tree: "t3" }, to: "done", state: { outcome: "shipped" } },
     ],
   },
   {

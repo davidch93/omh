@@ -56,13 +56,22 @@ describe("judged", () => {
   });
 
   const join = (check: Join["check"], critic: Join["critic"] = "skipped"): Partial<QuestState> => ({
-    lastJoin: { tree: "t1", check, critic },
+    lastJoin: { tree: "t1", check, critic, toolCalls: 4 },
   });
+  /** The Conductor ran a tool after the join. */
+  const worked = { stats: { ...questState().stats, toolCalls: 5 } };
+  const replied = { stats: { ...questState().stats, toolCalls: 4 } };
   const passed = { receipts: [{ ...RECEIPT, exit: 1 }, RECEIPT] };
 
   const cases: { name: string; state: Partial<QuestState>; tree?: string; judged: boolean }[] = [
     { name: "no join yet", state: {}, judged: false },
     { name: "red, another tree", state: join("fail"), tree: "t2", judged: false },
+    {
+      name: "red, another tree and no tool run: the check itself may have fixed it",
+      state: { ...join("fail"), ...replied },
+      tree: "t2",
+      judged: false,
+    },
     { name: "red", state: join("fail"), judged: true },
     {
       name: "red, and the check passed since",
@@ -93,6 +102,18 @@ describe("judged", () => {
       name: "a passed step, with steps still left",
       state: { ...join("pass"), plan: plan(false) },
       judged: true,
+    },
+    {
+      name: "a passed step, another tree and no tool run: not the Conductor's work",
+      state: { ...join("pass"), ...replied, plan: plan(false) },
+      tree: "t2",
+      judged: true,
+    },
+    {
+      name: "a passed step, then work on the next",
+      state: { ...join("pass"), ...worked, plan: plan(false) },
+      tree: "t2",
+      judged: false,
     },
     {
       name: "a passed step, and the plan done since",

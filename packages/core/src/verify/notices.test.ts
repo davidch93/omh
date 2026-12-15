@@ -250,7 +250,7 @@ test("unhashable carries git's reason on one line, cut at 300 characters", () =>
 });
 
 describe("the escalation question", () => {
-  const red = { tree: TREE, check: "fail", critic: "skipped" } as const;
+  const red = { tree: TREE, check: "fail", critic: "skipped", toolCalls: 0 } as const;
   const asked = (overrides: Partial<QuestState>) =>
     escalation(questState({ lastJoin: red, ...overrides }));
 

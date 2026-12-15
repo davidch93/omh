@@ -4,6 +4,7 @@
 import type { Config } from "../config";
 import { treeHash } from "../git";
 import { EDGES } from "../graph/edges";
+import { untouched } from "../graph/guards";
 import {
   firstQuest,
   newQuest,
@@ -300,10 +301,12 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   }
 
   /**
-   * A stop at `ready` on a tree changed since its green leaves `ready`: into the quest a prompt held
-   * there asked for, or else back to `build` on `edited`. The stop then counts as one at `build`.
+   * A stop at `ready` after work that changed the tree since its green leaves `ready`: into the quest
+   * a prompt held there asked for, or else back to `build` on `edited`. The stop then counts as one
+   * at `build`.
    */
   async function leaveReady(state: QuestState, signal: AbortSignal): Promise<Applied | undefined> {
+    if (untouched(state)) return undefined;
     const hashed = await treeHash(root, { signal });
     if (dropped(signal)) return undefined;
     if (hashed.kind === "failed") {
