@@ -67,25 +67,6 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
       "No project check found (set `check`, or add a Checks section to AGENTS.md). Push unverified?"
     );
   }
-  const receipt = state && tree !== undefined ? receiptOn(state, tree) : undefined;
-  if (state === undefined || tree === undefined || receipt === undefined) {
-    return withNoReceipt(state, tree, check, push);
-  }
-  if (receipt.exit === 0) return { kind: "ok" };
-  // Only a refusal goes before the commit's own failed run: a question about the files it leaves out
-  // would not tell the user that the check fails on it.
-  const uncommitted = onWorkTree(state, push);
-  if (uncommitted?.kind === "refuse") return uncommitted;
-  return ask("red", `The check fails on ${commitOf(tree)}: ${lastLine(receipt)}. Push anyway?`);
-}
-
-/** Asks where no run of the check could give a receipt. Elsewhere the Conductor can get one. */
-function withNoReceipt(
-  state: QuestState | undefined,
-  tree: string | undefined,
-  check: string,
-  push: Push
-): ShipVerdict {
   // The prompt that should have started one found no tree to start from.
   if (state === undefined) {
     return ask(
@@ -93,7 +74,9 @@ function withNoReceipt(
       "OMH has no quest in this session, so it recorded no check run. Push unverified?"
     );
   }
-  if (!push.inRoot) {
+  const receipt = tree === undefined ? undefined : receiptOn(state, tree);
+  if (receipt?.exit === 0) return { kind: "ok" };
+  if (receipt === undefined && !push.inRoot) {
     return ask(
       "elsewhere",
       `OMH records check runs only in \`${push.root}\`, where OpenCode was opened, so it has none ` +
@@ -107,49 +90,65 @@ function withNoReceipt(
         "separate command."
     );
   }
-  return (
-    onWorkTree(state, push) ??
-    refuse(
-      "no-receipt",
-      `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
-        "separate command."
-    )
-  );
+  return withNoPass(state, tree, check, push);
 }
 
 /**
- * The verdict when the check ran on the work tree and not on the commit, or `undefined` while the
- * Conductor can still get the commit a run. What the quest changed, it can commit. What was there
- * before is the user's to settle, and while it is there no run gives a receipt for the commit.
+ * A run of the check reads the work tree, so it speaks for the commit only when the two match. What
+ * the quest changed, the Conductor can commit, so that comes first. Then `no-receipt` means that a
+ * run settles the push, or tells the user what they are asked about.
  */
-function onWorkTree(state: QuestState, { workTree, leftOut }: Push): ShipVerdict | undefined {
+function withNoPass(
+  state: QuestState,
+  tree: string,
+  check: string,
+  { workTree, leftOut }: Push
+): ShipVerdict {
+  const receipt = receiptOn(state, tree);
   const run = workTree === undefined ? undefined : receiptOn(state, workTree);
-  if (run === undefined) return undefined;
-  const passed = run.exit === 0;
-  if (leftOut !== undefined && leftOut.quest.length > 0) {
-    if (!passed) return undefined;
+  const passed = run?.exit === 0;
+  // A commit that failed on its own is the user's to judge, unless the fix is what it leaves out.
+  if (leftOut !== undefined && leftOut.quest.length > 0 && (passed || receipt === undefined)) {
+    const files = listed(leftOut.quest);
     return refuse(
       "uncommitted",
-      "OMH: the check passed on your working tree, but the commit you're pushing leaves out " +
-        `${listed(leftOut.quest)}. Commit what this change needs, delete only files you made, ` +
-        "then push."
+      passed
+        ? "OMH: the check passed on your working tree, but the commit you're pushing leaves out " +
+            `${files}. Commit what this change needs, delete only files you made, then push.`
+        : `OMH: ${commitOf(tree)} has no passing check and leaves out ${files}. Commit what this ` +
+            `change needs, delete only files you made, run \`${check}\`, then push in a separate ` +
+            "command."
     );
   }
-  const earlier =
+  if (receipt !== undefined) {
+    return ask("red", `The check fails on ${commitOf(tree)}: ${lastLine(receipt)}. Push anyway?`);
+  }
+  if (run === undefined) {
+    return refuse(
+      "no-receipt",
+      `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
+        "separate command."
+    );
+  }
+  return askBeside(run, leftOut);
+}
+
+/** The check ran on the work tree, and what the commit leaves out of it is the user's to settle. */
+function askBeside(run: Receipt, leftOut: LeftOut | undefined): ShipVerdict {
+  const changes =
     leftOut &&
     "changes that this commit leaves out and that were there before this quest: " +
       listed(leftOut.earlier);
-  if (!passed) {
-    const also = earlier ? `It has ${earlier}` : "It differs from the commit you're pushing";
-    const fails = `The check fails on your working tree: ${lastLine(run)}`;
-    return ask("red", `${fails}. ${also}. Push anyway?`);
+  if (run.exit === 0) {
+    const passed = changes
+      ? `The check passed with ${changes}`
+      : "The check passed on your working tree, but it differs from the commit you're pushing";
+    return ask("uncommitted", `${passed}. Push anyway?`);
   }
+  const also = changes ? `It has ${changes}` : "It differs from the commit you're pushing";
   return ask(
-    "uncommitted",
-    earlier
-      ? `The check passed with ${earlier}. Push anyway?`
-      : "The check passed on your working tree, but it differs from the commit you're pushing. " +
-          "Push anyway?"
+    "red",
+    `The check fails on your working tree: ${lastLine(run)}. ${also}. Push anyway?`
   );
 }
 
