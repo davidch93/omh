@@ -1,11 +1,18 @@
 import { expect, test } from "bun:test";
-import { mkdir, readFile, realpath } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CAST } from "@omh/assets";
 import { AGENT } from "./host/types";
-import { start } from "./plugin";
+import { MODULES, start, wire } from "./plugin";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
-import { createFakeHost, gitRepo, tempDir } from "./testing";
+import {
+  conductorIdle,
+  createFakeHost,
+  gitRepo,
+  startOnFake,
+  tempDir,
+  userPrompt,
+} from "./testing";
 
 const fakeHost = () => createFakeHost().host;
 
@@ -293,6 +300,61 @@ test("OMH's own modules register the Conductor and the Scouts, and no tool", asy
   // `submit` does, which lives in the helper's own session.
   const registrations = ["registerAgent", "transformAgent", "registerCommand"];
   expect(calls.filter((method) => !registrations.includes(method))).toEqual([]);
+});
+
+test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor's own check run, and run nothing", async () => {
+  await using omh = await startOnFake({
+    modules: MODULES,
+    parts: wire,
+    options: { check: "bun run check", flags: { critic: false, escalate: false } },
+  });
+  const { driver, repo } = omh;
+  const call = { session: { id: "s1" }, agent: AGENT.conductor };
+  const paths = [join(repo.path, "a.ts")];
+  const command = "bun run check 2>&1 | tail -40";
+  const check = {
+    ...call,
+    id: "m2/c1",
+    tool: "shell",
+    kind: "shell",
+    command,
+    cwd: repo.path,
+  } as const;
+
+  await driver.emitUserPrompt(userPrompt("Fix the failing test"));
+  await writeFile(join(repo.path, "a.ts"), "export const a = 1;\n");
+  const edited = { exitCode: null, output: "", ms: null };
+  await driver.emitToolAfter({ ...call, id: "m1/c1", tool: "edit", kind: "edit", paths }, edited);
+  await driver.emitToolBefore(check);
+  await driver.emitToolAfter(check, { exitCode: 0, output: "120 pass\n", ms: 1_000 });
+  await driver.emitIdle(conductorIdle());
+  await driver.emitIdle(conductorIdle());
+
+  expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "ready", depth: "direct" });
+  const rows = (await omh.rows()).map((row) =>
+    row.kind === "transition" ? `${row.from} -${row.on}-> ${row.to}` : row.kind
+  );
+  expect(rows).toEqual(["start", "receipt", "build -idle-> verify", "verify -joined-> ready"]);
+  expect(driver.calls.map((made) => made.method)).not.toContain("exec");
+  const texts = driver.calls.flatMap((made) =>
+    made.method === "postNotice" ? [made.args[1].text.replace(/\b[0-9a-f]{7}\b/g, "<tree>")] : []
+  );
+  expect(texts).toMatchInlineSnapshot(`
+    [
+      "OMH started verifying tree <tree>.",
+      "OMH ✓ bun run check passed on <tree> (your run, witnessed) · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
+    ]
+  `);
+});
+
+test("a quest that starts in the plan agent and switches with no plan writes no fault", async () => {
+  await using omh = await startOnFake({ parts: wire });
+
+  await omh.driver.emitUserPrompt(userPrompt("Plan the migration", { agent: AGENT.plan }));
+  await omh.driver.emitUserPrompt(userPrompt("Go"));
+
+  expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "build" });
+  expect((await omh.rows()).map((row) => row.kind)).toEqual(["start", "transition"]);
 });
 
 test("start registers the runner's hooks once, then each module, which gets root, trace, now and runner", async () => {

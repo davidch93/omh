@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { matches, splitCommands } from "./commands";
+import { checkAlone, matches, splitCommands } from "./commands";
 
 test.each([
   ["bun run check", ["bun run check"]],
@@ -37,6 +37,16 @@ test.each([
 
 const CHECK = "bun run check";
 const repo = { cwd: "/repo", root: "/repo" };
+
+test.each([
+  ["bun run check", "bun run check"],
+  ["  bun  run check 2>&1", "bun run check"],
+  ["cd /repo && bun run check 2>&1 | tail -40", "bun run check"],
+  ["cd '/my repo' && bun run check >/dev/null | tail -n 5", "bun run check"],
+  ["scripts/check.sh --all", "scripts/check.sh --all"],
+])("%j runs %j", (command, check) => {
+  expect(checkAlone(command)).toBe(check);
+});
 
 describe("matches", () => {
   test.each([
