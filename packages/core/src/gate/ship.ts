@@ -25,6 +25,8 @@ export interface Push extends Omit<Ship, "intoTail"> {
   workTree: string | undefined;
   /** What the commit lacks of the work tree. `undefined` when they match, or git could not compare them. */
   leftOut: LeftOut | undefined;
+  /** The guard has already refused this commit over the files it leaves out. */
+  told: boolean;
   /** The only work tree whose check runs give receipts. */
   root: string;
   /** The push runs in `root`, not in another worktree or repo. */
@@ -97,27 +99,33 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
  * A run of the check reads the work tree, so it speaks for the commit only when the two match. What
  * the quest changed, the Conductor can commit, so that comes first. Then `no-receipt` means that a
  * run settles the push, or tells the user what they are asked about.
+ *
+ * Not all that changed during the quest is the Conductor's: the user may have edited a file, or the
+ * check written one. So a commit is refused over its files once, and pushed again it is a question.
  */
 function withNoPass(
   state: QuestState,
   tree: string,
   check: string,
-  { workTree, leftOut }: Push
+  { workTree, leftOut, told }: Push
 ): ShipVerdict {
   const receipt = receiptOn(state, tree);
   const run = workTree === undefined ? undefined : receiptOn(state, workTree);
   const passed = run?.exit === 0;
+  const forgot = !told && leftOut !== undefined && leftOut.quest.length > 0;
   // A commit that failed on its own is the user's to judge, unless the fix is what it leaves out.
-  if (leftOut !== undefined && leftOut.quest.length > 0 && (passed || receipt === undefined)) {
+  if (forgot && (passed || receipt === undefined)) {
     const files = listed(leftOut.quest);
+    const exit =
+      "If one is not part of this change, leave it and push again: OMH then asks the user.";
     return refuse(
       "uncommitted",
       passed
         ? "OMH: the check passed on your working tree, but the commit you're pushing leaves out " +
-            `${files}. Commit what this change needs, delete only files you made, then push.`
+            `${files}. Commit what this change needs, delete only files you made, then push. ${exit}`
         : `OMH: ${commitOf(tree)} has no passing check and leaves out ${files}. Commit what this ` +
             `change needs, delete only files you made, run \`${check}\`, then push in a separate ` +
-            "command."
+            `command. ${exit}`
     );
   }
   if (receipt !== undefined) {
@@ -135,10 +143,7 @@ function withNoPass(
 
 /** The check ran on the work tree, and what the commit leaves out of it is the user's to settle. */
 function askBeside(run: Receipt, leftOut: LeftOut | undefined): ShipVerdict {
-  const changes =
-    leftOut &&
-    "changes that this commit leaves out and that were there before this quest: " +
-      listed(leftOut.earlier);
+  const changes = leftOut && changesIn(leftOut);
   if (run.exit === 0) {
     const passed = changes
       ? `The check passed with ${changes}`
@@ -151,6 +156,12 @@ function askBeside(run: Receipt, leftOut: LeftOut | undefined): ShipVerdict {
     `The check fails on your working tree: ${lastLine(run)}. ${also}. Push anyway?`
   );
 }
+
+const changesIn = ({ quest, earlier }: LeftOut) =>
+  quest.length > 0
+    ? `changes that this commit leaves out: ${listed([...quest, ...earlier])}`
+    : "changes that this commit leaves out and that were there before this quest: " +
+      listed(earlier);
 
 const lastLine = ({ tail }: Receipt) =>
   cut(tail.trimEnd().split("\n").at(-1) ?? "", EVIDENCE_CHARS) || "no output";
@@ -165,15 +176,22 @@ export const shipGuard: OmhModule = {
   register: async (ctx) => {
     /** The pushes that may run. */
     const passed = createCalls<Passed>();
+    /**
+     * By session, the tree of the commit last refused over the files it leaves out. In memory, so
+     * after a reload it may be refused once more.
+     */
+    const told = new Map<string, string>();
     await ctx.host.onToolBefore(async (call, signal) => {
       const attempt = attemptOf(ctx, call);
       if (attempt === undefined) return undefined;
       // The adapter lets a call run when its handler throws anything but a refusal (rule 7), so a
       // guard that fails refuses.
-      const { refusal, tree } = await guard(ctx, attempt, signal).catch((failure: unknown) => ({
-        refusal: `OMH could not judge this push: ${messageOf(failure)}. Ask the user to push it.`,
-        tree: undefined,
-      }));
+      const { refusal, tree } = await guard(ctx, attempt, told, signal).catch(
+        (failure: unknown) => ({
+          refusal: `OMH could not judge this push: ${messageOf(failure)}. Ask the user to push it.`,
+          tree: undefined,
+        })
+      );
       if (refusal !== undefined) throw new ToolRefusal(refusal);
       passed.set(call, { dir: attempt.dir, tree: attempt.movesHead ? undefined : tree });
       // Else `tail` exits 0 for a push that failed, and the quest would end as shipped.
@@ -217,6 +235,7 @@ function attemptOf({ config }: ModuleContext, call: ToolCall): Attempt | undefin
 async function guard(
   ctx: ModuleContext,
   attempt: Attempt,
+  told: Map<string, string>,
   signal: AbortSignal
 ): Promise<{ refusal: string | undefined; tree: string | undefined }> {
   const { session, command, dir } = attempt;
@@ -230,7 +249,13 @@ async function guard(
           `OMH: git could not read the commit you're pushing in \`${dir}\`: ` +
             `${cut(head.reason, EVIDENCE_CHARS)}. Fix that, or name the directory in full, then push.`
         )
-      : shipCheck(state, await pushOf(ctx, attempt, state?.startTree, tree, signal));
+      : shipCheck(state, {
+          ...(await pushOf(ctx, attempt, state?.startTree, tree, signal)),
+          told: tree !== undefined && told.get(session) === tree,
+        });
+  if (verdict.kind === "refuse" && verdict.rule === "uncommitted" && tree !== undefined) {
+    told.set(session, tree);
+  }
   const { refusal, ...ruling } = await settle(verdict, (question) =>
     ctx.host.ask({ id: session }, question, { signal })
   );
@@ -253,7 +278,7 @@ async function pushOf(
   startTree: string | undefined,
   headTree: string | undefined,
   signal: AbortSignal
-): Promise<Push> {
+): Promise<Omit<Push, "told">> {
   const [work, top, check] = await Promise.all([
     treeHash(ship.dir, { signal }),
     topLevel(ship.dir, { signal }),
