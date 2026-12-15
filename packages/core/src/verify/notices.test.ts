@@ -211,11 +211,11 @@ describe("step", () => {
     `);
   });
 
-  test("with no step ticked, says so", () => {
-    expect(notices.step(questState(plan(false, false)), joined())).toMatchInlineSnapshot(`
+  test("with the first step not ticked, says so, whatever is ticked after it", () => {
+    expect(notices.step(questState(plan(false, true)), joined())).toMatchInlineSnapshot(`
       {
-        "label": "OMH ✓ checked, but no step of the plan is ticked yet",
-        "text": "Checked ✓ · no step of the plan is ticked yet · next: Do part 1 of it",
+        "label": "OMH ✓ checked, but step 1 of the plan is not ticked yet",
+        "text": "Checked ✓ · step 1 of the plan is not ticked yet · next: Do part 1 of it",
       }
     `);
   });
