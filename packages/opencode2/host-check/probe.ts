@@ -3,10 +3,12 @@
 export const PROBE = {
   conductorName: "Probe — Conductor",
   conductorColor: "#7C4DFF",
+  conductorPrompt: "probe-conductor-prompt",
   scoutName: "Probe — Scout",
   commandReply: "OMH host check replied:",
   refuseMarker: "probe-refuse-me",
   refusal: "OMH host check: refused by onToolBefore.",
+  scheduleRefusal: "OMH host check: refused an automation.",
   raiseMarker: "probe-raise-timeout",
   pipefailMarker: "probe-pipefail",
   notice: "probe-notice-text",

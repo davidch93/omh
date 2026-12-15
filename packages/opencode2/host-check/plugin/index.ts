@@ -50,6 +50,7 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
     mode: "primary",
     name: PROBE.conductorName,
     color: PROBE.conductorColor,
+    prompt: PROBE.conductorPrompt,
     permissions: { shell: { allow: ["echo"] } },
   });
   await host.registerAgent({
@@ -72,6 +73,7 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
 
   await host.onToolBefore(async (call) => {
     write({ event: "toolBefore", session: call.session.id, call });
+    if (call.kind === "schedule") throw new ToolRefusal(PROBE.scheduleRefusal);
     if (call.kind !== "shell") return undefined;
     if (call.command.includes(PROBE.refuseMarker)) throw new ToolRefusal(PROBE.refusal);
     if (call.command.includes(PROBE.pipefailMarker)) return { timeoutMs: 20_000, pipefail: true };
