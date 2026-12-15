@@ -34,11 +34,18 @@ const TOOLS: Readonly<Record<string, ToolKind>> = {
   execute: "other",
 };
 
+/**
+ * Code Mode's `automation` namespace, called from an `execute` script: `automation_create`,
+ * `automation_run` and the rest. Each name is a `schedule` call, so one added later is too (#5, #23).
+ */
+const AUTOMATION_PREFIX = "automation_";
+
 /** OMH's own tool, the one a helper answers through (#8). */
 export const SUBMIT_TOOL = "submit";
 
 /** A name not on the list is `other`: `known` is false, so the caller can log it. */
 export function kindOf(tool: string): { kind: ToolKind; known: boolean } {
+  if (tool.startsWith(AUTOMATION_PREFIX)) return { kind: "schedule", known: true };
   const kind = TOOLS[tool];
   return kind ? { kind, known: true } : { kind: "other", known: false };
 }

@@ -36,6 +36,9 @@ describe("the tool map", () => {
     ["skill", "other"],
     ["subagent", "other"],
     ["execute", "other"],
+    ["automation_create", "schedule"],
+    ["automation_list", "schedule"],
+    ["automation_run", "schedule"],
   ])("%s is %s", (tool, kind) => {
     expect(kindOf(tool)).toEqual({ kind, known: true } as ReturnType<typeof kindOf>);
   });
@@ -105,6 +108,20 @@ describe("a tool call", () => {
     expect(patchPaths(patchText)).toEqual(["new.ts", "src/old.ts", "src/moved.ts", "gone.ts"]);
     expect(toToolCall(site("patch", { patchText }), session, "/repo", validate)).toMatchObject({
       paths: ["/repo/new.ts", "/repo/src/old.ts", "/repo/src/moved.ts", "/repo/gone.ts"],
+    });
+  });
+
+  test("an automation call from a Code Mode script is a schedule call, its command left behind", () => {
+    const input = {
+      trigger: { type: "at", at: "in 3 seconds" },
+      action: { type: "shell", command: "git push" },
+    };
+    expect(toToolCall(site("automation_create", input), session, "/repo", validate)).toEqual({
+      id: "msg_1/call_1",
+      session,
+      tool: "automation_create",
+      agent: "build",
+      kind: "schedule",
     });
   });
 
