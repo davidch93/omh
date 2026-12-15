@@ -148,7 +148,7 @@ The shell is the user's login shell (`/bin/zsh` on this machine), with `pipefail
 | `false \| true; echo "status=$?"`               | 0, prints `status=0` |
 | `set -o pipefail; sh -c 'exit 3' \| tail -1`    | 3                    |
 
-The payload has no field for a pipe or for `pipefail`. Only the command text says so, and what a pipeline reports depends on the shell and its options. So a piped run counts as a receipt only when OMH turned `pipefail` on for it: #16 added `ToolChange.pipefail`, which the adapter applies by putting `set -o pipefail; ` before the command under bash, zsh or ksh, and `ToolResult.pipefail`, which says it did. The host runs the user's `SHELL`, except fish and nu, which it replaces with its own default (`/bin/zsh` on macOS), so under those the adapter leaves the command alone. `bun run host-check` confirms the two agree. Which piped forms count is in `gate/receipts.ts` (#16).
+The payload has no field for a pipe or for `pipefail`. Only the command text says so, and what a pipeline reports depends on the shell and its options. So a piped run counts as a receipt only when OMH turned `pipefail` on for it: #16 added `ToolChange.pipefail`, which the adapter applies by putting `set -o pipefail; ` before the command under bash, zsh or ksh, and `ToolResult.pipefail`, which says it did. The host runs the user's `SHELL`, except fish and nu, which it replaces with its own default (`/bin/zsh` on macOS), so under those the adapter leaves the command alone. `bun run host-check` confirms the two agree. Which piped forms count is in `gate/commands.ts` (#16).
 
 ## 4. A throw in `execute.before`
 
