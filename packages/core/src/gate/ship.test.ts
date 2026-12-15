@@ -41,6 +41,7 @@ const push = (overrides: Partial<Push> = {}): Push => ({
   headTree: HEAD,
   workTree: HEAD,
   leftOut: undefined,
+  told: false,
   root: "/repo",
   inRoot: true,
   ...overrides,
@@ -113,7 +114,7 @@ describe("shipCheck", () => {
       expect(refused).toMatchInlineSnapshot(`
         {
           "kind": "refuse",
-          "reason": "OMH: the check passed on your working tree, but the commit you're pushing leaves out src/b.ts, src/b.test.ts. Commit what this change needs, delete only files you made, then push.",
+          "reason": "OMH: the check passed on your working tree, but the commit you're pushing leaves out src/b.ts, src/b.test.ts. Commit what this change needs, delete only files you made, then push. If one is not part of this change, leave it and push again: OMH then asks the user.",
           "rule": "uncommitted",
         }
       `);
@@ -131,6 +132,26 @@ describe("shipCheck", () => {
           "rule": "uncommitted",
         }
       `);
+    });
+
+    test("asks about a commit it has refused over those files, and names them all", () => {
+      const told = { ...leaves(["src/b.ts"], ["notes.md"]), told: true };
+      expect(judge(passed, told)).toMatchInlineSnapshot(`
+        {
+          "kind": "ask",
+          "question": "The check passed with changes that this commit leaves out: src/b.ts, notes.md. Push anyway?",
+          "rule": "uncommitted",
+        }
+      `);
+      expect(judge([receipt(WORK, 1, "2 fail")], told)).toMatchInlineSnapshot(`
+        {
+          "kind": "ask",
+          "question": "The check fails on your working tree: 2 fail. It has changes that this commit leaves out: src/b.ts, notes.md. Push anyway?",
+          "rule": "red",
+        }
+      `);
+      // A run is still the Conductor's to make: it tells the user what they are asked about.
+      expect(judge([], told)).toEqual(judge([]));
     });
 
     test("asks, with no paths, when git could not say what it leaves out", () => {
@@ -186,7 +207,7 @@ describe("shipCheck", () => {
       expect(judge(failed, { workTree: WORK, leftOut })).toMatchInlineSnapshot(`
         {
           "kind": "refuse",
-          "reason": "OMH: the commit you're pushing (tree \`1a2b3c4\`) has no passing check and leaves out b.ts. Commit what this change needs, delete only files you made, run \`bun run check\`, then push in a separate command.",
+          "reason": "OMH: the commit you're pushing (tree \`1a2b3c4\`) has no passing check and leaves out b.ts. Commit what this change needs, delete only files you made, run \`bun run check\`, then push in a separate command. If one is not part of this change, leave it and push again: OMH then asks the user.",
           "rule": "uncommitted",
         }
       `);
@@ -496,7 +517,8 @@ describe("a push beside files that were uncommitted before the quest", () => {
       kind: "refused",
       reason:
         "OMH: the check passed on your working tree, but the commit you're pushing leaves out c.ts. " +
-        "Commit what this change needs, delete only files you made, then push.",
+        "Commit what this change needs, delete only files you made, then push. If one is not part of " +
+        "this change, leave it and push again: OMH then asks the user.",
     });
     expect(asked(omh)).toEqual([]);
 
@@ -505,6 +527,47 @@ describe("a push beside files that were uncommitted before the quest", () => {
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
     expect(asked(omh).map((call) => call.args[1])).toMatchObject([{ text: question("notes.md") }]);
     expect(await verdicts(omh)).toEqual(["refused", "confirmed"]);
+  });
+
+  test("is asked about the second time, when the user edits their file during the quest", async () => {
+    await using omh = await questing(yes, { "notes.md": "mine\n" });
+    await writeFile(join(omh.repo.path, "notes.md"), "mine, with more\n");
+    await work(omh, ["b.ts"]);
+
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining("leaves out notes.md."),
+    });
+    expect(asked(omh)).toEqual([]);
+    expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
+    const text =
+      "The check passed with changes that this commit leaves out: notes.md. Push anyway?";
+    expect(asked(omh).map((call) => call.args[1])).toMatchObject([{ text }]);
+    expect(await rules(omh)).toEqual(["uncommitted", "uncommitted"]);
+
+    await work(omh, ["c.ts"]);
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
+  });
+
+  test("is asked about when each run of the check writes a file that git does not ignore", async () => {
+    await using omh = await questing(yes);
+    const report = join(omh.repo.path, "coverage.xml");
+    const check = async (text: string) => {
+      const call = shell(omh, CHECK);
+      await omh.driver.emitToolBefore(call);
+      await writeFile(report, text);
+      await omh.driver.emitToolAfter(call, { exitCode: 0, output: "ok\n", ms: 1 });
+    };
+    await commit(omh, "b.ts");
+
+    await check("run 1\n");
+    await ran(omh, shell(omh, "git push"));
+    await rm(report);
+    await ran(omh, shell(omh, "git push"));
+    await check("run 2\n");
+    expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
+    expect(await rules(omh)).toEqual(["uncommitted", "no-receipt", "uncommitted"]);
+    expect(await verdicts(omh)).toEqual(["refused", "refused", "confirmed"]);
   });
 
   test("asks when the check fails there, where no run could give the commit a receipt", async () => {
