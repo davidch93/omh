@@ -198,8 +198,9 @@ export const QuestStateSchema = z.object({
   question: QuestionKindSchema.optional(),
   /**
    * The Conductor's prompt at `ready`, held because only what follows tells whether it asks to
-   * ship this quest's work or for new work: a push ships this quest, and an edit closes it and
-   * starts the next from the prompt. The runner keeps it only while the quest waits at `ready`.
+   * ship this quest's work, for new work, or both: a push ships this quest, and an edit closes it
+   * and starts the next from the prompt. The runner keeps it while the quest waits at `ready`, and
+   * at `done` after that push.
    */
   held: z.object({ ask: z.string(), tree: Tree, at: EpochMs }).optional(),
 });
