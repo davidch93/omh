@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { checkAlone, matches, splitCommands } from "./commands";
+import { checkAlone, matches, splitCommands, wordsOf } from "./commands";
 
 test.each([
   ["bun run check", ["bun run check"]],
@@ -33,6 +33,46 @@ test.each([
   ["read line <&3", ["read line <&3"]],
 ])("an & in a redirection splits nothing: %j", (line, commands) => {
   expect(splitCommands(line)).toEqual(commands);
+});
+
+test.each([
+  [
+    "git commit -F - <<'EOF'\nfix: don't drop it\n\ngit push\nEOF\ngit push",
+    ["git commit -F - <<'EOF'", "git push"],
+  ],
+  ['cat <<-EOF | sh && ls\n\techo "hi\n\tEOF\n', ["cat <<-EOF", "sh", "ls"]],
+  [
+    `git commit -m "$(cat <<'EOF'\nfix: the "a" isn't b\nEOF\n)" && git push`,
+    [`git commit -m "$(cat <<'EOF'\n)"`, "git push"],
+  ],
+  ["cat <<< 'EOF'\nls\nEOF", ["cat <<< 'EOF'", "ls", "EOF"]],
+])("a heredoc's body is left out: %j", (script, commands) => {
+  expect(splitCommands(script)).toEqual(commands);
+});
+
+test("a comment is read to its line's end, and a backslash there joins two lines", () => {
+  expect(splitCommands("# Let's push; now\ngit push")).toEqual(["# Let's push; now", "git push"]);
+  expect(splitCommands("ls # it's fine && rm x\npwd")).toEqual(["ls # it's fine && rm x", "pwd"]);
+  expect(splitCommands("echo a#b && ls")).toEqual(["echo a#b", "ls"]);
+  expect(splitCommands("cd x && \\\n  git push \\\n  -u")).toEqual(["cd x", "git push    -u"]);
+});
+
+test.each([
+  ["git  push -u origin x", ["git", "push", "-u", "origin", "x"]],
+  ["(cd x", ["cd", "x"]],
+  ["((git push))", ["git", "push"]],
+  ["{ git push", ["git", "push"]],
+  ["do git push", ["git", "push"]],
+  ["if ! git push", ["git", "push"]],
+  ["done", ["done"]],
+  ["A=1 B='x y' git push", ["git", "push"]],
+  ["A=1", []],
+  [
+    `git -C "my repo" -c user.name='A B' a\\ b`,
+    ["git", "-C", "my repo", "-c", "user.name=A B", "a b"],
+  ],
+])("the words of %j", (command, words) => {
+  expect(wordsOf(command)).toEqual(words);
 });
 
 const CHECK = "bun run check";

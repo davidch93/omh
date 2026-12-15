@@ -1,18 +1,25 @@
-// Reading a shell line: its commands, as the shell would split them, and whether it runs the
-// project's check. The receipt gate (#16) and the ship guard (#19) both read a line through it.
+// Reading a shell line: its commands, as the shell would split them, the words of each, and whether
+// it runs the project's check. The receipt gate (#16) and the ship guard (#19) both read a line
+// through it.
 import { resolve } from "node:path";
 
 /** Two-character operators that end a command. `|&` pipes stderr too. */
 const PAIRS: ReadonlySet<string> = new Set(["&&", "||", "|&"]);
 const SINGLES: ReadonlySet<string> = new Set([";", "|", "&", "\n"]);
 
+/** A heredoc from its `<<` to the line that ends it. The first group is the rest of the `<<` line. */
+const HEREDOC = /(?<!<)(<<-?[ \t]*["'\\]?([\w.-]+).*)\n(?:.*\n)*?[ \t]*\2[ \t]*(?=[\n)]|$)/g;
+
 /**
- * Each command of `line`, in order and trimmed: split on `&&`, `||`, `;`, `|`, a lone `&` and a
+ * Each command of `script`, in order and trimmed: split on `&&`, `||`, `;`, `|`, a lone `&` and a
  * newline, none of them inside quotes or escaped. An `&` in a redirection, such as `2>&1` or `&>`,
  * splits nothing. A subshell, `$(…)` or backticks are not parsed, so a separator inside one splits
- * too: `(cd x && git push)` gives `(cd x` and `git push)`.
+ * too: `(cd x && git push)` gives `(cd x` and `git push)`. A heredoc's body is input, not commands,
+ * so it is left out: an apostrophe in a commit message would otherwise quote the rest of the script.
+ * A `\` at a line's end joins it to the next.
  */
-export function splitCommands(line: string): string[] {
+export function splitCommands(script: string): string[] {
+  const line = script.replace(HEREDOC, "$1").replace(/\\\n/g, " ");
   const commands: string[] = [];
   let start = 0;
   let i = 0;
@@ -34,13 +41,17 @@ export function splitCommands(line: string): string[] {
 }
 
 /**
- * Where the quoted text or escaped character that starts at `i` ends, or `i` when none starts
- * there. Inside double quotes a backslash still escapes the next character; inside single quotes
- * nothing does.
+ * Where the quoted text, escaped character or comment that starts at `i` ends, or `i` when none
+ * starts there. Inside double quotes a backslash still escapes the next character; inside single
+ * quotes nothing does.
  */
 function quotedEnd(line: string, i: number): number {
   const char = line.charAt(i);
   if (char === "\\") return i + 2;
+  if (char === "#" && /^\s?$/.test(line.charAt(i - 1))) {
+    const end = line.indexOf("\n", i);
+    return end === -1 ? line.length : end;
+  }
   if (char !== "'" && char !== '"') return i;
   let end = i + 1;
   while (end < line.length && line.charAt(end) !== char) {
@@ -58,6 +69,23 @@ function separatorAt(line: string, i: number): number {
   // `>&2`, `<&0` and `&>file` redirect: they run no other command.
   const redirects = /[<>]/.test(line.charAt(i - 1)) || line.charAt(i + 1) === ">";
   return redirects ? 0 : 1;
+}
+
+/** What may stand before a command's name: a subshell's or a group's opening, and the keywords. */
+const OPENING = /^(?:[({!\s]|(?:do|then|else|elif|if|while|until|time)\s)+/;
+const WORD = /(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s"'\\])+/gs;
+const QUOTED = /"((?:\\.|[^"\\])*)"|'([^']*)'|\\(.)/gs;
+const ASSIGNMENT = /^[A-Za-z_]\w*=/;
+
+/**
+ * The words of a command that `splitCommands` gave, quotes removed, from its name on: what opens a
+ * subshell or a loop's body is cut, with the `)` that ends one, and so is each `VAR=x` before it.
+ */
+export function wordsOf(command: string): string[] {
+  const alone = command.replace(OPENING, "").replace(/[)\s]+$/, "");
+  const words = (alone.match(WORD) ?? []).map((word) => word.replace(QUOTED, "$1$2$3"));
+  const name = words.findIndex((word) => !ASSIGNMENT.test(word));
+  return name === -1 ? [] : words.slice(name);
 }
 
 /** How a line that counts runs the check: alone, or piped into `tail`, which counts under `pipefail`. */
