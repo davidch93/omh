@@ -261,6 +261,67 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "registerAgent: an agent's prompt comes after the host's own prompt, which stays, and never names the agent's display name (#23)",
+    run: async (env) => {
+      const host = await prompt(env, "check:prompt-host", [{ text: "done" }]);
+      await stopOf(env, host.session, host.since);
+      const own = await prompt(env, "check:prompt-own", [{ text: "done" }], AGENT.conductor);
+      await stopOf(env, own.session, own.since);
+      const hostRequest = firstWithTools(env, "check:prompt-host");
+      const ownRequest = firstWithTools(env, "check:prompt-own");
+      // An agent with no `system` of its own gets the host's prompt, opening its first system message.
+      const opening = systemText(hostRequest).split("\n")[0] ?? "";
+      const at = {
+        opening: ownRequest.raw.indexOf(opening),
+        own: ownRequest.raw.indexOf(PROBE.conductorPrompt),
+      };
+      expect(opening.length > 0, "the host sent its own agent no system prompt");
+      expect(at.own >= 0, "the registered agent's prompt never reached the model");
+      expect(at.opening >= 0, "the registered agent lost the host's own prompt");
+      expect(at.opening < at.own, "the registered agent's prompt came before the host's");
+      expect(!hostRequest.raw.includes(PROBE.conductorPrompt), "another agent got the prompt");
+      expect(
+        !ownRequest.raw.includes(PROBE.conductorName),
+        "the model read the agent's display name"
+      );
+    },
+  },
+  {
+    name: "onToolBefore: an automation call from a Code Mode script is a schedule call, and refusing it stops the automation (#5, #23)",
+    run: async (env) => {
+      // In the default agent's session, where the project allows everything: had the automation been
+      // created, its command would pass every rule and run with no tool hook (#5).
+      const file = "probe-automation.txt";
+      const code = [
+        "return await tools.automation.create({",
+        `  name: "probe", trigger: { type: "at", at: "in 1 second" },`,
+        `  action: { type: "shell", command: "touch ${file}" },`,
+        "});",
+      ].join("\n");
+      const { session, since } = await prompt(env, "check:schedule", [
+        { tools: [{ name: "execute", args: { code } }] },
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      const call = callOf(
+        only(env, "toolBefore", session, since, (r) => callOf(r).kind === "schedule")
+      );
+      const agent = (only(env, "prompt", session, since, () => true).prompt as { agent: string })
+        .agent;
+      expect(call.tool === "automation_create", `the schedule call is ${call.tool}`);
+      expect(call.agent === agent, `the schedule call's agent is ${call.agent}, not ${agent}`);
+      expect(
+        toolOutputs(env.model.requests("check:schedule")).some((o) =>
+          o.includes(PROBE.scheduleRefusal)
+        ),
+        "the agent never read the refusal"
+      );
+      // Past the trigger, a created automation has run (#5).
+      await Bun.sleep(3_000);
+      expect(!existsSync(join(env.project, file)), "the refused automation ran");
+    },
+  },
+  {
     name: "onContext: a replaced tool output is what the model receives (#7)",
     run: async (env) => {
       const { session, since } = await prompt(env, "check:context", [
@@ -407,6 +468,21 @@ function only(
 }
 
 const callOf = (row: Row) => row.call as { id: string; kind: string } & Record<string, unknown>;
+
+/** The first request carrying `marker` that offered tools: a title request offers none. */
+function firstWithTools(env: Env, marker: string): Request {
+  const found = env.model.requests(marker).find((r) => r.tools.length > 0);
+  if (!found) throw new Error(`no model request carried ${marker} with tools`);
+  return found;
+}
+
+/** The text of a request's first system message. */
+function systemText(request: Request): string {
+  const content = request.messages.find((m) => m.role === "system")?.content;
+  if (typeof content === "string") return content;
+  const parts = Array.isArray(content) ? (content as { text?: unknown }[]) : [];
+  return parts.map((part) => (typeof part.text === "string" ? part.text : "")).join("");
+}
 
 /** Every tool result the model was sent, as text. */
 function toolOutputs(requests: readonly Request[]): string[] {
