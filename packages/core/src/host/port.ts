@@ -38,7 +38,8 @@ import type {
  * | `registerCommand` | `command.transform`: the reply is the command's error, as `/goal`'s (#9)  |
  * | `registerAgent`   | `agent.transform`: an `internal` agent is a hidden primary one (#8)       |
  * | `transformAgent`  | `agent.transform`: `name` shows only on a subagent's report line (#8)     |
- * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6)   |
+ * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6),  |
+ * |                   | or once the run has ended if it is `quiet` (#60)                          |
  * | `setPinned`       | `instructions.entry.put`: kept across compaction, revert and fork (#7)    |
  * | `clearPinned`     | `instructions.entry.remove` (#7)                                          |
  * | `ask`             | the `question` tool, built on forms, or `session.form` in plugin context  |
@@ -108,7 +109,13 @@ export interface HostPort {
    * The label shows at once, even while an `onIdle` handler still waits. Posted while that handler
    * runs, the notice continues the run once the handler settles, behind input already queued, such
    * as a prompt the user typed; if the user interrupts first, it waits for their next prompt. Posted
-   * once the handler has returned, or after the interrupt, it starts a new run.
+   * once the handler has returned, or after the interrupt, it starts a new run. Posted from an
+   * `onToolBefore` handler, the agent reads it with the call's result, in the same request.
+   *
+   * A `quiet` notice, posted while an `onIdle` handler runs, costs no model request: the host gets
+   * it once the run has ended, so its label shows then, and the agent reads its text with the
+   * user's next prompt. Resolves before that. The session's next notice replaces one still waiting,
+   * which would show an older result under a newer one.
    */
   postNotice(session: SessionRef, notice: Notice): Promise<void>;
   /**

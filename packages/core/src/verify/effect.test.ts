@@ -118,13 +118,16 @@ async function shell(omh: Started, command: string, exitCode = 0): Promise<void>
   await omh.driver.emitToolAfter(call, { exitCode, output: "", ms: 1 });
 }
 const quest = (omh: Started) => omh.ctx.runner.read("s1");
-/** Each call OMH made that the user or the machine feels: a notice by its first words, or the call. */
+/**
+ * Each call OMH made that the user or the machine feels: a notice by its label, marked when it is
+ * quiet, or the call.
+ */
 const felt = (omh: Started) =>
-  omh.driver.calls.map((call) =>
-    call.method === "postNotice"
-      ? call.args[1].label.replace(/\b[0-9a-f]{7}\b/g, "<tree>")
-      : call.method
-  );
+  omh.driver.calls.map((call) => {
+    if (call.method !== "postNotice") return call.method;
+    const { label, quiet } = call.args[1];
+    return `${quiet ? "quiet: " : ""}${label.replace(/\b[0-9a-f]{7}\b/g, "<tree>")}`;
+  });
 
 const FAILS: FakeExec = { exitCode: 1, output: "1 fail\n" };
 const PASSED = `OMH ✓ ${CHECK} passed on <tree>`;
@@ -141,7 +144,17 @@ test("a stop on a changed tree posts verifying, runs the check, then posts its v
   expect(await quest(omh)).toMatchObject({ node: "ready" });
 });
 
-test("a tree that already has a passing receipt is verified without a run", async () => {
+test("a stop on the Conductor's own passing run posts its verdict alone, quietly", async () => {
+  await using omh = await questing(() => FAILS);
+  await shell(omh, CHECK);
+
+  await stop(omh);
+
+  expect(felt(omh)).toEqual([`quiet: ${PASSED}`]);
+  expect(await quest(omh)).toMatchObject({ node: "ready" });
+});
+
+test("a tree that OMH's own run has passed is verified without a run or a wait, and not quietly", async () => {
   await using omh = await questing(() => ({ exitCode: 0 }));
   await stop(omh);
   await change(omh, "second");
@@ -152,7 +165,7 @@ test("a tree that already has a passing receipt is verified without a run", asyn
 
   await stop(omh);
 
-  expect(felt(omh).slice(-3)).toEqual([PASSED, VERIFYING, PASSED]);
+  expect(felt(omh).slice(-2)).toEqual([PASSED, PASSED]);
   expect(felt(omh).filter((call) => call === "exec")).toHaveLength(2);
 });
 
@@ -253,7 +266,7 @@ test("a red that the Conductor's own run has passed since goes green on the same
 
   await stop(omh);
 
-  expect(felt(omh)).toEqual([VERIFYING, "exec", red(1), VERIFYING, PASSED]);
+  expect(felt(omh)).toEqual([VERIFYING, "exec", red(1), `quiet: ${PASSED}`]);
   expect(await quest(omh)).toMatchObject({ node: "ready", attempts: { fix: 0 } });
 });
 
