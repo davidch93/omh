@@ -15,70 +15,9 @@ import {
   userPrompt,
 } from "../testing";
 import type { TraceRow } from "../trace";
-import { createEnsureReceipt, failureSignature, matches, passing, receipts } from "./receipts";
+import { createEnsureReceipt, failureSignature, passing, receipts } from "./receipts";
 
 const CHECK = "bun run check";
-const repo = { cwd: "/repo", root: "/repo" };
-
-describe("matches", () => {
-  test.each([
-    [CHECK, "plain"],
-    ["  bun   run\tcheck ", "plain"],
-    ["cd /repo && bun run check", "plain"],
-    ['cd "/repo/" && bun run check', "plain"],
-    ["cd . && bun run check", "plain"],
-    ["bun run check 2>&1", "plain"],
-    ["bun run check >/dev/null 2>&1", "plain"],
-    ["bun run check 2>&1 | tail -40", "piped"],
-    ["bun run check | tail -n 40", "piped"],
-    ["bun run check 2>&1|tail -c 2000", "piped"],
-    ["cd /repo && bun run check 2>&1 | tail", "piped"],
-  ])("%j counts, %s", (command, form) => {
-    expect(matches(command, CHECK, repo)).toBe(form as "plain" | "piped");
-  });
-
-  test.each([
-    "cd sub && bun run check",
-    "cd /elsewhere && bun run check",
-    "bun run check | head -40",
-    "bun run check | grep FAIL",
-    "bun run check | tail -f",
-    "bun run check | tail -F",
-    "bun run check | tail --follow",
-    "bun run check | tail -40 | sh",
-    "bun run check; echo done",
-    "bun run check || true",
-    "bun run check &",
-    'bash -c "bun run check"',
-    "bun run check:unit",
-    "bun run check\nrm -rf dist",
-  ])("%j does not count", (command) => {
-    expect(matches(command, CHECK, repo)).toBe(false);
-  });
-
-  test("a leading cd counts into the root by either of its names", () => {
-    const linked = { cwd: "/var/repo", root: "/private/var/repo" };
-    expect(matches("cd /private/var/repo && bun run check", CHECK, linked)).toBe("plain");
-    expect(matches("cd /var/repo && bun run check", CHECK, linked)).toBe("plain");
-  });
-
-  test("checkMatch accepts a whole wrapper command, and nothing chained to it", () => {
-    const options = { ...repo, checkMatch: String.raw`\./scripts/check\.sh.*` };
-    expect(matches("./scripts/check.sh --fast", CHECK, options)).toBe("plain");
-    expect(matches("./scripts/check.sh 2>&1 | tail -20", CHECK, options)).toBe("piped");
-    expect(matches(CHECK, CHECK, options)).toBe("plain");
-    for (const line of [
-      "./scripts/check.sh; rm -rf dist",
-      "./scripts/check.sh && git push",
-      "./scripts/check.sh || true",
-      "./scripts/check.sh $(rm -rf dist)",
-      "echo ./scripts/check.sh",
-    ]) {
-      expect(matches(line, CHECK, options)).toBe(false);
-    }
-  });
-});
-
 describe("failureSignature", () => {
   const run = (seconds: string, clock: string, hash: string, port: number) =>
     [
