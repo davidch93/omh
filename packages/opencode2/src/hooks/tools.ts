@@ -170,7 +170,7 @@ function changeShell(
 ): boolean {
   if (changes.length === 0) return false;
   if (!args) {
-    shell.log("error", { hook: "onToolBefore", error: `a timeout for ${p.tool}` });
+    shell.log("error", { hook: "onToolBefore", error: `a shell change for ${p.tool}` });
     return false;
   }
   if (args.background) return false;

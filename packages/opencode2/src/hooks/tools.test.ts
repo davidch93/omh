@@ -120,7 +120,7 @@ describe("tool calls before they run", () => {
     );
     expect(read.input).toEqual({ path: "a.ts" });
     expect(logged(lines, "error").map((line) => line.fields?.error)).toEqual([
-      "a timeout for read",
+      "a shell change for read",
     ]);
   });
 
