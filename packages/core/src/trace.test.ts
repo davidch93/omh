@@ -91,6 +91,7 @@ const ENTRIES: TraceEntry[] = [
     command: "git push",
     tree: "t2",
     verdict: "refused",
+    rule: "no-receipt",
     reason: "no passing check on t2",
   },
   { kind: "ship", ...at, command: "git push", verdict: "refused", reason: "git failed" },
@@ -182,7 +183,7 @@ test("a line is one JSON object, with the shared fields first and detail last", 
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":0,"tree":"t1","by":"agent","ms":812.5,"counted":true}
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check | tail -40","exit":0,"tree":"t1","by":"agent","ms":790,"counted":false,"reason":"form"}
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":null,"tree":"t1","by":"agent","ms":120000,"counted":false,"reason":"no-exit"}
-    {"v":1,"kind":"ship","ts":1000,"session":"s1","quest":1,"command":"git push","tree":"t2","verdict":"refused","reason":"no passing check on t2"}
+    {"v":1,"kind":"ship","ts":1000,"session":"s1","quest":1,"command":"git push","tree":"t2","verdict":"refused","rule":"no-receipt","reason":"no passing check on t2"}
     {"v":1,"kind":"ship","ts":1000,"session":"s1","quest":1,"command":"git push","verdict":"refused","reason":"git failed"}
     {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"fix","blocking":1,"minor":2,"ms":45000,"model":"critic-model"}
     {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"diagnose","verdict":"error","blocking":0,"minor":0,"ms":9}
