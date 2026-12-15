@@ -71,11 +71,15 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
     if (check === "pin") await host.setPinned(prompt.session, PIN.card, PROBE.pin);
   });
 
-  await host.onToolBefore(async (call) => {
+  await host.onToolBefore(async (call, signal) => {
     write({ event: "toolBefore", session: call.session.id, call });
     if (call.kind === "schedule") throw new ToolRefusal(PROBE.scheduleRefusal);
     if (call.kind !== "shell") return undefined;
     if (call.command.includes(PROBE.refuseMarker)) throw new ToolRefusal(PROBE.refusal);
+    if (call.command.includes(PROBE.askMarker)) {
+      const answer = await probeAsk(host, call.session, signal, write);
+      if (answer.kind === "dismissed") throw new ToolRefusal(PROBE.refusal);
+    }
     if (call.command.includes(PROBE.pipefailMarker)) return { timeoutMs: 20_000, pipefail: true };
     return call.command.includes(PROBE.raiseMarker) ? { timeoutMs: 20_000 } : undefined;
   });
@@ -144,6 +148,7 @@ async function probeAsk(host: Host, session: SessionRef, signal: AbortSignal, wr
   const answered = await answer;
   const openAfter = await host.hasOpenQuestion(session);
   write({ event: "answered", session: session.id, answer: answered, openAfter });
+  return answered;
 }
 
 async function probeHelper(host: Host, parent: SessionRef, signal: AbortSignal, write: Write) {
