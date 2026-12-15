@@ -197,7 +197,7 @@ describe("onToolBefore", () => {
 });
 
 describe("the Conductor's run of the check", () => {
-  test("records a receipt on the tree hashed after it, and a counted row", async () => {
+  test("passing, records a receipt on the tree it left, and a counted row", async () => {
     await using omh = await questing({ now: () => 7_000 });
     const call = shell(omh, CHECK);
     await omh.driver.emitToolBefore(call);
@@ -233,6 +233,34 @@ describe("the Conductor's run of the check", () => {
         counted: true,
       },
     ]);
+  });
+
+  test("failing, names the tree it started on, so the tree a fixer left is checked again", async () => {
+    await using omh = await questing({ script: { exec: () => ({ exitCode: 0, output: "ok" }) } });
+    const call = shell(omh, CHECK);
+    const started = await treeOf(omh);
+    await omh.driver.emitToolBefore(call);
+    // A fixer, as pre-commit runs one: it rewrites a file, then fails.
+    await writeFile(join(omh.repo.path, "a.ts"), "export const a = 1;\n");
+    await omh.driver.emitToolAfter(call, { exitCode: 1, output: "files were modified\n", ms: 1 });
+    const left = await treeOf(omh);
+
+    expect((await quest(omh)).receipts.map(({ exit, tree }) => [exit, tree])).toEqual([
+      [1, started],
+    ]);
+    expect((await receiptRows(omh)).map(({ exit, tree }) => [exit, tree])).toEqual([[1, started]]);
+    const ensure = createEnsureReceipt(omh.ctx);
+    expect(await ensure(await quest(omh), left, effectOf(omh))).toMatchObject({
+      receipt: { exit: 0, tree: left, by: "omh" },
+    });
+    expect(execs(omh)).toHaveLength(1);
+  });
+
+  test("failing, names the tree it left when OMH did not see it start", async () => {
+    await using omh = await questing();
+    await writeFile(join(omh.repo.path, "a.ts"), "export const a = 1;\n");
+    await omh.driver.emitToolAfter(shell(omh, CHECK), { exitCode: 1, output: "", ms: 1 });
+    expect((await quest(omh)).receipts.map(({ tree }) => tree)).toEqual([await treeOf(omh)]);
   });
 
   test("keeps the end of the output, cut between characters", async () => {
