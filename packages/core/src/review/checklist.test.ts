@@ -98,10 +98,6 @@ test("a diff too large to send is read file by file, and a plan not approved add
     Fix the failing test
     </ask>
 
-    ## Guard flags
-
-    None.
-
     ## The project's check
 
     It has no result for this tree yet.
@@ -120,8 +116,8 @@ test("a diff too large to send is read file by file, and a plan not approved add
 
 test.each([
   [1, "It failed on this tree."],
-  [null, "It failed on this tree."],
-])("a receipt with exit %p reads as failed", (exit, status) => {
+  [null, "It did not finish on this tree."],
+])("a receipt with exit %p reads as %p", (exit, status) => {
   const state = questState({
     receipts: [{ command: "check", exit, tree: "t1", tail: "", ms: 0, at: 0, by: "omh" }],
   });

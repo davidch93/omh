@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { PROMPTS } from "@omh/assets";
 import { treeHash } from "../git";
 import { READ_ONLY_SHELL, withShell } from "../readonly";
@@ -18,7 +18,10 @@ async function briefOf(before: Record<string, string>, edit: Record<string, stri
 }
 
 async function commit(repo: GitRepo, files: Record<string, string>): Promise<string> {
-  for (const [path, text] of Object.entries(files)) await writeFile(join(repo.path, path), text);
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(repo.path, path)), { recursive: true });
+    await writeFile(join(repo.path, path), text);
+  }
   const hashed = await treeHash(repo.path);
   if (hashed.kind !== "ok") throw new Error(hashed.reason);
   return hashed.tree;
@@ -39,22 +42,31 @@ test("the Critic's prompt stays under 80 lines", () => {
 test("a regenerated lockfile shows in the diffstat only, beside the diff of the fix", async () => {
   const lock = (version: number) => `{ "version": ${version} }\n`;
   const { text } = await briefOf(
-    { "sum.ts": "a\nb\n", "package-lock.json": lock(1) },
-    { "sum.ts": "a\nc\n", "package-lock.json": lock(2) }
+    { "sum.ts": "a\nb\n", "web/package-lock.json": lock(1) },
+    { "sum.ts": "a\nc\n", "web/package-lock.json": lock(2) }
   );
 
-  expect(text).toContain("- modified package-lock.json (+1 -1)");
+  expect(text).toContain("- modified web/package-lock.json (+1 -1)");
   expect(text).toContain("diff --git a/sum.ts b/sum.ts");
   expect(text).toContain("\n-b\n+c\n</diff>");
   expect(text).not.toContain('"version"');
-  expect(text).not.toContain("diff --git a/package-lock.json");
+  expect(text).not.toContain("diff --git a/web/package-lock.json");
 });
 
-test("a diff over 60 KB is left out, with how to read it", async () => {
-  const { text, startTree } = await briefOf({}, { "big.txt": `${"x".repeat(80)}\n`.repeat(800) });
+/** 82 bytes of diff a line. */
+const bigFile = (lines: number) => ({ "big.txt": `${"x".repeat(80)}\n`.repeat(lines) });
+
+test("a diff just under 200 KB is sent whole", async () => {
+  const { text } = await briefOf({}, bigFile(2400));
+
+  expect(text).toContain("<diff>");
+});
+
+test("a diff over 200 KB is left out, with how to read it", async () => {
+  const { text, startTree } = await briefOf({}, bigFile(2600));
 
   expect(text).not.toContain("<diff>");
-  expect(text).toContain("- added big.txt (+800 -0)");
+  expect(text).toContain("- added big.txt (+2600 -0)");
   expect(text).toContain(`git diff ${startTree} -- <path>`);
 });
 
