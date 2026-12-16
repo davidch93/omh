@@ -36,11 +36,11 @@ const judge = (held: Receipt[], overrides?: Partial<Push>) =>
   shipCheck(questState({ receipts: held }), push(overrides));
 
 describe("OMH's run of the check before a push", () => {
-  test("is announced with the check and the tree it runs on", () => {
+  test("is announced to the user with the tree it runs on, and to the Conductor with what a push that ran proves", () => {
     expect(runningCheck(CHECK, WORK)).toMatchInlineSnapshot(`
       {
         "label": "OMH ▸ running bun run check on 9f8e7d6 before the push",
-        "text": "OMH started running bun run check on 9f8e7d6 before the push.",
+        "text": "OMH started running bun run check before the push, which runs only if it passes.",
       }
     `);
     const long = runningCheck(`make \\\n  ${"x".repeat(80)}`, WORK);

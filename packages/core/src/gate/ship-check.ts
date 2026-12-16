@@ -51,10 +51,17 @@ export const unreadable = (dir: string, reason: string): ShipVerdict =>
       `${cut(reason, EVIDENCE_CHARS)}. Fix that, or name the directory in full, then push.`
   );
 
-/** Posted while the push waits for OMH's run of the check on `tree`, the work tree. */
+/**
+ * Posted while the push waits for OMH's run of the check on `tree`, the work tree. The Conductor
+ * reads it with the push's own result, so the text says what a push that ran proves. It leaves out
+ * the tree, which the Conductor took for a commit that was not the one it pushed.
+ */
 export function runningCheck(check: string, tree: string): Notice {
-  const what = `running ${cut(check, COMMAND_CHARS)} on ${short(tree)} before the push`;
-  return { label: `OMH ▸ ${what}`, text: `OMH started ${what}.` };
+  const running = `running ${cut(check, COMMAND_CHARS)}`;
+  return {
+    label: `OMH ▸ ${running} on ${short(tree)} before the push`,
+    text: `OMH started ${running} before the push, which runs only if it passes.`,
+  };
 }
 
 /**
