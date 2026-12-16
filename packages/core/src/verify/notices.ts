@@ -109,6 +109,7 @@ export const unhashable = (reason: string): Notice => ({
 export function createEscalation(config: Config): RunnerParts["questions"]["escalation"] {
   const { maxRounds } = config.fix;
   return (state) => {
+    // Only `flags.escalate` brings a diagnosis, so with none there is nothing to say of it.
     const { fix, diagnosed } = state.attempts;
     const receipt = state.lastJoin && receiptOn(state, state.lastJoin.tree);
     const evidence =
@@ -117,10 +118,10 @@ export function createEscalation(config: Config): RunnerParts["questions"]["esca
         : blockingOf(state);
     return {
       text: [
-        `Still red after ${plural(fix, "fix round")}, ${diagnosed ? "and the one diagnosis is spent" : "with no diagnosis"}.`,
+        `Still red after ${plural(fix, "fix round")}${diagnosed ? ", and the one diagnosis is spent" : ""}.`,
         ...evidence,
-        `Keep fixing allows up to ${plural(maxRounds, "more round")}, fewer if a failure repeats, ` +
-          `and no ${diagnosed ? "second " : ""}diagnosis.`,
+        `Keep fixing allows up to ${plural(maxRounds, "more round")}, fewer if a failure repeats` +
+          `${diagnosed ? ", and no second diagnosis" : ""}.`,
       ].join("\n\n"),
       options: [
         { id: "continue", label: "Keep fixing" },

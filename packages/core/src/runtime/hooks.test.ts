@@ -364,7 +364,7 @@ test("a prompt to the Conductor at ask closes OMH's open question and answers co
   const red = joinFacts({ check: "fail", failure: "f1" });
   const parts = { ...stubParts(), effects: { ...stubParts().effects, verify: async () => red } };
   await using omh = await startOnFake({
-    options: { fix: { maxRounds: 0 }, flags: { escalate: false } },
+    options: { fix: { maxRounds: 0 } },
     parts: () => parts,
     script: {
       ask: () => {

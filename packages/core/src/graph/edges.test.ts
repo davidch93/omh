@@ -34,7 +34,8 @@ const plan = (done: boolean) => ({
     stops: 0,
   },
 });
-const flagOff = (flag: keyof Config["flags"]) => configOf({ flags: { [flag]: false } });
+const escalate = configOf({ flags: { escalate: true } });
+const budgetOff = configOf({ flags: { budget: false } });
 
 /** In table order: an input that takes the edge, and one that does not. */
 const CASES: { edge: string; select: Input; miss: Input }[] = [
@@ -46,7 +47,7 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
   {
     edge: "build budget → ask: budget spent",
     select: { state: at("build"), event: { on: "budget" } },
-    miss: { state: at("build"), event: { on: "budget" }, cfg: flagOff("budget") },
+    miss: { state: at("build"), event: { on: "budget" }, cfg: budgetOff },
   },
   {
     edge: "build idle → done: stops on the tree it pushed",
@@ -80,7 +81,7 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
   {
     edge: "verify budget → ask: budget spent",
     select: { state: at("verify"), event: { on: "budget" } },
-    miss: { state: at("verify"), event: { on: "budget" }, cfg: flagOff("budget") },
+    miss: { state: at("verify"), event: { on: "budget" }, cfg: budgetOff },
   },
   {
     edge: "verify interrupted → build: you interrupt",
@@ -104,21 +105,22 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
   },
   {
     edge: "verify joined → diagnose: rounds spent or no progress",
-    select: { state: at("verify", spent), event: red },
-    miss: { state: at("verify", spent), event: red, cfg: flagOff("escalate") },
+    select: { state: at("verify", spent), event: red, cfg: escalate },
+    miss: { state: at("verify", spent), event: red },
   },
   {
     edge: "verify joined → ask: still red",
     select: {
       state: at("verify", { attempts: { ...spent.attempts, diagnosed: true } }),
       event: red,
+      cfg: escalate,
     },
     miss: { state: at("verify", spent), event: green },
   },
   {
     edge: "diagnose budget → ask: budget spent",
     select: { state: at("diagnose"), event: { on: "budget" } },
-    miss: { state: at("diagnose"), event: { on: "budget" }, cfg: flagOff("budget") },
+    miss: { state: at("diagnose"), event: { on: "budget" }, cfg: budgetOff },
   },
   {
     edge: "diagnose interrupted → build: you interrupt",
