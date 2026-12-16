@@ -1,7 +1,6 @@
-// Reading a shell line: its commands, as the shell would split them, the words of each, and whether
-// it runs the project's check. The receipt gate (#16) and the ship guard (#19) both read a line
-// through it.
-import { resolve } from "node:path";
+// Reading a shell line: its commands, as the shell would split them, and the words of each. The
+// receipt gate reads a run of the check through it (`check-line.ts`, #16), and the ship guard a push
+// (`ship-line.ts`, #19).
 
 /** Two-character operators that end a command. `|&` pipes stderr too. */
 const PAIRS: ReadonlySet<string> = new Set(["&&", "||", "|&"]);
@@ -20,14 +19,14 @@ const HEREDOC = /(?<!<)(<<-?[ \t]*["'\\]?([\w.-]+).*)\n(?:.*\n)*?[ \t]*\2[ \t]*(
  */
 export const splitCommands = (script: string): string[] => partsOf(script).map(({ text }) => text);
 
-interface Part {
+export interface Part {
   /** The command. */
   text: string;
   /** The separator that ends it, or a comment. Empty for the last command, unless one follows it. */
   end: string;
 }
 
-function partsOf(script: string): Part[] {
+export function partsOf(script: string): Part[] {
   const line = script.replace(HEREDOC, "$1");
   const parts: Part[] = [];
   let start = 0;
@@ -87,7 +86,7 @@ function separatorAt(line: string, i: number): number {
 const OPENING = /^(?:[({!\s]|(?:do|then|else|elif|if|while|until|time)\s)+/;
 /** A `)` and a redirection end a word with no space before them: `git push) 2>&1`, `git push>log`. */
 const WORD = /(?:"(?:\\.|[^"\\])*"|\$'(?:\\.|[^'\\])*'|'[^']*'|\\.|[^\s"'\\)<>])+/gs;
-const QUOTED = /"((?:\\.|[^"\\])*)"|\$'((?:\\.|[^'\\])*)'|'([^']*)'|\\(.)/gs;
+export const QUOTED = /"((?:\\.|[^"\\])*)"|\$'((?:\\.|[^'\\])*)'|'([^']*)'|\\(.)/gs;
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 
 /**
@@ -112,33 +111,6 @@ export function subshellsOf(command: string): { opened: number; closed: number }
 }
 
 /**
- * How a line that counts runs the check, by what its exit code says:
- * - `plain`: the check alone, so the exit code is its own.
- * - `piped`: the check alone, into `tail`, so under `pipefail` the exit code is its own.
- * - `last`: the line ends in the check, through filters at most, so under `pipefail` an exit 0 is its
- *   pass. Any other may be a filter's, or a command's before the check, and proves nothing.
- */
-export type Form = "plain" | "piped" | "last";
-
-export interface MatchOptions {
-  /** Where the line runs: the work tree's top level, as the host names it. */
-  cwd: string;
-  /** The same directory resolved through links. A leading `cd` counts only into one of the two. */
-  root: string;
-  /** The `checkMatch` option. */
-  checkMatch?: string | undefined;
-}
-
-const CD = /^cd (?:"([^"]*)"|'([^']*)'|(\S+)) && /;
-/** It reads all its input and exits 0, so it neither cuts the check short nor fails a passing run. */
-const TAIL = / ?\| ?tail(?: (?:-\d+|-[nc] ?\+?\d+|--(?:lines|bytes)=\+?\d+))?$/;
-const REDIRECTS = /(?: (?:2>&1|1?> ?\/dev\/null))+$/;
-/** Each runs another command, or hides the check's exit code. */
-const UNSAFE = /[|;&`\n]|\$\(|\b(?:ba|z|k|da)?sh -c\b/;
-
-/** `grep` stops at its first match, or after a few, with one of these: `-q`, `-l`, `-m 5`. */
-const STOPS_EARLY = /^-(?!-)\w*[qlLm]|^--(?:quiet|silent|files-with|max-count)/;
-/**
  * Builtins that change the shell the check then runs in, or end it. No other command can, but for an
  * assignment and a function.
  */
@@ -150,79 +122,15 @@ const CHANGES_SHELL: ReadonlySet<string> = new Set(
 );
 const FUNCTION = /^[^\s"'=]+ ?\( ?\)/;
 
-/**
- * How `command` runs the check, if its exit code can speak for it. `plain` and `piped` are `[cd <root>
- * &&] <check> [2>&1] [>/dev/null]`, then for `piped`, one pipe into `tail` with at most a line or byte
- * count. `last` is what `endsInCheck` accepts. `checkMatch`, a regular expression, must match the whole
- * command, and accepts none of `|`, `;`, `&`, a backtick, `$(` or `sh -c`.
- */
-export function matches(command: string, check: string, options: MatchOptions): Form | false {
-  let rest = normalize(command);
-  const cd = CD.exec(rest);
-  if (cd) {
-    const dir = resolve(options.cwd, cd[1] ?? cd[2] ?? cd[3] ?? "");
-    if (dir !== options.cwd && dir !== options.root) return false;
-    rest = rest.slice(cd[0].length);
-  }
-  if (isCheck(unpiped(rest), check, options.checkMatch)) return TAIL.test(rest) ? "piped" : "plain";
-  return endsInCheck(rest, check, options.checkMatch) ? "last" : false;
-}
-
-/** The check in a line that counts in `form`, without the commands, redirects and pipes around it. */
-export function checkAlone(line: string, form: Form): string {
-  const alone = normalize(line).replace(CD, "");
-  if (form !== "last") return unpiped(alone);
-  return unpiped(normalize(lastPipeline(partsOf(alone))[0]?.text ?? alone));
-}
-
-/**
- * Whether the last command of `line` is the check, or the check through filters, so that under
- * `pipefail` the line exits 0 only if the check ran and passed. The filters may not cut the check
- * short or write a file. What runs before it may edit the project, but not change the shell it runs
- * in, still be running beside it, or hold a pipe: `pipefail` could fail that one and stop the line.
- */
-function endsInCheck(line: string, check: string, checkMatch: string | undefined): boolean {
-  const parts = partsOf(line);
-  const [run, ...filters] = lastPipeline(parts);
-  const before = parts.slice(0, parts.length - 1 - filters.length);
-  return (
-    run !== undefined &&
-    isCheck(unpiped(normalize(run.text)), check, checkMatch) &&
-    filters.every(({ text }, at) => isFilter(text, at)) &&
-    parts.at(-1)?.end !== "&" &&
-    before.at(-1)?.end !== "||" &&
-    before.every((part) => !isPipe(part) && part.end !== "&" && !changesShell(part.text))
-  );
-}
-
-/** `head` closes its pipe early, so it may not come first, right after the check. */
-function isFilter(command: string, at: number): boolean {
-  if (/[<>]/.test(command.replace(REDIRECTS, "").replace(QUOTED, ""))) return false;
-  const words = wordsOf(command);
-  const [name, ...args] = words;
-  if (name === "tail") return TAIL.test(`| ${words.join(" ")}`);
-  if (name === "grep" || name === "egrep") return !args.some((arg) => STOPS_EARLY.test(arg));
-  return name === "head" && at > 0;
-}
-
-function changesShell(command: string): boolean {
+export function changesShell(command: string): boolean {
   const bare = command.replace(OPENING, "");
   if (ASSIGNMENT.test(bare) || FUNCTION.test(bare)) return true;
   return CHANGES_SHELL.has(wordsOf(command)[0] ?? "");
 }
 
-const isPipe = ({ end }: Part) => end === "|" || end === "|&";
-
-/** The line's last command, with those piped into it. `|&` joins none: in ksh it is no pipe. */
-const lastPipeline = (parts: Part[]): Part[] =>
-  parts.slice(parts.findLastIndex(({ end }, at) => at < parts.length - 1 && end !== "|") + 1);
-
-/** One of `line`'s commands is the check, in whatever form. */
-export function runsCheck(line: string, check: string, options: MatchOptions): boolean {
-  return splitCommands(line).some((command) =>
-    isCheck(normalize(command).replace(REDIRECTS, ""), check, options.checkMatch)
-  );
-}
+/** It reads all its input and exits 0, so it neither cuts the check short nor fails a passing run. */
+export const TAIL = / ?\| ?tail(?: (?:-\d+|-[nc] ?\+?\d+|--(?:lines|bytes)=\+?\d+))?$/;
+export const isPipe = ({ end }: Part) => end === "|" || end === "|&";
 
 /**
  * Whether `line` ends in a pipe into `tail`, in the form `matches` counts, and has no other pipe.
@@ -235,14 +143,3 @@ export function endsInTail(line: string): boolean {
   const last = wordsOf(parts.at(-1)?.text ?? "").join(" ");
   return parts.filter(isPipe).length === 1 && parts.at(-2)?.end === "|" && TAIL.test(`| ${last}`);
 }
-
-function isCheck(command: string, check: string, checkMatch: string | undefined): boolean {
-  if (command === normalize(check)) return true;
-  if (checkMatch === undefined || UNSAFE.test(command)) return false;
-  return new RegExp(`^(?:${checkMatch})$`).test(command);
-}
-
-const unpiped = (command: string) => command.replace(TAIL, "").replace(REDIRECTS, "");
-
-/** A newline ends a command, so it stays. */
-const normalize = (command: string) => command.trim().replace(/[ \t]+/g, " ");
