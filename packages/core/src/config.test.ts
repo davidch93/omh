@@ -16,7 +16,7 @@ const DEFAULTS: Config = {
   mask: { minChars: 2_000, minAgeTurns: 10, batchTurns: 20 },
   ship: { patterns: [] },
   guards: { testGlobs: [], gateFiles: [] },
-  flags: { escalate: true, critic: true, mask: true, card: true, budget: true },
+  flags: { escalate: false, critic: false, mask: true, card: true, budget: true },
 };
 
 function errorOf(options: unknown): string {
@@ -31,13 +31,13 @@ describe("parseConfig", () => {
   });
 
   test("keeps the defaults a nested object leaves out", () => {
-    const config = configOf({ small: { files: 5 }, flags: { critic: false }, check: "make test" });
+    const config = configOf({ small: { files: 5 }, flags: { critic: true }, check: "make test" });
 
     expect(config).toEqual({
       ...DEFAULTS,
       check: "make test",
       small: { files: 5, lines: 100 },
-      flags: { ...DEFAULTS.flags, critic: false },
+      flags: { ...DEFAULTS.flags, critic: true },
     });
   });
 

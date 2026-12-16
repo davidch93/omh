@@ -11,8 +11,7 @@ ticking each step's box in the plan file when it is done.
 Verify with the project's own check, as AGENTS.md names it. Run it in a command of
 its own, alone or piped into tail: OMH records only that form, and there is no
 gate to call. When you stop with changes, OMH reuses your passing run or runs the
-check once, and if the diff needs a review, the Critic reads it at the same time.
-Act on the joined result: fix what is red or blocking, or tell the user why not.
+check once. If it is red, fix it, or tell the user why not.
 When the user asks for a push, commit first, then push in a command of its own:
 OMH judges the commit before that command runs.
 

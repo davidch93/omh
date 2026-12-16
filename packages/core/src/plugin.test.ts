@@ -309,7 +309,7 @@ test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor
   await using omh = await startOnFake({
     modules: MODULES,
     parts: wire,
-    options: { check: "bun run check", flags: { critic: false, escalate: false } },
+    options: { check: "bun run check" },
   });
   const { driver, repo } = omh;
   const call = { session: { id: "s1" }, agent: AGENT.conductor };
@@ -354,11 +354,48 @@ test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor
   expect(notices).toMatchObject([{ quiet: true }]);
 });
 
+test("with no options, a quest whose fix rounds are spent asks the user, writes no fault, and nothing said names the Critic or a diagnosis", async () => {
+  let run = 0;
+  const names = ["one", "two", "three", "four"];
+  await using omh = await startOnFake({
+    modules: MODULES,
+    parts: wire,
+    script: {
+      exec: () => ({ exitCode: 1, output: `fail: ${names[run++]}\n` }),
+      ask: () => ({ kind: "dismissed" }),
+    },
+  });
+  const { driver, repo } = omh;
+  const agents = "# Project\n\n## Checks\n\n```sh\nbun run check\n```\n";
+  await writeFile(join(repo.path, "AGENTS.md"), agents);
+
+  await driver.emitUserPrompt(userPrompt("Fix the failing test"));
+  for (const name of names) {
+    await writeFile(join(repo.path, "a.ts"), `// ${name}\n`);
+    await driver.emitIdle(conductorIdle());
+  }
+
+  expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "ask", question: "escalation" });
+  const rows = await omh.rows();
+  expect(rows.filter((row) => row.kind === "fault")).toEqual([]);
+  expect(rows.at(-1)).toMatchObject({ from: "verify", on: "joined", to: "ask" });
+  const said = driver.calls.flatMap((call) =>
+    call.method === "postNotice" || call.method === "ask" ? [call.args[1]] : []
+  );
+  // `verifying` and `red` at each of three stops, then `verifying` and the question.
+  expect(said).toHaveLength(8);
+  const scout = driver.agent(AGENT.explore, { id: AGENT.explore, mode: "subagent" });
+  const prompts = [driver.agent(AGENT.conductor)?.prompt, scout?.prompt];
+  for (const text of [...said, ...prompts]) {
+    expect(JSON.stringify(text)).not.toMatch(/critic|diagnos/i);
+  }
+});
+
 test("a push the user asks for at ready ships the quest that went green", async () => {
   await using omh = await startOnFake({
     modules: MODULES,
     parts: wire,
-    options: { check: "bun run check", flags: { critic: false, escalate: false } },
+    options: { check: "bun run check" },
   });
   const { driver, repo } = omh;
   const questNow = async () => {
@@ -397,7 +434,7 @@ test("after the user's no to a push whose check OMH ran, the stop ends the run a
   await using omh = await startOnFake({
     modules: MODULES,
     parts: wire,
-    options: { check: "bun run check", flags: { critic: false, escalate: false } },
+    options: { check: "bun run check" },
     script: { ask: () => ({ kind: "option", id: "cancel" }), exec: () => ({ exitCode: 0 }) },
   });
   const { driver, repo } = omh;
@@ -424,7 +461,7 @@ describe("a push beside the user's uncommitted notes, which they said yes to", (
     const omh = await startOnFake({
       modules: MODULES,
       parts: wire,
-      options: { check: "bun run check", flags: { critic: false, escalate: false } },
+      options: { check: "bun run check" },
       script: { ask: () => ({ kind: "option", id: "push" }) },
     });
     const write = (file: string) => writeFile(join(omh.repo.path, file), `${file}\n`);

@@ -329,7 +329,7 @@ describe("the escalation question", () => {
     expect(QuestionSchema.parse(question)).toEqual(question);
   });
 
-  test("with no diagnosis, says so, and keeps the last 20 lines", () => {
+  test("with no diagnosis, says nothing of one, and keeps the last 20 lines", () => {
     const { text } = asked({
       attempts: { fix: 1, diagnosed: false },
       receipts: [failed({ tail: lines(30) })],
@@ -338,13 +338,13 @@ describe("the escalation question", () => {
       lines(30).trimEnd().split("\n").slice(-20)
     );
     expect(text.replace(/(line \d+\n)+/, "…\n")).toMatchInlineSnapshot(`
-      "Still red after 1 fix round, with no diagnosis.
+      "Still red after 1 fix round.
 
       bun run check failed on 1a2b3c4:
 
       …
 
-      Keep fixing allows up to 3 more rounds, fewer if a failure repeats, and no diagnosis."
+      Keep fixing allows up to 3 more rounds, fewer if a failure repeats."
     `);
   });
 

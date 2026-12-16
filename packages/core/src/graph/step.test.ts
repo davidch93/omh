@@ -65,6 +65,7 @@ const worked = (s: QuestState): QuestState => ({
 const fixed = (tree: string): Move => ({ ...stopTo("verify", { tree }), prepare: worked });
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
+const ESCALATE = configOf({ flags: { escalate: true } });
 /** The ladder after a diagnosis and the red that followed it. */
 const SPENT = { fix: 3, diagnosed: true, lastFailure: "f5" };
 const keepFixing: Move = { event: { on: "answered", answer: "continue" }, to: "build" };
@@ -147,6 +148,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: "Spent cap: 4 reds → diagnose → build → red → ask → stop → done",
+    cfg: ESCALATE,
     moves: [
       stopTo("verify"),
       red("build", "f1"),
@@ -176,6 +178,7 @@ const SCENARIOS: Scenario[] = [
   {
     name: "Keep fixing buys a round even on the failure the user saw, and a repeat cuts the rest short",
     start: questState({ node: "ask", question: "escalation", attempts: SPENT, reopened: 3 }),
+    cfg: ESCALATE,
     moves: [
       { ...keepFixing, state: { attempts: { fix: 0, diagnosed: true }, reopened: 0 } },
       stopTo("verify"),
@@ -187,7 +190,7 @@ const SCENARIOS: Scenario[] = [
   {
     name: "Keep fixing: once the fresh rounds are spent, the next red asks again, with no diagnosis",
     start: questState({ node: "ask", question: "escalation", attempts: SPENT }),
-    cfg: configOf({ fix: { maxRounds: 2 } }),
+    cfg: configOf({ fix: { maxRounds: 2 }, flags: { escalate: true } }),
     moves: [
       keepFixing,
       stopTo("verify"),
@@ -200,6 +203,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: "No progress: the same failure twice skips to diagnose, and a new failure after it gets the rounds left",
+    cfg: ESCALATE,
     moves: [
       stopTo("verify"),
       red("build", "f1"),
@@ -225,6 +229,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: "Diagnosed, and the Conductor stops on that tree: the diagnosis is no verdict, so it stays",
+    cfg: ESCALATE,
     moves: [
       stopTo("verify"),
       red("build", "f1"),
@@ -389,6 +394,7 @@ const SCENARIOS: Scenario[] = [
   {
     name: "Interrupted at diagnose: the diagnosis still counts",
     start: questState({ attempts: { fix: 3, diagnosed: false, lastFailure: "f3" } }),
+    cfg: ESCALATE,
     moves: [
       stopTo("verify"),
       red("diagnose", "f4"),
@@ -402,9 +408,8 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "With escalate off, a spent cap goes straight to ask",
+    name: "With escalate off, the default, a spent cap goes straight to ask",
     start: questState({ attempts: { fix: 3, diagnosed: false, lastFailure: "f3" } }),
-    cfg: configOf({ flags: { escalate: false } }),
     moves: [stopTo("verify"), red("ask", "f4")],
   },
 ];
