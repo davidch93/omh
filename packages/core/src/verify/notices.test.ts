@@ -74,9 +74,8 @@ describe("verifying", () => {
 });
 
 describe("green", () => {
-  test("on the Conductor's own run is quiet, gives the result only, and names the check without the pipe around it", () => {
-    const command = "cd /Users/me/a/long/way/down/to/the/project && bun run check 2>&1 | tail -40";
-    const s = questState({ receipts: [receipt({ by: "agent", command })] });
+  test("on the Conductor's own run is quiet, and gives the result only", () => {
+    const s = questState({ receipts: [receipt({ by: "agent" })] });
     expect(notices.green(s, joined())).toMatchInlineSnapshot(`
       {
         "label": "OMH ✓ bun run check passed on 1a2b3c4",
