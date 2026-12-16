@@ -10,7 +10,8 @@
     "check": "biome check --error-on-warnings . && tsc --noEmit && bun test",
     "fix": "biome check --write .",
     "host-check": "bun packages/opencode2/host-check/run.ts",
-    "bench": "bun test ./packages/core/bench/tree-hash.bench.ts"
+    "bench": "bun test ./packages/core/bench/tree-hash.bench.ts",
+    "critic-brief": "bun packages/core/scripts/critic-brief.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

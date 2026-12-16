@@ -8,3 +8,5 @@ Return, in this order:
 3. Gaps: what you could not confirm, sources that disagree, tools that failed or were refused.
 
 Never paste raw output.
+
+Your shell runs only {{shell}}. It refuses every redirect, `2>/dev/null` included, so use grep, glob and read first.

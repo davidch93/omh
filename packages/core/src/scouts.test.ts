@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { CAST, PROMPTS } from "@omh/assets";
 import { AGENT, type AgentDef } from "./host/types";
-import { READ_ONLY } from "./readonly";
+import { READ_ONLY, READ_ONLY_SHELL, withShell } from "./readonly";
 import { scouts } from "./scouts";
 import { startOnFake } from "./testing";
 
@@ -22,9 +22,18 @@ test("explore becomes the Scout: its report format, name, colour and read-only r
     model: "anthropic/claude-sonnet-5-5",
     name: CAST.scout.name,
     color: CAST.scout.color,
-    prompt: PROMPTS.scout,
+    prompt: withShell(PROMPTS.scout),
     permissions: READ_ONLY,
   });
+});
+
+test("the Scout's prompt names each command its shell runs", async () => {
+  await using started = await startOnFake({ modules: [scouts] });
+
+  const prompt = started.driver.agent(AGENT.explore, explore)?.prompt;
+
+  for (const command of READ_ONLY_SHELL.allow) expect(prompt).toContain(`\`${command}\``);
+  expect(prompt).not.toContain("{{");
 });
 
 test("scout.model, when set, replaces the host's model", async () => {

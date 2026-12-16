@@ -35,4 +35,6 @@ A file imports only from its own layer or a lower one. A new top-level module go
 
 `startOnFake()` starts OMH on the fake host in a new repo, with `stubParts()` unless a test passes its own pieces, and gives the module context and the trace's rows. A test that crosses features passes `wire` from `plugin.ts`, for OMH's own pieces. `userPrompt()` and `conductorIdle()` build the Conductor's prompts and stops in session `s1`, each prompt with a new id, since the scoped host drops a repeat.
 
+`scripts/` holds what a root script runs, outside `src/`: `bun run critic-brief` prints the Critic's first message and `submit` schema.
+
 `bench/` holds benchmarks, named `*.bench.ts` so that `bun test` and CI skip them. `bun run bench` times the tree hash on a generated 10 K-file repo: run it after a change to `treeHash`.
