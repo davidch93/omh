@@ -3,12 +3,18 @@
 // takes away two ways to get work done that no gate sees: a subagent that writes, by permission, and
 // an automation, in a hook (invariants 1 and 2).
 import { CAST, PROMPTS } from "@omh/assets";
+import { resolveCheck } from "./gate/check";
 import { ToolRefusal } from "./host/port";
 import { AGENT } from "./host/types";
 import type { OmhModule } from "./runtime/module";
 
 /** Where `conductor.md` names the Scouts by role: the subagent tool takes their host id. */
 const SCOUT_PLACEHOLDER = "{{scout}}";
+/**
+ * Where it names the one command OMH runs as the check. A project may list several, and the
+ * Conductor, which leaves this one to OMH, has to know which are still its own to run.
+ */
+const CHECK_PLACEHOLDER = "{{check}}";
 
 /** What the Conductor reads when it calls an automation tool. */
 const SCHEDULE_REFUSAL =
@@ -18,10 +24,16 @@ const SCHEDULE_REFUSAL =
 export const conductor: OmhModule = {
   name: "conductor",
   register: async (ctx) => {
+    // Read once: an agent's prompt is fixed until the next reload, and so is the prompt cache.
+    const check = await resolveCheck(ctx.root, ctx.config);
+    const named = check === undefined ? "none found" : `\`${check}\``;
     await ctx.host.registerAgent({
       id: AGENT.conductor,
       mode: "primary",
-      prompt: PROMPTS.conductor.replaceAll(SCOUT_PLACEHOLDER, AGENT.explore),
+      prompt: PROMPTS.conductor
+        .replaceAll(SCOUT_PLACEHOLDER, AGENT.explore)
+        // A function, since `replaceAll` expands a `$&` or `$'` in a string, and a command may hold one.
+        .replaceAll(CHECK_PLACEHOLDER, () => named),
       name: CAST.conductor.name,
       color: CAST.conductor.color,
       // The host also offers it `general`, which edits and pushes in a session of its own, where the
