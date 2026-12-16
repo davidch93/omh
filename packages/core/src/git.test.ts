@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { commonDir, diff, diffStat, headTree, topLevel, treeHash } from "./git";
+import { commitTree, commonDir, diff, diffStat, headTree, topLevel, treeHash } from "./git";
 import { omhDir } from "./paths";
 import { run } from "./proc";
 import { type GitRepo, gitRepo, tempDir } from "./testing";
@@ -325,6 +325,7 @@ test("once the signal aborts, every read fails", async () => {
   const reads = await Promise.all([
     treeHash(repo.path, { signal }),
     headTree(repo.path, { signal }),
+    commitTree(repo.path, head, { signal }),
     topLevel(repo.path, { signal }),
     commonDir(repo.path, { signal }),
     diffStat(repo.path, head, head, { signal }),
@@ -399,6 +400,7 @@ test("a ref git does not know is a failure with git's reason", async () => {
     kind: "failed",
     reason: expect.stringContaining("no-such-ref"),
   });
+  expect(await commitTree(repo.path, "no-such-ref")).toMatchObject({ kind: "failed" });
 });
 
 test("diff is git's default unified format, whatever the user's diff settings", async () => {
