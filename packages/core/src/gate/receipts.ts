@@ -12,7 +12,7 @@ import type { LongEffectContext } from "../runtime/runner";
 import type { TraceEntry } from "../trace";
 import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
-import { type Form, type MatchOptions, matches, runsCheck } from "./commands";
+import { checkAlone, type Form, type MatchOptions, matches, runsCheck } from "./commands";
 
 /** The receipt a verdict on `tree` rests on: a passing one, else its latest failing one. */
 export function receiptOn(state: QuestState, tree: string): Receipt | undefined {
@@ -33,7 +33,7 @@ export const receipts: OmhModule = {
       // Past the shell's own timeout the host moves the run to the background, where its exit code
       // reaches no hook, and OMH would run the check again on the same tree (#5).
       const timeoutMs = ctx.config.checkTimeoutMs;
-      return run.form === "piped" ? { timeoutMs, pipefail: true } : { timeoutMs };
+      return run.form === "plain" ? { timeoutMs } : { timeoutMs, pipefail: true };
     });
     await ctx.host.onToolAfter((call, result) => witness(ctx, call, result, starts.take(call)));
   },
@@ -69,28 +69,33 @@ async function witness(
     return;
   }
   const at = ctx.now();
-  const receipt: Receipt = { ...ran, exit: gives.exit, tail: tailOf(output), at, callId: call.id };
+  const { command } = gives;
+  const tail = tailOf(output);
+  const receipt: Receipt = { ...ran, command, exit: gives.exit, tail, at, callId: call.id };
   const quest = await record((fn) => ctx.runner.update(session, fn), receipt);
   if (quest !== undefined) await row(ctx, session, quest, { ...ran, counted: true });
 }
 
-type Given = { kind: "receipt"; exit: number } | { kind: "row"; reason: "form" | "no-exit" };
+type Given =
+  /** `command`: the check alone. The trace keeps the line as typed. */
+  { kind: "receipt"; command: string; exit: number } | { kind: "row"; reason: "form" | "no-exit" };
 
 /**
- * A run gives a receipt when `matches` counts its form and the host reports an exit code. Any other
- * run of the check, in a form `matches` rejects, piped without `pipefail`, or with no exit code,
- * gives a trace row only, so a reader sees OMH run the check again on a tree the Conductor already
- * checked. A line that does not run the check gives nothing.
+ * A run gives a receipt when `matches` counts its form, the host reports an exit code and, for a form
+ * other than `plain`, ran it with `pipefail`. A `last` one gives only a pass. Any other run of the
+ * check gives a trace row only, so a reader sees OMH run the check again on a tree the Conductor
+ * already checked. A line that does not run the check gives nothing.
  */
-function givenBy(run: CheckRun, result: ToolResult): Given | undefined {
-  const counted = run.form === "plain" || (run.form === "piped" && result.pipefail);
-  if (counted) {
-    const exit = result.exitCode;
-    // No exit code: it moved to the background, a signal ended it or the user interrupted it.
-    return exit === null ? { kind: "row", reason: "no-exit" } : { kind: "receipt", exit };
+function givenBy(run: CheckRun, { exitCode: exit, pipefail }: ToolResult): Given | undefined {
+  const { command, check, options, form } = run;
+  if (form === false) {
+    return runsCheck(command, check, options) ? { kind: "row", reason: "form" } : undefined;
   }
-  const runs = run.form !== false || runsCheck(run.command, run.check, run.options);
-  return runs ? { kind: "row", reason: "form" } : undefined;
+  if (form !== "plain" && !pipefail) return { kind: "row", reason: "form" };
+  // No exit code: it moved to the background, a signal ended it or the user interrupted it.
+  if (exit === null) return { kind: "row", reason: "no-exit" };
+  if (form === "last" && exit !== 0) return { kind: "row", reason: "form" };
+  return { kind: "receipt", command: checkAlone(command, form), exit };
 }
 
 /**
