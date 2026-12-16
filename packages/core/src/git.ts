@@ -135,6 +135,17 @@ export async function headTree(
   return head.exitCode === 0 ? { kind: "ok", tree: head.stdout.trim() } : failed(head);
 }
 
+/** The tree of `commit`, a ref or a hash. */
+export async function commitTree(
+  cwd: string,
+  commit: string,
+  { signal }: ReadOptions = {}
+): Promise<{ kind: "ok"; tree: string } | GitFailed> {
+  const args = ["rev-parse", "--verify", "--end-of-options", `${commit}^{tree}`];
+  const found = await git(cwd, args, { signal });
+  return found.exitCode === 0 ? { kind: "ok", tree: found.stdout.trim() } : failed(found);
+}
+
 /** The root of the work tree holding `cwd`, resolved through links. */
 export async function topLevel(
   cwd: string,

@@ -39,3 +39,12 @@ export const READ_ONLY_SHELL = {
 };
 
 export const READ_ONLY = { edit: "deny", shell: READ_ONLY_SHELL } satisfies HelperPermissions;
+
+/**
+ * `prompt` with its `{{shell}}` naming the commands a helper may run. The host's refusal names none,
+ * so a helper that is not told them guesses.
+ */
+export function withShell(prompt: string): string {
+  const commands = READ_ONLY_SHELL.allow.map((command) => `\`${command}\``).join(", ");
+  return prompt.replaceAll("{{shell}}", commands);
+}
