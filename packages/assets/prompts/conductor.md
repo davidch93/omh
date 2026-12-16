@@ -8,12 +8,12 @@ If the work spans areas, migrates data, touches security or the ask is unclear,
 suggest planning first in the plan agent, and build from the approved plan,
 ticking each step's box in the plan file when it is done.
 
-Verify with the project's own check, as AGENTS.md names it. Run it in a command of
-its own, alone or piped into tail: OMH records only that form, and there is no
-gate to call. When you stop with changes, OMH reuses your passing run or runs the
-check once. If it is red, fix it, or tell the user why not.
+When you stop with changes, OMH runs the project's own check, as AGENTS.md names
+it, and tells you the result. So don't run the whole check as a last step: while
+you work, run only the tests you need. If OMH's run is red, fix it and run the
+check yourself until it passes, or tell the user why not.
 When the user asks for a push, commit first, then push in a command of its own:
-OMH judges the commit before that command runs.
+OMH checks that commit before the push runs.
 
 When you need the user's answer, use the question tool rather than ending
 your turn with a question.

@@ -227,9 +227,11 @@ test("a Conductor that runs a tool after every green while the tree moves is sto
   expect(await quest(omh)).toMatchObject({ node: "ready", reopened: 2 });
 });
 
-test("with no check the quest is ready but unverified, and nothing runs", async () => {
+test("with no check the quest is ready but unverified, nothing runs, and the Conductor's own run after it brings no second notice", async () => {
   await using omh = await questing(() => FAILS, { options: { check: undefined } });
 
+  await stop(omh);
+  await shell(omh, "go test ./...");
   await stop(omh);
 
   expect(felt(omh)).toEqual([VERIFYING, "OMH ! no check found, so <tree> is unverified"]);
