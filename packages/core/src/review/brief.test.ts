@@ -53,6 +53,13 @@ test("a regenerated lockfile shows in the diffstat only, beside the diff of the 
   expect(text).not.toContain("diff --git a/web/package-lock.json");
 });
 
+test("a change of nothing but lockfiles says so, and sends no diff", async () => {
+  const { text } = await briefOf({ "go.sum": "a\n" }, { "go.sum": "b\n" });
+
+  expect(text).toContain("- modified go.sum (+1 -1)");
+  expect(text).toEndWith("## Diff\n\nOnly lockfiles changed.\n");
+});
+
 /** 82 bytes of diff a line. */
 const bigFile = (lines: number) => ({ "big.txt": `${"x".repeat(80)}\n`.repeat(lines) });
 
