@@ -111,6 +111,43 @@ export function subshellsOf(command: string): { opened: number; closed: number }
 }
 
 /**
+ * Whether `splitCommands` reads `script` as the shell does. It looks loosely for a heredoc's end, and
+ * splits inside a subshell, a `$(…)` and backticks. A command it takes for the script's own may then
+ * be text, or run where its exit code goes nowhere: in `echo $(date; make | tail)` it is `echo`'s.
+ */
+export function readsWhole(script: string): boolean {
+  return heredocsEnd(script) && partsOf(script).every(({ text }) => isWhole(text));
+}
+
+/** Neither a bracket nor a backtick is left open, quotes aside. */
+function isWhole(command: string): boolean {
+  const { opened, closed } = subshellsOf(command);
+  return opened === closed && command.replace(QUOTED, "").split("`").length % 2 === 1;
+}
+
+/** A heredoc's `<<`, its `-` and its delimiter. */
+const HEREDOC_OPENS = /(?<!<)<<(?!<)(-?)[ \t]*([^\s;|&<>()]+)/g;
+
+/**
+ * Each heredoc ends where the shell ends it: on a line that is its delimiter and nothing else, but
+ * for tabs before it after `<<-`. With a space there, the shell takes the rest of the script as the
+ * heredoc's body, runs none of it and exits 0.
+ */
+function heredocsEnd(script: string): boolean {
+  const lines = script.split("\n");
+  for (let at = 0; at < lines.length; at += 1) {
+    for (const [, dash, word = ""] of (lines[at] ?? "").matchAll(HEREDOC_OPENS)) {
+      const delimiter = word.replace(QUOTED, "$1$2$3$4");
+      const ends = (line: string) => (dash ? line.replace(/^\t+/, "") : line) === delimiter;
+      const end = lines.findIndex((line, i) => i > at && ends(line));
+      if (end === -1) return false;
+      at = end;
+    }
+  }
+  return true;
+}
+
+/**
  * Builtins that change the shell the check then runs in, or end it. No other command can, but for an
  * assignment and a function.
  */
