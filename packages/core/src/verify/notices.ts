@@ -148,9 +148,10 @@ export const blockingLines = (review: Review): string[] =>
     .filter((defect) => defect.severity === "blocking")
     .map(({ path, line, why }) => `${path}:${line} ${oneLine(why)}`);
 
+/** The Conductor's prompt leaves the last check to OMH, so with none to run, OMH hands it back. */
 const NO_CHECK =
-  "Tell the user no check ran. To add one, they set OMH's `check` option, or name the command in " +
-  "a Checks section of AGENTS.md";
+  "Run the project's own check now if it has one you haven't run. Tell the user OMH ran none: to " +
+  "add one, they set OMH's `check` option, or name the command in a Checks section of AGENTS.md";
 
 /** The check's result, then the Critic's when it ran. */
 function verdicts(state: QuestState, join: Join): [check: string, ...critic: string[]] {
