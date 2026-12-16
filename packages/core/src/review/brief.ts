@@ -8,7 +8,7 @@ import { withShell } from "../readonly";
 import { isLockfile, renderChecklist } from "./checklist";
 
 /** The most of a diff the message holds, in bytes. A larger one the Critic reads file by file. */
-const MAX_DIFF_BYTES = 60 * 1024;
+const MAX_DIFF_BYTES = 200 * 1024;
 
 /**
  * No file's section of a diff is shorter, so more files than this never fit, and their paths are not

@@ -39,7 +39,10 @@ export function renderChecklist(state: QuestState, { tree, stat, diff }: Change)
     section("The ask", tagged("ask", state.ask)),
     ...(followUps.length > 0 ? [section("Follow-ups", followUps.join("\n"))] : []),
     ...(checks.length > 0 ? [section("The plan's acceptance checks", checks.join("\n"))] : []),
-    section("Guard flags", state.guardFlags.map(flagLine).join("\n") || "None."),
+    // No section rather than "None": nothing sets a flag until #18, so none means nothing looked.
+    ...(state.guardFlags.length > 0
+      ? [section("Guard flags", state.guardFlags.map(flagLine).join("\n"))]
+      : []),
     section("The project's check", checkStatus(state, tree)),
     section("Diffstat", statLines(stat)),
     section("Diff", diffBlock(state.startTree, stat, diff)),
@@ -57,6 +60,8 @@ const flagLine = ({ kind, path, detail }: GuardFlag) =>
 function checkStatus(state: QuestState, tree: string): string {
   const receipt = receiptOn(state, tree);
   if (receipt === undefined) return "It has no result for this tree yet.";
+  // `null` is a run that timed out or that a signal ended.
+  if (receipt.exit === null) return "It did not finish on this tree.";
   return receipt.exit === 0 ? "It passed on this tree." : "It failed on this tree.";
 }
 
