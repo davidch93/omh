@@ -4,7 +4,7 @@
 // refuses a Scout's background shell, so no hook here checks a Scout's calls (#8).
 import { CAST, PROMPTS } from "@omh/assets";
 import { AGENT } from "./host/types";
-import { READ_ONLY } from "./readonly";
+import { READ_ONLY, withShell } from "./readonly";
 import type { OmhModule } from "./runtime/module";
 
 export const scouts: OmhModule = {
@@ -16,7 +16,7 @@ export const scouts: OmhModule = {
       ...(model ? { model } : {}),
       name: CAST.scout.name,
       color: CAST.scout.color,
-      prompt: PROMPTS.scout,
+      prompt: withShell(PROMPTS.scout),
       permissions: READ_ONLY,
     }));
   },
