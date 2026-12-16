@@ -109,7 +109,6 @@ export const unhashable = (reason: string): Notice => ({
 export function createEscalation(config: Config): RunnerParts["questions"]["escalation"] {
   const { maxRounds } = config.fix;
   return (state) => {
-    // Only `flags.escalate` brings a diagnosis, so with none there is nothing to say of it.
     const { fix, diagnosed } = state.attempts;
     const receipt = state.lastJoin && receiptOn(state, state.lastJoin.tree);
     const evidence =
