@@ -90,7 +90,7 @@ describe("joinOf", () => {
   });
 });
 
-/** OMH with its own pieces, the flags the Direct path runs with, and a quest that has changed a file. */
+/** OMH with its own pieces, and a quest that has changed a file. */
 async function questing(
   exec: () => FakeExec | Promise<FakeExec>,
   { options = {}, script = {} }: Pick<StartOptions, "script"> & { options?: object } = {}
@@ -98,7 +98,7 @@ async function questing(
   const omh = await startOnFake({
     modules: [receipts],
     parts: wire,
-    options: { check: CHECK, flags: { critic: false, escalate: false }, ...options },
+    options: { check: CHECK, ...options },
     script: { exec, ...script },
   });
   await omh.driver.emitUserPrompt(userPrompt("Fix the failing test"));
@@ -306,11 +306,11 @@ test("a repeated failure asks the user, and after Keep fixing a stop with no cha
   expect(await quest(omh)).toMatchObject({ node: "build", attempts: { fix: 0 } });
 });
 
-test("a red on the 4th round posts diagnosing, not red", async () => {
+test("with escalate on, a red on the 4th round posts diagnosing, not red", async () => {
   let run = 0;
   const names = ["one", "two", "three", "four"];
   await using omh = await questing(() => ({ exitCode: 1, output: `fail: ${names[run++]}\n` }), {
-    options: { flags: { critic: false, escalate: true } },
+    options: { flags: { escalate: true } },
   });
   for (const text of ["second", "third", "fourth"]) {
     await stop(omh);

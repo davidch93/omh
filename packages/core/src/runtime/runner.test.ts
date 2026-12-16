@@ -373,7 +373,7 @@ function asking(script: FakeScripts): Promise<Started> {
   const stub = stubParts();
   const parts: RunnerParts = { ...stub, effects: { ...stub.effects, verify: async () => red } };
   return questing({
-    options: { fix: { maxRounds: 0 }, flags: { escalate: false } },
+    options: { fix: { maxRounds: 0 } },
     parts: () => parts,
     script,
   });
@@ -585,7 +585,7 @@ test.each([
   async (during, node, reason) => {
     await using omh = await questing({
       parts: () => throwing(during, reason),
-      options: { fix: { maxRounds: 0 }, flags: { escalate: false } },
+      options: { fix: { maxRounds: 0 } },
       script: { ask: () => ({ kind: "dismissed" }) },
     });
 
@@ -641,7 +641,7 @@ test("a diagnose that throws before it returns a promise is freed by the next pr
     throw new Error("OMH has no diagnose yet");
   };
   await using omh = await questing({
-    options: { fix: { maxRounds: 0 } },
+    options: { fix: { maxRounds: 0 }, flags: { escalate: true } },
     parts: () => ({ ...stub, effects: { ...stub.effects, verify: red, diagnose: crash } }),
   });
 

@@ -21,7 +21,7 @@ const timeoutMs = (fallback: number) => {
 const count = (fallback: number) => z.number().int().nonnegative().default(fallback);
 const wholePositive = (fallback: number) => z.number().int().positive().default(fallback);
 const positive = (fallback: number) => z.number().positive().default(fallback);
-const flag = z.boolean().default(true);
+const flag = (fallback: boolean) => z.boolean().default(fallback);
 const model = z.string().min(1).optional();
 /** Each pattern is added to the feature's built-ins, so the user's list never drops one. */
 const patterns = z.array(z.string().min(1)).default(() => []);
@@ -61,7 +61,14 @@ const ConfigSchema = z.strictObject({
   /** Each names a command that ships by its first words, such as `npm publish`. */
   ship: section({ patterns }),
   guards: section({ testGlobs: patterns, gateFiles: patterns }),
-  flags: section({ escalate: flag, critic: flag, mask: flag, card: flag, budget: flag }),
+  flags: section({
+    // Off while v0 ships without the Critic, which both need (#20, #22).
+    escalate: flag(false),
+    critic: flag(false),
+    mask: flag(true),
+    card: flag(true),
+    budget: flag(true),
+  }),
 });
 export type Config = z.infer<typeof ConfigSchema>;
 
