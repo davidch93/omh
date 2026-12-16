@@ -6,7 +6,7 @@ import type { DiffStat, FileStat } from "../git";
 import type { GuardFlag, QuestState } from "../graph/quest";
 
 /** Generated files, matched by name in any directory: they show in the diffstat only. */
-export const LOCKFILES: ReadonlySet<string> = new Set([
+const LOCKFILES: ReadonlySet<string> = new Set([
   "package-lock.json",
   "yarn.lock",
   "pnpm-lock.yaml",
@@ -39,7 +39,6 @@ export function renderChecklist(state: QuestState, { tree, stat, diff }: Change)
     section("The ask", tagged("ask", state.ask)),
     ...(followUps.length > 0 ? [section("Follow-ups", followUps.join("\n"))] : []),
     ...(checks.length > 0 ? [section("The plan's acceptance checks", checks.join("\n"))] : []),
-    // No section rather than "None": nothing sets a flag until #18, so none means nothing looked.
     ...(state.guardFlags.length > 0
       ? [section("Guard flags", state.guardFlags.map(flagLine).join("\n"))]
       : []),
