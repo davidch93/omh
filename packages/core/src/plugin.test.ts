@@ -305,54 +305,61 @@ test("OMH's own modules register the Conductor and the Scouts, and no tool", asy
   expect(calls.filter((method) => !registrations.includes(method))).toEqual([]);
 });
 
-test("OMH's own pieces take a Direct quest from prompt to ready on the Conductor's own check run, with one quiet notice and no run", async () => {
-  await using omh = await startOnFake({
-    modules: MODULES,
-    parts: wire,
-    options: { check: "bun run check" },
-  });
-  const { driver, repo } = omh;
-  const call = { session: { id: "s1" }, agent: AGENT.conductor };
-  const paths = [join(repo.path, "a.ts")];
-  const command = "bun run check 2>&1 | tail -40";
-  const check = {
-    ...call,
-    id: "m2/c1",
-    tool: "shell",
-    kind: "shell",
-    command,
-    cwd: repo.path,
-  } as const;
+test.each([
+  "bun run check 2>&1 | tail -40",
+  "sed -i s/8/21/ a.ts\nbun run check 2>&1 | grep -E 'ERROR|BUILD' | head -20",
+])(
+  "OMH's own pieces take a Direct quest from prompt to ready on the Conductor's own %j, with one quiet notice and no run",
+  async (command) => {
+    await using omh = await startOnFake({
+      modules: MODULES,
+      parts: wire,
+      options: { check: "bun run check" },
+    });
+    const { driver, repo } = omh;
+    const call = { session: { id: "s1" }, agent: AGENT.conductor };
+    const paths = [join(repo.path, "a.ts")];
+    const check = {
+      ...call,
+      id: "m2/c1",
+      tool: "shell",
+      kind: "shell",
+      command,
+      cwd: repo.path,
+    } as const;
 
-  await driver.emitUserPrompt(userPrompt("Fix the failing test"));
-  await writeFile(join(repo.path, "a.ts"), "export const a = 1;\n");
-  const edited = { exitCode: null, output: "", ms: null };
-  await driver.emitToolAfter({ ...call, id: "m1/c1", tool: "edit", kind: "edit", paths }, edited);
-  await driver.emitToolBefore(check);
-  await driver.emitToolAfter(check, { exitCode: 0, output: "120 pass\n", ms: 1_000 });
-  const session = { id: "s1" };
-  await driver.emitUsage({ session, input: 9_000, cacheRead: 5_000, output: 100, usd: 0.25 });
-  await driver.emitIdle(conductorIdle());
-  await driver.emitIdle(conductorIdle());
+    await driver.emitUserPrompt(userPrompt("Fix the failing test"));
+    await writeFile(join(repo.path, "a.ts"), "export const a = 1;\n");
+    const edited = { exitCode: null, output: "", ms: null };
+    await driver.emitToolAfter({ ...call, id: "m1/c1", tool: "edit", kind: "edit", paths }, edited);
+    await driver.emitToolBefore(check);
+    await driver.emitToolAfter(check, { exitCode: 0, output: "120 pass\n", ms: 1_000 });
+    const session = { id: "s1" };
+    await driver.emitUsage({ session, input: 9_000, cacheRead: 5_000, output: 100, usd: 0.25 });
+    await driver.emitIdle(conductorIdle());
+    await driver.emitIdle(conductorIdle());
 
-  expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "ready", depth: "direct" });
-  const rows = (await omh.rows()).map((row) =>
-    row.kind === "transition" ? `${row.from} -${row.on}-> ${row.to}` : row.kind
-  );
-  expect(rows).toEqual([
-    "start",
-    "receipt",
-    "request",
-    "build -idle-> verify",
-    "verify -joined-> ready",
-  ]);
-  expect((await omh.rows()).at(-1)).toMatchObject({ steps: 1, tokens: 9_100, usd: 0.25 });
-  expect(driver.calls.map((made) => made.method)).not.toContain("exec");
-  const notices = driver.calls.flatMap((made) =>
-    made.method === "postNotice" ? [made.args[1]] : []
-  );
-  expect(notices).toMatchObject([{ quiet: true }]);
-});
+    expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "ready", depth: "direct" });
+    const rows = (await omh.rows()).map((row) =>
+      row.kind === "transition" ? `${row.from} -${row.on}-> ${row.to}` : row.kind
+    );
+    expect(rows).toEqual([
+      "start",
+      "receipt",
+      "request",
+      "build -idle-> verify",
+      "verify -joined-> ready",
+    ]);
+    expect((await omh.rows()).at(-1)).toMatchObject({ steps: 1, tokens: 9_100, usd: 0.25 });
+    expect(driver.calls.map((made) => made.method)).not.toContain("exec");
+    const notices = driver.calls.flatMap((made) =>
+      made.method === "postNotice" ? [made.args[1]] : []
+    );
+    expect(notices).toMatchObject([
+      { label: expect.stringMatching(/^OMH ✓ bun run check passed on /), quiet: true },
+    ]);
+  }
+);
 
 test("with no options, a quest whose fix rounds are spent asks the user, writes no fault, and nothing said names the Critic or a diagnosis", async () => {
   let run = 0;

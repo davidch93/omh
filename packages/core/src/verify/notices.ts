@@ -2,7 +2,6 @@
 // escalation question. Pure: each renders from the state after the move and the event that took the
 // edge. The user sees only a notice's label, and the Conductor only its text (#6).
 import type { Config } from "../config";
-import { checkAlone } from "../gate/commands";
 import { receiptOn } from "../gate/receipts";
 import { reviewDue } from "../graph/guards";
 import { passing, type QuestState, type Receipt, type Review } from "../graph/quest";
@@ -171,8 +170,8 @@ function checkResult(state: QuestState, join: Join): string {
   return receipt ? outcomeOf(receipt) : `the check passed on ${short(join.tree)}`;
 }
 
-function outcomeOf({ by, command, exit, tree }: Receipt): string {
-  const name = cut(by === "agent" ? checkAlone(command) : command, COMMAND_CHARS);
+function outcomeOf({ command, exit, tree }: Receipt): string {
+  const name = cut(command, COMMAND_CHARS);
   // `null` is a run that timed out or that a signal ended.
   const verb = exit === null ? "did not finish" : exit === 0 ? "passed" : "failed";
   return `${name} ${verb} on ${short(tree)}`;

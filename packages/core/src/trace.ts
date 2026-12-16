@@ -143,7 +143,10 @@ const ReceiptRowSchema = z.discriminatedUnion("counted", [
   rowOf("receipt", {
     ...receiptFields,
     counted: z.literal(false),
-    /** `form`: a form `matches` rejects, such as a pipe without `pipefail`. `no-exit`: no exit code. */
+    /**
+     * `form`: its exit code can't speak for the check, as in a pipe without `pipefail`, or a `last`
+     * line that failed (`gate/commands.ts`). `no-exit`: the host reported none.
+     */
     reason: z.enum(["form", "no-exit"]),
   }),
 ]);

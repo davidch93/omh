@@ -80,10 +80,12 @@ describe("onToolBefore", () => {
     expect(await omh.driver.emitToolBefore(shell(omh, `cd ${omh.ctx.root} && ${CHECK}`))).toEqual(
       longer
     );
-    expect(await omh.driver.emitToolBefore(shell(omh, `${CHECK} 2>&1 | tail -40`))).toEqual({
-      ...longer,
-      pipefail: true,
-    });
+    for (const line of [`${CHECK} 2>&1 | tail -40`, `ls; ${CHECK} | grep pass`]) {
+      expect(await omh.driver.emitToolBefore(shell(omh, line))).toEqual({
+        ...longer,
+        pipefail: true,
+      });
+    }
   });
 
   test("changes nothing for another command, or the check run elsewhere or by another agent", async () => {
@@ -230,34 +232,51 @@ describe("the Conductor's run of the check", () => {
     expect((await quest(omh)).receipts.map((receipt) => receipt.exit)).toEqual([3]);
     expect((await receiptRows(omh)).map((row) => row.counted)).toEqual([true]);
   });
+
+  test("at the end of a line that edits first, passing, records the check alone on the tree the line left", async () => {
+    await using omh = await questing();
+    const command = `sed -i s/a/b/ a.ts\n${CHECK} 2>&1 | grep -E "pass|fail" | head -20`;
+    const call = shell(omh, command);
+    await omh.driver.emitToolBefore(call);
+    await writeFile(join(omh.repo.path, "a.ts"), "export const b = 1;\n");
+    await omh.driver.emitToolAfter(call, { exitCode: 0, output: "120 pass\n", ms: 1_000 });
+    const tree = await treeOf(omh);
+
+    expect((await quest(omh)).receipts).toMatchObject([{ command: CHECK, exit: 0, tree }]);
+    expect(await receiptRows(omh)).toMatchObject([{ command, exit: 0, tree, counted: true }]);
+  });
 });
 
 describe("a run of the check that gives no receipt", () => {
-  test("piped without pipefail, writes a form row, and ensureReceipt then runs the check once", async () => {
-    await using omh = await questing({ script: { exec: () => ({ exitCode: 1, output: "fail" }) } });
-    omh.driver.setPipefail(false);
-    const command = `${CHECK} 2>&1 | tail -40`;
-    await ran(omh, shell(omh, command), { exitCode: 0, ms: 900 });
-    const tree = await treeOf(omh);
+  test.each([`${CHECK} 2>&1 | tail -40`, `ls; ${CHECK} 2>&1 | grep pass`])(
+    "%j without pipefail, writes a form row, and ensureReceipt then runs the check once",
+    async (command) => {
+      await using omh = await questing({
+        script: { exec: () => ({ exitCode: 1, output: "fail" }) },
+      });
+      omh.driver.setPipefail(false);
+      await ran(omh, shell(omh, command), { exitCode: 0, ms: 900 });
+      const tree = await treeOf(omh);
 
-    expect((await quest(omh)).receipts).toEqual([]);
-    expect(await receiptRows(omh)).toEqual([
-      expect.objectContaining({
-        command,
-        exit: 0,
-        tree,
-        by: "agent",
-        ms: 900,
-        counted: false,
-        reason: "form",
-      }),
-    ]);
-    const ensure = createEnsureReceipt(omh.ctx);
-    const effect = effectOf(omh);
-    await ensure(await quest(omh), tree, effect);
-    await ensure(await quest(omh), tree, effect);
-    expect(execs(omh)).toHaveLength(1);
-  });
+      expect((await quest(omh)).receipts).toEqual([]);
+      expect(await receiptRows(omh)).toEqual([
+        expect.objectContaining({
+          command,
+          exit: 0,
+          tree,
+          by: "agent",
+          ms: 900,
+          counted: false,
+          reason: "form",
+        }),
+      ]);
+      const ensure = createEnsureReceipt(omh.ctx);
+      const effect = effectOf(omh);
+      await ensure(await quest(omh), tree, effect);
+      await ensure(await quest(omh), tree, effect);
+      expect(execs(omh)).toHaveLength(1);
+    }
+  );
 
   test("with no exit code, writes a no-exit row, and ensureReceipt then runs the check once", async () => {
     await using omh = await questing({ script: { exec: () => ({ exitCode: 0, output: "ok" }) } });
@@ -274,12 +293,24 @@ describe("a run of the check that gives no receipt", () => {
     expect(execs(omh)).toHaveLength(1);
   });
 
+  test("at the end of a longer line that fails, writes a form row, since another command may have failed", async () => {
+    await using omh = await questing();
+    const command = `${CHECK} | grep FAIL`;
+    await ran(omh, shell(omh, command), { exitCode: 1 });
+    const tree = await treeOf(omh);
+
+    expect((await quest(omh)).receipts).toEqual([]);
+    expect(await receiptRows(omh)).toMatchObject([
+      { command, exit: 1, tree, counted: false, reason: "form" },
+    ]);
+  });
+
   test("in a form matches rejects, writes a form row with the tree", async () => {
     await using omh = await questing();
     const rejected = [
       `${CHECK}; echo done`,
       `${CHECK} || true`,
-      `${CHECK} | grep FAIL`,
+      `${CHECK} | head -5`,
       `cd sub && ${CHECK}`,
     ];
     for (const command of rejected) await ran(omh, shell(omh, command), { exitCode: 0 });

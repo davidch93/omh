@@ -35,6 +35,7 @@ const Tree = z.string().min(1);
 const EpochMs = z.number().int().nonnegative();
 
 export const ReceiptSchema = z.object({
+  /** The check alone, without what the Conductor typed around it. */
   command: z.string().min(1),
   /** `null` when OMH's own run timed out or a signal ended it, which fails like a non-zero exit. */
   exit: z.number().int().nullable(),
