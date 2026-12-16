@@ -7,6 +7,7 @@ import {
   type Part,
   partsOf,
   QUOTED,
+  readsWhole,
   splitCommands,
   TAIL,
   wordsOf,
@@ -53,7 +54,8 @@ export function matches(command: string, check: string, options: MatchOptions): 
     rest = rest.slice(cd[0].length);
   }
   if (isCheck(unpiped(rest), check, options.checkMatch)) return TAIL.test(rest) ? "piped" : "plain";
-  return endsInCheck(rest, check, options.checkMatch) ? "last" : false;
+  // `rest` has lost the spaces that tell a heredoc's end from its body.
+  return readsWhole(command) && endsInCheck(rest, check, options.checkMatch) ? "last" : false;
 }
 
 /** The check in a line that counts in `form`, without the commands, redirects and pipes around it. */
@@ -67,7 +69,8 @@ export function checkAlone(line: string, form: Form): string {
  * Whether the last command of `line` is the check, or the check through filters, so that under
  * `pipefail` the line exits 0 only if the check ran and passed. The filters may not cut the check
  * short or write a file. What runs before it may edit the project, but not change the shell it runs
- * in, still be running beside it, or hold a pipe: `pipefail` could fail that one and stop the line.
+ * in, take it as a body, still be running beside it, or hold a pipe: `pipefail` could fail that one
+ * and stop the line.
  */
 function endsInCheck(line: string, check: string, checkMatch: string | undefined): boolean {
   const parts = partsOf(line);
@@ -79,18 +82,39 @@ function endsInCheck(line: string, check: string, checkMatch: string | undefined
     filters.every(({ text }, at) => isFilter(text, at)) &&
     parts.at(-1)?.end !== "&" &&
     before.at(-1)?.end !== "||" &&
-    before.every((part) => !isPipe(part) && part.end !== "&" && !changesShell(part.text))
+    before.every((part) => !isPipe(part) && part.end !== "&" && !changesShell(part.text)) &&
+    !leavesBodyOpen(before)
   );
 }
 
-/** `head` closes its pipe early, so it may not come first, right after the check. */
+const OPENS_BODY =
+  /^(?:[({!\s]|(?:do|then|else|elif|time)\s)*(?:for|foreach|select|repeat|case|if|while|until)\b/;
+const CLOSES_BODY = /^(?:done|fi|esac|end)\b/;
+
+/**
+ * Whether a loop or condition is still open after `before`. The check is then its body, which may
+ * never run: zsh takes `for f in $none; ./check` for a whole loop, and exits 0.
+ */
+function leavesBodyOpen(before: Part[]): boolean {
+  const count = (word: RegExp) => before.filter(({ text }) => word.test(text)).length;
+  return count(OPENS_BODY) !== count(CLOSES_BODY);
+}
+
+/**
+ * Whether `command` reads the pipe to its end. `head` closes it early, so it may not come first, right
+ * after the check. `grep` reads a file instead when it names one after its pattern.
+ */
 function isFilter(command: string, at: number): boolean {
-  if (/[<>]/.test(command.replace(REDIRECTS, "").replace(QUOTED, ""))) return false;
-  const words = wordsOf(command);
+  const filter = command.replace(REDIRECTS, "");
+  if (/[<>]/.test(filter.replace(QUOTED, ""))) return false;
+  const words = wordsOf(filter);
   const [name, ...args] = words;
   if (name === "tail") return TAIL.test(`| ${words.join(" ")}`);
-  if (name === "grep" || name === "egrep") return !args.some((arg) => STOPS_EARLY.test(arg));
-  return name === "head" && at > 0;
+  if (name === "head") return at > 0;
+  if (name !== "grep" && name !== "egrep") return false;
+  // An option's number, as in `-A 3`, is no file.
+  const named = args.filter((arg) => !/^(?:-|\d+$)/.test(arg));
+  return named.length <= 1 && !args.some((arg) => STOPS_EARLY.test(arg));
 }
 
 /** The line's last command, with those piped into it. `|&` joins none: in ksh it is no pipe. */
