@@ -12,7 +12,7 @@ import type { LongEffectContext } from "../runtime/runner";
 import type { TraceEntry } from "../trace";
 import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
-import { checkAlone, type Form, type MatchOptions, matches, runsCheck } from "./commands";
+import { checkAlone, type Form, type MatchOptions, matches, runsCheck } from "./check-line";
 
 /** The receipt a verdict on `tree` rests on: a passing one, else its latest failing one. */
 export function receiptOn(state: QuestState, tree: string): Receipt | undefined {
