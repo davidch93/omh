@@ -69,8 +69,7 @@ export function checkAlone(line: string, form: Form): string {
  * Whether the last command of `line` is the check, or the check through filters, so that under
  * `pipefail` the line exits 0 only if the check ran and passed. The filters may not cut the check
  * short or write a file. What runs before it may edit the project, but not change the shell it runs
- * in, take it as a body, still be running beside it, or hold a pipe: `pipefail` could fail that one
- * and stop the line.
+ * in, take it as a body, or still be running beside it.
  */
 function endsInCheck(line: string, check: string, checkMatch: string | undefined): boolean {
   const parts = partsOf(line);
@@ -82,13 +81,17 @@ function endsInCheck(line: string, check: string, checkMatch: string | undefined
     filters.every(({ text }, at) => isFilter(text, at)) &&
     parts.at(-1)?.end !== "&" &&
     before.at(-1)?.end !== "||" &&
-    before.every((part) => !isPipe(part) && part.end !== "&" && !changesShell(part.text)) &&
-    !leavesBodyOpen(before)
+    before.every(({ text, end }) => end !== "&" && end !== "|&" && !changesShell(text)) &&
+    !leavesBodyOpen(before) &&
+    !pipeDecides(before)
   );
 }
 
-const OPENS_BODY =
-  /^(?:[({!\s]|(?:do|then|else|elif|time)\s)*(?:for|foreach|select|repeat|case|if|while|until)\b/;
+/** A command that starts with one of `words`, past what may stand before it. */
+const startsWith = (words: string) =>
+  new RegExp(`^(?:[({!\\s]|(?:do|then|else|elif|time)\\s)*(?:${words})\\b`);
+const CONDITION = startsWith("if|elif|while|until");
+const OPENS_BODY = startsWith("for|foreach|select|repeat|case|if|while|until");
 const CLOSES_BODY = /^(?:done|fi|esac|end)\b/;
 
 /**
@@ -98,6 +101,21 @@ const CLOSES_BODY = /^(?:done|fi|esac|end)\b/;
 function leavesBodyOpen(before: Part[]): boolean {
   const count = (word: RegExp) => before.filter(({ text }) => word.test(text)).length;
   return count(OPENS_BODY) !== count(CLOSES_BODY);
+}
+
+/**
+ * Whether `pipefail` could change which commands run, by failing a pipe that `&&`, `||` or a
+ * condition then reads. In `git log | head -1 && make`, `head` closes its pipe early, which fails
+ * `git log`, and `make` never runs. Before a `;` or a newline nothing reads a pipe's exit code.
+ */
+function pipeDecides(before: Part[]): boolean {
+  const first = before.findIndex(isPipe);
+  if (first === -1) return false;
+  return before
+    .slice(first)
+    .some((part) =>
+      isPipe(part) ? CONDITION.test(part.text) : part.end === "&&" || part.end === "||"
+    );
 }
 
 /**
