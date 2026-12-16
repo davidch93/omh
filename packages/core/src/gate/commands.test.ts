@@ -75,6 +75,7 @@ test.each([
   ["if ! git push", ["git", "push"]],
   ["done", ["done"]],
   ["A=1 B='x y' git push", ["git", "push"]],
+  ["A+=1 git push", ["git", "push"]],
   ["A=1", []],
   [
     `git -C "my repo" -c user.name='A B' a\\ b`,
@@ -119,6 +120,8 @@ test.each([
   ["cat <<EOF\nx\nEOF \nls", false],
   ["cat <<-EOF\nx\n  EOF\nls", false],
   ["cat <<EOF\nx", false],
+  ["cat <<EOF\nx \\\nEOF\nls", false],
+  ["cat <<EOF && \\\nls\nx\nEOF", false],
   ["echo $(date) `date` '(' \"`\"; ls", true],
   ["echo $(date; ls)", false],
   ["echo `date; ls`", false],

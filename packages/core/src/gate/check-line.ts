@@ -91,8 +91,10 @@ function endsInCheck(line: string, check: string, checkMatch: string | undefined
 const startsWith = (words: string) =>
   new RegExp(`^(?:[({!\\s]|(?:do|then|else|elif|time)\\s)*(?:${words})\\b`);
 const CONDITION = startsWith("if|elif|while|until");
+const CONDITION_ENDS = /^(?:then|do)\b/;
 const OPENS_BODY = startsWith("for|foreach|select|repeat|case|if|while|until");
-const CLOSES_BODY = /^(?:done|fi|esac|end)\b/;
+/** Not `esac`, so no line with a `case` counts: its patterns hide the name of the command after them. */
+const CLOSES_BODY = /^(?:done|fi|end)\b/;
 
 /**
  * Whether a loop or condition is still open after `before`. The check is then its body, which may
@@ -109,13 +111,17 @@ function leavesBodyOpen(before: Part[]): boolean {
  * `git log`, and `make` never runs. Before a `;` or a newline nothing reads a pipe's exit code.
  */
 function pipeDecides(before: Part[]): boolean {
-  const first = before.findIndex(isPipe);
-  if (first === -1) return false;
-  return before
-    .slice(first)
-    .some((part) =>
-      isPipe(part) ? CONDITION.test(part.text) : part.end === "&&" || part.end === "||"
-    );
+  let piped = false;
+  let inCondition = false;
+  return before.some((part) => {
+    if (CONDITION.test(part.text)) inCondition = true;
+    else if (CONDITION_ENDS.test(part.text)) inCondition = false;
+    if (isPipe(part)) {
+      piped = true;
+      return inCondition;
+    }
+    return piped && (part.end === "&&" || part.end === "||");
+  });
 }
 
 /**

@@ -87,7 +87,7 @@ const OPENING = /^(?:[({!\s]|(?:do|then|else|elif|if|while|until|time)\s)+/;
 /** A `)` and a redirection end a word with no space before them: `git push) 2>&1`, `git push>log`. */
 const WORD = /(?:"(?:\\.|[^"\\])*"|\$'(?:\\.|[^'\\])*'|'[^']*'|\\.|[^\s"'\\)<>])+/gs;
 export const QUOTED = /"((?:\\.|[^"\\])*)"|\$'((?:\\.|[^'\\])*)'|'([^']*)'|\\(.)/gs;
-const ASSIGNMENT = /^[A-Za-z_]\w*=/;
+const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/;
 
 /**
  * The words of a command that `splitCommands` gave, quotes removed, from its name on: what opens a
@@ -131,16 +131,19 @@ const HEREDOC_OPENS = /(?<!<)<<(?!<)(-?)[ \t]*([^\s;|&<>()]+)/g;
 /**
  * Each heredoc ends where the shell ends it: on a line that is its delimiter and nothing else, but
  * for tabs before it after `<<-`. With a space there, the shell takes the rest of the script as the
- * heredoc's body, runs none of it and exits 0.
+ * heredoc's body, runs none of it and exits 0. A `\` that ends the line before can do the same, and
+ * one that ends the `<<` line makes the next a command, so neither is followed.
  */
 function heredocsEnd(script: string): boolean {
   const lines = script.split("\n");
+  const joined = (at: number) => lines[at]?.endsWith("\\") ?? false;
   for (let at = 0; at < lines.length; at += 1) {
     for (const [, dash, word = ""] of (lines[at] ?? "").matchAll(HEREDOC_OPENS)) {
+      if (joined(at)) return false;
       const delimiter = word.replace(QUOTED, "$1$2$3$4");
       const ends = (line: string) => (dash ? line.replace(/^\t+/, "") : line) === delimiter;
       const end = lines.findIndex((line, i) => i > at && ends(line));
-      if (end === -1) return false;
+      if (end === -1 || joined(end - 1)) return false;
       at = end;
     }
   }
@@ -148,20 +151,24 @@ function heredocsEnd(script: string): boolean {
 }
 
 /**
- * Builtins that change the shell the check then runs in, or end it. No other command can, but for an
- * assignment and a function.
+ * Builtins that change the shell the check then runs in, or end it, and words that run one given
+ * after them. Besides these, an assignment and a function do it.
  */
 const CHANGES_SHELL: ReadonlySet<string> = new Set(
   (
-    "cd pushd popd exit return exec eval source . command builtin trap alias function " +
+    "cd chdir pushd popd exit logout bye return exec eval source . trap alias function " +
+    "command builtin noglob nocorrect " +
     "export unset declare typeset readonly set shopt setopt unsetopt emulate"
   ).split(" ")
 );
 const FUNCTION = /^[^\s"'=]+ ?\( ?\)/;
+/** A redirection stands before the command's name, or the name is known only once the shell runs. */
+const HIDES_NAME = /^(?:\d*[<>]|&>|"?[$`])/;
 
+/** Whether `command` changes the shell that runs the next one, or may: what hides its name may. */
 export function changesShell(command: string): boolean {
   const bare = command.replace(OPENING, "");
-  if (ASSIGNMENT.test(bare) || FUNCTION.test(bare)) return true;
+  if (ASSIGNMENT.test(bare) || FUNCTION.test(bare) || HIDES_NAME.test(bare)) return true;
   return CHANGES_SHELL.has(wordsOf(command)[0] ?? "");
 }
 
