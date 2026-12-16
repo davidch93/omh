@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { endsInTail, splitCommands, wordsOf } from "./commands";
+import { endsInTail, readsWhole, splitCommands, wordsOf } from "./commands";
 
 test.each([
   ["bun run check", ["bun run check"]],
@@ -106,4 +106,23 @@ test.each([
   ['gh pr create --body "a | tail -5"', false],
 ])("%j ends in a pipe into tail, its only one: %j", (line, ends) => {
   expect(endsInTail(line)).toBe(ends);
+});
+
+test.each([
+  ["cat <<EOF > a\nit's (x\nEOF\nls", true],
+  ["cat <<-'EOF' | sh\n\tx\n\tEOF\nls", true],
+  ["cat <<\\EOF\nx\nEOF\nls", true],
+  ["cat <<A <<B\na\nA\nb\nB\nls", true],
+  ["cat > a.cc <<EOF\ncout << x;\nEOF\nls", true],
+  ["cat <<< hi; ls", true],
+  ["cat <<EOF\nx\n  EOF\nls", false],
+  ["cat <<EOF\nx\nEOF \nls", false],
+  ["cat <<-EOF\nx\n  EOF\nls", false],
+  ["cat <<EOF\nx", false],
+  ["echo $(date) `date` '(' \"`\"; ls", true],
+  ["echo $(date; ls)", false],
+  ["echo `date; ls`", false],
+  ["(cd x && ls); ls", false],
+])("%j is read as the shell reads it: %j", (script, whole) => {
+  expect(readsWhole(script)).toBe(whole);
 });
