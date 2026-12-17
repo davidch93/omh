@@ -76,6 +76,31 @@ test.each([
     "uv run ruff check . && uv run pytest",
   ],
   [
+    "a command, without the comment after it",
+    `## Checks\n\n${fence}sh\nbun run check   # what CI runs\n${fence}\n`,
+    "bun run check",
+  ],
+  [
+    "a continued command, without the comment after its last line",
+    `## Checks\n\n${fence}sh\nuv run ruff check . && \\\n  uv run pytest  # both\n${fence}\n`,
+    "uv run ruff check . && uv run pytest",
+  ],
+  [
+    "a command whose comment ends in a backslash, which continues nothing",
+    `## Checks\n\n${fence}sh\nmake check # all of it \\\nmake clean\n${fence}\n`,
+    "make check",
+  ],
+  [
+    "a command with a # in quotes, which starts no comment",
+    `## Checks\n\n${fence}sh\ngrep -q '# ok' a.ts\n${fence}\n`,
+    "grep -q '# ok' a.ts",
+  ],
+  [
+    "a command with a # inside a word, which starts no comment",
+    `## Checks\n\n${fence}sh\nmake build#1\n${fence}\n`,
+    "make build#1",
+  ],
+  [
     "a shell block, past an example in another language",
     `## Testing\n\n${fence}ts\nimport { test } from "bun:test";\n${fence}\n\n${fence}console\n$ make check\n${fence}\n`,
     "make check",

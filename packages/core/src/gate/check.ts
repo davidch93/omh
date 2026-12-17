@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Config } from "../config";
+import { withoutComment } from "./commands";
 
 /**
  * The project's instruction files, in the order OpenCode reads them: 2.5.1 loads `CLAUDE.md` beside
@@ -120,16 +121,17 @@ function closes(line: string, marker: string): boolean {
 
 /**
  * The block's first line that runs something, with the lines a trailing `\` continues it onto:
- * blank lines and comments skipped, a `$ ` prompt cut.
+ * blank lines and comments skipped, a `$ ` prompt cut. A comment after the command is cut too, or
+ * the Conductor's run of the command alone would not match the check.
  */
 function firstCommand(lines: readonly string[]): string | undefined {
   const commands = lines.map((line) => line.trim().replace(/^\$[ \t]+/, ""));
   const at = commands.findIndex((command) => command !== "" && !command.startsWith("#"));
   if (at === -1) return undefined;
-  let command = commands[at] ?? "";
+  let command = withoutComment(commands[at] ?? "");
   for (const next of commands.slice(at + 1)) {
     if (!command.endsWith("\\")) break;
-    command = `${command.slice(0, -1).trimEnd()} ${next}`;
+    command = withoutComment(`${command.slice(0, -1).trimEnd()} ${next}`);
   }
   return command;
 }
