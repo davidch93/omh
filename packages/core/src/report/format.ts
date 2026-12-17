@@ -1,7 +1,7 @@
 // The metrics report in words: a Markdown table, since the field trial posts it as a comment (#33).
 // Anyone can read it there, so it holds numbers and OMH's own words, never a command, a path or a
 // session.
-import { type QuestFigures, type Report, SILENT_MS } from "./report";
+import { type QuestFigures, type Report, type Runs, SILENT_MS } from "./report";
 
 /** v0's targets, from the epic (#1). */
 const TARGETS = {
@@ -104,7 +104,7 @@ function questLines({ quests, faults }: Report): Line[] {
       metric: `Stretches over ${duration(SILENT_MS)} with no row to explain them`,
       n: finished.length,
       of: "quest",
-      value: silences.length === 0 ? "0" : `${silences.length}, ${duration(sum(silences))} in all`,
+      value: totalOf({ count: silences.length, ms: sum(silences) }),
     },
     {
       metric: "Quests that sent a helper, such as a Scout",
@@ -130,7 +130,7 @@ function questLines({ quests, faults }: Report): Line[] {
 }
 
 function checkLines({ stops, checks, repeated }: Report): Line[] {
-  const timeOf = ({ count, ms }: Report["checks"]["omh"]) => ({
+  const timeOf = ({ count, ms }: Runs) => ({
     n: count,
     of: "run",
     value: `${duration(ms / count)} a run`,
@@ -145,11 +145,11 @@ function checkLines({ stops, checks, repeated }: Report): Line[] {
     { metric: "Check runs by the Conductor, mean time", ...timeOf(checks.agent) },
     { metric: "Check runs by OMH, mean time", ...timeOf(checks.omh) },
     {
-      metric: "Check runs by OMH on a tree that had passed",
+      metric: "Check runs by OMH that repeated the Conductor's",
       n: checks.omh.count,
       of: "run",
-      value: String(repeated),
-      target: { text: "0", met: repeated === 0 },
+      value: totalOf(repeated),
+      target: { text: "0", met: repeated.count === 0 },
     },
   ];
 }
@@ -226,6 +226,7 @@ function listed<V>(entries: ReadonlyMap<string, V>, format: (value: V) => string
   return [...entries].map(([name, value]) => `${name}: ${format(value)}`).join("; ") || "none";
 }
 
+const totalOf = ({ count, ms }: Runs) => (count === 0 ? "0" : `${count}, ${duration(ms)} in all`);
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;

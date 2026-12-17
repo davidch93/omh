@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { receipts } from "../gate/receipts";
 import { EDGES } from "../graph/edges";
+import { wire } from "../plugin";
+import { conductorIdle, ran, shell, startOnFake, userPrompt } from "../testing";
 import { createTrace, type TraceRow } from "../trace";
 import { formatReport } from "./format";
 import { type Report, report } from "./report";
@@ -78,27 +82,27 @@ test("the hand run's quests leave out the waits, and cost OMH's second run of th
   ]);
   expect(found.requests).toHaveLength(52);
   expect(formatReport(found)).toMatchInlineSnapshot(`
-    "| Metric                                               | Value         | Target            | n                     |
-    | ---------------------------------------------------- | ------------- | ----------------- | --------------------- |
-    | How the quests ended                                 | shipped: 3    |                   | 3 quests              |
-    | Wall clock of a quest that changed something, median | 3.9 min       | ≤ 20 min ✓        | 3 quests              |
-    | The same, with at most 5 edit calls                  | 5 min         | ≤ 10 min ✓        | 2 quests              |
-    | Its tool calls, median                               | 22            | ≤ 120 ✓           | 3 quests              |
-    | Time to the first edit, median                       | 46 s          | ≤ 3 min ✓         | 2 quests              |
-    | Wall clock of a quest that changed nothing, median   | n/a (no rows) |                   | 0                     |
-    | Stretches over 5 min with no row to explain them     | 0             |                   | 3 quests              |
-    | Quests that sent a helper, such as a Scout           | 0             |                   | 3 quests              |
-    | OMH's overhead where it had work to check, median    | 13.5%         |                   | 3 quests              |
-    | The same, quests over a minute                       | 13.5%         | ≤ 10% ✗           | 3 quests              |
-    | Faults                                               | 0             | 0 ✓               | 3 quests              |
-    | Stops where OMH found the check red                  | 0             |                   | 3 stops               |
-    | Check runs by the Conductor, mean time               | 23 s a run    |                   | 6 runs                |
-    | Check runs by OMH, mean time                         | 29 s a run    |                   | 2 runs                |
-    | Check runs by OMH on a tree that had passed          | 0             | 0 ✓               | 2 runs                |
-    | Commits sent out with no passing check               | 0             | 0 without a yes ✓ | 3 commits             |
-    | What the ship guard refused or asked, by rule        | none          |                   | 5 push or PR commands |
-    | Size of a model request, p90                         | 99.3 K tokens | < 100 K ✓         | 52 requests           |
-    | Requests of 100 K tokens or more                     | 5             |                   | 52 requests           |
+    "| Metric                                               | Value          | Target            | n                     |
+    | ---------------------------------------------------- | -------------- | ----------------- | --------------------- |
+    | How the quests ended                                 | shipped: 3     |                   | 3 quests              |
+    | Wall clock of a quest that changed something, median | 3.9 min        | ≤ 20 min ✓        | 3 quests              |
+    | The same, with at most 5 edit calls                  | 5 min          | ≤ 10 min ✓        | 2 quests              |
+    | Its tool calls, median                               | 22             | ≤ 120 ✓           | 3 quests              |
+    | Time to the first edit, median                       | 46 s           | ≤ 3 min ✓         | 2 quests              |
+    | Wall clock of a quest that changed nothing, median   | n/a (no rows)  |                   | 0                     |
+    | Stretches over 5 min with no row to explain them     | 0              |                   | 3 quests              |
+    | Quests that sent a helper, such as a Scout           | 0              |                   | 3 quests              |
+    | OMH's overhead where it had work to check, median    | 13.5%          |                   | 3 quests              |
+    | The same, quests over a minute                       | 13.5%          | ≤ 10% ✗           | 3 quests              |
+    | Faults                                               | 0              | 0 ✓               | 3 quests              |
+    | Stops where OMH found the check red                  | 0              |                   | 3 stops               |
+    | Check runs by the Conductor, mean time               | 23 s a run     |                   | 6 runs                |
+    | Check runs by OMH, mean time                         | 29 s a run     |                   | 2 runs                |
+    | Check runs by OMH that repeated the Conductor's      | 2, 58 s in all | 0 ✗               | 2 runs                |
+    | Commits sent out with no passing check               | 0              | 0 without a yes ✓ | 3 commits             |
+    | What the ship guard refused or asked, by rule        | none           |                   | 5 push or PR commands |
+    | Size of a model request, p90                         | 99.3 K tokens  | < 100 K ✓         | 52 requests           |
+    | Requests of 100 K tokens or more                     | 5              |                   | 52 requests           |
 
     The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor or closes OpenCode: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
   `);
@@ -179,7 +183,7 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     | Stops where OMH found the check red                  | 2                                                 |                   | 7 stops               |
     | Check runs by the Conductor, mean time               | 19 s a run                                        |                   | 9 runs                |
     | Check runs by OMH, mean time                         | 18 s a run                                        |                   | 5 runs                |
-    | Check runs by OMH on a tree that had passed          | 0                                                 | 0 ✓               | 5 runs                |
+    | Check runs by OMH that repeated the Conductor's      | 3, 1.1 min in all                                 | 0 ✗               | 5 runs                |
     | Commits sent out with no passing check               | 1, 1 on the user's yes                            | 0 without a yes ✓ | 5 commits             |
     | What the ship guard refused or asked, by rule        | red: 0 refused, 1 asked                           |                   | 8 push or PR commands |
     | Size of a model request, p90                         | 100.5 K tokens                                    | < 100 K ✗         | 55 requests           |
@@ -322,7 +326,7 @@ test("a session that only read meets no target of the work OMH checks", () => {
     | Stops where OMH found the check red                  | n/a (no rows)                    |                 | 0          |
     | Check runs by the Conductor, mean time               | n/a (no rows)                    |                 | 0          |
     | Check runs by OMH, mean time                         | n/a (no rows)                    |                 | 0          |
-    | Check runs by OMH on a tree that had passed          | n/a (no rows)                    | 0               | 0          |
+    | Check runs by OMH that repeated the Conductor's      | n/a (no rows)                    | 0               | 0          |
     | Commits sent out with no passing check               | n/a (no rows)                    | 0 without a yes | 0          |
     | What the ship guard refused or asked, by rule        | n/a (no rows)                    |                 | 0          |
     | Size of a model request, p90                         | 160.1 K tokens                   | < 100 K ✗       | 4 requests |
@@ -451,15 +455,34 @@ test("a push refused over its files costs nothing: the Conductor left them out",
   ).toEqual([[200, 0]]);
 });
 
-test("a check by OMH is repeated when it began after a pass on its tree, in the same session", () => {
+test("a check by OMH is repeated when the Conductor ran it on that tree first, in the same quest", () => {
   const [q, other] = [questOf("s"), questOf("other")];
-  const overlapping = [q.start(), q.check(20, "agent"), q.check(25, "omh")];
-  const elsewhere = [other.start(), other.check(60, "omh")];
+  const agents = [q.start(), q.check(20, "agent", { counted: false }), q.check(25, "agent")];
+  const first = [other.start(), other.check(60, "omh"), q.check(30, "omh", { tree: "t2" })];
 
-  expect(report([...overlapping, ...elsewhere]).repeated).toBe(0);
-  const found = report([...overlapping, q.check(40, "omh")]);
-  expect(found.repeated).toBe(1);
-  expect(formatReport(found)).toMatch(/tree that had passed +\| 1 +\| 0 ✗/);
+  expect(report([...agents, ...first]).repeated).toEqual({ count: 0, ms: 0 });
+  const found = report([...agents, ...first, q.check(40, "omh"), q.check(60, "omh", { exit: 1 })]);
+  expect(found.repeated).toEqual({ count: 2, ms: 20_000 });
+  expect(formatReport(found)).toMatch(/repeated the Conductor's +\| 2, 20 s in all +\| 0 ✗/);
+});
+
+test("the rows the runner writes show one run by OMH after a line that didn't count, and none after one that did", async () => {
+  const repeatedAfter = async (line: string) => {
+    await using omh = await startOnFake({
+      options: { check: "check" },
+      modules: [receipts],
+      parts: wire,
+      script: { exec: () => ({ exitCode: 0, ms: 30_000 }) },
+    });
+    await omh.driver.emitUserPrompt(userPrompt("Fix the failing test"));
+    await writeFile(join(omh.repo.path, "a.ts"), "export const a = 1;\n");
+    await ran(omh, shell(omh, line));
+    await omh.driver.emitIdle(conductorIdle());
+    return report(await omh.rows()).repeated;
+  };
+
+  expect(await repeatedAfter("check | tail -8; echo $?")).toEqual({ count: 1, ms: 30_000 });
+  expect(await repeatedAfter("check | tail -8; git status")).toEqual({ count: 0, ms: 0 });
 });
 
 test.each([
