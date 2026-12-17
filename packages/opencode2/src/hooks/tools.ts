@@ -20,6 +20,7 @@ import {
   callId,
   DEFAULT_SHELL_TIMEOUT_MS,
   kindOf,
+  SCRIPT_TOOL,
   type ShellArgs,
   shellArgs,
   type ToolOutcome,
@@ -56,9 +57,17 @@ export function hasPipefail(shell: string | undefined): boolean {
 export const BACKGROUND_REFUSAL =
   "OMH: this agent may not leave a shell running in the background. Run it in the foreground.";
 
+/** What an agent reads when its own rules deny it Code Mode. */
+export const scriptRefusal = (agent: string) => `OMH: the ${agent} agent may not use execute.`;
+
 export interface ToolHookDeps extends HookDeps {
   /** No permission sees `background`, so the hook refuses it where an allowlist holds (#8). */
   refusesBackground(session: string, agent: string): boolean;
+  /**
+   * No permission sees a Code Mode script or a tool only it can call, such as one that starts a
+   * session on any agent. So the hook refuses the script to an agent whose rules deny it (#55).
+   */
+  refusesScripts(agent: string): boolean;
   /** The host's shell takes `set -o pipefail`. */
   pipefail: boolean;
 }
@@ -93,13 +102,21 @@ export function createToolHooks(
     return toToolCall(p, facts.ref, facts.directory, validate);
   };
 
+  /** Refuses what the agent's rules deny and no permission check sees. */
+  const refuseUnseen = (p: Before, args: ShellArgs | undefined) => {
+    if (args?.background && deps.refusesBackground(p.sessionID, p.agent)) {
+      throw new ToolRefusal(BACKGROUND_REFUSAL);
+    }
+    if (p.tool === SCRIPT_TOOL && deps.refusesScripts(p.agent)) {
+      throw new ToolRefusal(scriptRefusal(p.agent));
+    }
+  };
+
   const onBefore = (p: Before) =>
     withRefusals(log, "tool.before", undefined, async () => {
       log("tool.before", { session: p.sessionID, tool: p.tool, call: callId(p.messageID, p.id) });
       const args = shellArgs(p);
-      if (args?.background && deps.refusesBackground(p.sessionID, p.agent)) {
-        throw new ToolRefusal(BACKGROUND_REFUSAL);
-      }
+      refuseUnseen(p, args);
       if (before.size === 0) return;
       // Started before the call is read, so an interrupt during the read still reaches the handlers.
       const { signal, end } = calls.start(p.sessionID);

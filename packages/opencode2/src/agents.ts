@@ -5,10 +5,10 @@ import type { Plugin } from "@opencode/plugin";
 import type { AgentEditor } from "@opencode/plugin/promise/agent";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { Log } from "./debug";
-import { agentRules, type Rule, refusal } from "./rules";
+import { agentRules, decide, type Rule, refusal } from "./rules";
 import { describe, withHostSafety } from "./safety";
 import { both, once, released, shared } from "./shared";
-import { modelRef } from "./vocabulary";
+import { modelRef, SCRIPT_TOOL } from "./vocabulary";
 
 type HostAgent = ReturnType<AgentEditor["list"]>[number];
 type Transform = { id: AgentId; fn: (agent: AgentDef) => AgentDef };
@@ -18,6 +18,8 @@ export interface Agents {
   transform(id: AgentId, fn: (agent: AgentDef) => AgentDef): Promise<Release>;
   /** OMH gives this agent's shell as an allowlist, which also refuses a background run. */
   allowlisted(agent: string): boolean;
+  /** The agent's kept rules deny it Code Mode, as the host's own deny `explore` every tool unnamed. */
+  scriptless(agent: string): boolean;
 }
 
 export function createAgents(
@@ -116,6 +118,7 @@ export function createAgents(
       return add(() => transforms.delete(entry));
     },
     allowlisted: (agent) => allowlisted.has(agent),
+    scriptless: (agent) => decide(kept.get(agent) ?? [], SCRIPT_TOOL, "*") === "deny",
   };
 }
 

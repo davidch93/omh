@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { basename, join } from "node:path";
 import { AGENT, type Idle, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { commitPackage, VERSION } from "../scripts/pack";
-import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL } from "../src/hooks/tools";
-import { kindOf } from "../src/vocabulary";
+import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, scriptRefusal } from "../src/hooks/tools";
+import { kindOf, SCRIPT_TOOL } from "../src/vocabulary";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
 import { type Env, git, initRepo } from "./server";
@@ -423,8 +423,9 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    // The host's depth limit stopped this on 2.5. Since 2.6.0 only the rules OMH keeps do.
-    name: "transformAgent: a Scout starts no subagent, under a project that allows all (#8, #23)",
+    // The host's depth limit stopped the subagent on 2.5. Since 2.6.0 only the rules OMH keeps do.
+    // No permission sees a script, whose calls could start a session that edits and pushes.
+    name: "transformAgent: a Scout starts no subagent and runs no script, under a project that allows all (#8, #23, #55)",
     run: async (env) => {
       const start = (agent: string, text: string) => ({
         tools: [{ name: "subagent", args: { agent, description: "probe", prompt: text } }],
@@ -436,6 +437,7 @@ export const CHECKS: readonly Check[] = [
           start(AGENT.explore, "probe-as-scout"),
           { text: "done" },
           { when: "probe-as-scout", ...start("general", "probe-by-scout") },
+          { when: "probe-as-scout", ...script("return 'probe-script-ran';") },
           { when: "probe-as-scout", text: "done" },
         ],
         AGENT.conductor
@@ -453,6 +455,10 @@ export const CHECKS: readonly Check[] = [
       expect(
         outputs.some((o) => /may not start general|Subagent depth limit reached/.test(o)),
         "the Scout never read the deny"
+      );
+      expect(
+        outputs.some((o) => o.includes(scriptRefusal(AGENT.explore))),
+        "a Scout's script was not refused"
       );
       const started = env
         .rows()
@@ -544,6 +550,31 @@ export const CHECKS: readonly Check[] = [
         .rows()
         .some((r) => r.event === "prompt" && (r.prompt as UserPrompt).text === PROBE.elsewhere);
       expect(!reached, "another session got the refused prompt");
+    },
+  },
+  {
+    // Since 2.6.0 a script can call the plain tools too, which the host lists only for the model.
+    name: "onToolBefore, onToolAfter: a shell call in a Code Mode script is a shell call, refused or reported like any other",
+    run: async (env) => {
+      const { session, since } = await prompt(env, "check:script-shell", [
+        script(`return await tools.shell({ command: "echo ${PROBE.refuseMarker}" });`),
+        script(
+          `return await Promise.all([3, 4].map((n) => tools.shell({ command: "exit " + n })));`
+        ),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      const outputs = toolOutputs(env.model.requests("check:script-shell"));
+      // OpenCode 2.5 gives a script no plain tool.
+      if (outputs.length > 0 && outputs.every((o) => o.includes("Unknown tool 'shell'"))) return;
+      expect(
+        outputs.some((o) => o.includes(PROBE.refusal)),
+        "the script never read the refusal"
+      );
+      const ran = rows(env, "toolAfter", session, since).filter((r) => callOf(r).kind === "shell");
+      const exits = ran.map((r) => (r.result as { exitCode: unknown }).exitCode).sort();
+      expect(exits.join() === "3,4", `the script's shell calls reported ${exits.join()}`);
+      expect(new Set(ran.map((r) => callOf(r).id)).size === 2, "two calls of a script share an id");
     },
   },
   {
@@ -771,9 +802,9 @@ function shell(command: string, args: Record<string, unknown> = {}): Reply {
   return { tools: [{ name: "shell", args: { command, ...args } }] };
 }
 
-/** A Code Mode script, run through the `execute` tool. */
+/** A Code Mode script. */
 function script(code: string): Reply {
-  return { tools: [{ name: "execute", args: { code } }] };
+  return { tools: [{ name: SCRIPT_TOOL, args: { code } }] };
 }
 
 /**

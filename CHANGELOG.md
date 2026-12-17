@@ -8,7 +8,8 @@ For OpenCode 2.5.1 and later 2.5 releases, and for 2.6. On 2.6, v0.1.0 does not 
 
 - **OpenCode 2.6**: OMH loads on it, and does there what it does on 2.5.
 - **The Conductor can't start or prompt another session.** OpenCode 2.6 lets an agent's script do both without asking you, and OMH checks nothing in a session on another agent, not even a push.
-- **On OpenCode 2.6, a check that takes over 10 minutes runs twice**, however high `checkTimeoutMs` is. OpenCode waits no longer than that for the Conductor's own run, so OMH runs the check itself at the stop.
+- **A Scout runs no script**, on 2.5 either. In a project that allows every tool it could, and on 2.6 such a script can start a session that pushes.
+- **On OpenCode 2.6, a check that takes over 10 minutes runs twice**, however high `checkTimeoutMs` is. OpenCode then moves the Conductor's own run to the background, so OMH runs the check itself at the stop, and the two can overlap.
 
 ## 0.1.0
 

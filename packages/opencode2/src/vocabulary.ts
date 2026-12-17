@@ -60,14 +60,24 @@ const TOOLS: Readonly<Record<string, ToolKind>> = {
  */
 const AUTOMATION_PREFIX = "automation_";
 
+/** The tool that runs a Code Mode script. No permission check sees it (#8). */
+export const SCRIPT_TOOL = "execute";
+
 /** OMH's own tool, the one a helper answers through (#8). */
 export const SUBMIT_TOOL = "submit";
 
-/** A name not on the list is `other`: `known` is false, so the caller can log it. */
+/**
+ * Code Mode's `opencode.session` namespace. A name in it that `TOOLS` leaves out counts as a
+ * `session` call, so a patch release that adds a way into another session opens nothing.
+ */
+const SESSION_PREFIX = "opencode_session_";
+
+/** For a name not on the list `known` is false, so the caller can log it. */
 export function kindOf(tool: string): { kind: ToolKind; known: boolean } {
   if (tool.startsWith(AUTOMATION_PREFIX)) return { kind: "schedule", known: true };
   const kind = TOOLS[tool];
-  return kind ? { kind, known: true } : { kind: "other", known: false };
+  if (kind) return { kind, known: true };
+  return { kind: tool.startsWith(SESSION_PREFIX) ? "session" : "other", known: false };
 }
 
 /** The host's call id is the model provider's, which can repeat in a session; the pair is unique. */
