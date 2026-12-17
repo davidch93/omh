@@ -1,4 +1,4 @@
-// OMH's `Permissions` as OpenCode 2.5.1's permission rules, and the host's own match (#8).
+// OMH's `Permissions` as OpenCode's permission rules, and the host's own match (#8).
 import type { HelperPermissions, Permissions } from "@omh/core";
 import { SUBMIT_TOOL } from "./vocabulary";
 
@@ -57,7 +57,7 @@ function allowlist(shell: { allow: string[]; deny?: string[] | undefined }): Rul
 }
 
 /**
- * The host's wildcard, as its 2.5.1 binary matches: `*` is any text, `?` one character, and a
+ * The host's wildcard, as its binary matches: `*` is any text, `?` one character, and a
  * pattern ending in ` *` also matches the command alone, so `git log *` allows `git log`.
  */
 export function matches(value: string, pattern: string): boolean {

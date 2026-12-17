@@ -18,7 +18,7 @@ export interface Agents {
   transform(id: AgentId, fn: (agent: AgentDef) => AgentDef): Promise<Release>;
   /** OMH gives this agent's shell as an allowlist, which also refuses a background run. */
   allowlisted(agent: string): boolean;
-  /** The agent's kept rules deny it Code Mode, as the host's own deny `explore` every tool unnamed. */
+  /** The agent's kept rules deny it Code Mode, as the host's own do for `explore`. */
   scriptless(agent: string): boolean;
 }
 

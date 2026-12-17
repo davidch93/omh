@@ -1,9 +1,9 @@
-// `ask` on OpenCode 2.5.1: a form in the session, answered by the user or closed (#5, #6).
+// `ask` on OpenCode: a form in the session, answered by the user or closed (#5, #6).
 import type { Answer, Question, SessionRef } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import type { Listen } from "./events";
-import { METADATA } from "./shared";
+import { METADATA } from "./metadata";
 
 type Forms = Pick<Plugin.Context["session"]["form"], "create" | "get" | "cancel">;
 

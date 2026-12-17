@@ -1,4 +1,4 @@
-// `createHelper` on OpenCode 2.5.1, as spike #8's "What OMH does with a helper" sets out: a session
+// `createHelper` on OpenCode, as spike #8's "What OMH does with a helper" sets out: a session
 // with no host parent, read-only through its own rules, answering through one `submit` tool.
 import type { HelperOptions, HelperResult, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";

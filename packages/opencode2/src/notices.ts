@@ -5,7 +5,8 @@
 import type { HostPort, Notice, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { HostEvent, Listen } from "./events";
-import { METADATA, shared } from "./shared";
+import { METADATA } from "./metadata";
+import { shared } from "./shared";
 
 const RUN_ENDS: ReadonlySet<HostEvent["type"]> = new Set([
   "session.execution.succeeded",

@@ -15,6 +15,7 @@ Under `src/`:
 - `agents.ts`, `rules.ts`: the agents OMH registers or transforms, and their permissions as host rules kept over the project's.
 - `helpers.ts`: read-only helper sessions that answer through one `submit` tool.
 - `notices.ts`: posts a notice, a quiet one a second after the session's run has ended.
+- `metadata.ts`: the mark on OMH's notices and questions, by which `tui.ts` knows them.
 - `ask.ts`, `commands.ts`, `queries.ts`: forms, slash commands, and what OMH asks of a session.
 - `sessions.ts`, `events.ts`: session reads, and the host's event stream.
 - `safety.ts`: `withHostSafety`, `withRefusals` and the payload validator.

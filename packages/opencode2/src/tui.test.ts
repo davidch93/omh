@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { OpenCodeEvent } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin/tui";
-import { METADATA } from "./shared";
+import { METADATA } from "./metadata";
 import plugin from "./tui";
 
 type FormCreated = Extract<OpenCodeEvent, { type: "form.created" }>;

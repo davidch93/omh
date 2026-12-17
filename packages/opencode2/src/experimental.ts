@@ -1,4 +1,4 @@
-// Every experimental OpenCode 2.5.1 call OMH makes, each behind one function, so a change in the
+// Every experimental OpenCode call OMH makes, each behind one function, so a change in the
 // host touches only this file.
 import type { Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
