@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { endsInTail, readsWhole, splitCommands, wordsOf } from "./commands";
+import { endsInTail, readsWhole, splitCommands, withoutComment, wordsOf } from "./commands";
 
 test.each([
   ["bun run check", ["bun run check"]],
@@ -59,6 +59,17 @@ test.each([
   ["echo a#b && ls", ["echo a#b", "ls"]],
 ])("a comment is left out: %j", (script, commands) => {
   expect(splitCommands(script)).toEqual(commands);
+});
+
+test.each([
+  ["make check # it's fine && rm x", "make check"],
+  ["a && b;# both", "a && b;"],
+  [`grep "# a" '# b' # c`, `grep "# a" '# b'`],
+  ["# all of it", ""],
+  ["echo \\# $# a#b", "echo \\# $# a#b"],
+  ["make check \\", "make check \\"],
+])("%j without its comment", (line, command) => {
+  expect(withoutComment(line)).toBe(command);
 });
 
 test("a backslash at a line's end joins it to the next", () => {

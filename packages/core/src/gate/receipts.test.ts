@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { treeHash } from "../git";
 import { passing, QUEST_LIMITS, type QuestState } from "../graph/quest";
 import { AGENT } from "../host/types";
+import { wire } from "../plugin";
 import {
+  conductorIdle,
   type FakeExec,
   questState,
   ran,
@@ -244,6 +246,20 @@ describe("the Conductor's run of the check", () => {
 
     expect((await quest(omh)).receipts).toMatchObject([{ command: CHECK, exit: 0, tree }]);
     expect(await receiptRows(omh)).toMatchObject([{ command, exit: 0, tree, counted: true }]);
+  });
+
+  test("is a receipt when AGENTS.md has a comment after the check, so the next stop runs nothing", async () => {
+    await using omh = await questing({ options: {}, parts: wire });
+    const agents = "## Checks\n\n```sh\nbun run check   # what CI runs\n```\n";
+    await writeFile(join(omh.repo.path, "AGENTS.md"), agents);
+    await ran(omh, shell(omh, CHECK));
+    await omh.driver.emitIdle(conductorIdle());
+
+    expect(await quest(omh)).toMatchObject({
+      node: "ready",
+      receipts: [{ command: CHECK, exit: 0, tree: await treeOf(omh), by: "agent" }],
+    });
+    expect(execs(omh)).toEqual([]);
   });
 });
 
