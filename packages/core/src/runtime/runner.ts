@@ -279,8 +279,11 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       const choice = answer && choiceOf(answer);
       if (answer === undefined || choice === undefined || dropped(ctx.signal)) return;
       const moved = await dispatch(ctx.session, { on: "answered", answer: choice }, ctx.signal);
+      // A stop at the escalation is told too: the `verifying` notice that came before it still gives
+      // the Conductor a turn. None waits at the budget's question, so there it would cost one.
+      const told = choice === "continue" || kind === "escalation";
       // After the move, so the run the notice continues or starts never finds the quest at `ask`.
-      if (moved.edge && choice === "continue" && !dropped(ctx.signal)) {
+      if (moved.edge && told && !dropped(ctx.signal)) {
         await host.postNotice({ id: ctx.session }, answeredNotice(question, answer));
       }
       await moved.settled;
