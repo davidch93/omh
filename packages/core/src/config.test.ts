@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { type Config, MAX_TIMEOUT_MS, parseConfig } from "./config";
+import { join } from "node:path";
+import { z } from "zod";
+import { type Config, ConfigSchema, MAX_TIMEOUT_MS, parseConfig } from "./config";
 import { configOf } from "./testing";
 
 const DEFAULTS: Config = {
@@ -99,4 +101,28 @@ describe("timeout options", () => {
       `OMH options are invalid: ${key}: expected a whole number of milliseconds from 1 to 2147483647`
     );
   });
+});
+
+describe("docs/reference/configuration.md", () => {
+  const PAGE = join(import.meta.dir, "../../../docs/reference/configuration.md");
+
+  test("lists every option once, with its default", async () => {
+    const page = await Bun.file(PAGE).text();
+    const rows = [...page.matchAll(/^\| `([\w.]+)` +\| `?(.+?)`? +\|/gm)];
+    const documented = rows.map(([, key = "", fallback = ""]) => [key, fallback]);
+
+    expect(documented.toSorted()).toEqual(optionsOf(z.toJSONSchema(ConfigSchema, { io: "input" })));
+  });
+
+  /** Each option's dotted key with its default as JSON, or `none`, sorted by key. */
+  function optionsOf(schema: z.core.JSONSchema.BaseSchema, prefix = ""): string[][] {
+    return Object.entries(schema.properties ?? {})
+      .flatMap(([name, option]) => {
+        if (typeof option === "boolean") throw new Error(`${prefix}${name} has no schema`);
+        if (option.properties) return optionsOf(option, `${prefix}${name}.`);
+        const fallback = "default" in option ? JSON.stringify(option.default) : "none";
+        return [[`${prefix}${name}`, fallback]];
+      })
+      .toSorted();
+  }
 });

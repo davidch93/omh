@@ -1,0 +1,142 @@
+# Configuration
+
+OMH reads its options from its entry in OpenCode's `plugins` list:
+
+```json
+{
+  "plugins": [
+    {
+      "package": "github:davidch93/omh#v0.1.0",
+      "options": { "scout": { "model": "provider/small-model" }, "fix": { "maxRounds": 2 } }
+    }
+  ]
+}
+```
+
+Put the entry in the global `~/.config/opencode/opencode.json`, not in the project's: an entry left uncommitted in a project can be published by the agent's `git add -A`, or bring a question at a push.
+
+Every option may be left out, and an object given in part keeps the defaults of the keys it leaves out. With a key OMH does not know, or a wrong value, it does not load, and `opencode plugin list` says which key.
+
+`none` below means that the option has no default. A dotted name is a nested key, so `fix.maxRounds` is `{ "fix": { "maxRounds": 3 } }`.
+
+## Options
+
+| Option           | Default  | What it does                                                                                                                                                                                                  |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`          | none     | The project's check command. Left out, OMH [finds it in `AGENTS.md`](#the-check), which is the better place for it.                                                                                           |
+| `checkMatch`     | none     | A regular expression for other commands that count as a run of the check, such as a wrapper script. It must match the whole command, and no command with a `\|`, `;`, `&`, backtick, `$(` or `sh -c` matches. |
+| `checkTimeoutMs` | `600000` | How long a run of the check may take, in milliseconds. Past it, the run counts as failed.                                                                                                                     |
+| `fix.maxRounds`  | `3`      | How many times a failing check goes back to the Conductor before OMH asks you. A failure that repeats unchanged asks sooner.                                                                                  |
+| `scout.model`    | none     | The model for Scouts, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                            |
+| `ship.patterns`  | `[]`     | More commands that ship, each by its first words, such as `npm publish`. They are held to the same rule as `git push`, `gh pr create` and `glab mr create`.                                                   |
+| `flags.budget`   | `true`   | Adds up each quest's tokens and cost for the totals in the [trace](files.md). It sets no limit yet.                                                                                                           |
+| `flags.escalate` | `false`  | **Leave it off.** It sends a spent fix loop to the Critic, which is not built yet, so the quest would stop there with no question (#22).                                                                      |
+
+### Options that do nothing yet
+
+OMH accepts these so that a config keeps working when their feature lands.
+
+| Option                 | Default   | Waits for                                  |
+| ---------------------- | --------- | ------------------------------------------ |
+| `flags.critic`         | `false`   | the Critic (#20)                           |
+| `critic.model`         | none      | the Critic (#20)                           |
+| `critic.timeoutMs`     | `360000`  | the Critic (#20)                           |
+| `small.files`          | `3`       | the Critic (#17)                           |
+| `small.lines`          | `100`     | the Critic (#17)                           |
+| `riskPaths`            | `[]`      | the Critic (#17)                           |
+| `review.maxPerQuest`   | `2`       | the Critic (#17)                           |
+| `guards.testGlobs`     | `[]`      | the Critic (#18)                           |
+| `guards.gateFiles`     | `[]`      | the Critic (#18)                           |
+| `nudge.files`          | `8`       | the hint to plan a wide change first (#17) |
+| `nudge.dirs`           | `2`       | the hint to plan a wide change first (#17) |
+| `plan.maxStopsPerStep` | `3`       | plans (#30)                                |
+| `flags.mask`           | `true`    | masking of old tool output (#24)           |
+| `mask.minChars`        | `2000`    | masking of old tool output (#24)           |
+| `mask.minAgeTurns`     | `10`      | masking of old tool output (#24)           |
+| `mask.batchTurns`      | `20`      | masking of old tool output (#24)           |
+| `flags.card`           | `true`    | the quest card (#25)                       |
+| `budget.tokens`        | `2000000` | budget limits (#26)                        |
+| `budget.usd`           | `20`      | budget limits (#26)                        |
+| `budget.minutes`       | `120`     | budget limits (#26)                        |
+
+### Turn a flag off
+
+Set it to `false`. The other flags keep their defaults:
+
+```json
+{ "options": { "flags": { "budget": false } } }
+```
+
+## The check
+
+The check is the one command that says whether the project's work is good. OMH's guarantee is only as good as this command.
+
+### Name it in `AGENTS.md`
+
+Give it a `## Checks` section with one command, in a shell block:
+
+````md
+## Checks
+
+```sh
+npm run check
+```
+````
+
+This section wins over every other one. Name one command that runs all of what CI runs. **OMH takes only the first command of the block**: when that is `npm ci` or `cd web`, it passes and proves nothing. If your checks are several commands, put them behind one, such as a script or `pre-commit run --all-files`.
+
+After the first quest, the line `OMH ✓ <command> passed` shows which command OMH took.
+
+### Where else OMH looks
+
+With no command under a heading named Checks or Check, OMH reads the sections headed Validation or Testing, then does the same in `CLAUDE.md`. In a section, the first shell block comes first, then the first inline code, if it reads as a command of two words or more.
+
+Under any other heading, such as Tests or Build and test, it finds nothing. The work is then unverified: the notice at the stop says so, and each push is a question.
+
+### As an option
+
+The `check` option wins over both files. Use it only where you can't edit `AGENTS.md`:
+
+- In the global config it applies to every repo, whatever its own check is.
+- An entry for OMH in a project's own config replaces the global entry's options whole. It has to repeat the others, such as `scout.model`.
+
+### How OMH runs it
+
+When the Conductor has run the check itself on the same files, OMH counts that run. It runs the check itself when there is no such pass at a stop or a push, through `sh`, with OpenCode's environment and **without its permission prompt**. So the check:
+
+- must come from a repo you trust
+- must need no input
+- must end within `checkTimeoutMs`
+- may run twice at once, when the agent sends the check and the push together, so one that needs a fixed port can fail
+
+### In a project that restricts shell commands
+
+OMH puts `set -o pipefail` before a line of the Conductor's that runs the check, unless the check is alone on it, and OpenCode judges that command by your rules. If your config asks about shell commands by default, or denies them, allow it beside the check. The last rule that matches wins, so it goes after the default:
+
+```json
+{
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "npm run check *", "effect": "allow" },
+    { "action": "shell", "resource": "tail *", "effect": "allow" },
+    { "action": "shell", "resource": "set -o pipefail", "effect": "allow" }
+  ]
+}
+```
+
+Without the last rule such a line is asked about or denied, and `opencode run` without `--auto` rejects it.
+
+## Models
+
+- **Conductor**: your OpenCode model, or the one set in `agents.conductor.model` in OpenCode's config.
+- **Scouts**: `scout.model`. They only read and report, so a small, fast model is enough. Scouts are OpenCode's own `explore` agent, so this applies wherever `explore` runs, and a model set in `agents.explore` in OpenCode's config wins over it.
+
+## Known limits
+
+- **Only the Conductor is gated.** Work by another agent, such as `build`, passes no check and no guard.
+- **The guard reads the command, not what it starts.** It can't see a push inside a script, a variable or a `$(…)`, or behind another command, as in `timeout 60 git push`.
+- **Outside a git repo OMH does nothing.**
+- **One work tree per session.** OMH watches the one OpenCode was opened in. In another it counts no check run, and each push is a question, so open OpenCode in the worktree you want checked.
+- **The Conductor starts no subagent but Scouts**, so neither `general` nor one of your own.
+- **Scouts can't use MCP tools yet**, though the Conductor can. In a project that allows every tool, a Scout's `execute` is not refused, so there a Scout is not fully read-only (#55).
+- **A file you always keep uncommitted brings a question at each new commit's push.** If it is untracked, name it in `.git/info/exclude` to end that.

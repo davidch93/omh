@@ -1,0 +1,34 @@
+# Files
+
+OMH commits nothing to your project. All it writes is under `omh/` in the repo's git directory, where no diff or commit sees it. To find it:
+
+```sh
+echo "$(git rev-parse --git-common-dir)/omh"
+```
+
+All worktrees of a repo share this directory. You may delete it while OpenCode is not running: open sessions then start afresh, and the trace is lost.
+
+| File                  | Holds                                                                                                                                          | Kept                         |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `runs/<session>.json` | a session's latest quest, so that it survives a restart                                                                                        | 30 days after its last write |
+| `runs/*.bak`          | a run file this version could not read, set aside: `<session>.v<N>.bak` from another version, `<session>.invalid.bak` if it is damaged         | the same                     |
+| `events.jsonl`        | the trace: one JSON object per line, for each quest's start and end, later prompt, model request, move in the graph, check run, push and fault | until you delete it          |
+| `debug.log`           | one line per OpenCode hook, only with `OMH_DEBUG=1`                                                                                            | until you delete it          |
+
+## What they say about your work
+
+Nothing here leaves your machine, but read this before you share a file.
+
+- **`runs/<session>.json` holds your words**: the quest's first prompt in full, and the start of up to five later ones. It also holds the last 4,096 characters printed by each of the latest 20 check runs.
+- **`events.jsonl` holds commands as the agent typed them**, before the shell expands them, for check runs and pushes. `$GITHUB_TOKEN` stays a name, but a token typed in literally lands in the file. It never holds a prompt. For a push that OMH refused or asked about, it can hold the end of the check's output.
+- **`debug.log` holds names and ids**: sessions, tools, exit codes and token counts, and no prompt or command. An `error` or `invalid` line can quote what went wrong.
+
+## Reading the trace
+
+Each row has `v` (the format's version), `kind`, `ts` (in milliseconds), `session` and `quest`. This prints every push, with OMH's verdict:
+
+```sh
+jq -c 'select(.kind == "ship") | {command, verdict, rule}' "$(git rev-parse --git-common-dir)/omh/events.jsonl"
+```
+
+`verdict` is `ok`, `refused`, or your answer: `confirmed` or `declined`. [`trace.ts`](../../packages/core/src/trace.ts) defines every row.
