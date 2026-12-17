@@ -8,7 +8,7 @@ import { hostRefusal } from "./version";
 test("the plugin is omh, and takes only its types from OpenCode's package", () => {
   expect(plugin.id).toBe("omh");
   // Types only: the host provides the package at run time.
-  expect(manifest.devDependencies["@opencode/plugin"]).toBe("2.5.1");
+  expect(manifest.devDependencies["@opencode/plugin"]).toBe("2.6.0");
   // The host check drives OpenCode with the client of the same release.
   expect(manifest.devDependencies["@opencode/client"]).toBe(
     manifest.devDependencies["@opencode/plugin"]
@@ -18,9 +18,9 @@ test("the plugin is omh, and takes only its types from OpenCode's package", () =
 
 test("on an OpenCode outside the supported range setup fails before it registers anything", async () => {
   await using repo = await gitRepo();
-  const stub = createStub({ directory: repo.path, version: "2.6.0" });
+  const stub = createStub({ directory: repo.path, version: "2.7.0" });
   const error = await plugin.setup(stub.context).catch((e: Error) => e);
-  expect((error as Error).message).toBe(hostRefusal("2.6.0") as string);
+  expect((error as Error).message).toBe(hostRefusal("2.7.0") as string);
   expect(stub.live()).toEqual({});
   expect(stub.calls).toEqual([]);
 });

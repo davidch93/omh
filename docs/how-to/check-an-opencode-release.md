@@ -35,16 +35,19 @@ The command exits 1 and keeps the run's directory, whose path it prints last:
 | `release/`    | the repo whose tag holds the built package                                                                         |
 | `installed/`  | the project that installs that tag                                                                                 |
 
+**When OMH's map lacks a tool**, the release offers one that OMH doesn't know. Read what it does, then name it in `packages/opencode2/src/vocabulary.ts`. A tool that gets work done where no gate looks, such as in another session or at a later time, needs a kind that `packages/core/src/conductor.ts` refuses.
+
 The last check fails on any `invalid` or `error` line in the debug log, even when every other check passed: a payload that no check reads can still drift.
 
 ## 3. Widen the supported range
 
 Once the check passes on a new release:
 
-1. In `packages/opencode2/src/version.ts`, move `BELOW` past the release.
-2. Set `engines.opencode` in `packages/opencode2/package.json` to the same range. A test keeps the two in step.
-3. Pin `@opencode/plugin` and `@opencode/client` in the same file to the release, run `bun install`, and update the version the entry test expects. `tsc` then reports any type the release changed.
-4. Run `bun run check`, then [the smoke test](smoke-test.md) for what only a person can see in the TUI.
+1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. 2.6.0 let subagents start subagents and turned on two tools that reach other sessions, and the checks of the day passed all the same.
+2. In `packages/opencode2/src/version.ts`, move `BELOW` past the release's minor.
+3. Set `engines.opencode` in `packages/opencode2/package.json` to the same range. A test keeps the two in step.
+4. Pin `@opencode/plugin` and `@opencode/client` in the same file to the release, run `bun install`, and update the version the entry test expects. `tsc` then reports any type the release changed.
+5. Run `bun run check`, the host check on the oldest release still in the range, then [the smoke test](smoke-test.md) for what only a person can see in the TUI.
 
 ## Add a check
 

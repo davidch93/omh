@@ -106,7 +106,7 @@ When the Conductor has run the check itself on the same files, OMH counts that r
 
 - must come from a repo you trust
 - must need no input
-- must end within `checkTimeoutMs`
+- must end within `checkTimeoutMs`, and is best kept under 10 minutes: OpenCode 2.6 waits no longer than that for the Conductor's own run, which then counts for nothing, so OMH runs the check again at the stop
 - may run twice at once, when the agent sends the check and the push together, so one that needs a fixed port can fail
 
 ### In a project that restricts shell commands

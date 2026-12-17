@@ -6,7 +6,7 @@
 
 /** The first release measured, and the first that is not. `engines.opencode` states the same. */
 const FROM = [2, 5, 1] as const;
-const BELOW = [2, 6, 0] as const;
+const BELOW = [2, 7, 0] as const;
 
 export const SUPPORTED_HOSTS = `>=${FROM.join(".")} <${BELOW.join(".")}`;
 
