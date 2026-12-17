@@ -416,15 +416,22 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    name: "registerAgent: an agent held to its subagents starts no other, under a project that allows all (#23)",
+    name: "registerAgent: an agent held to its subagents starts no other, from a script either, under a project that allows all (#23)",
     run: async (env) => {
+      const subagent = (agent: string) => ({ agent, description: "probe", prompt: "probe" });
       const start = (agent: string): Reply => ({
-        tools: [{ name: "subagent", args: { agent, description: "probe", prompt: "probe" } }],
+        tools: [{ name: "subagent", args: subagent(agent) }],
       });
       const { session, since } = await prompt(
         env,
         "check:subagents",
-        [start("general"), start(AGENT.explore), { text: "done" }, { text: "done" }],
+        [
+          start("general"),
+          script(`return await tools.subagent(${JSON.stringify(subagent("general"))});`),
+          start(AGENT.explore),
+          { text: "done" },
+          { text: "done" },
+        ],
         AGENT.conductor
       );
       const child = await env.waitFor(
@@ -435,11 +442,12 @@ export const CHECKS: readonly Check[] = [
       );
       const started = (child.prompt as { agent: string }).agent;
       expect(started === AGENT.explore, `the first subagent to start is ${started}`);
+      const [called = "", scripted = ""] = toolOutputs(withTools(env, "check:subagents").slice(-1));
+      expect(called.includes("may not start general"), "the agent never read the deny");
+      // OpenCode 2.5 gives a script no plain tool.
       expect(
-        toolOutputs(env.model.requests("check:subagents")).some((o) =>
-          o.includes("may not start general")
-        ),
-        "the agent never read the deny"
+        /may not start general|Unknown tool 'subagent'/.test(scripted),
+        `a script that starts general read ${scripted}`
       );
     },
   },
