@@ -37,7 +37,7 @@ Under `src/`:
 
 ## Host check
 
-`bun run check` proves the adapter against the stub only. After a change here, and on each OpenCode release, also run:
+`bun run check` proves the adapter against the stub only. After a change here also run the host check, which CI repeats on such a PR and every day, on the oldest release supported and on npm's `latest`:
 
 ```sh
 bun run host-check [path/to/opencode]
