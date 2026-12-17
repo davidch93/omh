@@ -6,6 +6,7 @@ import { basename, join } from "node:path";
 import { AGENT, type Idle, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { commitPackage, VERSION } from "../scripts/pack";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL } from "../src/hooks/tools";
+import { kindOf } from "../src/vocabulary";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
 import { type Env, git, initRepo } from "./server";
@@ -422,6 +423,46 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // The host's depth limit stopped this on 2.5. Since 2.6.0 only the rules OMH keeps do.
+    name: "transformAgent: a Scout starts no subagent, under a project that allows all (#8, #23)",
+    run: async (env) => {
+      const start = (agent: string, text: string) => ({
+        tools: [{ name: "subagent", args: { agent, description: "probe", prompt: text } }],
+      });
+      const { session, since } = await prompt(
+        env,
+        "check:scout-starts",
+        [
+          start(AGENT.explore, "probe-as-scout"),
+          { text: "done" },
+          { when: "probe-as-scout", ...start("general", "probe-by-scout") },
+          { when: "probe-as-scout", text: "done" },
+        ],
+        AGENT.conductor
+      );
+      const child = await env.waitFor(
+        (r) => r.event === "idle" && (r.idle as Idle).session.parentID === session,
+        since
+      );
+      const asked = rows(env, "toolBefore", String(child.session), since).map(callOf);
+      expect(
+        asked.some((call) => call.tool === "subagent"),
+        "the Scout never tried to start one"
+      );
+      const outputs = toolOutputs(env.model.requests("probe-as-scout"));
+      expect(
+        outputs.some((o) => /may not start general|Subagent depth limit reached/.test(o)),
+        "the Scout never read the deny"
+      );
+      const started = env
+        .rows()
+        .some(
+          (r) => r.event === "prompt" && (r.prompt as UserPrompt).text.includes("probe-by-scout")
+        );
+      expect(!started, "a Scout started a subagent");
+    },
+  },
+  {
     name: "registerAgent: an agent's prompt comes after the host's own prompt, which stays, and never names the agent's display name (#23)",
     run: async (env) => {
       const host = await prompt(env, "check:prompt-host", [{ text: "done" }]);
@@ -458,7 +499,7 @@ export const CHECKS: readonly Check[] = [
         "});",
       ].join("\n");
       const { session, since } = await prompt(env, "check:schedule", [
-        { tools: [{ name: "execute", args: { code } }] },
+        script(code),
         { text: "done" },
       ]);
       await stopOf(env, session, since);
@@ -477,6 +518,51 @@ export const CHECKS: readonly Check[] = [
       );
       const created = await env.client.experimental.automation.list();
       expect(created.length === 0, "the host created the refused automation");
+    },
+  },
+  {
+    name: "onToolBefore: a Code Mode script that starts a session or prompts one makes session calls, and refusing them stops both",
+    run: async (env) => {
+      const other = await env.session();
+      const create = `tools.opencode.session.create({ prompt: "${PROBE.elsewhere}" })`;
+      const send = `tools.opencode.session.prompt({ sessionID: "${other}", text: "${PROBE.elsewhere}" })`;
+      const { session, since } = await prompt(env, "check:sessions", [
+        script(`return await ${create};`),
+        script(`return await ${send};`),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      const outputs = toolOutputs(env.model.requests("check:sessions"));
+      // OpenCode 2.5 has neither tool, unless the user turns an experiment on.
+      const stopped = (o: string) =>
+        o.includes(PROBE.sessionRefusal) || o.includes("Unknown tool 'opencode.session.");
+      expect(
+        outputs.length > 0 && outputs.every(stopped),
+        `a script reached another session: ${outputs.find((o) => !stopped(o))}`
+      );
+      const reached = env
+        .rows()
+        .some((r) => r.event === "prompt" && (r.prompt as UserPrompt).text === PROBE.elsewhere);
+      expect(!reached, "another session got the refused prompt");
+    },
+  },
+  {
+    // A release that adds a way to hand work to another session or a later time fails here, before
+    // the range widens to it: such a tool needs a kind that the Conductor is refused.
+    name: "onToolBefore: OMH's map names every tool the host offers, to the model and to a Code Mode script (#5)",
+    run: async (env) => {
+      const { session, since } = await prompt(env, "check:tools", [
+        script("return (await search({ limit: 500 })).items.map((item) => item.path);"),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      const listed = toolOutputs(env.model.requests("check:tools"))
+        .flatMap((output) => [...output.matchAll(/\btools\.([\w.]+)/g)])
+        .map((match) => String(match[1]).replaceAll(".", "_"));
+      expect(listed.includes("automation_create"), "the script listed no tools");
+      const offered = new Set([...firstWithTools(env, "check:tools").tools, ...listed]);
+      const unknown = [...offered].filter((tool) => !kindOf(tool).known);
+      expect(unknown.length === 0, `OMH's map does not name ${unknown.join(", ")}`);
     },
   },
   {
@@ -683,6 +769,11 @@ async function installed(env: Env, directory: string) {
 
 function shell(command: string, args: Record<string, unknown> = {}): Reply {
   return { tools: [{ name: "shell", args: { command, ...args } }] };
+}
+
+/** A Code Mode script, run through the `execute` tool. */
+function script(code: string): Reply {
+  return { tools: [{ name: "execute", args: { code } }] };
 }
 
 /**

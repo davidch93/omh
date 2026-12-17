@@ -9,6 +9,8 @@ export const PROBE = {
   refuseMarker: "probe-refuse-me",
   refusal: "OMH host check: refused by onToolBefore.",
   scheduleRefusal: "OMH host check: refused an automation.",
+  sessionRefusal: "OMH host check: refused a session call.",
+  elsewhere: "probe-in-another-session",
   raiseMarker: "probe-raise-timeout",
   askMarker: "probe-ask-first",
   pipefailMarker: "probe-pipefail",

@@ -84,6 +84,7 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
   await host.onToolBefore(async (call, signal) => {
     write({ event: "toolBefore", session: call.session.id, call });
     if (call.kind === "schedule") throw new ToolRefusal(PROBE.scheduleRefusal);
+    if (call.kind === "session") throw new ToolRefusal(PROBE.sessionRefusal);
     return call.kind === "shell" ? await probeShell(host, call, signal, write) : undefined;
   });
 
