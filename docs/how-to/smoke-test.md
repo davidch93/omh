@@ -54,7 +54,7 @@ OMH_DEBUG=1 opencode --standalone
 
 `--standalone` starts a private server that inherits `OMH_DEBUG`. Without it, the TUI connects to OpenCode's background service, which never sees the variable.
 
-The prompt box names the agent: **Conductor**. If it doesn't, `opencode plugin list` in the project says why: a plugin whose setup failed is listed as failed, with its message. For invalid options, the message names each wrong key. For an OpenCode release OMH does not support, it names the supported range.
+The prompt box names the agent: **Conductor**. If it doesn't, the footer says that a plugin failed, and `/plugins` shows its error. For invalid options, the error names each wrong key. For an OpenCode release OMH does not support, it names the supported range. `opencode plugin list` doesn't help here: it names a failed plugin like any other.
 
 ## 3. A task that passes
 
