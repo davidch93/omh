@@ -1,4 +1,4 @@
-// `HostPort` on OpenCode 2.5.1, wired from one piece per concern. Every registration holds its host
+// `HostPort` on OpenCode, wired from one piece per concern. Every registration holds its host
 // hooks only while it lives, so the plugin's stop leaves nothing behind and a reload starts with
 // exactly one of each.
 import { type HostPort, type Release, run } from "@omh/core";

@@ -3,7 +3,7 @@
 // OMH's question would never show in a session already open (anomalyco/opencode#68534).
 import type { OpenCodeEvent } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin/tui";
-import { METADATA } from "./shared";
+import { METADATA } from "./metadata";
 
 type Data = Plugin.Context["data"];
 type FormCreated = Extract<OpenCodeEvent, { type: "form.created" }>;

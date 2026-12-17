@@ -1,4 +1,4 @@
-// Test-only: a stub of OpenCode 2.5.1's plugin context, holding what the adapter registers and calls,
+// Test-only: a stub of OpenCode's plugin context, holding what the adapter registers and calls,
 // so its tests drive hooks and events as the host would, with no running OpenCode.
 import type { HostPort } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
