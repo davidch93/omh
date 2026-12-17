@@ -36,7 +36,7 @@ export interface QuestFigures {
 /** Longer than a model takes to write one reply, so something else went on. */
 export const SILENT_MS = 5 * 60_000;
 
-interface Runs {
+export interface Runs {
   count: number;
   ms: number;
 }
@@ -54,8 +54,8 @@ export interface Report {
   stops: { verified: number; red: number };
   /** Every run of the check, whether it gave a receipt or not. */
   checks: Record<RowOf<"receipt">["by"], Runs>;
-  /** OMH's runs on a tree that already had a pass. */
-  repeated: number;
+  /** OMH's runs that repeated one of the Conductor's (`repeats`). */
+  repeated: Runs;
   /**
    * One per quest and tree that a push or a PR sent out. `allowed`: on the user's yes, with no pass.
    * `unexplained`: with neither, which only a bug in the guard can give.
@@ -78,8 +78,11 @@ export function report(rows: readonly TraceRow[], { since = 0 }: { since?: numbe
   return {
     quests: quests.map((quest) => figuresOf(quest, passed)),
     stops: { verified: joins.length, red: joins.filter((r) => !isGreen(r)).length },
-    checks: { agent: runsBy("agent", receipts), omh: runsBy("omh", receipts) },
-    repeated: receipts.filter((r) => r.by === "omh" && passed(r, r.ts - r.ms)).length,
+    checks: {
+      agent: runsOf(receipts.filter((r) => r.by === "agent")),
+      omh: runsOf(receipts.filter((r) => r.by === "omh")),
+    },
+    repeated: runsOf(quests.flatMap(repeatsIn)),
     commits: commitsIn(quests, passed),
     requests: quests.flatMap(requestsIn),
     guard: guardIn(only(own, "ship")),
@@ -147,6 +150,9 @@ function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
   if (done?.first_edit_ms !== undefined) figures.firstEditMs = done.first_edit_ms;
   return figures;
 }
+
+const repeatsIn = ({ rows }: Quest) =>
+  only(rows, "receipt").filter((run, i, all) => repeats(run, all.slice(0, i)));
 
 function requestsIn({ rows }: Quest): RequestSize[] {
   const own = only(rows, "request").filter((r) => r.helper === undefined);
@@ -220,7 +226,8 @@ function costsIn(rows: readonly TraceRow[], passed: Passed): Span[] {
   return rows.flatMap((row, i) => {
     const [before, after] = [rows.slice(0, i), rows.slice(i + 1)];
     if (row.kind === "receipt") {
-      return isRerun(row, before) ? [{ from: row.ts - row.ms, to: row.ts }] : [];
+      const wasted = repeats(row, before) && row.exit === 0;
+      return wasted ? [{ from: row.ts - row.ms, to: row.ts }] : [];
     }
     let next: TraceRow | undefined;
     if (row.kind === "transition" && row.to === "ready") next = replyTo(row, before, after, passed);
@@ -229,10 +236,9 @@ function costsIn(rows: readonly TraceRow[], passed: Passed): Span[] {
   });
 }
 
-const isRerun = (run: RowOf<"receipt">, before: TraceRow[]) =>
-  run.by === "omh" &&
-  run.exit === 0 &&
-  only(before, "receipt").some((r) => r.by === "agent" && r.tree === run.tree);
+/** Whether OMH ran the check on a tree that the Conductor had run it on, counted or not. */
+const repeats = (run: RowOf<"receipt">, before: readonly TraceRow[]) =>
+  run.by === "omh" && only(before, "receipt").some((r) => r.by === "agent" && r.tree === run.tree);
 
 /** The rules whose refusal sends the Conductor to do a step first, and then push again. */
 const SENT_ROUND: ReadonlySet<Rule | undefined> = new Set(["no-receipt", "commit-first"]);
@@ -297,10 +303,10 @@ function guardIn(ships: readonly RowOf<"ship">[]): Report["guard"] {
   return { seen: ships.length, rules };
 }
 
-function runsBy(by: keyof Report["checks"], receipts: readonly RowOf<"receipt">[]): Runs {
-  const runs = receipts.filter((r) => r.by === by);
-  return { count: runs.length, ms: runs.reduce((sum, r) => sum + r.ms, 0) };
-}
+const runsOf = (receipts: readonly RowOf<"receipt">[]): Runs => ({
+  count: receipts.length,
+  ms: receipts.reduce((sum, r) => sum + r.ms, 0),
+});
 
 /** Both edges that a green join takes say so first in their note (`graph/edges.ts`). */
 const isGreen = ({ note }: RowOf<"transition">) => note.startsWith("green");
