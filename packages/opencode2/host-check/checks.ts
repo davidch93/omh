@@ -726,7 +726,6 @@ export const CHECKS: readonly Check[] = [
     run: async (env) => {
       const session = await env.session();
       const since = Date.now();
-      const requests = env.model.requests().length;
       const error = await env.client.session
         .command({ sessionID: session, name: "probe", text: "hello" })
         .then(
@@ -737,7 +736,9 @@ export const CHECKS: readonly Check[] = [
       await inactive(env, session);
       const message = error instanceof Error ? error.message : JSON.stringify(error);
       expect(message.includes(`${PROBE.commandReply} hello`), `the command answered ${message}`);
-      expect(env.model.requests().length === requests, "the command started a turn");
+      // Its own session only: one that an earlier check left running may send a request meanwhile.
+      const context = await env.client.session.context({ sessionID: session });
+      expect(context.length === 0, "the command started a turn");
     },
   },
   {
