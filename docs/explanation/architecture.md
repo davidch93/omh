@@ -208,7 +208,7 @@ Why a ladder: a failure that repeats unchanged is not converging, and more round
 | `<git-common-dir>/omh/events.jsonl`        | the trace: one row per quest start and end, later prompt, model request, transition, receipt, ship attempt, review, budget event and fault | `trace.ts` (#14)         |
 | `<git-common-dir>/omh/debug.log`           | one line per host hook, only with `OMH_DEBUG=1`                                                                                            | the adapter's `debug.ts` |
 
-`<git-common-dir>` is what `git rev-parse --git-common-dir` prints, made absolute and resolved through links (`paths.ts`), so every worktree names it the same way. `docs/reference/files.md` (#32) will list each file in full.
+`<git-common-dir>` is what `git rev-parse --git-common-dir` prints, made absolute and resolved through links (`paths.ts`), so every worktree names it the same way. [`files.md`](../reference/files.md) says what each file holds about the user's work.
 
 - **Why the common dir**: in a linked worktree `.git` is a file, so a literal `.git/omh/` breaks. The common dir is one place shared by every worktree of the repo.
 - **Why outside the work tree**: state never shows in a diff, a tree hash or a commit. **Nothing is committed to the project**: no specs, plans or memory. The durable record goes in the PR description instead (#31).

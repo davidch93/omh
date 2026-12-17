@@ -31,7 +31,7 @@ const section = <Shape extends z.ZodRawShape>(shape: Shape) => {
   return schema.prefault({} as z.input<typeof schema>);
 };
 
-const ConfigSchema = z.strictObject({
+export const ConfigSchema = z.strictObject({
   /**
    * The project's check command. Left out, OMH looks for it in the project's `AGENTS.md`, then its
    * `CLAUDE.md`.
