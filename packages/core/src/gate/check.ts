@@ -34,7 +34,8 @@ const SHELL_FENCES: ReadonlySet<string> = new Set([
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 /** The fence, then the first word of its info string: the block's language. */
 const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)/;
-const INLINE_CODE = /`([^`]+)`/g;
+/** As many backticks close it as open it, or the prose between two of them would read as code. */
+const INLINE_CODE = /(`+)([^`]+)\1/g;
 
 /**
  * The first instruction file that gives a check wins. Read at each call, so an edit to one counts
@@ -59,8 +60,9 @@ type Block =
 
 /**
  * The first command of the first section, under a heading named for the check, that has one: its
- * first shell block's first command, or else its first inline code. A section runs to the next
- * heading of the same level or higher, so a heading nested inside it adds to it.
+ * first shell block's first command, or else its first inline code that is more than a comment. A
+ * section runs to the next heading of the same level or higher, so a heading nested inside it adds
+ * to it.
  */
 function checkIn(markdown: string): string | undefined {
   const blocks = blocksOf(markdown);
@@ -82,7 +84,7 @@ function commandIn(section: readonly Block[]): string | undefined {
   }
   for (const block of section) {
     if (block.kind !== "line") continue;
-    for (const [, code = ""] of block.text.matchAll(INLINE_CODE)) {
+    for (const [, , code = ""] of block.text.matchAll(INLINE_CODE)) {
       // Nothing is left of a comment, such as Rust's `#[cfg(test)]`: run as the check, it would pass.
       const command = withoutComment(code.trim());
       if (command !== "") return command;
