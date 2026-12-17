@@ -247,7 +247,7 @@ test.each([
   ["at verify, while the check runs", [working], "verify", 100],
 ] as const)("a prompt %s", (_, moves, node, seconds) => {
   const q = questOf("s");
-  const before = moves.map((move) => q.move(10, move));
+  const before = moves.map((move, i) => q.move(8 + i, move));
   const rows = [q.start(), q.request(5), ...before, q.request(10), q.prompt(80, node)];
 
   expect(secondsOf(report([...rows, q.done(100, "abandoned")]))).toEqual([[seconds, 0]]);
@@ -255,8 +255,10 @@ test.each([
 
 test("a prompt that frees a verify that failed ends a wait, and the next one typed at work doesn't", () => {
   const q = questOf("s");
-  const stalled = [q.start(), q.stop(10, "t1"), q.fault(10, "verify"), q.prompt(80, "verify")];
-  const rows = [...stalled, q.request(90), q.prompt(95, "build"), q.done(100, "abandoned")];
+  const stalled = [q.start(), q.stop(10, "t1"), q.fault(10, "verify")];
+  // The runner takes the quest back to `build` first, so the prompt's row comes after that move.
+  const freed = [q.move(80, interrupted), q.prompt(80, "build"), q.request(90)];
+  const rows = [...stalled, ...freed, q.prompt(95, "build"), q.done(100, "abandoned")];
 
   expect(secondsOf(report(rows))).toEqual([[30, 0]]);
   expect(formatReport(report(rows))).toMatch(/\| Faults +\| verify: 1 +\| 0 ✗/);
@@ -369,6 +371,28 @@ test.each([
     expect(quest?.silentMs).toEqual(silent.map((count) => minutes(count) * 1_000));
   }
 );
+
+test("what the Conductor did on a prompt typed at ready counts in the quest that prompt started", () => {
+  const q = questOf("s");
+  const size = { input: 150_000 };
+  const first = [q.start(), q.request(5), q.stop(100, "t1"), q.green(100, "t1")];
+  // Its first edit opens the next quest, at 1,600 s, so the rows until then name the one before.
+  const held = [
+    q.prompt(1_000, "ready"),
+    q.request(1_200, size),
+    q.request(1_250, { helper: "scout" }),
+    q.check(1_590, "agent", { took: 330 }),
+    { ...q.done(1_600, "ready"), wall_ms: 100_000 } as TraceRow,
+  ];
+  const opened = [q.start(), q.request(601, size), q.stop(700, "t2"), q.green(700, "t2")];
+  const found = report([...first, ...held, ...asSecond(opened, 1_000)]);
+
+  expect(found.quests).toMatchObject([
+    { wallMs: 100_000, silentMs: [], helped: false },
+    { wallMs: 700_000, silentMs: [], helped: true },
+  ]);
+  expect(found.requests.map(({ began }) => began)).toEqual([100, 150_090, 150_090]);
+});
 
 test("a request after a quiet pass is another agent's, not a reply to it", () => {
   const q = questOf("s");

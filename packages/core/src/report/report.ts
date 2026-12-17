@@ -20,7 +20,10 @@ export interface QuestFigures {
   helped: boolean;
   /** To the end of its work, the waits on the user left out. An unfinished quest has none. */
   wallMs?: number;
-  /** What OMH cost it and found nothing with. */
+  /**
+   * What OMH cost it and found nothing with. For a quest left at `ready`, the reply to its `green`
+   * counts too, though `wallMs` ends before it.
+   */
   overheadMs: number;
   /** Each stretch of `wallMs` over `SILENT_MS` with no row to say what took the time. */
   silentMs: number[];
@@ -92,11 +95,25 @@ interface Quest {
 
 function questsIn(rows: readonly TraceRow[]): Quest[] {
   const quests: Quest[] = [];
-  for (const own of Map.groupBy(rows, (r) => JSON.stringify([r.session, r.quest])).values()) {
-    const [start] = only(own, "start");
-    if (start !== undefined) quests.push({ start, rows: own.toSorted((a, b) => a.ts - b.ts) });
+  for (const session of Map.groupBy(rows, (row) => row.session).values()) {
+    const inOrder = session.toSorted((a, b) => a.ts - b.ts);
+    const starts = only(inOrder, "start");
+    for (const own of Map.groupBy(inOrder, (row) => questOf(row, starts)).values()) {
+      const [start] = only(own, "start");
+      if (start !== undefined) quests.push({ start, rows: own });
+    }
   }
   return quests;
+}
+
+/**
+ * The number of the quest a row is about. A prompt typed at `ready` starts the next quest, which
+ * opens only at its first edit (`runtime/runner.ts`), so until then the requests and the check runs
+ * name the quest before.
+ */
+function questOf(row: TraceRow, starts: readonly RowOf<"start">[]): number {
+  if (row.kind !== "request" && row.kind !== "receipt") return row.quest;
+  return starts.findLast((start) => start.ts <= row.ts)?.quest ?? row.quest;
 }
 
 function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
@@ -175,6 +192,8 @@ function waitsIn(rows: readonly TraceRow[]): Span[] {
 function endsWait(row: TraceRow, halted: boolean): boolean {
   if (row.kind === "prompt") return halted || !AT_WORK.has(row.node);
   if (row.kind === "ship") return row.verdict === "confirmed" || row.verdict === "declined";
+  // After a fault no run is left to interrupt: it is the move that the user's prompt makes first.
+  if (row.kind === "transition" && row.on === "interrupted") return halted;
   return row.kind === "transition" && row.on === "answered";
 }
 
