@@ -68,8 +68,20 @@ test.each([
   ["# all of it", ""],
   ["echo \\# $# a#b", "echo \\# $# a#b"],
   ["make check \\", "make check \\"],
+  ['test -z "$(gofmt -l .)" # format', 'test -z "$(gofmt -l .)"'],
+  ["find . -exec sh -n {} \\; # syntax", "find . -exec sh -n {} \\;"],
 ])("%j without its comment", (line, command) => {
   expect(withoutComment(line)).toBe(command);
+});
+
+test.each([
+  "pytest -k a\\ #1",
+  "echo \\;#x",
+  'test -z "$(grep "TODO #" a.ts)"',
+  `echo "\${x:-"a #b"}"`,
+  "echo `date #b` c",
+])("%j stays whole: its # is text, or may be", (line) => {
+  expect(withoutComment(line)).toBe(line);
 });
 
 test("a backslash at a line's end joins it to the next", () => {
