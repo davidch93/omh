@@ -1,6 +1,6 @@
 // Reading a shell line: its commands, as the shell would split them, and the words of each. The
-// receipt gate reads a run of the check through it (`check-line.ts`, #16), and the ship guard a push
-// (`ship-line.ts`, #19).
+// receipt gate reads the check (`check.ts`) and a run of it (`check-line.ts`, #16) through it, and
+// the ship guard a push (`ship-line.ts`, #19).
 
 /** Two-character operators that end a command. `|&` pipes stderr too. */
 const PAIRS: ReadonlySet<string> = new Set(["&&", "||", "|&"]);
@@ -72,14 +72,23 @@ function separatorAt(line: string, i: number): number {
   if (PAIRS.has(line.slice(i, i + 2))) return 2;
   const char = line.charAt(i);
   // A comment runs to its line's end, even past a `\` there.
-  if (char === "#" && /^[\s;&|()]?$/.test(line.charAt(i - 1))) {
-    return `${line}\n`.indexOf("\n", i) - i;
-  }
+  if (startsComment(line, i)) return `${line}\n`.indexOf("\n", i) - i;
   if (!SINGLES.has(char)) return 0;
   if (char !== "&") return 1;
   // `>&2`, `<&0` and `&>file` redirect: they run no other command.
   const redirects = /[<>]/.test(line.charAt(i - 1)) || line.charAt(i + 1) === ">";
   return redirects ? 0 : 1;
+}
+
+/** A `#` starts a comment only at the start of a word. */
+const startsComment = (line: string, i: number) =>
+  line.charAt(i) === "#" && /^[\s;&|()]?$/.test(line.charAt(i - 1));
+
+/** One line of a script, without the comment that ends it. */
+export function withoutComment(line: string): string {
+  let i = 0;
+  while (i < line.length && !startsComment(line, i)) i = Math.max(quotedEnd(line, i), i + 1);
+  return line.slice(0, i).trimEnd();
 }
 
 /** What may stand before a command's name: a subshell's or a group's opening, and the keywords. */
