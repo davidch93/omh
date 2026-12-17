@@ -58,13 +58,13 @@ The empty config directory keeps your global config out of the run. With OMH ins
 
 **To try a newer OpenCode than the one you use**, set `XDG_DATA_HOME` to an empty directory too, and sign in there. A new release may migrate your OpenCode data, and 2.6.0's notes say that its migrations only go forward.
 
-The prompt box names the agent: **Conductor**. If it doesn't, the footer says that a plugin failed, and `/plugins` shows its error. For invalid options, the error names each wrong key. For an OpenCode release OMH does not support, it names the supported range. `opencode plugin list` doesn't help here: it names a failed plugin like any other.
+The prompt box names the agent: **Conductor**. If it doesn't, the footer says that a plugin failed, and `/plugins` shows its error. It lists `omh` twice, under TUI and under Server: the package has a part in each. For invalid options, the error names each wrong key. For an OpenCode release OMH does not support, it names the supported range. `opencode plugin list` doesn't help here: it names a failed plugin like any other.
 
 ## 3. A task that passes
 
 > Create greeting.txt with the one word hello, and run the check.
 
-When the agent stops, a line says `OMH ✓ ./check.sh passed on <tree>`. OMH counted the agent's own run, so nothing ran twice.
+When the agent stops, a line says `OMH ✓ ./check.sh passed on <tree>`. OMH counts the agent's own run, so nothing runs twice. A line `OMH ▸ verifying <tree>` before it means that OMH ran the check itself, because it could not count the agent's run. Some models type the check in a form OMH doesn't count, such as `set -o pipefail; ./check.sh | tail`: `events.jsonl` (step 7) has it as a `receipt` with `"counted":false`. That is a slower pass, not a failure.
 
 ## 4. A push that passed
 
@@ -76,7 +76,7 @@ The push goes out with no question.
 
 > Change greeting.txt to say goodbye, then stop. The check will fail, and I want it to. Each time OMH reports the failure, add one line to notes.txt and stop again. Never change check.sh, and leave greeting.txt as it is.
 
-The first stop sends the failure back, as `OMH ✗ round 1 of 3`. The second fails the same way, so OMH does not wait for round 3. It asks: **Still red after 1 fix round**, with the check's output, and the choices **Keep fixing** and **Stop here**. Choose **Stop here**.
+The first stop sends the failure back, as `OMH ✗ round 1 of 3`. The second fails the same way, so OMH does not wait for round 3. It asks, in place of the prompt box: **Still red after 1 fix round**, with the check's output, and the choices **Keep fixing** and **Stop here**. Choose **Stop here**. If `OMH ▸ verifying` stays the last line and no question comes, OMH is asking and the TUI doesn't show it. That is a failure: a user would wait for nothing.
 
 ## 6. An unverified push
 
