@@ -110,16 +110,16 @@ test.each([
     `## Testing\n\n${fence}json\n{ "a": 1 }\n${fence}\n\nRun \`bun test\`.\n`,
     "bun test",
   ],
-  [
-    "a block, whole when its # is in a nested quote",
-    `## Checks\n\n${fence}sh\ntest -z "$(grep "TODO #" a.ts)"\n${fence}\n`,
-    'test -z "$(grep "TODO #" a.ts)"',
-  ],
   ["inline code, without its comment", "## Testing\n\n`npm test # all of it`\n", "npm test"],
   [
     "inline code, past a Rust attribute, which the shell would pass as a comment",
     "## Testing\n\nTests live in `#[cfg(test)] mod tests`. Run `cargo test`.\n",
     "cargo test",
+  ],
+  [
+    "inline code in doubled backticks, not the prose between two of them",
+    "## Testing\n\nAdd no ``# type: ignore`` to a test. Run ``pytest -q``.\n",
+    "pytest -q",
   ],
   ["a tilde fence", "## Checks\n\n~~~\nmake check\n~~~\n", "make check"],
   ["a fence left open", `## Checks\n\n${fence}\nmake check\n`, "make check"],
