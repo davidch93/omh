@@ -24,10 +24,10 @@ const NO_ROWS = "n/a (no rows)";
 /** What the report can't know, so nobody reads a number as more than it is. */
 const UNSEEN =
   "The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the " +
-  "user interrupts the Conductor: all count as work, and a long one shows as a stretch with no " +
-  "row. A check in `AGENTS.md` other than OMH's leaves no row, " +
-  "whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the " +
-  "background, read as one after the other.";
+  "user interrupts the Conductor or closes OpenCode: all count as work, and a long one shows as a " +
+  "stretch with no row. A check in `AGENTS.md` other than OMH's leaves no row, whether it ran or " +
+  "not. Two check runs that overlap, as when OpenCode moved the first to the background, read as " +
+  "one after the other.";
 
 interface Line {
   metric: string;

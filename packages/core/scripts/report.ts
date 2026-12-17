@@ -45,7 +45,9 @@ for (const dir of dirs) {
   if (read.kind === "failed") {
     unread.push(`${dir}: ${read.reason}`);
   } else if (given.length > 0 && read.rows.length === 0) {
-    unread.push(`${dir}: no trace there. Name the directory that holds it, <repo>/.git/omh.`);
+    unread.push(
+      `${dir}: no trace there that this version can read. Name the directory that holds it, <repo>/.git/omh.`
+    );
   } else {
     for (const row of read.rows) rows.push(row);
     skipped += read.skipped;

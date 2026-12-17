@@ -100,7 +100,7 @@ test("the hand run's quests leave out the waits, and cost OMH's second run of th
     | Size of a model request, p90                         | 99.3 K tokens | < 100 K ✓         | 52 requests           |
     | Requests of 100 K tokens or more                     | 5             |                   | 52 requests           |
 
-    The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
+    The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor or closes OpenCode: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
   `);
 });
 
@@ -185,16 +185,17 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     | Size of a model request, p90                         | 100.5 K tokens                                    | < 100 K ✗         | 55 requests           |
     | Requests of 100 K tokens or more                     | 6, 1 in a quest that began there                  |                   | 55 requests           |
 
-    The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
+    The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor or closes OpenCode: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
   `);
 });
 
 test("with no rows, no metric has a value", () => {
   const text = formatReport(report([]));
+  const [, , ...metrics] = text.split("\n").filter((line) => line.startsWith("|"));
 
-  expect(text.match(/n\/a \(no rows\)/g)).toHaveLength(19);
-  expect(text).not.toMatch(/[✓✗]/);
-  expect(text).not.toContain("NaN");
+  expect(metrics).not.toBeEmpty();
+  for (const metric of metrics) expect(metric).toContain("| n/a (no rows) |");
+  expect(text).not.toMatch(/[✓✗]|NaN/);
 });
 
 test("each way out of verify reads as green or red, as the notice it posts says", () => {
@@ -327,7 +328,7 @@ test("a session that only read meets no target of the work OMH checks", () => {
     | Size of a model request, p90                         | 160.1 K tokens                   | < 100 K ✗       | 4 requests |
     | Requests of 100 K tokens or more                     | 2, 1 in a quest that began there |                 | 4 requests |
 
-    The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
+    The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor or closes OpenCode: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
   `);
 });
 

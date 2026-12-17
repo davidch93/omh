@@ -59,7 +59,7 @@ test("a directory with no trace is named, and no report is printed", async () =>
 
   expect(printed.exitCode).toBe(1);
   expect(printed.stdout).toBe("");
-  expect(printed.stderr).toContain(`${join(dir.path, "typo")}: no trace there.`);
+  expect(printed.stderr).toContain(`${join(dir.path, "typo")}: no trace there `);
 });
 
 test("lines that are no row are counted under the report", async () => {
