@@ -45,7 +45,16 @@ You need git and OpenCode 2.5.1 or a later 2.5 release: `opencode --version` say
 
 3. **Pick the Conductor** in OpenCode's agent picker, or set `"default_agent": "conductor"` in the config. OMH gates no other agent.
 
-After the first task, the line `OMH ✓ <command> passed` shows which check OMH took. To upgrade, change the version in the config's `plugins` entry.
+After the first task, the line `OMH ✓ <command> passed` shows which check OMH took.
+
+To upgrade, change the version in the config's `plugins` entry. Don't run `plugin add` again: with two entries, OpenCode keeps running the old version.
+
+## When OMH isn't running
+
+**Nothing is checked unless the prompt box says Conductor.** When OMH can't load, OpenCode goes on with its own `build` agent, and the footer says that a plugin failed.
+
+- **In a script**, name the agent: `opencode run --agent conductor "…"` stops with an error when OMH is missing. With `default_agent` alone, `build` does the work and nothing says so.
+- **After an OpenCode update**: this version loads on OpenCode 2.5 only, so 2.6 will need a new one first. Leave OpenCode's `update` setting at `notify`, its default: on `auto`, it installs any new release by itself.
 
 ## Docs
 

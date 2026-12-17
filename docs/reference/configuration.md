@@ -15,7 +15,7 @@ OMH reads its options from its entry in OpenCode's `plugins` list:
 
 Put the entry in the global `~/.config/opencode/opencode.json`, not in the project's: an entry left uncommitted in a project can be published by the agent's `git add -A`, or bring a question at a push.
 
-Every option may be left out, and an object given in part keeps the defaults of the keys it leaves out. With a key OMH does not know, or a wrong value, it does not load. OpenCode's footer then says that a plugin failed, and `/plugins` shows which key is wrong.
+Every option may be left out, and an object given in part keeps the defaults of the keys it leaves out. With a key OMH does not know, or a wrong value, it does not load, and [nothing is checked](../../README.md#when-omh-isnt-running). OpenCode's footer then says that a plugin failed, and `/plugins` shows which key is wrong.
 
 `none` below means that the option has no default. A dotted name is a nested key, so `fix.maxRounds` is `{ "fix": { "maxRounds": 3 } }`.
 
@@ -138,5 +138,6 @@ Without the last rule such a line is asked about or denied, and `opencode run` w
 - **Outside a git repo OMH does nothing.**
 - **One work tree per session.** OMH watches the one OpenCode was opened in. In another it counts no check run, and each push is a question, so open OpenCode in the worktree you want checked.
 - **The Conductor starts no subagent but Scouts**, so neither `general` nor one of your own.
+- **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg` and `git log`, whatever your config allows.
 - **Scouts can't use MCP tools yet**, though the Conductor can. In a project that allows every tool, a Scout's `execute` is not refused, so there a Scout is not fully read-only (#55).
 - **A file you always keep uncommitted brings a question at each new commit's push.** If it is untracked, name it in `.git/info/exclude` to end that.
