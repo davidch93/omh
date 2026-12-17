@@ -34,7 +34,7 @@ const SHELL_FENCES: ReadonlySet<string> = new Set([
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 /** The fence, then the first word of its info string: the block's language. */
 const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)/;
-const INLINE_CODE = /`([^`]+)`/;
+const INLINE_CODE = /`([^`]+)`/g;
 
 /**
  * The first instruction file that gives a check wins. Read at each call, so an edit to one counts
@@ -81,8 +81,12 @@ function commandIn(section: readonly Block[]): string | undefined {
     if (command !== undefined) return command;
   }
   for (const block of section) {
-    const code = block.kind === "line" ? INLINE_CODE.exec(block.text)?.[1]?.trim() : undefined;
-    if (code) return code;
+    if (block.kind !== "line") continue;
+    for (const [, code = ""] of block.text.matchAll(INLINE_CODE)) {
+      // Nothing is left of a comment, such as Rust's `#[cfg(test)]`: run as the check, it would pass.
+      const command = withoutComment(code.trim());
+      if (command !== "") return command;
+    }
   }
   return undefined;
 }
