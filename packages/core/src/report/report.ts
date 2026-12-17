@@ -1,0 +1,257 @@
+// The metrics report (#28): what the trace says of v0's targets (#1), as `bun run omh:report` prints
+// it. Pure: `scripts/report.ts` reads the rows, and `format.ts` words the result.
+import type { TraceRow } from "../trace";
+
+type RowOf<K extends TraceRow["kind"]> = Extract<TraceRow, { kind: K }>;
+type Rule = NonNullable<RowOf<"ship">["rule"]>;
+
+/** A quest: the rows of one that has a `start` row. */
+export interface QuestFigures {
+  /**
+   * `ready` also when no row closed it there, as when the user opened a new session. `unfinished`:
+   * given up before that, or still open.
+   */
+  outcome: RowOf<"done">["outcome"] | "unfinished";
+  /** A transition names a tree other than the one it started on. */
+  changed: boolean;
+  /** To the end of its work, the waits on the user left out. An unfinished quest has none. */
+  wallMs?: number;
+  /** What OMH cost it and found nothing with. */
+  overheadMs: number;
+  toolCalls: number;
+  editCalls: number;
+  /** Absent when no edit tool ran: an edit made through the shell leaves none. */
+  firstEditMs?: number;
+}
+
+interface Runs {
+  count: number;
+  ms: number;
+}
+
+export interface Report {
+  quests: QuestFigures[];
+  /** The stops OMH verified, and those of them it found red. */
+  stops: { verified: number; red: number };
+  /** Every run of the check, whether it gave a receipt or not. */
+  checks: Record<RowOf<"receipt">["by"], Runs>;
+  /** OMH's runs on a tree that already had a pass. */
+  repeated: number;
+  /**
+   * One per quest and tree that a push or a PR sent out. `allowed`: on the user's yes, with no pass.
+   * `unexplained`: with neither, which only a bug in the guard can give.
+   */
+  commits: { sent: number; allowed: number; unexplained: number };
+  /** The prompt's size, in tokens, of each request in the quests' own sessions. */
+  requests: number[];
+  /** The push and PR commands the guard saw, and how often each rule refused or asked. */
+  guard: { seen: number; rules: Map<Rule, { refused: number; asked: number }> };
+  faults: Map<RowOf<"fault">["during"], number>;
+}
+
+/** Over the quests that started at or after `since`, in epoch ms. */
+export function report(rows: readonly TraceRow[], { since = 0 }: { since?: number } = {}): Report {
+  const quests = questsIn(rows).filter(({ start }) => start.ts >= since);
+  const own = quests.flatMap((quest) => quest.rows);
+  const passed = passesIn(rows);
+  const receipts = only(own, "receipt");
+  const joins = only(own, "transition").filter((r) => r.from === "verify" && r.on === "joined");
+  return {
+    quests: quests.map((quest) => figuresOf(quest, passed)),
+    stops: { verified: joins.length, red: joins.filter((r) => !isGreen(r)).length },
+    checks: { agent: runsBy("agent", receipts), omh: runsBy("omh", receipts) },
+    repeated: receipts.filter((r) => r.by === "omh" && passed(r, r.ts - r.ms)).length,
+    commits: commitsIn(quests, passed),
+    requests: only(own, "request")
+      .filter((r) => r.helper === undefined)
+      .map((r) => r.input + r.cache_read),
+    guard: guardIn(only(own, "ship")),
+    faults: tally(only(own, "fault").map((r) => r.during)),
+  };
+}
+
+interface Quest {
+  start: RowOf<"start">;
+  /** In the order they happened: a file can hold a row before an earlier one. */
+  rows: TraceRow[];
+}
+
+function questsIn(rows: readonly TraceRow[]): Quest[] {
+  const quests: Quest[] = [];
+  for (const own of Map.groupBy(rows, (r) => JSON.stringify([r.session, r.quest])).values()) {
+    const [start] = only(own, "start");
+    if (start !== undefined) quests.push({ start, rows: own.toSorted((a, b) => a.ts - b.ts) });
+  }
+  return quests;
+}
+
+function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
+  const [done] = only(rows, "done");
+  const transitions = only(rows, "transition");
+  const last = transitions.at(-1);
+  const totals = done ?? last;
+  const waits = waitsIn(rows);
+  const figures: QuestFigures = {
+    outcome: done?.outcome ?? (last?.to === "ready" ? "ready" : "unfinished"),
+    changed: transitions.some((r) => r.tree !== undefined && r.tree !== start.tree),
+    // A cost that overlaps another, or a wait, counts once.
+    overheadMs: covered([...costsIn(rows, passed), ...waits]) - covered(waits),
+    toolCalls: totals?.tool_calls ?? 0,
+    editCalls: totals?.edit_calls ?? 0,
+  };
+  const end = done ? start.ts + done.wall_ms : last?.to === "ready" ? last.ts : undefined;
+  if (end !== undefined) {
+    // A quest closed at `ready` ended there, so what it waited for later isn't in its time.
+    const within = waits.filter((wait) => wait.from < end);
+    figures.wallMs = end - start.ts - covered(within);
+  }
+  if (done?.first_edit_ms !== undefined) figures.firstEditMs = done.first_edit_ms;
+  return figures;
+}
+
+interface Span {
+  from: number;
+  to: number;
+}
+
+/** The time that at least one span covers. */
+function covered(spans: readonly Span[]): number {
+  let total = 0;
+  let reached = Number.NEGATIVE_INFINITY;
+  for (const { from, to } of spans.toSorted((a, b) => a.from - b.from)) {
+    total += Math.max(0, to - Math.max(from, reached));
+    reached = Math.max(reached, to);
+  }
+  return total;
+}
+
+/** Where the Conductor or OMH is at work, so a prompt can come in the middle of it. */
+const AT_WORK: ReadonlySet<string> = new Set(["build", "verify", "diagnose"]);
+
+/** The quest's waits on the user, each from its row just before the user's answer. */
+function waitsIn(rows: readonly TraceRow[]): Span[] {
+  const waits: Span[] = [];
+  /** The run is known to have ended where the quest is `AT_WORK`. */
+  let halted = false;
+  rows.forEach((row, i) => {
+    const before = rows[i - 1];
+    if (before !== undefined && endsWait(row, halted)) waits.push({ from: before.ts, to: row.ts });
+    if (row.kind === "prompt") halted = false;
+    if (row.kind === "transition") halted = isHalt(row);
+    if (row.kind === "fault") halted = true;
+  });
+  return waits;
+}
+
+function endsWait(row: TraceRow, halted: boolean): boolean {
+  if (row.kind === "prompt") return halted || !AT_WORK.has(row.node);
+  if (row.kind === "ship") return row.verdict === "confirmed" || row.verdict === "declined";
+  return row.kind === "transition" && row.on === "answered";
+}
+
+/** A stop on a tree OMH had already judged, or the user's interrupt. */
+const isHalt = ({ on, to }: RowOf<"transition">) =>
+  to === "build" && (on === "idle" || on === "interrupted");
+
+/**
+ * Where OMH took time and found nothing: its own pass on a tree the Conductor had run the check on,
+ * counted or not, the Conductor's reply to a `green`, and the way round a push it refused for want
+ * of a receipt or a commit. A first run of the check, or one that fails, is work.
+ */
+function costsIn(rows: readonly TraceRow[], passed: Passed): Span[] {
+  return rows.flatMap((row, i) => {
+    const [before, after] = [rows.slice(0, i), rows.slice(i + 1)];
+    if (row.kind === "receipt") {
+      return isRerun(row, before) ? [{ from: row.ts - row.ms, to: row.ts }] : [];
+    }
+    let next: TraceRow | undefined;
+    if (row.kind === "transition" && row.to === "ready") next = replyTo(row, before, after, passed);
+    if (row.kind === "ship" && SENT_ROUND.has(row.rule)) next = only(after, "ship")[0];
+    return next ? [{ from: row.ts, to: next.ts }] : [];
+  });
+}
+
+const isRerun = (run: RowOf<"receipt">, before: TraceRow[]) =>
+  run.by === "omh" &&
+  run.exit === 0 &&
+  only(before, "receipt").some((r) => r.by === "agent" && r.tree === run.tree);
+
+/** The rules whose refusal sends the Conductor to do a step first, and then push again. */
+const SENT_ROUND: ReadonlySet<Rule | undefined> = new Set(["no-receipt", "commit-first"]);
+
+/**
+ * The Conductor's reply to the `green` that moved the quest to `ready`. A pass from before the stop
+ * gives a quiet one, which asks for none (`verify/notices.ts`): a request after it is another
+ * agent's, when the user switched to one.
+ */
+function replyTo(
+  ready: RowOf<"transition">,
+  before: TraceRow[],
+  after: TraceRow[],
+  passed: Passed
+): TraceRow | undefined {
+  const stop = only(before, "transition").at(-1);
+  if (stop !== undefined && passed(ready, stop.ts)) return undefined;
+  const next = after.find((r) => r.kind === "prompt" || (r.kind === "request" && !r.helper));
+  return next?.kind === "request" ? next : undefined;
+}
+
+type Passed = (on: { session: string; tree?: string | undefined }, at: number) => boolean;
+
+/** Whether a tree had a receipt with exit 0 by `at`. OMH keeps them per session, across quests. */
+function passesIn(rows: readonly TraceRow[]): Passed {
+  const passes = only(rows, "receipt").filter((r) => r.counted && r.exit === 0);
+  return ({ session, tree }, at) =>
+    passes.some((r) => r.session === session && r.tree === tree && r.ts <= at);
+}
+
+/**
+ * A commit counts at the first row that let its tree out: opening its PR says nothing new. With no
+ * tree there was no commit to send. An `ok` is checked against the receipts, except after a yes in
+ * the same quest: the line that got it may have made the commit, and so named another tree.
+ */
+function commitsIn(quests: readonly Quest[], passed: Passed): Report["commits"] {
+  const commits = { sent: 0, allowed: 0, unexplained: 0 };
+  for (const { rows } of quests) {
+    const trees = new Set<string>();
+    let saidYes = false;
+    for (const ship of only(rows, "ship")) {
+      const yes = ship.verdict === "confirmed";
+      saidYes ||= yes;
+      if ((!yes && ship.verdict !== "ok") || !ship.tree || trees.has(ship.tree)) continue;
+      trees.add(ship.tree);
+      commits.sent++;
+      if (yes) commits.allowed++;
+      else if (!saidYes && !passed(ship, ship.ts)) commits.unexplained++;
+    }
+  }
+  return commits;
+}
+
+function guardIn(ships: readonly RowOf<"ship">[]): Report["guard"] {
+  const rules: Report["guard"]["rules"] = new Map();
+  for (const { rule, verdict } of ships) {
+    if (rule === undefined) continue;
+    const { refused, asked } = rules.get(rule) ?? { refused: 0, asked: 0 };
+    const refusal = verdict === "refused" ? 1 : 0;
+    rules.set(rule, { refused: refused + refusal, asked: asked + 1 - refusal });
+  }
+  return { seen: ships.length, rules };
+}
+
+function runsBy(by: keyof Report["checks"], receipts: readonly RowOf<"receipt">[]): Runs {
+  const runs = receipts.filter((r) => r.by === by);
+  return { count: runs.length, ms: runs.reduce((sum, r) => sum + r.ms, 0) };
+}
+
+/** Both edges that a green join takes say so first in their note (`graph/edges.ts`). */
+const isGreen = ({ note }: RowOf<"transition">) => note.startsWith("green");
+
+const only = <K extends TraceRow["kind"]>(rows: readonly TraceRow[], kind: K): RowOf<K>[] =>
+  rows.filter((row): row is RowOf<K> => row.kind === kind);
+
+function tally<T>(values: readonly T[]): Map<T, number> {
+  const counts = new Map<T, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return counts;
+}

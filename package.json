@@ -12,7 +12,8 @@
     "host-check": "bun packages/opencode2/host-check/run.ts",
     "pack": "bun install --frozen-lockfile && bun packages/opencode2/scripts/pack.ts",
     "bench": "bun test ./packages/core/bench/tree-hash.bench.ts",
-    "critic-brief": "bun packages/core/scripts/critic-brief.ts"
+    "critic-brief": "bun packages/core/scripts/critic-brief.ts",
+    "omh:report": "bun packages/core/scripts/report.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

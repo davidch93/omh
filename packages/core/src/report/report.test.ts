@@ -1,0 +1,382 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { EDGES } from "../graph/edges";
+import { createTrace, type TraceRow } from "../trace";
+import { formatReport } from "./format";
+import { type Report, report } from "./report";
+
+type RowOf<K extends TraceRow["kind"]> = Extract<TraceRow, { kind: K }>;
+
+/** The hand run's first three quests (#64, #20 and #66), their commands and sessions replaced. */
+async function handRun(): Promise<TraceRow[]> {
+  const read = await createTrace(join(import.meta.dir, "fixture")).read();
+  if (read.kind === "failed") throw new Error(read.reason);
+  expect(read.skipped).toBe(0);
+  return read.rows;
+}
+
+/** Rows of `session`'s first quest, on tree `t0` at second 0. Every time is in seconds. */
+function questOf(session: string) {
+  const at = (seconds: number) => ({ v: 1, ts: seconds * 1_000, session, quest: 1 }) as const;
+  const totals = (edit_calls: number) =>
+    ({ tokens: 0, usd: 0, tool_calls: 10, edit_calls, tool_ms: 0, steps: 1 }) as const;
+  type Move = Pick<RowOf<"transition">, "from" | "on" | "to"> & { note?: string; tree?: string };
+  const move = (seconds: number, { note = "", ...edge }: Move, edits = 1): TraceRow => {
+    return { kind: "transition", ...at(seconds), note, depth: "direct", ...edge, ...totals(edits) };
+  };
+  return {
+    start: (): TraceRow => ({ kind: "start", ...at(0), node: "build", tree: "t0" }),
+    prompt: (seconds: number, node: RowOf<"prompt">["node"]): TraceRow => {
+      return { kind: "prompt", ...at(seconds), node };
+    },
+    request: (seconds: number, of: Partial<RowOf<"request">> = {}): TraceRow => {
+      const size = { input: 10, cache_read: 90, output: 5, usd: 0 };
+      return { kind: "request", ...at(seconds), ...size, ...of };
+    },
+    move,
+    stop: (seconds: number, tree: string) =>
+      move(seconds, { from: "build", on: "idle", to: "verify", tree }),
+    green: (seconds: number, tree: string, edits?: number) =>
+      move(seconds, { from: "verify", on: "joined", to: "ready", note: "green", tree }, edits),
+    /** A run of the check that ends at `seconds`. */
+    check: (
+      seconds: number,
+      by: "agent" | "omh",
+      { tree = "t1", exit = 0, took = 10, counted = true } = {}
+    ): TraceRow => {
+      const ran = { ...at(seconds), command: "check", exit, tree, by, ms: took * 1_000 };
+      return counted
+        ? { kind: "receipt", ...ran, counted }
+        : { kind: "receipt", ...ran, counted, reason: "form" };
+    },
+    ship: (
+      seconds: number,
+      verdict: RowOf<"ship">["verdict"],
+      of: Partial<Pick<RowOf<"ship">, "tree" | "rule">> = { tree: "t1" }
+    ): TraceRow => ({ kind: "ship", ...at(seconds), command: "git push", verdict, ...of }),
+    fault: (seconds: number, node: RowOf<"fault">["node"]): TraceRow => {
+      return { kind: "fault", ...at(seconds), node, during: "verify", reason: "it threw" };
+    },
+    done: (seconds: number, outcome: RowOf<"done">["outcome"], edits = 1): TraceRow => {
+      const end = { outcome, depth: "direct", wall_ms: seconds * 1_000 } as const;
+      return { kind: "done", ...at(seconds), ...end, ...totals(edits) };
+    },
+  };
+}
+
+/** Each quest's time and overhead, in seconds. */
+const secondsOf = ({ quests }: Report) =>
+  quests.map(({ wallMs = Number.NaN, overheadMs }) => [wallMs / 1_000, overheadMs / 1_000]);
+
+test("the hand run's quests leave out the waits, and cost OMH's second run of the check", async () => {
+  const found = report(await handRun());
+
+  expect(secondsOf(found).map((quest) => quest.map((s) => s.toFixed(1)))).toEqual([
+    ["363.8", "0.0"],
+    ["236.1", "31.8"],
+    ["102.3", "33.2"],
+  ]);
+  expect(found.requests).toHaveLength(52);
+  expect(formatReport(found)).toMatchInlineSnapshot(`
+    "| Metric                                               | Value         | Target            | n                     |
+    | ---------------------------------------------------- | ------------- | ----------------- | --------------------- |
+    | How the quests ended                                 | shipped: 3    |                   | 3 quests              |
+    | Wall clock of a quest that changed something, median | 3.9 min       | ≤ 20 min ✓        | 3 quests              |
+    | The same, with at most 5 edit calls                  | 5 min         | ≤ 10 min ✓        | 2 quests              |
+    | OMH's overhead, share of the wall clock, median      | 13.5%         |                   | 3 quests              |
+    | The same, quests over a minute                       | 13.5%         | ≤ 10% ✗           | 3 quests              |
+    | Tool calls, median                                   | 22            | ≤ 120 ✓           | 3 quests              |
+    | Time to the first edit, median                       | 46 s          | ≤ 3 min ✓         | 2 quests              |
+    | Faults                                               | 0             | 0 ✓               | 3 quests              |
+    | Stops where OMH found the check red                  | 0             |                   | 3 stops               |
+    | Check runs by the Conductor, mean time               | 46 s a quest  |                   | 6 runs                |
+    | Check runs by OMH, mean time                         | 19 s a quest  |                   | 2 runs                |
+    | Check runs by OMH on a tree that had passed          | 0             | 0 ✓               | 2 runs                |
+    | Commits sent out with no passing check               | 0             | 0 without a yes ✓ | 3 commits             |
+    | What the ship guard refused or asked, by rule        | none          |                   | 5 push or PR commands |
+    | Size of a model request, p90                         | 99.3 K tokens | < 100 K ✓         | 52 requests           |
+
+    The trace doesn't show a wait on the Conductor's question tool, or after the user interrupts the Conductor: both count as work. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
+  `);
+});
+
+/** One quest of each kind the hand run had none of. */
+function fiveQuests(): TraceRow[] {
+  const short = questOf("short");
+  const red = questOf("red");
+  const open = questOf("open");
+  const left = questOf("left");
+  const yes = questOf("yes");
+  return [
+    // Under a minute, with a check that ran twice: 12 of 40 s.
+    short.start(),
+    short.check(18, "agent", { counted: false }),
+    short.stop(20, "t1"),
+    short.check(30, "omh"),
+    short.green(30, "t1"),
+    short.request(32),
+    short.ship(38, "ok"),
+    short.move(40, { from: "ready", on: "shipped", to: "done", tree: "t1" }),
+    short.done(40, "shipped"),
+    // Red at a stop, then 1,000 s of the user's time at `ask`.
+    red.start(),
+    red.stop(100, "t1"),
+    red.check(110, "omh", { exit: 1 }),
+    red.move(110, { from: "verify", on: "joined", to: "ask", note: "still red", tree: "t1" }),
+    red.move(1_110, { from: "ask", on: "answered", to: "done", note: "you stop" }),
+    red.done(1_110, "abandoned"),
+    // At `ready`, and then the user opened a new session.
+    open.start(),
+    open.check(290, "agent"),
+    open.stop(300, "t1"),
+    open.green(300, "t1", 9),
+    // Given up at `build`, after a red.
+    left.start(),
+    left.request(5, { input: 150_000 }),
+    left.stop(60, "t1"),
+    left.check(70, "omh", { exit: 1 }),
+    left.move(70, { from: "verify", on: "joined", to: "build", note: "red", tree: "t1" }),
+    // A red commit that went out on the user's yes, 60 s after the question, and then its PR.
+    yes.start(),
+    yes.check(100, "agent", { exit: 1 }),
+    yes.request(140),
+    yes.ship(200, "confirmed", { tree: "t1", rule: "red" }),
+    yes.ship(220, "ok"),
+    yes.move(230, { from: "build", on: "idle", to: "done", tree: "t1" }),
+    yes.done(230, "shipped"),
+  ];
+}
+
+test("a short quest, a wait at ask, one left at ready, one given up and a red push each count once", async () => {
+  const found = report([...(await handRun()), ...fiveQuests()]);
+
+  expect(secondsOf(found).slice(3)).toEqual([
+    [40, 12],
+    [110, 0],
+    [300, 0],
+    [Number.NaN, 0],
+    [170, 0],
+  ]);
+  expect(found.commits).toEqual({ sent: 5, allowed: 1, unexplained: 0 });
+  expect(formatReport(found)).toMatchInlineSnapshot(`
+    "| Metric                                               | Value                                             | Target            | n                     |
+    | ---------------------------------------------------- | ------------------------------------------------- | ----------------- | --------------------- |
+    | How the quests ended                                 | shipped: 5; abandoned: 1; ready: 1; unfinished: 1 |                   | 8 quests              |
+    | Wall clock of a quest that changed something, median | 2.8 min                                           | ≤ 20 min ✓        | 7 quests              |
+    | The same, with at most 5 edit calls                  | 2.8 min                                           | ≤ 10 min ✓        | 5 quests              |
+    | OMH's overhead, share of the wall clock, median      | 0%                                                |                   | 7 quests              |
+    | The same, quests over a minute                       | 0%                                                | ≤ 10% ✓           | 6 quests              |
+    | Tool calls, median                                   | 10                                                | ≤ 120 ✓           | 7 quests              |
+    | Time to the first edit, median                       | 46 s                                              | ≤ 3 min ✓         | 2 quests              |
+    | Faults                                               | 0                                                 | 0 ✓               | 8 quests              |
+    | Stops where OMH found the check red                  | 2                                                 |                   | 7 stops               |
+    | Check runs by the Conductor, mean time               | 21 s a quest                                      |                   | 9 runs                |
+    | Check runs by OMH, mean time                         | 11 s a quest                                      |                   | 5 runs                |
+    | Check runs by OMH on a tree that had passed          | 0                                                 | 0 ✓               | 5 runs                |
+    | Commits sent out with no passing check               | 1, 1 on the user's yes                            | 0 without a yes ✓ | 5 commits             |
+    | What the ship guard refused or asked, by rule        | red: 0 refused, 1 asked                           |                   | 8 push or PR commands |
+    | Size of a model request, p90                         | 100.5 K tokens                                    | < 100 K ✗         | 55 requests           |
+
+    The trace doesn't show a wait on the Conductor's question tool, or after the user interrupts the Conductor: both count as work. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
+  `);
+});
+
+test("with no rows, no metric has a value", () => {
+  const text = formatReport(report([]));
+
+  expect(text.match(/n\/a \(no rows\)/g)).toHaveLength(15);
+  expect(text).not.toMatch(/[✓✗]/);
+  expect(text).not.toContain("NaN");
+});
+
+test("each way out of verify reads as green or red, as the notice it posts says", () => {
+  const q = questOf("s");
+  for (const { from, on, to, note, effects = [] } of EDGES) {
+    if (from !== "verify" || on !== "joined") continue;
+    const passed = effects.some((e) => e.kind === "notice" && /^(green|step)$/.test(e.template));
+    const { stops } = report([q.start(), q.move(10, { from, on, to, note })]);
+
+    expect([note, stops]).toEqual([note, { verified: 1, red: passed ? 0 : 1 }]);
+  }
+});
+
+test("a quest with no start row is left out", () => {
+  const q = questOf("s");
+
+  expect(report([q.check(5, "agent"), q.green(10, "t1"), q.done(10, "ready")]).quests).toEqual([]);
+});
+
+test("since keeps the quests that started then, and an earlier pass still counts", () => {
+  const first = [questOf("s").start(), questOf("s").check(10, "agent")];
+  const later = [questOf("s").start(), questOf("s").ship(20, "ok"), questOf("s").done(30, "ready")];
+  const second = later.map((row) => ({ ...row, quest: 2, ts: row.ts + 50_000 }));
+  const found = report([...first, ...second], { since: 50_000 });
+
+  expect(found.quests.map((quest) => quest.outcome)).toEqual(["ready"]);
+  expect(found.checks.agent.count).toBe(0);
+  expect(found.commits).toEqual({ sent: 1, allowed: 0, unexplained: 0 });
+});
+
+test("rows out of order in the file read in the order they happened", () => {
+  const q = questOf("s");
+  const rows = [q.start(), q.request(10), q.prompt(100, "ready"), q.done(120, "shipped")];
+
+  expect(secondsOf(report(rows.toReversed()))).toEqual([[30, 0]]);
+});
+
+const working = { from: "build", on: "idle", to: "verify" } as const;
+const judged = { from: "build", on: "idle", to: "build" } as const;
+const interrupted = { from: "verify", on: "interrupted", to: "build" } as const;
+const red = { from: "verify", on: "joined", to: "build" } as const;
+
+test.each([
+  ["at ready", [], "ready", 30],
+  ["at ask", [], "ask", 30],
+  ["at build, while the Conductor works", [], "build", 100],
+  ["at build, after a stop on a tree already judged", [judged], "build", 30],
+  ["at build, after an interrupt", [working, interrupted], "build", 30],
+  ["at build, after a red sent the work back", [working, red], "build", 100],
+  ["at verify, while the check runs", [working], "verify", 100],
+] as const)("a prompt %s", (_, moves, node, seconds) => {
+  const q = questOf("s");
+  const before = moves.map((move) => q.move(10, move));
+  const rows = [q.start(), q.request(5), ...before, q.request(10), q.prompt(80, node)];
+
+  expect(secondsOf(report([...rows, q.done(100, "abandoned")]))).toEqual([[seconds, 0]]);
+});
+
+test("a prompt that frees a verify that failed ends a wait, and the next one typed at work doesn't", () => {
+  const q = questOf("s");
+  const stalled = [q.start(), q.stop(10, "t1"), q.fault(10, "verify"), q.prompt(80, "verify")];
+  const rows = [...stalled, q.request(90), q.prompt(95, "build"), q.done(100, "abandoned")];
+
+  expect(secondsOf(report(rows))).toEqual([[30, 0]]);
+  expect(formatReport(report(rows))).toMatch(/\| Faults +\| verify: 1 +\| 0 ✗/);
+});
+
+test("what the user waited on after ready isn't taken from the time before it", () => {
+  const q = questOf("s");
+  const ready = [q.start(), q.check(90, "agent"), q.stop(100, "t1"), q.green(100, "t1")];
+  const closed = { ...q.done(5_000, "ready"), wall_ms: 100_000 } as TraceRow;
+
+  expect(secondsOf(report([...ready, q.prompt(4_000, "ready"), closed]))).toEqual([[100, 0]]);
+});
+
+test.each([
+  ["on a tree the Conductor had checked in a form that doesn't count", "agent", "t1", 1, 0, 10],
+  ["on a tree the Conductor had not checked", "agent", "t0", 0, 0, 0],
+  ["on a tree only OMH had checked", "omh", "t1", 1, 0, 0],
+  ["that fails", "agent", "t1", 0, 1, 0],
+] as const)("OMH's run of the check %s", (_, by, tree, firstExit, exit, seconds) => {
+  const q = questOf("s");
+  const first = q.check(20, by, { tree, exit: firstExit, counted: false });
+
+  const rows = [q.start(), first, q.check(40, "omh", { exit }), q.done(50, "abandoned")];
+  expect(secondsOf(report(rows))).toEqual([[50, seconds]]);
+});
+
+test("a quest that changed nothing is in no median of the ones that did", () => {
+  const q = questOf("s");
+  const stop = q.move(10, { from: "build", on: "idle", to: "done", tree: "t0" });
+  const found = report([q.start(), stop, q.done(10, "no-change")]);
+
+  expect(formatReport(found)).toMatch(/changed something, median +\| n\/a \(no rows\)/);
+});
+
+test("a request after a quiet pass is another agent's, not a reply to it", () => {
+  const q = questOf("s");
+  const ready = [q.start(), q.check(90, "agent"), q.stop(100, "t1"), q.green(100, "t1")];
+
+  expect(secondsOf(report([...ready, q.request(4_000)]))).toEqual([[100, 0]]);
+});
+
+test("a Scout's request is no reply, and its size is left out", () => {
+  const q = questOf("s");
+  const ready = [q.start(), q.stop(100, "t1"), q.check(110, "omh"), q.green(110, "t1")];
+  const found = report([...ready, q.request(111, { helper: "scout" }), q.request(115)]);
+
+  expect(secondsOf(found)).toEqual([[110, 5]]);
+  expect(found.requests).toEqual([100]);
+});
+
+test("the user's prompt right after a green leaves no reply to count", () => {
+  const q = questOf("s");
+  const ready = [q.start(), q.stop(100, "t1"), q.check(110, "omh"), q.green(110, "t1")];
+  const rows = [...ready, q.prompt(200, "ready"), q.request(215), q.done(220, "shipped")];
+
+  expect(secondsOf(report(rows))).toEqual([[130, 0]]);
+});
+
+test.each(["commit-first", "no-receipt"] as const)(
+  "the way round a push refused as %s costs its time, once, without the user's",
+  (rule) => {
+    const q = questOf("s");
+    const rows = [
+      q.start(),
+      q.check(50, "agent", { counted: false }),
+      q.ship(100, "refused", { rule }),
+      q.request(110),
+      q.prompt(200, "ready"),
+      q.check(230, "omh"),
+      q.ship(240, "ok"),
+      q.done(250, "shipped"),
+    ];
+    const found = report(rows);
+
+    // 100 to 110, then 200 to 240, with OMH's run of the check inside it.
+    expect(secondsOf(found)).toEqual([[160, 50]]);
+    expect(found.guard.rules).toEqual(new Map([[rule, { refused: 1, asked: 0 }]]));
+  }
+);
+
+test("a push refused over its files costs nothing: the Conductor left them out", () => {
+  const q = questOf("s");
+  const refused = q.ship(100, "refused", { tree: "t1", rule: "uncommitted" });
+
+  expect(
+    secondsOf(report([q.start(), refused, q.ship(150, "ok"), q.done(200, "shipped")]))
+  ).toEqual([[200, 0]]);
+});
+
+test("a check by OMH is repeated when it began after a pass on its tree, in the same session", () => {
+  const [q, other] = [questOf("s"), questOf("other")];
+  const overlapping = [q.start(), q.check(20, "agent"), q.check(25, "omh")];
+  const elsewhere = [other.start(), other.check(60, "omh")];
+
+  expect(report([...overlapping, ...elsewhere]).repeated).toBe(0);
+  const found = report([...overlapping, q.check(40, "omh")]);
+  expect(found.repeated).toBe(1);
+  expect(formatReport(found)).toMatch(/tree that had passed +\| 1 +\| 0 ✗/);
+});
+
+test.each([
+  ["that didn't count", { counted: false }],
+  ["that failed", { exit: 1 }],
+])("an ok on a run %s is a commit out without a yes, and misses the target", (_, run) => {
+  const q = questOf("s");
+  const found = report([q.start(), q.check(10, "agent", run), q.ship(20, "ok")]);
+
+  expect(found.commits).toEqual({ sent: 1, allowed: 0, unexplained: 1 });
+  expect(formatReport(found)).toMatch(/no passing check .*\| 1 .*\| 0 without a yes ✗/);
+});
+
+test("a PR for a commit made on the line that got the yes asks for no pass", () => {
+  const q = questOf("s");
+  const yes = q.ship(20, "confirmed", { tree: "t0", rule: "no-check" });
+
+  expect(report([q.start(), yes, q.ship(30, "ok")]).commits).toEqual({
+    sent: 2,
+    allowed: 1,
+    unexplained: 0,
+  });
+});
+
+test("a refused, declined or unborn commit was never sent", () => {
+  const q = questOf("s");
+  const refused = q.ship(10, "refused", { tree: "t1", rule: "red" });
+  const declined = q.ship(20, "declined", { tree: "t1", rule: "red" });
+  const found = report([q.start(), refused, declined, q.ship(30, "ok", {})]);
+
+  expect(found.commits.sent).toBe(0);
+  expect(found.guard).toEqual({ seen: 3, rules: new Map([["red", { refused: 1, asked: 1 }]]) });
+});
