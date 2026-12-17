@@ -256,6 +256,26 @@ describe("inbound hooks", () => {
     expect(await driver.emitToolBefore(push)).toEqual({ kind: "allowed" });
   });
 
+  test("a handler's line runs only with pipefail, and the result's call keeps the agent's own", async () => {
+    const { host, driver } = createFakeHost();
+    const command = "check && git status";
+    await host.onToolBefore(async () => ({ pipefail: true, command }));
+    const seen: ToolCall[] = [];
+    await host.onToolAfter(async (call) => {
+      seen.push(call);
+    });
+    const typed = shell("check; git status");
+    expect(await driver.emitToolBefore(typed)).toEqual({
+      kind: "allowed",
+      pipefail: true,
+      command,
+    });
+    await driver.emitToolAfter(typed, { exitCode: 0, output: "", ms: 1 });
+    expect(seen).toEqual([typed]);
+    driver.setPipefail(false);
+    expect(await driver.emitToolBefore(typed)).toEqual({ kind: "allowed" });
+  });
+
   test("a shell without pipefail runs the call without it", async () => {
     const { host, driver } = createFakeHost();
     driver.setPipefail(false);

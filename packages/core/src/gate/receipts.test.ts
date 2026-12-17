@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { treeHash } from "../git";
 import { passing, QUEST_LIMITS, type QuestState } from "../graph/quest";
@@ -88,6 +88,17 @@ describe("onToolBefore", () => {
         pipefail: true,
       });
     }
+  });
+
+  test("joins the git commands after the check to it with &&", async () => {
+    await using omh = await questing();
+    const typed = `${CHECK} | tail -8; git status --short`;
+    expect(await omh.driver.emitToolBefore(shell(omh, typed))).toEqual({
+      kind: "allowed",
+      timeoutMs: 600_000,
+      pipefail: true,
+      command: `${CHECK} | tail -8 && git status --short`,
+    });
   });
 
   test("changes nothing for another command, or the check run elsewhere or by another agent", async () => {
@@ -248,6 +259,84 @@ describe("the Conductor's run of the check", () => {
     expect(await receiptRows(omh)).toMatchObject([{ command, exit: 0, tree, counted: true }]);
   });
 
+  test.each(["; ", " && ", "\n"])(
+    "with a git command after it and %j between, passing, is a receipt, so the next stop runs nothing",
+    async (separator) => {
+      await using omh = await questing({ parts: wire });
+      const command = `${CHECK} 2>&1 | tail -8${separator}git status --short`;
+      await writeFile(join(omh.repo.path, "a.ts"), "export const a = 1;\n");
+      await ran(omh, shell(omh, command));
+      await omh.driver.emitIdle(conductorIdle());
+
+      const tree = await treeOf(omh);
+      expect(await quest(omh)).toMatchObject({
+        node: "ready",
+        receipts: [{ command: CHECK, exit: 0, tree, by: "agent" }],
+      });
+      expect(execs(omh)).toEqual([]);
+      expect(await receiptRows(omh)).toMatchObject([{ command, tree, counted: true }]);
+    }
+  );
+
+  const COMMITTING = `${CHECK} | tail -6 && git add -A && git commit -m "Add a" && git log -1`;
+
+  test("with a commit after it, is a receipt on the tree of that commit", async () => {
+    await using omh = await questing();
+    await writeFile(join(omh.repo.path, "a.ts"), "export const a = 1;\n");
+    const call = shell(omh, COMMITTING);
+    await omh.driver.emitToolBefore(call);
+    await omh.repo.git("add", "-A");
+    await omh.repo.git("commit", "-qm", "Add a");
+    await omh.driver.emitToolAfter(call, { exitCode: 0, output: "120 pass\n", ms: 1_000 });
+
+    const tree = (await omh.repo.git("rev-parse", "HEAD^{tree}")).trim();
+    expect((await quest(omh)).receipts).toMatchObject([{ command: CHECK, exit: 0, tree }]);
+  });
+
+  test("with a commit whose hook changed a file, is no receipt: the check never saw that", async () => {
+    await using omh = await questing();
+    const file = join(omh.repo.path, "a.ts");
+    await writeFile(file, "export const a=1\n");
+    const hook = join(omh.repo.path, ".git", "hooks", "pre-commit");
+    await writeFile(hook, "#!/bin/sh\necho 'export const a = 1;' > a.ts && git add a.ts\n");
+    await chmod(hook, 0o755);
+    const call = shell(omh, COMMITTING);
+    await omh.driver.emitToolBefore(call);
+    await omh.repo.git("add", "-A");
+    await omh.repo.git("commit", "-qm", "Add a");
+    await omh.driver.emitToolAfter(call, { exitCode: 0, output: "120 pass\n", ms: 1_000 });
+
+    expect(await readFile(file, "utf8")).toBe("export const a = 1;\n");
+    expect((await quest(omh)).receipts).toEqual([]);
+    expect(await receiptRows(omh)).toMatchObject([
+      { command: COMMITTING, exit: 0, tree: await treeOf(omh), counted: false, reason: "form" },
+    ]);
+  });
+
+  test("with a commit after it, is no receipt when git could not hash the tree it started on", async () => {
+    await using omh = await questing();
+    const call = shell(omh, COMMITTING);
+    const [git, away] = [join(omh.repo.path, ".git"), join(omh.repo.path, ".git-away")];
+    await rename(git, away);
+    await omh.driver.emitToolBefore(call);
+    await rename(away, git);
+    await omh.driver.emitToolAfter(call, { exitCode: 0, output: "120 pass\n", ms: 1_000 });
+
+    expect((await quest(omh)).receipts).toEqual([]);
+    expect(await receiptRows(omh)).toMatchObject([{ exit: 0, counted: false, reason: "form" }]);
+  });
+
+  test.each([0, 3])(
+    "after the agent's own pipefail, records the check's exit code, %d, and the check alone",
+    async (exitCode) => {
+      await using omh = await questing();
+      const command = `set -o pipefail; ${CHECK} 2>&1 | tail -n 40`;
+      await ran(omh, shell(omh, command), { exitCode });
+      expect((await quest(omh)).receipts).toMatchObject([{ command: CHECK, exit: exitCode }]);
+      expect(await receiptRows(omh)).toMatchObject([{ command, exit: exitCode, counted: true }]);
+    }
+  );
+
   test("is a receipt when AGENTS.md has a comment after the check, so the next stop runs nothing", async () => {
     await using omh = await questing({ options: {}, parts: wire });
     const agents = "## Checks\n\n```sh\nbun run check   # what CI runs\n```\n";
@@ -264,7 +353,12 @@ describe("the Conductor's run of the check", () => {
 });
 
 describe("a run of the check that gives no receipt", () => {
-  test.each([`${CHECK} 2>&1 | tail -40`, `ls; ${CHECK} 2>&1 | grep pass`])(
+  test.each([
+    `${CHECK} 2>&1 | tail -40`,
+    `ls; ${CHECK} 2>&1 | grep pass`,
+    `${CHECK} | tail -8; git status`,
+    `set -o pipefail; ${CHECK}`,
+  ])(
     "%j without pipefail, writes a form row, and ensureReceipt then runs the check once",
     async (command) => {
       await using omh = await questing({
@@ -309,19 +403,21 @@ describe("a run of the check that gives no receipt", () => {
     expect(execs(omh)).toHaveLength(1);
   });
 
-  test("at the end of a longer line that fails, writes a form row, since another command may have failed", async () => {
-    await using omh = await questing();
-    const command = `${CHECK} | grep FAIL`;
-    await ran(omh, shell(omh, command), { exitCode: 1 });
-    const tree = await treeOf(omh);
+  test.each([`${CHECK} | grep FAIL`, `${CHECK} | tail -8; git status --short`])(
+    "%j that fails writes a form row, since another command may have failed",
+    async (command) => {
+      await using omh = await questing();
+      await ran(omh, shell(omh, command), { exitCode: 1 });
+      const tree = await treeOf(omh);
 
-    expect((await quest(omh)).receipts).toEqual([]);
-    expect(await receiptRows(omh)).toMatchObject([
-      { command, exit: 1, tree, counted: false, reason: "form" },
-    ]);
-  });
+      expect((await quest(omh)).receipts).toEqual([]);
+      expect(await receiptRows(omh)).toMatchObject([
+        { command, exit: 1, tree, counted: false, reason: "form" },
+      ]);
+    }
+  );
 
-  test("in a form matches rejects, writes a form row with the tree", async () => {
+  test("in a form that does not count, writes a form row with the tree", async () => {
     await using omh = await questing();
     const rejected = [
       `${CHECK}; echo done`,

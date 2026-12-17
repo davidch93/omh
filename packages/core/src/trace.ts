@@ -145,7 +145,8 @@ const ReceiptRowSchema = z.discriminatedUnion("counted", [
     counted: z.literal(false),
     /**
      * `form`: its exit code can't speak for the check, as in a pipe without `pipefail`, or a `last`
-     * line that failed (`gate/check-line.ts`). `no-exit`: the host reported none.
+     * line that failed (`gate/check-line.ts`). Or it passed, and a commit after it in the line
+     * changed the tree. `no-exit`: the host reported none.
      */
     reason: z.enum(["form", "no-exit"]),
   }),

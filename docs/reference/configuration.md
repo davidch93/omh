@@ -111,7 +111,7 @@ When the Conductor has run the check itself on the same files, OMH counts that r
 
 ### In a project that restricts shell commands
 
-OMH puts `set -o pipefail` before a line of the Conductor's that runs the check, unless the check is alone on it, and before a push piped into `tail`. OpenCode judges that command by your rules. If your config asks about shell commands by default, or denies them, allow it beside the check. The last rule that matches wins, so it goes after the default:
+OMH puts `set -o pipefail` before a line of the Conductor's that runs the check, unless the check is alone on it, and before a push piped into `tail`. It adds no other command: when git commands such as `git status` follow the check, OMH only joins them to it with `&&`, so they don't run after a check that failed. OpenCode judges `set -o pipefail` by your rules. If your config asks about shell commands by default, or denies them, allow it beside the check. The last rule that matches wins, so it goes after the default:
 
 ```json
 {

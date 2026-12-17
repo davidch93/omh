@@ -67,10 +67,12 @@ export interface FakeScripts {
 
 /**
  * `timeoutMs` is the longest one any handler returned. The adapter raises the call's own to it.
- * `pipefail` is there when a handler asked for it and the fake's shell has it.
+ * `pipefail` is there when a handler asked for it and the fake's shell has it, and `command` when one
+ * also gave a line to run in place of the call's.
  */
 export type ToolBeforeOutcome =
-  { kind: "allowed"; timeoutMs?: number; pipefail?: true } | { kind: "refused"; reason: string };
+  | { kind: "allowed"; timeoutMs?: number; pipefail?: true; command?: string }
+  | { kind: "refused"; reason: string };
 
 /** What a test reports for a call: the fake says whether it ran with `pipefail`. */
 export type FakeToolResult = Omit<ToolResult, "pipefail">;
@@ -163,7 +165,8 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     const runs = { kind: "allowed" as const, ...(longest > 0 ? { timeoutMs: longest } : {}) };
     if (!pipefailSupported || !changes.some((change) => change.pipefail)) return runs;
     piped.add(callKey(call));
-    return { ...runs, pipefail: true };
+    const command = changes.findLast((change) => change.command !== undefined)?.command;
+    return { ...runs, pipefail: true, ...(command === undefined ? {} : { command }) };
   };
 
   const ask = async (session: SessionRef, input: Question, signal: AbortSignal) => {

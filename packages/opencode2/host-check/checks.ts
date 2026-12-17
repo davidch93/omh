@@ -114,8 +114,7 @@ export const CHECKS: readonly Check[] = [
       expect(basename(ran) === named, `the host ran ${ran}, but SHELL names ${named}`);
       expect(result.pipefail === true, "the piped call's result does not report pipefail");
       expect(result.exitCode === 3, `the piped call's exit code is ${result.exitCode}, not 3`);
-      // The model reads its own command back, so it never learns the prefix and starts writing a
-      // `set -o pipefail; …` line, which `matches` would not count.
+      // The model reads its own command back, so it never learns the prefix and starts to type it.
       const sent = JSON.stringify(env.model.requests("check:pipefail").map((r) => r.messages));
       expect(sent.includes(PROBE.pipefailMarker), "no model request carried the piped call");
       expect(!sent.includes(PIPEFAIL.trim()), "the model read OMH's pipefail prefix back");
@@ -781,6 +780,50 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // In a project of its own, opened after the helper check: OMH there would ask for the session of a
+    // helper already gone, and log the error.
+    name: "onToolBefore: a handler's line runs in place of the agent's, unseen by the model, under rules that allow only its own commands and pipefail (#76)",
+    run: async (env) => {
+      const allow = (resource: string) => ({ action: "shell", resource, effect: "allow" }) as const;
+      const directory = env.projectUnder("restricted", [
+        { action: "shell", resource: "*", effect: "deny" },
+        ...["sh *", "tail *", "git status *", "set -o pipefail"].map(allow),
+      ]);
+      const check = (exit: number) => `sh -c 'echo ${PROBE.joinMarker}; exit ${exit}' | tail -1`;
+      const typed = [`${check(0)}; git status --short -b`, `${check(3)}\ngit status --short -b`];
+      const { session, since } = await prompt(
+        env,
+        "check:join",
+        [...typed.map((line) => shell(line)), shell("ls"), { text: "done" }],
+        undefined,
+        directory
+      );
+      await stopOf(env, session, since);
+      const ran = rows(env, "toolAfter", session, since).filter((r) =>
+        String(callOf(r).command).includes(PROBE.joinMarker)
+      );
+      expect(
+        JSON.stringify(ran.map((r) => callOf(r).command)) === JSON.stringify(typed),
+        "onToolAfter's calls are not the agent's own commands"
+      );
+      const results = ran.map((r) => r.result as { exitCode: unknown; output: string });
+      const [passed, failed] = results;
+      expect(passed?.output.includes("## ") === true, `after a pass git gave ${passed?.output}`);
+      const joins = hasPipefail(env.shell);
+      const exits = results.map(({ exitCode }) => exitCode).join();
+      expect(exits === (joins ? "0,3" : "0,0"), `the lines exited ${exits}`);
+      expect(failed?.output.includes("## ") === !joins, "git ran after a check that failed");
+      const requests = env.model.requests("check:join");
+      const sent = JSON.stringify(requests.map((r) => r.messages));
+      expect(sent.includes("; git status --short -b"), "no request carried the agent's line");
+      expect(!sent.includes("&& git status"), "the model read the handler's line back");
+      expect(
+        toolOutputs(requests).some((o) => /permission|denied|may not/i.test(o)),
+        "the rules refused no other command, so they allowed more than they name"
+      );
+    },
+  },
+  {
     name: "the plugin entry: the built package installs from a git tag, and OpenCode lists it as active (#32)",
     run: async (env) => {
       const source = folder(env, "release");
@@ -842,9 +885,15 @@ function script(code: string): Reply {
  * A reply serves only a request that carries the marker, unless it names its own `when`, so a
  * session an earlier check left running cannot take it and fail the wrong check.
  */
-async function prompt(env: Env, marker: string, replies: Reply[], agent?: string) {
+async function prompt(
+  env: Env,
+  marker: string,
+  replies: Reply[],
+  agent?: string,
+  directory?: string
+) {
   env.model.script(...replies.map((reply) => ({ when: marker, ...reply })));
-  const session = await env.session(agent);
+  const session = await env.session(agent, directory);
   const since = Date.now();
   await env.client.session.prompt({ sessionID: session, text: marker });
   return { session, since };

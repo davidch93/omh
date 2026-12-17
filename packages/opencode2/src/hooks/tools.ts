@@ -1,6 +1,7 @@
 // `onToolBefore` and `onToolAfter` on the host's `execute.before` and `execute.after` (#5). A call
 // reaches both handlers in OMH's words, a `ToolRefusal` refuses it, and a shell call runs with the
-// longest timeout a handler asks, and with `pipefail` when one asks and the shell has it.
+// longest timeout a handler asks, and with `pipefail` when one asks and the shell has it, on the line
+// the handler gives for it.
 import { basename } from "node:path";
 import {
   type HostPort,
@@ -87,7 +88,7 @@ export function createToolHooks(
   /**
    * Each call as `onToolBefore` read it, so its result reaches `onToolAfter` with the same call and
    * no host call: the session may have moved in between, by a parallel call in the same step. The
-   * call keeps the agent's own command, without `PIPEFAIL`.
+   * call keeps the agent's own command, without `PIPEFAIL` or a handler's line.
    */
   const ran = new Map<string, { call: ToolCall; pipefail: boolean }>();
   const ranKey = (p: Before | After) => `${p.sessionID} ${callId(p.messageID, p.id)}`;
@@ -195,10 +196,11 @@ function changeShell(
   const raise = longest > (args.timeout || DEFAULT_SHELL_TIMEOUT_MS);
   const pipefail = shell.pipefail && changes.some((change) => change.pipefail);
   if (!raise && !pipefail) return false;
+  const command = changes.findLast((change) => change.command !== undefined)?.command;
   p.input = {
     ...(p.input as object),
     ...(raise ? { timeout: longest } : {}),
-    ...(pipefail ? { command: `${PIPEFAIL}${args.command}` } : {}),
+    ...(pipefail ? { command: `${PIPEFAIL}${command ?? args.command}` } : {}),
   };
   return pipefail;
 }

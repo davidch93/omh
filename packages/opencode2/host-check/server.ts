@@ -23,8 +23,10 @@ export interface Env {
   client: Client;
   /** Every row the probe has written so far, oldest first. */
   rows(): Row[];
-  /** A new session in the project, running `agent` or the default one. */
-  session(agent?: string): Promise<string>;
+  /** A new session, running `agent` or the default one, in the project or in `directory`. */
+  session(agent?: string, directory?: string): Promise<string>;
+  /** A second project, with the same model and probe, under `rules`. Resolves to its directory. */
+  projectUnder(name: string, rules: readonly Rule[]): string;
   /**
    * Runs `opencode run` against the server, on `agent` or the default one, and kills one still
    * running after `timeoutMs`.
@@ -36,6 +38,16 @@ export interface Env {
   waitFor(match: (row: Row) => boolean, since: number, timeoutMs?: number): Promise<Row>;
   stop(): Promise<void>;
 }
+
+/** A permission rule, as a user writes it in `opencode.json`. */
+export interface Rule {
+  action: string;
+  resource: string;
+  effect: "allow" | "ask" | "deny";
+}
+
+/** The hardest case for OMH's own rules, which must hold over the project's (invariant 1). */
+const ALLOW_ALL: readonly Rule[] = [{ action: "*", resource: "*", effect: "allow" }];
 
 export interface CliRun {
   exitCode: number;
@@ -77,7 +89,8 @@ export async function startEnv(opencode: string): Promise<Env> {
   };
 
   try {
-    initProject(project, model.url, { out, debug: debugLog });
+    const probe = { out, debug: debugLog };
+    initProject(project, model.url, probe, ALLOW_ALL);
     const isolated = {
       ...inherited(),
       HOME: dir("home"),
@@ -118,9 +131,14 @@ export async function startEnv(opencode: string): Promise<Env> {
     await waitFor((row) => row.event === "ready", 0, STARTUP_MS).catch(() => {
       throw new Error("the probe plugin never registered");
     });
-    const session = async (agent?: string) => {
-      const location = { directory: project };
+    const session = async (agent?: string, directory = project) => {
+      const location = { directory };
       return (await client.session.create(agent ? { location, agent } : { location })).id;
+    };
+    const projectUnder = (name: string, rules: readonly Rule[]) => {
+      const directory = dir(name);
+      initProject(directory, model.url, probe, rules);
+      return directory;
     };
     const runCli = async (message: string, timeoutMs: number, agent?: string): Promise<CliRun> => {
       const on = agent ? ["--agent", agent] : [];
@@ -166,7 +184,8 @@ export async function startEnv(opencode: string): Promise<Env> {
     };
     const shell = process.env.SHELL;
     const files = { version, root, project, debugLog, shell };
-    return { ...files, model, client, rows, session, runCli, openTui, waitFor, stop };
+    const drive = { session, projectUnder, runCli, openTui, waitFor, stop };
+    return { ...files, model, client, rows, ...drive };
   } catch (error) {
     await stop();
     const why = error instanceof Error ? error.message : String(error);
@@ -174,8 +193,13 @@ export async function startEnv(opencode: string): Promise<Env> {
   }
 }
 
-/** A git repo with one commit, whose config every agent reads: allow everything, as many do. */
-function initProject(project: string, modelUrl: string, probe: { out: string; debug: string }) {
+/** A git repo with one commit, whose config every agent reads. */
+function initProject(
+  project: string,
+  modelUrl: string,
+  probe: { out: string; debug: string },
+  permissions: readonly Rule[]
+) {
   const limits = { capabilities: { tools: true }, limit: { context: 200_000, output: 32_000 } };
   const config = {
     model: "probe/probe-model",
@@ -186,8 +210,7 @@ function initProject(project: string, modelUrl: string, probe: { out: string; de
         models: { "probe-model": limits },
       },
     },
-    // The hardest case for OMH's own rules, which must hold over the project's (invariant 1).
-    permissions: [{ action: "*", resource: "*", effect: "allow" }],
+    permissions,
     plugins: [{ package: `file://${PLUGIN}`, options: probe }],
   };
   writeFileSync(join(project, "opencode.json"), JSON.stringify(config, null, 2));

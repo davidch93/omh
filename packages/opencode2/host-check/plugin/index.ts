@@ -159,6 +159,9 @@ async function probeShell(
     await Bun.sleep(PROBE.holdMs);
   }
   if (command.includes(PROBE.pipefailMarker)) return { timeoutMs: 20_000, pipefail: true };
+  if (command.includes(PROBE.joinMarker)) {
+    return { pipefail: true, command: command.replace(/(?:; |\n)git/, " && git") };
+  }
   return command.includes(PROBE.raiseMarker) ? { timeoutMs: 20_000 } : undefined;
 }
 

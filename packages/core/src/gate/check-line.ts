@@ -16,11 +16,27 @@ import {
 /**
  * How a line that counts runs the check, by what its exit code says:
  * - `plain`: the check alone, so the exit code is its own.
- * - `piped`: the check alone, into `tail`, so under `pipefail` the exit code is its own.
- * - `last`: the line ends in the check, through filters at most, so under `pipefail` an exit 0 is its
- *   pass. Any other may be a filter's, or a command's before the check, and proves nothing.
+ * - `piped`: the check alone, into `tail` or after the agent's own `set -o pipefail`, so under
+ *   `pipefail` the exit code is its own.
+ * - `last`: the line ends in the check, through filters at most, or in git commands `joined` to it. So
+ *   under `pipefail` an exit 0 is its pass. Any other may be a filter's, or another command's, and
+ *   proves nothing.
  */
 export type Form = "plain" | "piped" | "last";
+
+/** The run of the check in a line whose exit code can speak for it. */
+export interface CountedRun {
+  form: Form;
+  /** The check alone, without the commands, redirects and pipes around it. */
+  check: string;
+  /**
+   * With git commands after the check, the line to run in place of the one typed. `&&` joins each to
+   * what comes before it, so an exit 0 still means that the check passed.
+   */
+  joined?: string;
+  /** One of those is an `add` or a `commit`, whose hook may change files the check has read. */
+  records?: boolean;
+}
 
 export interface MatchOptions {
   /** Where the line runs: the work tree's top level, as the host names it. */
@@ -31,6 +47,8 @@ export interface MatchOptions {
   checkMatch?: string | undefined;
 }
 
+/** What OMH itself puts before a line. Some models type it too. */
+const PREFIX = /^\s*set[ \t]+-o[ \t]+pipefail[ \t]*(?:;|&&|\n)\s*/;
 const CD = /^cd (?:"([^"]*)"|'([^']*)'|(\S+)) && /;
 const REDIRECTS = /(?: (?:2>&1|1?> ?\/dev\/null))+$/;
 /** Each runs another command, or hides the check's exit code. */
@@ -40,12 +58,93 @@ const UNSAFE = /[|;&`\n]|\$\(|\b(?:ba|z|k|da)?sh -c\b/;
 const STOPS_EARLY = /^-(?!-)\w*[qlLm]|^--(?:quiet|silent|files-with|max-count)/;
 
 /**
+ * The run of the check in `line`, if its exit code can speak for it: as `formOf` judges the line, or
+ * the line up to the git commands that end it.
+ */
+export function countedRun(
+  line: string,
+  check: string,
+  options: MatchOptions
+): CountedRun | undefined {
+  const after: GitCommand[] = [];
+  let head = line;
+  for (;;) {
+    const run = judged(head, check, options);
+    if (run !== undefined) return after.length === 0 ? run : joinedTo(head, run, after);
+    const last = lastGit(head);
+    if (last === undefined) return undefined;
+    after.unshift(last);
+    head = last.before;
+  }
+}
+
+/** `line` as `formOf` judges it, without the prefix that OMH adds by itself. */
+function judged(line: string, check: string, options: MatchOptions): CountedRun | undefined {
+  const rest = line.replace(PREFIX, "");
+  const form = formOf(rest, check, options);
+  if (form === false) return undefined;
+  const alone = checkAlone(rest, form);
+  // A shell without the option fails the prefix itself, which `plain` would take for the check.
+  return { form: form === "plain" && rest !== line ? "piped" : form, check: alone };
+}
+
+/**
+ * The run in `head` with the git commands `after` it, joined by `&&`. A `head` that ends in a comment
+ * or in the word that closes a heredoc would take in the `&&`. One that ends in a filter other than
+ * `tail` would skip them on a pass: in `check | grep error; git commit`, `grep` finds none and exits 1.
+ */
+function joinedTo(
+  head: string,
+  { check }: CountedRun,
+  after: readonly GitCommand[]
+): CountedRun | undefined {
+  const endsInRun = partsOf(head).at(-1)?.end === "" && unpiped(normalize(head)).endsWith(check);
+  if (!endsInRun) return undefined;
+  const joined = [head, ...after.map(({ text }) => text)].join(" && ");
+  return { form: "last", check, joined, records: after.some(({ records }) => records) };
+}
+
+interface GitCommand {
+  /** The command, with its pipe into `tail` if it has one. */
+  text: string;
+  /** The line before it, without the separator. */
+  before: string;
+  records: boolean;
+}
+
+/** A word that runs nothing, opens nothing and writes no file. Quotes may hold a separator. */
+const WORD = String.raw`(?:[^\s;|&<>(){}$\x60"'\\#]|'[^']*'|"(?:\\.|[^"$\x60\\])*")+`;
+const LAST_GIT = new RegExp(
+  String.raw`(?<!\\)(?:;|&&|\n)\s*(git[ \t]+(status|diff|log|show|add|commit)(?:[ \t]+${WORD})*)$`,
+  "s"
+);
+const RECORDS: ReadonlySet<string> = new Set(["add", "commit"]);
+/** The one option of these commands that writes a file. */
+const WRITES = /^--output(?:=|$)/;
+
+/**
+ * The git command that ends `line`, if it may follow the check: it only reads, or records what is
+ * there. A separator inside quotes can match too, but `before` then ends in an open quote, and no
+ * longer in the check.
+ */
+function lastGit(line: string): GitCommand | undefined {
+  const text = line.trimEnd();
+  const tail = TAIL.exec(text)?.[0] ?? "";
+  const found = LAST_GIT.exec(text.slice(0, text.length - tail.length));
+  if (found === null) return undefined;
+  const [, command = "", name = ""] = found;
+  if (wordsOf(command).some((word) => WRITES.test(word))) return undefined;
+  const before = text.slice(0, found.index).trimEnd();
+  return { text: command + tail, before, records: RECORDS.has(name) };
+}
+
+/**
  * How `command` runs the check, if its exit code can speak for it. `plain` and `piped` are `[cd <root>
  * &&] <check> [2>&1] [>/dev/null]`, then for `piped`, one pipe into `tail` with at most a line or byte
  * count. `last` is what `endsInCheck` accepts. `checkMatch`, a regular expression, must match the whole
  * command, and accepts none of `|`, `;`, `&`, a backtick, `$(` or `sh -c`.
  */
-export function matches(command: string, check: string, options: MatchOptions): Form | false {
+function formOf(command: string, check: string, options: MatchOptions): Form | false {
   let rest = normalize(command);
   const cd = CD.exec(rest);
   if (cd) {
@@ -58,8 +157,8 @@ export function matches(command: string, check: string, options: MatchOptions): 
   return readsWhole(command) && endsInCheck(rest, check, options.checkMatch) ? "last" : false;
 }
 
-/** The check in a line that counts in `form`, without the commands, redirects and pipes around it. */
-export function checkAlone(line: string, form: Form): string {
+/** The check in a line that `formOf` gives `form`. */
+function checkAlone(line: string, form: Form): string {
   const alone = normalize(line).replace(CD, "");
   if (form !== "last") return unpiped(alone);
   return unpiped(normalize(lastPipeline(partsOf(alone))[0]?.text ?? alone));
