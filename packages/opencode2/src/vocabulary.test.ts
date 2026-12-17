@@ -134,8 +134,8 @@ describe("a tool call", () => {
     });
   });
 
-  test("a script's call that starts a session is a session call, its agent and prompt left behind", () => {
-    const input = { agent: "build", prompt: "git push" };
+  test("a script's call that starts a session is a session call of the caller's, its agent and prompt left behind", () => {
+    const input = { agent: "general", prompt: "git push" };
     expect(toToolCall(site("opencode_session_create", input), session, "/repo", validate)).toEqual({
       id: "msg_1/call_1",
       session,
