@@ -26,6 +26,7 @@
     {
       "includes": [
         "packages/opencode2/src/index.ts",
+        "packages/opencode2/src/tui.ts",
         "packages/opencode2/host-check/plugin/index.ts",
         "packages/assets/src/markdown.d.ts"
       ],

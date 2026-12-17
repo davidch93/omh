@@ -267,6 +267,27 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "ask: the TUI shows the question in a session already open (#6)",
+    run: async (env) => {
+      const { session, since } = await prompt(env, "check:tui", [{ text: PROBE.tuiReply }]);
+      await stopOf(env, session, since);
+      await using tui = env.openTui(session);
+      // Opening a session reads its forms, so a question asked before then would show by itself.
+      await until(async () => tui.drew(PROBE.tuiReply), "the TUI did not open the session");
+      env.model.script({ text: "stop" });
+      const asked = Date.now();
+      await env.client.session.prompt({ sessionID: session, text: "check:ask" });
+      const formID = await openForm(env, session, asked);
+      await until(
+        async () => tui.drew(PROBE.question),
+        "the question is open, and the TUI does not show it: the user would wait for nothing"
+      );
+      const answer = { answer: "yes" };
+      await env.client.session.form.reply({ sessionID: session, formID, answer });
+      await inactive(env, session);
+    },
+  },
+  {
     name: "onToolBefore, ask: a shell call waits for the user's answer, and runs on a yes (#19)",
     run: async (env) => {
       const file = join(env.project, "probe-asked.txt");

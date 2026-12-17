@@ -7,6 +7,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6. On 2.6, v0.1.0 does not load. To upgrade, change the version in the `plugins` entry of your OpenCode config.
 
 - **OpenCode 2.6**: OMH loads on it, and does there what it does on 2.5.
+- **OMH's questions show in the terminal.** In v0.1.0, "Still red" and "Push anyway?" never appeared in an open session, while OMH waited for your answer. OpenCode drops such a question when a plugin asks it, on 2.5 and 2.6 alike ([opencode#68534](https://github.com/anomalyco/opencode/issues/68534)), so OMH now has the terminal read it again.
 - **The Conductor can't start or prompt another session.** OpenCode 2.6 lets an agent's script do both without asking you, and OMH checks nothing in a session on another agent, not even a push.
 - **A Scout runs no script**, on 2.5 either. In a project that allows every tool it could, and on 2.6 such a script can start a session that pushes.
 - **On OpenCode 2.6, a check that takes over 10 minutes runs twice**, however high `checkTimeoutMs` is. OpenCode then moves the Conductor's own run to the background, so OMH runs the check itself at the stop, and the two can overlap.

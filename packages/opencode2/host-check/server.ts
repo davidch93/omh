@@ -30,6 +30,8 @@ export interface Env {
    * running after `timeoutMs`.
    */
   runCli(message: string, timeoutMs: number, agent?: string): Promise<CliRun>;
+  /** Opens the session in OpenCode's TUI, in a terminal of its own, until it is disposed of. */
+  openTui(session: string): Tui;
   /** Resolves to the first row since `since` that `match` accepts, or throws after `timeoutMs`. */
   waitFor(match: (row: Row) => boolean, since: number, timeoutMs?: number): Promise<Row>;
   stop(): Promise<void>;
@@ -40,6 +42,11 @@ export interface CliRun {
   /** Whether it was still running after the timeout. */
   killed: boolean;
   stderr: string;
+}
+
+export interface Tui extends AsyncDisposable {
+  /** Whether the TUI has drawn `text`, on one line and in one style, since it opened. */
+  drew(text: string): boolean;
 }
 
 const PASSWORD = "host-check";
@@ -133,9 +140,33 @@ export async function startEnv(opencode: string): Promise<Env> {
       clearTimeout(timer);
       return { exitCode, killed, stderr };
     };
+    const openTui = (id: string): Tui => {
+      const decoder = new TextDecoder();
+      let drawn = "";
+      const terminal = new Bun.Terminal({
+        cols: 120,
+        rows: 40,
+        data: (_, chunk) => {
+          drawn += decoder.decode(chunk, { stream: true });
+        },
+      });
+      const tui = Bun.spawn([opencode, "--server", url, "--session", id], {
+        cwd: project,
+        env: { ...isolated, PWD: project, OPENCODE_PASSWORD: PASSWORD, TERM: "xterm-256color" },
+        terminal,
+      });
+      return {
+        drew: (text) => drawn.includes(text),
+        [Symbol.asyncDispose]: async () => {
+          tui.kill();
+          await tui.exited;
+          terminal.close();
+        },
+      };
+    };
     const shell = process.env.SHELL;
     const files = { version, root, project, debugLog, shell };
-    return { ...files, model, client, rows, session, runCli, waitFor, stop };
+    return { ...files, model, client, rows, session, runCli, openTui, waitFor, stop };
   } catch (error) {
     await stop();
     const why = error instanceof Error ? error.message : String(error);

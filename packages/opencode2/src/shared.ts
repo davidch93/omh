@@ -1,5 +1,8 @@
 import type { Release } from "@omh/core";
 
+/** On every notice and question OMH puts in a session, so they can be told from another plugin's. */
+export const METADATA = { source: "omh" } as const;
+
 /** `fn` runs on the first call only; every later call resolves once that run has. */
 export function once(fn: () => Promise<void>): Release {
   let ran: Promise<void> | undefined;

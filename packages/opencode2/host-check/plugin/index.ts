@@ -167,7 +167,7 @@ async function probeAsk(host: Host, session: SessionRef, signal: AbortSignal, wr
     { id: "yes", label: "Yes" },
     { id: "no", label: "No" },
   ];
-  const answer = host.ask(session, { text: "OMH host check: continue?", options }, { signal });
+  const answer = host.ask(session, { text: PROBE.question, options }, { signal });
   // `ask` resolves on the answer, and the form opens some time before: poll the host, as a
   // feature would.
   let open = false;

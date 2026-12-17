@@ -3,6 +3,7 @@ import type { Answer, Question, SessionRef } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import type { Listen } from "./events";
+import { METADATA } from "./shared";
 
 type Forms = Pick<Plugin.Context["session"]["form"], "create" | "get" | "cancel">;
 
@@ -46,7 +47,7 @@ export function createAsk(forms: Forms, listen: Listen): Ask {
       const form = await forms.create({
         sessionID: session.id,
         title: question.text,
-        metadata: { source: "omh" },
+        metadata: METADATA,
         fields: [
           {
             key: FIELD,
