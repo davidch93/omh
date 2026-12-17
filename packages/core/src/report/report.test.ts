@@ -83,20 +83,24 @@ test("the hand run's quests leave out the waits, and cost OMH's second run of th
     | How the quests ended                                 | shipped: 3    |                   | 3 quests              |
     | Wall clock of a quest that changed something, median | 3.9 min       | ≤ 20 min ✓        | 3 quests              |
     | The same, with at most 5 edit calls                  | 5 min         | ≤ 10 min ✓        | 2 quests              |
-    | OMH's overhead, share of the wall clock, median      | 13.5%         |                   | 3 quests              |
-    | The same, quests over a minute                       | 13.5%         | ≤ 10% ✗           | 3 quests              |
-    | Tool calls, median                                   | 22            | ≤ 120 ✓           | 3 quests              |
+    | Its tool calls, median                               | 22            | ≤ 120 ✓           | 3 quests              |
     | Time to the first edit, median                       | 46 s          | ≤ 3 min ✓         | 2 quests              |
+    | Wall clock of a quest that changed nothing, median   | n/a (no rows) |                   | 0                     |
+    | Stretches over 5 min with no row to explain them     | 0             |                   | 3 quests              |
+    | Quests that sent a helper, such as a Scout           | 0             |                   | 3 quests              |
+    | OMH's overhead where it had work to check, median    | 13.5%         |                   | 3 quests              |
+    | The same, quests over a minute                       | 13.5%         | ≤ 10% ✗           | 3 quests              |
     | Faults                                               | 0             | 0 ✓               | 3 quests              |
     | Stops where OMH found the check red                  | 0             |                   | 3 stops               |
-    | Check runs by the Conductor, mean time               | 46 s a quest  |                   | 6 runs                |
-    | Check runs by OMH, mean time                         | 19 s a quest  |                   | 2 runs                |
+    | Check runs by the Conductor, mean time               | 23 s a run    |                   | 6 runs                |
+    | Check runs by OMH, mean time                         | 29 s a run    |                   | 2 runs                |
     | Check runs by OMH on a tree that had passed          | 0             | 0 ✓               | 2 runs                |
     | Commits sent out with no passing check               | 0             | 0 without a yes ✓ | 3 commits             |
     | What the ship guard refused or asked, by rule        | none          |                   | 5 push or PR commands |
     | Size of a model request, p90                         | 99.3 K tokens | < 100 K ✓         | 52 requests           |
+    | Requests of 100 K tokens or more                     | 5             |                   | 52 requests           |
 
-    The trace doesn't show a wait on the Conductor's question tool, or after the user interrupts the Conductor: both count as work. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
+    The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
   `);
 });
 
@@ -164,27 +168,31 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     | How the quests ended                                 | shipped: 5; abandoned: 1; ready: 1; unfinished: 1 |                   | 8 quests              |
     | Wall clock of a quest that changed something, median | 2.8 min                                           | ≤ 20 min ✓        | 7 quests              |
     | The same, with at most 5 edit calls                  | 2.8 min                                           | ≤ 10 min ✓        | 5 quests              |
-    | OMH's overhead, share of the wall clock, median      | 0%                                                |                   | 7 quests              |
-    | The same, quests over a minute                       | 0%                                                | ≤ 10% ✓           | 6 quests              |
-    | Tool calls, median                                   | 10                                                | ≤ 120 ✓           | 7 quests              |
+    | Its tool calls, median                               | 10                                                | ≤ 120 ✓           | 7 quests              |
     | Time to the first edit, median                       | 46 s                                              | ≤ 3 min ✓         | 2 quests              |
+    | Wall clock of a quest that changed nothing, median   | n/a (no rows)                                     |                   | 0                     |
+    | Stretches over 5 min with no row to explain them     | 0                                                 |                   | 7 quests              |
+    | Quests that sent a helper, such as a Scout           | 0                                                 |                   | 8 quests              |
+    | OMH's overhead where it had work to check, median    | 0%                                                |                   | 7 quests              |
+    | The same, quests over a minute                       | 0%                                                | ≤ 10% ✓           | 6 quests              |
     | Faults                                               | 0                                                 | 0 ✓               | 8 quests              |
     | Stops where OMH found the check red                  | 2                                                 |                   | 7 stops               |
-    | Check runs by the Conductor, mean time               | 21 s a quest                                      |                   | 9 runs                |
-    | Check runs by OMH, mean time                         | 11 s a quest                                      |                   | 5 runs                |
+    | Check runs by the Conductor, mean time               | 19 s a run                                        |                   | 9 runs                |
+    | Check runs by OMH, mean time                         | 18 s a run                                        |                   | 5 runs                |
     | Check runs by OMH on a tree that had passed          | 0                                                 | 0 ✓               | 5 runs                |
     | Commits sent out with no passing check               | 1, 1 on the user's yes                            | 0 without a yes ✓ | 5 commits             |
     | What the ship guard refused or asked, by rule        | red: 0 refused, 1 asked                           |                   | 8 push or PR commands |
     | Size of a model request, p90                         | 100.5 K tokens                                    | < 100 K ✗         | 55 requests           |
+    | Requests of 100 K tokens or more                     | 6, 1 in a quest that began there                  |                   | 55 requests           |
 
-    The trace doesn't show a wait on the Conductor's question tool, or after the user interrupts the Conductor: both count as work. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
+    The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
   `);
 });
 
 test("with no rows, no metric has a value", () => {
   const text = formatReport(report([]));
 
-  expect(text.match(/n\/a \(no rows\)/g)).toHaveLength(15);
+  expect(text.match(/n\/a \(no rows\)/g)).toHaveLength(19);
   expect(text).not.toMatch(/[✓✗]/);
   expect(text).not.toContain("NaN");
 });
@@ -275,13 +283,92 @@ test.each([
   expect(secondsOf(report(rows))).toEqual([[50, seconds]]);
 });
 
-test("a quest that changed nothing is in no median of the ones that did", () => {
-  const q = questOf("s");
-  const stop = q.move(10, { from: "build", on: "idle", to: "done", tree: "t0" });
-  const found = report([q.start(), stop, q.done(10, "no-change")]);
+/** A quest that ended at `seconds` on the tree it started on. */
+function reading(session: string, seconds: number, rows: TraceRow[] = []): TraceRow[] {
+  const q = questOf(session);
+  const stop = q.move(seconds, { from: "build", on: "idle", to: "done", tree: "t0" }, 0);
+  return [q.start(), ...rows, stop, q.done(seconds, "no-change", 0)];
+}
 
-  expect(formatReport(found)).toMatch(/changed something, median +\| n\/a \(no rows\)/);
+/** `rows` as the session's second quest, `seconds` later. */
+const asSecond = (rows: TraceRow[], seconds: number): TraceRow[] =>
+  rows.map((row) => ({ ...row, quest: 2, ts: row.ts + seconds * 1_000 }));
+
+test("a session that only read meets no target of the work OMH checks", () => {
+  const q = questOf("s");
+  const first = reading("s", 120, [
+    q.request(5, { input: 209 }),
+    q.request(90, { input: 150_000 }),
+  ]);
+  const second = reading("s", 900, [q.request(10, { input: 160_000 }), q.request(800)]);
+
+  expect(formatReport(report([...first, ...asSecond(second, 200)]))).toMatchInlineSnapshot(`
+    "| Metric                                               | Value                            | Target          | n          |
+    | ---------------------------------------------------- | -------------------------------- | --------------- | ---------- |
+    | How the quests ended                                 | no-change: 2                     |                 | 2 quests   |
+    | Wall clock of a quest that changed something, median | n/a (no rows)                    | ≤ 20 min        | 0          |
+    | The same, with at most 5 edit calls                  | n/a (no rows)                    | ≤ 10 min        | 0          |
+    | Its tool calls, median                               | n/a (no rows)                    | ≤ 120           | 0          |
+    | Time to the first edit, median                       | n/a (no rows)                    | ≤ 3 min         | 0          |
+    | Wall clock of a quest that changed nothing, median   | 8.5 min                          |                 | 2 quests   |
+    | Stretches over 5 min with no row to explain them     | 1, 13.2 min in all               |                 | 2 quests   |
+    | Quests that sent a helper, such as a Scout           | 0                                |                 | 2 quests   |
+    | OMH's overhead where it had work to check, median    | n/a (no rows)                    |                 | 0          |
+    | The same, quests over a minute                       | n/a (no rows)                    | ≤ 10%           | 0          |
+    | Faults                                               | 0                                | 0 ✓             | 2 quests   |
+    | Stops where OMH found the check red                  | n/a (no rows)                    |                 | 0          |
+    | Check runs by the Conductor, mean time               | n/a (no rows)                    |                 | 0          |
+    | Check runs by OMH, mean time                         | n/a (no rows)                    |                 | 0          |
+    | Check runs by OMH on a tree that had passed          | n/a (no rows)                    | 0               | 0          |
+    | Commits sent out with no passing check               | n/a (no rows)                    | 0 without a yes | 0          |
+    | What the ship guard refused or asked, by rule        | n/a (no rows)                    |                 | 0          |
+    | Size of a model request, p90                         | 160.1 K tokens                   | < 100 K ✗       | 4 requests |
+    | Requests of 100 K tokens or more                     | 2, 1 in a quest that began there |                 | 4 requests |
+
+    The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
+  `);
 });
+
+test("quests that only read don't dilute what OMH cost the others", () => {
+  const q = questOf("work");
+  const work = [q.start(), q.check(40, "agent", { counted: false }), q.stop(50, "t1")];
+  const checked = [
+    ...work,
+    q.check(80, "omh", { took: 30 }),
+    q.green(80, "t1"),
+    q.done(80, "ready"),
+  ];
+  const text = formatReport(report([...checked, ...reading("a", 100), ...reading("b", 100)]));
+
+  expect(text).toMatch(/OMH's overhead where .* 37\.5% .*\| 1 quest /);
+  expect(text).toMatch(/Its tool calls, median .*\| 1 quest /);
+  expect(text).toMatch(/changed nothing, median +\| 1\.7 min .*\| 2 quests /);
+});
+
+test("a quest that only pushed counts in the overhead: OMH had its commit to check", () => {
+  const q = questOf("s");
+  const refused = q.ship(20, "refused", { tree: "t0", rule: "no-receipt" });
+  const found = report(reading("s", 100, [refused, q.ship(60, "ok", { tree: "t0" })]));
+
+  expect(formatReport(found)).toMatch(/OMH's overhead where .* 40% .*\| 1 quest /);
+});
+
+const minutes = (count: number) => count * 60;
+
+test.each([
+  ["of five minutes", (q) => [q.request(minutes(5)), q.request(minutes(10))], []],
+  ["past five minutes", (q) => [q.request(minutes(1)), q.request(minutes(7))], [6]],
+  ["that ends in a long run of the check", (q) => [q.check(540, "agent", { took: 500 })], []],
+  ["that ends in the user's answer to the guard", (q) => [q.ship(540, "confirmed")], []],
+  ["after the work ended", (q) => [q.request(minutes(5)), q.request(minutes(20))], []],
+] as const satisfies [string, (q: ReturnType<typeof questOf>) => TraceRow[], number[]][])(
+  "a stretch with no row %s",
+  (_, rows, silent) => {
+    const [quest] = report(reading("s", minutes(10), rows(questOf("s")))).quests;
+
+    expect(quest?.silentMs).toEqual(silent.map((count) => minutes(count) * 1_000));
+  }
+);
 
 test("a request after a quiet pass is another agent's, not a reply to it", () => {
   const q = questOf("s");
@@ -296,7 +383,8 @@ test("a Scout's request is no reply, and its size is left out", () => {
   const found = report([...ready, q.request(111, { helper: "scout" }), q.request(115)]);
 
   expect(secondsOf(found)).toEqual([[110, 5]]);
-  expect(found.requests).toEqual([100]);
+  expect(found.requests).toEqual([{ tokens: 100, began: 100 }]);
+  expect(formatReport(found)).toMatch(/sent a helper, such as a Scout +\| 1 +\|/);
 });
 
 test("the user's prompt right after a green leaves no reply to count", () => {
