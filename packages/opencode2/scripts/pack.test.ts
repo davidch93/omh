@@ -18,16 +18,18 @@ test("the package installs with nothing to build or fetch", async () => {
     name: "opencode-omh",
     version: VERSION,
     license: "MIT",
-    exports: { ".": "./index.js" },
+    exports: { ".": "./index.js", "./tui": "./tui.js" },
     engines: { opencode: SUPPORTED_HOSTS },
   });
   // With workspaces or a build script, OpenCode 2.5.1 runs itself as npm, and the install fails.
   for (const key of ["scripts", "workspaces", "dependencies", "private"]) {
     expect(manifest).not.toHaveProperty(key);
   }
-  const bundle = await Bun.file(join(out.path, "index.js")).text();
-  const imports = new Bun.Transpiler({ loader: "js" }).scanImports(bundle);
-  expect(imports.map(({ path }) => path).filter((path) => !isBuiltin(path))).toEqual([]);
+  for (const entry of Object.values<string>(manifest.exports)) {
+    const bundle = await Bun.file(join(out.path, entry)).text();
+    const imports = new Bun.Transpiler({ loader: "js" }).scanImports(bundle);
+    expect(imports.map(({ path }) => path).filter((path) => !isBuiltin(path))).toEqual([]);
+  }
 });
 
 test("the bundle is the plugin: it starts OMH and stops it", async () => {
@@ -53,7 +55,13 @@ test("the commit holds the package alone, on top of HEAD, and moves nothing", as
   const commit = await commitPackage(repo.path);
 
   const files = await repo.git("ls-tree", "-r", "--name-only", commit);
-  expect(files.trim().split("\n")).toEqual(["LICENSE", "LICENSE.zod", "index.js", "package.json"]);
+  expect(files.trim().split("\n")).toEqual([
+    "LICENSE",
+    "LICENSE.zod",
+    "index.js",
+    "package.json",
+    "tui.js",
+  ]);
   expect(await repo.git("rev-parse", `${commit}^`)).toBe(head);
   expect(await repo.git("rev-parse", "HEAD")).toBe(head);
   expect(await repo.git("status", "--porcelain")).toBe("");

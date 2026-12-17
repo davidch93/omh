@@ -5,7 +5,7 @@
 import type { HostPort, Notice, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { HostEvent, Listen } from "./events";
-import { shared } from "./shared";
+import { METADATA, shared } from "./shared";
 
 const RUN_ENDS: ReadonlySet<HostEvent["type"]> = new Set([
   "session.execution.succeeded",
@@ -33,8 +33,8 @@ export function createNotices(
   const waiting = new Map<string, { notice: Notice }>();
 
   const post = async (sessionID: string, { label, text }: Notice, options = {}) => {
-    const metadata = { source: "omh" };
-    await host.session.synthetic({ sessionID, text, description: label, metadata, ...options });
+    const marked = { description: label, metadata: METADATA };
+    await host.session.synthetic({ sessionID, text, ...marked, ...options });
   };
 
   const atRunEnd = async ({ type, data: { sessionID } }: HostEvent) => {

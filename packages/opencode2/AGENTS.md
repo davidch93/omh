@@ -7,6 +7,7 @@ Adds to the root `AGENTS.md`. This is the only package that imports an OpenCode 
 Under `src/`:
 
 - `index.ts`: the plugin entry, a default `{ id, setup }`. It refuses an unsupported release, reads `OMH_DEBUG` and `SHELL`, creates the host and calls core's `start()`.
+- `tui.ts`: the part OpenCode's terminal UI loads, the package's `./tui`. It shows OMH's question, which the TUI drops on its own (anomalyco/opencode#68534).
 - `host.ts`: wires `HostPort` from the modules below, and nothing else.
 - `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `context`, `usage`), each built on `handlers.ts`. `inflight.ts` aborts a running hook's signal when the user interrupts.
 - `vocabulary.ts`: the one map from OpenCode's tool names, argument keys and token counts to OMH's words.
@@ -22,9 +23,9 @@ Under `src/`:
 - `version.ts`: the OpenCode releases the adapter loads on.
 - `testing.ts`: for tests, `createStub()`, a stub of the plugin context, and `stubHost()`, the adapter's `HostPort` over it, with payload builders.
 
-`host-check/` boots a private OpenCode on a stub model (`model.ts`) and loads `plugin/` instead of the plugin entry: the adapter's real host, started by core's `start()` with a probe module in place of OMH's features. `checks.ts` holds one check per host behaviour.
+`host-check/` boots a private OpenCode on a stub model (`model.ts`) and loads `plugin/` instead of the plugin entry: the adapter's real host, started by core's `start()` with a probe module in place of OMH's features. The TUI loads `tui.ts` as it is. `checks.ts` holds one check per host behaviour.
 
-`scripts/pack.ts` builds the package users install, `opencode-omh`: one bundle with core and assets inside. Its manifest has no `workspaces`, `scripts` or dependencies: OpenCode can't install a git package that has workspaces, or a script to build or install it.
+`scripts/pack.ts` builds the package users install, `opencode-omh`: one bundle with core and assets inside, and a small one for the TUI. Its manifest has no `workspaces`, `scripts` or dependencies: OpenCode can't install a git package that has workspaces, or a script to build or install it.
 
 ## Rules
 

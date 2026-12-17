@@ -13,6 +13,8 @@ export const PROBE = {
   elsewhere: "probe-in-another-session",
   raiseMarker: "probe-raise-timeout",
   askMarker: "probe-ask-first",
+  question: "OMH host check: continue?",
+  tuiReply: "probe-tui-reply",
   pipefailMarker: "probe-pipefail",
   notice: "probe-notice-text",
   afterNotice: "probe-saw-notice",

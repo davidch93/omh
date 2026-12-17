@@ -20,14 +20,18 @@ const PUBLISHED = {
   repository: "github:davidch93/omh",
   license: "MIT",
   type: "module",
-  exports: { ".": "./index.js" },
+  exports: { ".": "./index.js", "./tui": "./tui.js" },
   engines: manifest.engines,
 };
 
-/** Writes the package into `out`: the bundle, its manifest, and the licences of OMH and its zod. */
+/**
+ * Writes the package into `out`: a bundle for the server and one for the TUI, the manifest, and the
+ * licences of OMH and its zod.
+ */
 export async function buildPackage(out: string): Promise<void> {
+  const src = join(import.meta.dir, "..", "src");
   await Bun.build({
-    entrypoints: [join(import.meta.dir, "..", "src", "index.ts")],
+    entrypoints: [join(src, "index.ts"), join(src, "tui.ts")],
     outdir: out,
     target: "bun",
     // The host refuses a plugin-local copy, so an import of more than types must not be bundled.

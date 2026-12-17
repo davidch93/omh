@@ -6,7 +6,7 @@ CI runs it too (`.github/workflows/host-check.yml`), on the oldest release OMH s
 
 `bun run check` cannot do this job. Its tests use the fake host and a stub of the plugin context, so they prove the adapter against what the spikes measured, not against the host as it is now. Several hooks OMH needs are experimental, and a change there still compiles. A payload that stops parsing is dropped, and a guard stops holding without a word.
 
-You need Bun, this repo with `bun install` run, and the OpenCode binary to check. The check needs no model, no network and no login: a stub model answers on a local port, and OpenCode runs under a temp directory with its own home and config, so your own sessions and settings are untouched.
+You need Bun, this repo with `bun install` run, and the OpenCode binary to check. The check needs no model, no network and no login: a stub model answers on a local port, and OpenCode, its terminal UI included, runs under a temp directory with its own home and config, so your own sessions and settings are untouched.
 
 ## 1. Run it
 
