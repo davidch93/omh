@@ -102,7 +102,7 @@ describe("shipCheck", () => {
     expect(judge([], { check: undefined })).toMatchInlineSnapshot(`
       {
         "kind": "ask",
-        "question": "No project check found (set \`check\`, or add a Checks section to AGENTS.md). Push unverified?",
+        "question": "No project check found (set \`check\`, or put one command in a shell block under a Checks heading in AGENTS.md). Push unverified?",
         "rule": "no-check",
       }
     `);

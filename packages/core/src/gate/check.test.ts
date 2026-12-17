@@ -121,6 +121,33 @@ test.each([
     "## Testing\n\nAdd no ``# type: ignore`` to a test. Run ``pytest -q``.\n",
     "pytest -q",
   ],
+  [
+    "inline code with a path as its command",
+    "## Testing\n\nRun `./gradlew -p core test`.\n",
+    "./gradlew -p core test",
+  ],
+  [
+    "a Check section, before a Testing section that comes first",
+    `## Testing\n\n${fence}sh\nnpm install\n${fence}\n\n## Check\n\n${fence}sh\nnpm test\n${fence}\n`,
+    "npm test",
+  ],
+  [
+    "inline code after two variables",
+    "## Testing\n\nRun `A=1 B=2 npm test`.\n",
+    "A=1 B=2 npm test",
+  ],
+  ["inline code after a variable", "## Testing\n\nRun `CI=1 npm test`.\n", "CI=1 npm test"],
+  [
+    "a Checks section, before a Testing section that comes first",
+    `## Testing\n\n${fence}sh\nnpm install\nnpm test\n${fence}\n\n## Checks\n\n${fence}sh\nnpm test\n${fence}\n`,
+    "npm test",
+  ],
+  [
+    "the section after an empty Checks section",
+    `## Testing\n\n${fence}sh\nnpm install\nnpm test\n${fence}\n\n## Checks\n\n`,
+    "npm install",
+  ],
+  ["a lone command in a shell block", `## Testing\n\n${fence}sh\nmake\n${fence}\n`, "make"],
   ["a tilde fence", "## Checks\n\n~~~\nmake check\n~~~\n", "make check"],
   ["a fence left open", `## Checks\n\n${fence}\nmake check\n`, "make check"],
   [
@@ -139,6 +166,15 @@ test.each([
   ],
   ["inside a fence, where a heading is no heading", `${fence}\n## Checks\n\`make\`\n${fence}\n`],
   ["that is only a comment", "## Testing\n\nTests live in `#[cfg(test)] mod tests`.\n"],
+  [
+    "that is prose naming a path, with a command after it",
+    "## Testing\n\nUnit tests live in `tests/`. Run `make test` for all of them.\n",
+  ],
+  ["that is PHP", "## Testing\n\nUse `$this->faker->word()` in a test.\n"],
+  ["that is a glob", "## Testing\n\nFiles match `*.test.ts`.\n"],
+  ["that is only a variable", "## Testing\n\nSet `TZ=Europe/Paris`.\n"],
+  ["that is two words, the first no plain name", "## Testing\n\nUse `$this->assertSame(1, 2)`.\n"],
+  ["that is one word", "## Testing\n\nRun `pytest`.\n"],
   ["under a heading with another name", "## Checks and tests\n\n`make check`\n"],
   [
     "in a block in another language",

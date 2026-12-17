@@ -91,7 +91,7 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
   if (check === undefined) {
     return ask(
       "no-check",
-      "No project check found (set `check`, or add a Checks section to AGENTS.md). Push unverified?"
+      "No project check found (set `check`, or put one command in a shell block under a Checks heading in AGENTS.md). Push unverified?"
     );
   }
   // The prompt that should have started one found no tree to start from.

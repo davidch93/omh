@@ -147,8 +147,8 @@ export const blockingLines = (review: Review): string[] =>
     .map(({ path, line, why }) => `${path}:${line} ${oneLine(why)}`);
 
 const NO_CHECK =
-  "Tell the user no check ran. To add one, they set OMH's `check` option, or name the command in " +
-  "a Checks section of AGENTS.md";
+  "Tell the user no check ran. To add one, they set OMH's `check` option, or put one command in a shell " +
+  "block under a Checks heading in AGENTS.md";
 
 /** The check's result, then the Critic's when it ran. */
 function verdicts(state: QuestState, join: Join): [check: string, ...critic: string[]] {
