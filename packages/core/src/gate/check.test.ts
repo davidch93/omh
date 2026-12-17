@@ -31,16 +31,15 @@ test("the check option wins over AGENTS.md", async () => {
 test("with no AGENTS.md, or no heading for it, no check resolves and the work is unverified", async () => {
   await using dir = await tempDir();
   expect(await resolveCheck(dir.path, noCheck)).toBeUndefined();
-  expect(await checkOf("# Project\n\nRun `make` to build.\n")).toBeUndefined();
-  expect(await checkOf("## Checks\n\nNothing to run yet.\n\n## Build\n\n`make`\n")).toBeUndefined();
+  expect(await checkOf("# Project\n\nRun `make build` first.\n")).toBeUndefined();
 });
 
 test("CLAUDE.md gives the check when AGENTS.md is missing or names none, as OpenCode reads both", async () => {
   const claude = `## Checks\n\n${fence}sh\nmake check\n${fence}\n`;
   expect(await checkIn({ "CLAUDE.md": claude })).toBe("make check");
-  expect(await checkIn({ "AGENTS.md": "# Project\n\nRun `make`.\n", "CLAUDE.md": claude })).toBe(
-    "make check"
-  );
+  expect(
+    await checkIn({ "AGENTS.md": "# Project\n\nRun `make build`.\n", "CLAUDE.md": claude })
+  ).toBe("make check");
   expect(
     await checkIn({ "AGENTS.md": "## Checks\n\n`bun run check`\n", "CLAUDE.md": claude })
   ).toBe("bun run check");
@@ -57,7 +56,7 @@ test.each([
   ["a heading in any case, closed by hashes", "### CHECK ###\n\n`just check`\n", "just check"],
   [
     "the fenced block, before inline code earlier in the section",
-    `## Checks\n\nCI runs \`tsc\` too.\n\n${fence}sh\nbun run check\n${fence}\n`,
+    `## Checks\n\nCI runs \`tsc --noEmit\` too.\n\n${fence}sh\nbun run check\n${fence}\n`,
     "bun run check",
   ],
   [
@@ -126,20 +125,20 @@ test.each([
     "## Testing\n\nRun `./gradlew -p core test`.\n",
     "./gradlew -p core test",
   ],
-  [
-    "a Check section, before a Testing section that comes first",
-    `## Testing\n\n${fence}sh\nnpm install\n${fence}\n\n## Check\n\n${fence}sh\nnpm test\n${fence}\n`,
-    "npm test",
-  ],
+  ["inline code after a variable", "## Testing\n\nRun `CI=1 npm test`.\n", "CI=1 npm test"],
   [
     "inline code after two variables",
     "## Testing\n\nRun `A=1 B=2 npm test`.\n",
     "A=1 B=2 npm test",
   ],
-  ["inline code after a variable", "## Testing\n\nRun `CI=1 npm test`.\n", "CI=1 npm test"],
   [
     "a Checks section, before a Testing section that comes first",
     `## Testing\n\n${fence}sh\nnpm install\nnpm test\n${fence}\n\n## Checks\n\n${fence}sh\nnpm test\n${fence}\n`,
+    "npm test",
+  ],
+  [
+    "a Check section, before a Testing section that comes first",
+    `## Testing\n\n${fence}sh\nnpm install\n${fence}\n\n## Check\n\n${fence}sh\nnpm test\n${fence}\n`,
     "npm test",
   ],
   [
@@ -152,7 +151,7 @@ test.each([
   ["a fence left open", `## Checks\n\n${fence}\nmake check\n`, "make check"],
   [
     "the next section named for it, when the first has no command",
-    "## Testing\n\nSee below.\n\n## Checks\n\n`make check`\n",
+    "## Testing\n\nUnit tests live in `tests/`.\n\n## Validation\n\n`make check`\n",
     "make check",
   ],
 ])("AGENTS.md gives the check in %s", async (_, agents, check) => {
@@ -162,9 +161,12 @@ test.each([
 test.each([
   [
     "after the section ends at a heading of its level",
-    "## Checks\n\nThere are none.\n\n## Build\n\n`make`\n",
+    "## Checks\n\nThere are none.\n\n## Build\n\n`make build`\n",
   ],
-  ["inside a fence, where a heading is no heading", `${fence}\n## Checks\n\`make\`\n${fence}\n`],
+  [
+    "inside a fence, where a heading is no heading",
+    `${fence}\n## Checks\n\`make check\`\n${fence}\n`,
+  ],
   ["that is only a comment", "## Testing\n\nTests live in `#[cfg(test)] mod tests`.\n"],
   [
     "that is prose naming a path, with a command after it",
