@@ -7,6 +7,8 @@ import { createStub } from "../src/testing";
 import { SUPPORTED_HOSTS } from "../src/version";
 import { buildPackage, commitPackage, VERSION } from "./pack";
 
+const ROOT = join(import.meta.dir, "..", "..", "..");
+
 test("the package installs with nothing to build or fetch", async () => {
   await using out = await tempDir();
   await buildPackage(out.path);
@@ -65,4 +67,15 @@ test("uncommitted changes are refused, since the commit's parent would not show 
   await Bun.write(join(repo.path, "source.ts"), "export {};\n");
 
   expect(commitPackage(repo.path)).rejects.toThrow("uncommitted changes");
+});
+
+test("the docs install this version, and the changelog says what is in it", async () => {
+  const read = (path: string) => Bun.file(join(ROOT, path)).text();
+  const pages = await Promise.all(["README.md", "docs/reference/configuration.md"].map(read));
+
+  for (const page of pages) {
+    const specs = page.match(/github:davidch93\/omh#[^\s"`]+/g) ?? [];
+    expect(new Set(specs)).toEqual(new Set([`github:davidch93/omh#v${VERSION}`]));
+  }
+  expect((await read("CHANGELOG.md")).split("\n")).toContain(`## ${VERSION}`);
 });
