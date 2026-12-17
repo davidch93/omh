@@ -2,7 +2,7 @@
 
 This guide publishes a version. Users install OMH from a git tag, with no registry. OpenCode builds nothing when it installs one, and can't install a package that has `workspaces`, as this repo's root does. So the tag names a commit that holds only the built package, and that commit's parent is the source on `main` it was built from.
 
-You need Bun, the GitHub CLI and the OpenCode releases that `packages/opencode2/src/version.ts` supports.
+You need the Bun version that `package.json` pins, the GitHub CLI and the OpenCode releases that `packages/opencode2/src/version.ts` supports.
 
 ## 1. Prepare the version, in a PR
 
@@ -20,7 +20,9 @@ Once the PR is merged, on an up-to-date `main`:
 bun run pack
 ```
 
-It commits the built package and prints the commit. No branch moves.
+It installs the packages that `bun.lock` pins, commits the built package and prints the commit. No branch moves.
+
+The commit takes its author and date from its source, so the same source gives the same commit on any machine. That is how to check a release later: check out the tag's parent and run `bun run pack`, which prints the commit that the tag names.
 
 ## 3. Tag it
 
