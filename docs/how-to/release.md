@@ -2,13 +2,13 @@
 
 This guide publishes a version. Users install OMH from a git tag, with no registry. OpenCode builds nothing when it installs one, and can't install a package that has `workspaces`, as this repo's root does. So the tag names a commit that holds only the built package, and that commit's parent is the source on `main` it was built from.
 
-You need the Bun version that `package.json` pins, the GitHub CLI and the OpenCode releases that `packages/opencode2/src/version.ts` supports.
+You need the Bun version that `package.json` pins, the GitHub CLI, `jq` and the OpenCode releases that `packages/opencode2/src/version.ts` supports.
 
 ## 1. Prepare the version, in a PR
 
-1. Set `version` in `packages/opencode2/package.json`.
+1. Set `version` in `packages/opencode2/package.json`, then run `bun install`, which copies it into `bun.lock`.
 2. Put the same version in the README's install command and in the example in `docs/reference/configuration.md`.
-3. Add its section at the top of `CHANGELOG.md`. A test compares the three with the package.
+3. Add its section at the top of `CHANGELOG.md`. A test compares all of these with the package.
 4. Run `bun run check` and `bun run host-check`, which also installs the built package from a git tag.
 5. Run [the smoke test](smoke-test.md), and paste the results into the PR.
 
@@ -31,7 +31,7 @@ Run the two commands that `bun run pack` printed. They create the tag and push i
 Then install it as a user does, in an empty OpenCode home:
 
 ```sh
-export VERSION=0.1.0
+export VERSION="$(jq -r .version packages/opencode2/package.json)"
 (
   export HOME="$(mktemp -d)"
   git init -q "$HOME/project" && cd "$HOME/project"

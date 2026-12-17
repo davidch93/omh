@@ -39,9 +39,10 @@ export async function buildPackage(out: string): Promise<void> {
 
 /**
  * Commits the package in the repo at `root`, on top of `HEAD`, and gives the commit's id. The commit
- * takes `HEAD`'s author and date, so the same source gives the same id on any machine, and a release
- * can be checked by packing it again. It moves no branch and touches neither the index nor the work
- * tree. Throws on uncommitted changes, which the commit's parent would not show.
+ * takes `HEAD`'s author and date, so `bun run pack` gives the same id for the same source on any
+ * machine, and a release can be checked by packing it again. Run from another directory, the bundle
+ * names its files by other paths, which gives another id. It moves no branch and touches neither the
+ * index nor the work tree. Throws on uncommitted changes, which the commit's parent would not show.
  */
 export async function commitPackage(root: string): Promise<string> {
   if ((await git(["status", "--porcelain"], { cwd: root })) !== "") {
