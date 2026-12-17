@@ -64,7 +64,7 @@ test.each([
 test.each([
   ["make check # it's fine && rm x", "make check"],
   ["a && b;# both", "a && b;"],
-  [`grep "# a" '# b' # c`, `grep "# a" '# b'`],
+  [`grep "a # b" 'c # d' # e`, `grep "a # b" 'c # d'`],
   ["# all of it", ""],
   ["echo \\# $# a#b", "echo \\# $# a#b"],
   ["make check \\", "make check \\"],
