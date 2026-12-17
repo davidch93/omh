@@ -11,7 +11,7 @@ A file imports only from its own layer or a lower one. A new top-level module go
 | Kernel         | `config.ts` (options and defaults), `graph/` (quest state, the edge table and `step`)                                                                                                                  | the kernel and `zod`. Pure: no I/O, host, clock or randomness. |
 | Infrastructure | `host/` (the port), `proc.ts` (the one spawner), `paths.ts` (OMH's directory), `git.ts` (git reads), `text.ts` (text cut to fit a line), `trace.ts` (the trace)                                        | the kernel. `host/` imports only its own files and `zod`.      |
 | Runtime        | `runtime/`: `module.ts` (the `OmhModule` contract), `store.ts` (state on disk), `runner.ts` (the one writer of state), `hooks.ts` (the hooks that drive quests), `ask.ts` and `queue.ts` (its helpers) | kernel, infrastructure                                         |
-| Features       | `gate/`, `review/`, `verify/`, `context/`, `plan/`, `conductor.ts`, `scouts.ts`, `readonly.ts` (the helpers' rules), `budget.ts`, `map.ts`, `report.ts` (#16–#31)                                      | all of the above, and other features while no cycle forms      |
+| Features       | `gate/`, `review/`, `verify/`, `context/`, `plan/`, `conductor.ts`, `scouts.ts`, `readonly.ts` (the helpers' rules), `budget.ts`, `map.ts`, `report/` (#16–#31)                                        | all of the above, and other features while no cycle forms      |
 | Composition    | `index.ts` (the public entry), `testing.ts` (`@omh/core/testing`), `plugin.ts` (`MODULES`, `wire()` and `start()`)                                                                                     | everything                                                     |
 
 ## The port
@@ -35,6 +35,6 @@ A file imports only from its own layer or a lower one. A new top-level module go
 
 `startOnFake()` starts OMH on the fake host in a new repo, with `stubParts()` unless a test passes its own pieces, and gives the module context and the trace's rows. A test that crosses features passes `wire` from `plugin.ts`, for OMH's own pieces. `userPrompt()` and `conductorIdle()` build the Conductor's prompts and stops in session `s1`, each prompt with a new id, since the scoped host drops a repeat.
 
-`scripts/` holds what a root script runs, outside `src/`: `bun run critic-brief` prints the Critic's first message and `submit` schema.
+`scripts/` holds what a root script runs, outside `src/`: `bun run critic-brief` prints the Critic's first message and `submit` schema, and `bun run omh:report` the metrics report.
 
 `bench/` holds benchmarks, named `*.bench.ts` so that `bun test` and CI skip them. `bun run bench` times the tree hash on a generated 10 K-file repo: run it after a change to `treeHash`.

@@ -32,3 +32,17 @@ jq -c 'select(.kind == "ship") | {command, verdict, rule}' "$(git rev-parse --gi
 ```
 
 `verdict` is `ok`, `refused`, or your answer: `confirmed` or `declined`. [`trace.ts`](../../packages/core/src/trace.ts) defines every row.
+
+## Measuring the trace
+
+The metrics report reads a trace and sets its quests against v0's targets: their time, OMH's overhead, the check runs, the pushes and more. It is a script in OMH's own repo, not part of the installed plugin, so run it from a clone, after `bun install`:
+
+```sh
+bun run --silent omh:report --since 2026-12-21 <your project>/.git/omh
+```
+
+- **The directory** is the one found at the top of this page. Name several to read their traces as one.
+- **`--since`** keeps the quests that started on that day or later. Without it, the report covers every quest in the trace.
+- **Missing data** shows as `n/a (no rows)`, never as 0. `n` is how many quests, runs or commits a value comes from.
+
+It prints a Markdown table, ready to post: it names no command, path, session or branch. `--silent` keeps Bun from printing the command first, which names your directory.
