@@ -17,6 +17,7 @@ test("the package installs with nothing to build or fetch", async () => {
   expect(manifest).toMatchObject({
     name: "opencode-omh",
     version: VERSION,
+    license: "MIT",
     exports: { ".": "./index.js" },
     engines: { opencode: SUPPORTED_HOSTS },
   });
@@ -52,7 +53,7 @@ test("the commit holds the package alone, on top of HEAD, and moves nothing", as
   const commit = await commitPackage(repo.path);
 
   const files = await repo.git("ls-tree", "-r", "--name-only", commit);
-  expect(files.trim().split("\n")).toEqual(["LICENSE.zod", "index.js", "package.json"]);
+  expect(files.trim().split("\n")).toEqual(["LICENSE", "LICENSE.zod", "index.js", "package.json"]);
   expect(await repo.git("rev-parse", `${commit}^`)).toBe(head);
   expect(await repo.git("rev-parse", "HEAD")).toBe(head);
   expect(await repo.git("status", "--porcelain")).toBe("");
