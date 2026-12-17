@@ -25,8 +25,11 @@ export interface Env {
   rows(): Row[];
   /** A new session in the project, running `agent` or the default one. */
   session(agent?: string): Promise<string>;
-  /** Runs `opencode run` against the server, and kills one still running after `timeoutMs`. */
-  runCli(message: string, timeoutMs: number): Promise<CliRun>;
+  /**
+   * Runs `opencode run` against the server, on `agent` or the default one, and kills one still
+   * running after `timeoutMs`.
+   */
+  runCli(message: string, timeoutMs: number, agent?: string): Promise<CliRun>;
   /** Resolves to the first row since `since` that `match` accepts, or throws after `timeoutMs`. */
   waitFor(match: (row: Row) => boolean, since: number, timeoutMs?: number): Promise<Row>;
   stop(): Promise<void>;
@@ -112,8 +115,9 @@ export async function startEnv(opencode: string): Promise<Env> {
       const location = { directory: project };
       return (await client.session.create(agent ? { location, agent } : { location })).id;
     };
-    const runCli = async (message: string, timeoutMs: number): Promise<CliRun> => {
-      const run = Bun.spawn([opencode, "run", "--server", url, message], {
+    const runCli = async (message: string, timeoutMs: number, agent?: string): Promise<CliRun> => {
+      const on = agent ? ["--agent", agent] : [];
+      const run = Bun.spawn([opencode, "run", "--server", url, ...on, message], {
         cwd: project,
         env: { ...isolated, PWD: project, OPENCODE_PASSWORD: PASSWORD },
         stdin: "ignore",

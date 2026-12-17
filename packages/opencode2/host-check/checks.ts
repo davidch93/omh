@@ -624,6 +624,16 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // The README tells scripts to name the Conductor: without OMH, `default_agent` runs `build`.
+    name: "a missing agent: `opencode run --agent` fails, and no other agent answers (#32)",
+    run: async (env) => {
+      const marker = "check:missing-agent";
+      const run = await env.runCli(marker, 10_000, "missing");
+      expect(run.exitCode === 1, `it exited ${run.exitCode}`);
+      expect(env.model.requests(marker).length === 0, "another agent answered");
+    },
+  },
+  {
     name: "the plugin entry: the built package installs from a git tag, and OpenCode lists it as active (#32)",
     run: async (env) => {
       const source = folder(env, "release");
