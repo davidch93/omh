@@ -1,6 +1,8 @@
 # Check OMH against an OpenCode release
 
-This guide runs the host check: one command that loads the adapter into a real OpenCode and checks each host behaviour OMH relies on. Run it after a change to `packages/opencode2`, on every OpenCode release, and before you widen the range of releases the adapter accepts.
+This guide runs the host check: one command that loads the adapter into a real OpenCode and checks each host behaviour OMH relies on. Run it after a change to `packages/opencode2`, and before you widen the range of releases the adapter accepts.
+
+CI runs it too (`.github/workflows/host-check.yml`), on the oldest release OMH supports and on npm's `latest`: on each PR that changes `packages/opencode2`, and every day. **A daily run that fails on `latest` means that new users can't use OMH, or that a guard doesn't hold for them**, so it comes before other work. Start at step 2.
 
 `bun run check` cannot do this job. Its tests use the fake host and a stub of the plugin context, so they prove the adapter against what the spikes measured, not against the host as it is now. Several hooks OMH needs are experimental, and a change there still compiles. A payload that stops parsing is dropped, and a guard stops holding without a word.
 
@@ -18,7 +20,9 @@ It runs the `opencode` on your `PATH`. To check another binary, such as a new re
 bun run host-check /path/to/opencode
 ```
 
-It takes about ten seconds and prints one line per check, then a line saying all of them passed. A release outside the range in `packages/opencode2/src/version.ts` gets one more line: OMH would refuse to load on it, but the checks run anyway, so you can tell whether the range may widen.
+To see what is coming, install `@opencode/cli@dev` in a temporary folder and pass its path. The plugin entry's check always fails there, since a dev build has no release number in the range.
+
+It takes about fifteen seconds and prints one line per check, then a line saying all of them passed. A release outside the range in `packages/opencode2/src/version.ts` gets one more line: OMH would refuse to load on it, but the checks run anyway, so you can tell whether the range may widen.
 
 ## 2. Read a failure
 
@@ -43,7 +47,7 @@ The last check fails on any `invalid` or `error` line in the debug log, even whe
 
 Once the check passes on a new release:
 
-1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. 2.6.0 let subagents start subagents and turned on two tools that reach other sessions, and the checks of the day passed all the same.
+1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. 2.6.0 let subagents start subagents, gave scripts the shell and turned on two tools that reach other sessions, and the checks of the day passed all the same. For each, ask what a Scout can do with it too.
 2. In `packages/opencode2/src/version.ts`, move `BELOW` past the release's minor.
 3. Set `engines.opencode` in `packages/opencode2/package.json` to the same range. A test keeps the two in step.
 4. Pin `@opencode/plugin` and `@opencode/client` in the same file to the release, run `bun install`, and update the version the entry test expects. `tsc` then reports any type the release changed.

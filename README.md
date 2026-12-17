@@ -55,7 +55,7 @@ To upgrade, change the version in the config's `plugins` entry. Don't run `plugi
 
 - **In a script**, name the agent: `opencode run --agent conductor "…"` stops with an error when OMH is missing. With `default_agent` alone, `build` does the work and nothing says so.
 - **Outside a git repo**: OMH does nothing there, and no error says so. After `git init`, run `opencode service restart`, then open OpenCode again.
-- **After an OpenCode update**: this version loads on OpenCode 2.5 and 2.6 only, so 2.7 will need a new one first. Leave OpenCode's `update` setting at `notify`, its default: on `auto`, it installs any new release by itself.
+- **After an OpenCode update**: this version loads on OpenCode 2.5 and 2.6 only, so 2.7 will need a new one first. Leave OpenCode's `update` setting at `notify`, its default: on `auto`, it installs any new release by itself. `brew upgrade` does so too, unless you run `brew pin opencode-v2`.
 
 ## Docs
 
