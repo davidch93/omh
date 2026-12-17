@@ -2,7 +2,7 @@
 
 This guide runs OMH in a real OpenCode, on a real model, through what a person sees: a task that passes, one that keeps failing, and the pushes. Run it before a release and after a change to `packages/opencode2`. [The host check](check-an-opencode-release.md) covers each host behaviour OMH relies on, in one command.
 
-You need OpenCode 2.5.1 or a later 2.5 release (`opencode --version` prints `opencode v2.5.1`), Bun, and this repo with `bun install` run. It takes four prompts, so a small model is enough.
+You need OpenCode 2.5.1 or a later 2.5 release (`opencode --version` prints `opencode v2.5.1`), Bun, `jq`, and this repo with `bun install` run. It takes four prompts, so a small model is enough.
 
 ## 1. Make a throwaway project
 
@@ -49,10 +49,12 @@ git add -A && git commit -qm start && git push -q origin HEAD
 ## 2. Start OpenCode
 
 ```sh
-OMH_DEBUG=1 opencode --standalone
+OMH_DEBUG=1 OPENCODE_CONFIG_DIR="$(mktemp -d)" opencode --standalone
 ```
 
 `--standalone` starts a private server that inherits `OMH_DEBUG`. Without it, the TUI connects to OpenCode's background service, which never sees the variable.
+
+The empty config directory keeps your global config out of the run. With OMH installed there too, OpenCode would run that version and refuse your checkout as a duplicate, while the prompt box still said Conductor. Your sign-ins stay, but a provider set up in the global config has to go in this project's `opencode.json`.
 
 The prompt box names the agent: **Conductor**. If it doesn't, the footer says that a plugin failed, and `/plugins` shows its error. For invalid options, the error names each wrong key. For an OpenCode release OMH does not support, it names the supported range. `opencode plugin list` doesn't help here: it names a failed plugin like any other.
 
@@ -97,21 +99,18 @@ grep -E '^[^ ]+ (error|invalid) ' debug.log
 
 The first prints `ok`, then `declined` with the rule `red`. The other two print nothing: a `fault` is a step OMH could not take, `error` names a hook whose handler threw, and `invalid` a host payload that failed its schema.
 
-`debug.log` has one line per hook, as `<ISO time> <hook> <JSON fields>`:
+`debug.log` has one line per hook, as `<ISO time> <hook> <JSON fields>`. These are the ones this run writes:
 
 | Line          | Shows                                                                 |
 | ------------- | --------------------------------------------------------------------- |
 | `prompt`      | the session and the message id                                        |
 | `context`     | one per model request, with the number of messages sent               |
 | `tool.before` | the tool and the call id, `<message id>/<call id>`                    |
+| `evaluate`    | a permission OpenCode checks: the agent and the action                |
 | `tool.after`  | the same call id, and the exit code of a shell run (`null` otherwise) |
 | `usage`       | the session's running token totals after each request                 |
 | `idle`        | the stop, with the number of jobs still running                       |
 
 ## 8. Check a folder outside git
 
-Open OpenCode, with the same plugin entry, in a folder that is not inside a git repo. OpenCode loads OMH without an error, and OMH registers nothing there: `/agents` lists no `conductor`.
-
-## What a command's reply costs
-
-OpenCode 2.5.1 gives a plugin command no way to show text without starting a turn. The host's own `/goal` shows its status by failing, and OMH's commands, such as `/map`, do the same: the reply arrives as the command's error. So `/map` costs no turn, no tokens and nothing in the agent's context, but the TUI shows its reply as an error toast titled "Failed to run command", as plain text rather than a rendered diagram.
+Copy `opencode.json` to a folder that is not inside a git repo, and start OpenCode there with the command of step 2. OpenCode loads OMH without an error, and OMH registers nothing there: `/agents` lists no `conductor`.

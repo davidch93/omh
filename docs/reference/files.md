@@ -19,7 +19,7 @@ All worktrees of a repo share this directory. You may delete it while OpenCode i
 
 Nothing here leaves your machine, but read this before you share a file.
 
-- **`runs/<session>.json` holds your words**: the quest's first prompt in full, and the start of up to five later ones. It also holds the last 4,096 characters printed by each of the latest 20 check runs.
+- **`runs/<session>.json` holds your words**: the quest's first prompt in full, the start of its five latest others, and in full the last one sent after the work passed. It also holds the last 4,096 characters printed by each of the latest 20 check runs.
 - **`events.jsonl` holds commands as the agent typed them**, before the shell expands them, for check runs and pushes. `$GITHUB_TOKEN` stays a name, but a token typed in literally lands in the file. It never holds a prompt. For a push that OMH refused or asked about, it can hold the end of the check's output.
 - **`debug.log` holds names and ids**: sessions, tools, exit codes and token counts, and no prompt or command. An `error` or `invalid` line can quote what went wrong.
 
