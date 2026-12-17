@@ -26,18 +26,19 @@ It commits the built package and prints the commit. No branch moves.
 
 Run the two commands that `bun run pack` printed. They create the tag and push it.
 
-Then check the install as a user gets it, in an empty OpenCode home:
+Then install it as a user does, in an empty OpenCode home:
 
 ```sh
 export VERSION=0.1.0
-env HOME="$(mktemp -d)" sh -c '
+(
+  export HOME="$(mktemp -d)"
+  git init -q "$HOME/project" && cd "$HOME/project"
   opencode plugin add "github:davidch93/omh#v$VERSION"
-  cd "$(mktemp -d)" && git init -q
-  opencode --standalone plugin list
-'
+  opencode --standalone
+)
 ```
 
-The list shows `omh`. A plugin that failed to load is listed with its error.
+In OpenCode, `/plugins` lists `omh` with the start of the commit's id, and without the word `failed`. `/agents` lists `conductor`.
 
 ## 4. Publish the notes
 
