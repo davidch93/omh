@@ -64,7 +64,7 @@ The prompt box names the agent: **Conductor**. If it doesn't, the footer says th
 
 > Create greeting.txt with the one word hello, and run the check.
 
-When the agent stops, a line says `OMH ✓ ./check.sh passed on <tree>`. OMH counts the agent's own run, so nothing runs twice. A line `OMH ▸ verifying <tree>` before it means that OMH ran the check itself, because it could not count the agent's run. Some models type the check in a form OMH doesn't count, such as `set -o pipefail; ./check.sh | tail`: `events.jsonl` (step 7) has it as a `receipt` with `"counted":false`. That is a slower pass, not a failure.
+When the agent stops, a line says `OMH ✓ ./check.sh passed on <tree>`. OMH counts the agent's own run, so nothing runs twice. A line `OMH ▸ verifying <tree>` before it means that OMH ran the check itself, because it could not count the agent's run. Some models type the check in a form OMH doesn't count, such as `./check.sh; echo $?`: `events.jsonl` (step 7) has it as a `receipt` with `"counted":false`. That is a slower pass, not a failure.
 
 ## 4. A push that passed
 

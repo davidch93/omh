@@ -16,6 +16,7 @@ export const PROBE = {
   question: "OMH host check: continue?",
   tuiReply: "probe-tui-reply",
   pipefailMarker: "probe-pipefail",
+  joinMarker: "probe-join",
   notice: "probe-notice-text",
   afterNotice: "probe-saw-notice",
   quietNotice: "probe-quiet-text",

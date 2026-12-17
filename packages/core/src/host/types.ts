@@ -148,6 +148,11 @@ export const ToolChangeSchema = z.object({
    * the request, so the call's `ToolResult.pipefail` says whether it ran so.
    */
   pipefail: z.boolean().optional(),
+  /**
+   * Runs this line in place of the agent's. It holds only where the call runs with `pipefail`, and
+   * the call that hooks and the agent read keeps the agent's own.
+   */
+  command: z.string().min(1).optional(),
 });
 export type ToolChange = z.infer<typeof ToolChangeSchema>;
 

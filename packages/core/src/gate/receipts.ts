@@ -12,7 +12,7 @@ import type { LongEffectContext } from "../runtime/runner";
 import type { TraceEntry } from "../trace";
 import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
-import { checkAlone, type Form, type MatchOptions, matches, runsCheck } from "./check-line";
+import { type CountedRun, countedRun, type MatchOptions, runsCheck } from "./check-line";
 
 /** The receipt a verdict on `tree` rests on: a passing one, else its latest failing one. */
 export function receiptOn(state: QuestState, tree: string): Receipt | undefined {
@@ -27,13 +27,15 @@ export const receipts: OmhModule = {
     const starts = createCalls<string>();
     await ctx.host.onToolBefore(async (call, signal) => {
       const run = await conductorRun(ctx, call);
-      if (!run?.form) return undefined;
+      if (!run?.counted) return undefined;
       const start = await treeHash(ctx.root, { signal });
       if (start.kind === "ok") starts.set(call, start.tree);
       // Past the shell's own timeout the host moves the run to the background, where its exit code
       // reaches no hook, and OMH would run the check again on the same tree (#5).
       const timeoutMs = ctx.config.checkTimeoutMs;
-      return run.form === "plain" ? { timeoutMs } : { timeoutMs, pipefail: true };
+      const { form, joined } = run.counted;
+      if (form === "plain") return { timeoutMs };
+      return { timeoutMs, pipefail: true, ...(joined === undefined ? {} : { command: joined }) };
     });
     await ctx.host.onToolAfter((call, result) => witness(ctx, call, result, starts.take(call)));
   },
@@ -50,15 +52,18 @@ async function witness(
   start: string | undefined
 ): Promise<void> {
   const run = await conductorRun(ctx, call);
-  const gives = run && givenBy(run, result);
-  if (run === undefined || gives === undefined) return;
+  const given = run && givenBy(run, result);
+  if (run === undefined || given === undefined) return;
   // A row names its tree, so with no tree nothing is written: the stop's facts say so once
   // (`verify/facts.ts`).
   const tree =
-    gives.kind === "receipt"
-      ? await verdictTree(ctx, gives.exit, start, ctx.signal)
+    given.kind === "receipt"
+      ? await verdictTree(ctx, given.exit, start, ctx.signal)
       : await leftTree(ctx);
   if (tree === undefined || ctx.signal.aborted) return;
+  // A commit's hook may have rewritten files after the check read them, and committed that.
+  const unseen = given.kind === "receipt" && run.counted?.records && tree !== start;
+  const gives: Given = unseen ? { kind: "row", reason: "form" } : given;
   const session = call.session.id;
   const { exitCode: exit, ms, output } = result;
   const ran = { command: run.command, exit, tree, ms: ms ?? 0, by: "agent" } as const;
@@ -81,21 +86,22 @@ type Given =
   { kind: "receipt"; command: string; exit: number } | { kind: "row"; reason: "form" | "no-exit" };
 
 /**
- * A run gives a receipt when `matches` counts its form, the host reports an exit code and, for a form
+ * A run gives a receipt when `countedRun` reads it, the host reports an exit code and, for a form
  * other than `plain`, ran it with `pipefail`. A `last` one gives only a pass. Any other run of the
  * check gives a trace row only, so a reader sees OMH run the check again on a tree the Conductor
  * already checked. A line that does not run the check gives nothing.
  */
 function givenBy(run: CheckRun, { exitCode: exit, pipefail }: ToolResult): Given | undefined {
-  const { command, check, options, form } = run;
-  if (form === false) {
+  const { command, check, options, counted } = run;
+  if (counted === undefined) {
     return runsCheck(command, check, options) ? { kind: "row", reason: "form" } : undefined;
   }
+  const { form } = counted;
   if (form !== "plain" && !pipefail) return { kind: "row", reason: "form" };
   // No exit code: it moved to the background, a signal ended it or the user interrupted it.
   if (exit === null) return { kind: "row", reason: "no-exit" };
   if (form === "last" && exit !== 0) return { kind: "row", reason: "form" };
-  return { kind: "receipt", command: checkAlone(command, form), exit };
+  return { kind: "receipt", command: counted.check, exit };
 }
 
 /**
@@ -125,7 +131,7 @@ interface CheckRun {
   command: string;
   check: string;
   options: MatchOptions;
-  form: Form | false;
+  counted: CountedRun | undefined;
 }
 
 /**
@@ -139,7 +145,8 @@ async function conductorRun(ctx: FeatureContext, call: ToolCall): Promise<CheckR
   const check = await resolveCheck(ctx.root, ctx.config);
   if (check === undefined) return undefined;
   const options = { cwd: call.cwd, root: ctx.root, checkMatch: ctx.config.checkMatch };
-  return { command: call.command, check, options, form: matches(call.command, check, options) };
+  const { command } = call;
+  return { command, check, options, counted: countedRun(command, check, options) };
 }
 
 /** `root` is resolved through links, and the host reports `cwd` as the session sees it. */

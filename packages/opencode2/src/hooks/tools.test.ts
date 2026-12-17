@@ -279,6 +279,28 @@ describe("pipefail", () => {
     expect(await run({})).toEqual({ command: prefixed, timeout: 600_000 });
   });
 
+  test("the last handler's line runs in place of the agent's, only with pipefail, and the result keeps the agent's", async () => {
+    const typed = "bun run check; git status";
+    const joined = "bun run check && git status";
+    for (const [shell, ran] of [
+      ["/bin/zsh", `set -o pipefail; ${joined}`],
+      ["/bin/sh", typed],
+    ] as const) {
+      const { stub, host } = stubHost({ sessions }, { shell });
+      const seen: ToolCall[] = [];
+      await host.onToolBefore(async () => ({ pipefail: true, command: "an earlier line" }));
+      await host.onToolBefore(async () => ({ timeoutMs: 1 }));
+      await host.onToolBefore(async () => ({ pipefail: true, command: joined }));
+      await host.onToolAfter(async (call) => {
+        seen.push(call);
+      });
+      const before = await stub.fire("tool:execute.before", toolBefore({ command: typed }));
+      expect(before.input).toEqual({ command: ran });
+      await stub.fire("tool:execute.after", toolAfter(shellOutput(0, "", 1), before));
+      expect(seen).toMatchObject([{ command: typed }]);
+    }
+  });
+
   test("a call sent to the background is left alone", async () => {
     const { stub, seen } = await pipefailHost("/bin/zsh");
     const before = await stub.fire(
