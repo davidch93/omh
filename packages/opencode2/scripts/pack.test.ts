@@ -1,0 +1,68 @@
+import { expect, test } from "bun:test";
+import { isBuiltin } from "node:module";
+import { join } from "node:path";
+import { gitRepo, tempDir } from "@omh/core/testing";
+import type { Plugin } from "@opencode/plugin";
+import { createStub } from "../src/testing";
+import { SUPPORTED_HOSTS } from "../src/version";
+import { buildPackage, commitPackage, VERSION } from "./pack";
+
+test("the package installs with nothing to build or fetch", async () => {
+  await using out = await tempDir();
+  await buildPackage(out.path);
+
+  const manifest = await Bun.file(join(out.path, "package.json")).json();
+  expect(manifest).toMatchObject({
+    name: "opencode-omh",
+    version: VERSION,
+    exports: { ".": "./index.js" },
+    engines: { opencode: SUPPORTED_HOSTS },
+  });
+  // With `scripts` or `workspaces`, OpenCode 2.5.1 runs itself as npm, and the install fails.
+  for (const key of ["scripts", "workspaces", "dependencies", "private"]) {
+    expect(manifest).not.toHaveProperty(key);
+  }
+  const bundle = await Bun.file(join(out.path, "index.js")).text();
+  const imports = new Bun.Transpiler({ loader: "js" }).scanImports(bundle);
+  expect(imports.map(({ path }) => path).filter((path) => !isBuiltin(path))).toEqual([]);
+});
+
+test("the bundle is the plugin: it starts OMH and stops it", async () => {
+  await using out = await tempDir();
+  await using repo = await gitRepo();
+  await buildPackage(out.path);
+  const { default: plugin }: { default: Plugin.Plugin } = await import(join(out.path, "index.js"));
+  const stub = createStub({ directory: repo.path });
+
+  const stop = await plugin.setup(stub.context);
+
+  expect(plugin.id).toBe("omh");
+  expect(stub.live()).not.toEqual({});
+  await stop?.();
+  expect(stub.live()).toEqual({});
+});
+
+test("the commit holds the package alone, on top of HEAD, and moves nothing", async () => {
+  await using repo = await gitRepo();
+  await repo.git("config", "user.name", "OMH");
+  await repo.git("config", "user.email", "omh@example.com");
+  await Bun.write(join(repo.path, "source.ts"), "export {};\n");
+  await repo.git("add", "-A");
+  await repo.git("commit", "-q", "-m", "source");
+  const head = await repo.git("rev-parse", "HEAD");
+
+  const commit = await commitPackage(repo.path);
+
+  const files = await repo.git("ls-tree", "-r", "--name-only", commit);
+  expect(files.trim().split("\n")).toEqual(["LICENSE.zod", "index.js", "package.json"]);
+  expect(await repo.git("rev-parse", `${commit}^`)).toBe(head);
+  expect(await repo.git("rev-parse", "HEAD")).toBe(head);
+  expect(await repo.git("status", "--porcelain")).toBe("");
+});
+
+test("uncommitted changes are refused, since the commit's parent would not show them", async () => {
+  await using repo = await gitRepo();
+  await Bun.write(join(repo.path, "source.ts"), "export {};\n");
+
+  expect(commitPackage(repo.path)).rejects.toThrow("uncommitted changes");
+});

@@ -157,14 +157,21 @@ function initProject(project: string, modelUrl: string, probe: { out: string; de
   };
   writeFileSync(join(project, "opencode.json"), JSON.stringify(config, null, 2));
   writeFileSync(join(project, "README.md"), "host check project\n");
-  const git = (...args: string[]) => {
-    const identity = ["-c", "user.name=probe", "-c", "user.email=probe@example.invalid"];
-    const result = Bun.spawnSync(["git", ...identity, ...args], { cwd: project, env: inherited() });
-    if (result.exitCode !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr}`);
-  };
-  git("init", "-q");
-  git("add", "-A");
-  git("commit", "-qm", "init");
+  initRepo(project);
+}
+
+/** Makes `dir` a git repo, with an identity of its own and one commit of what it holds. */
+export function initRepo(dir: string): void {
+  git(dir, "init", "-q");
+  git(dir, "config", "user.name", "probe");
+  git(dir, "config", "user.email", "probe@example.invalid");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "init");
+}
+
+export function git(dir: string, ...args: string[]): void {
+  const result = Bun.spawnSync(["git", ...args], { cwd: dir, env: inherited() });
+  if (result.exitCode !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr}`);
 }
 
 /**
