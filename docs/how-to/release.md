@@ -40,7 +40,7 @@ export VERSION="$(jq -r .version packages/opencode2/package.json)"
 )
 ```
 
-In OpenCode, `/plugins` lists `omh` with the start of the commit's id, and without the word `failed`. `/agents` lists `conductor`.
+In OpenCode, `/plugins` lists `omh` under TUI, and under Server with the start of the commit's id, neither with the word `failed`. `/agents` lists `conductor`.
 
 ## 4. Publish the notes
 
