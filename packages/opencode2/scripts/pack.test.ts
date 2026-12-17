@@ -76,8 +76,15 @@ test("uncommitted changes are refused, since the commit's parent would not show 
   await expect(commitPackage(repo.path)).rejects.toThrow("uncommitted changes");
 });
 
+test("bun.lock names this version, or the next `bun install` would edit it and `pack` refuse", async () => {
+  const lock = Bun.JSONC.parse(await read("bun.lock")) as {
+    workspaces: Record<string, { version?: string }>;
+  };
+
+  expect(lock.workspaces["packages/opencode2"]?.version).toBe(VERSION);
+});
+
 test("the docs install this version, and the changelog says what is in it", async () => {
-  const read = (path: string) => Bun.file(join(ROOT, path)).text();
   const pages = await Promise.all(["README.md", "docs/reference/configuration.md"].map(read));
 
   for (const page of pages) {
@@ -86,6 +93,8 @@ test("the docs install this version, and the changelog says what is in it", asyn
   }
   expect((await read("CHANGELOG.md")).split("\n")).toContain(`## ${VERSION}`);
 });
+
+const read = (path: string) => Bun.file(join(ROOT, path)).text();
 
 async function commitSource(repo: GitRepo): Promise<void> {
   await Bun.write(join(repo.path, "source.ts"), "export {};\n");
