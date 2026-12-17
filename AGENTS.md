@@ -19,7 +19,7 @@ CI runs exactly this: Biome, `tsc --noEmit` and `bun test`. `bun run fix` applie
 ## Layout
 
 - `packages/core` (`@omh/core`): everything host-agnostic, and the `HostPort` interface with its fake. Most work lands here.
-- `packages/opencode2` (`@omh/opencode2`): the OpenCode 2 adapter, the plugin entry and the host check.
+- `packages/opencode2` (`@omh/opencode2`): the OpenCode 2 adapter, the plugin entry, the host check, and `bun run pack`, which builds the package users install ([release guide](docs/how-to/release.md)).
 - `packages/assets` (`@omh/assets`): what people and models see, with no logic: the prompts and the cast.
 - `test/architecture.test.ts`: checks each rule marked _(tested)_ across the repo.
 
