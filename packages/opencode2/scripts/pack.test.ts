@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { isBuiltin } from "node:module";
 import { join } from "node:path";
-import { gitRepo, tempDir } from "@omh/core/testing";
+import { type GitRepo, gitRepo, tempDir } from "@omh/core/testing";
 import type { Plugin } from "@opencode/plugin";
 import { createStub } from "../src/testing";
 import { SUPPORTED_HOSTS } from "../src/version";
@@ -46,11 +46,7 @@ test("the bundle is the plugin: it starts OMH and stops it", async () => {
 
 test("the commit holds the package alone, on top of HEAD, and moves nothing", async () => {
   await using repo = await gitRepo();
-  await repo.git("config", "user.name", "OMH");
-  await repo.git("config", "user.email", "omh@example.com");
-  await Bun.write(join(repo.path, "source.ts"), "export {};\n");
-  await repo.git("add", "-A");
-  await repo.git("commit", "-q", "-m", "source");
+  await commitSource(repo);
   const head = await repo.git("rev-parse", "HEAD");
 
   const commit = await commitPackage(repo.path);
@@ -62,11 +58,22 @@ test("the commit holds the package alone, on top of HEAD, and moves nothing", as
   expect(await repo.git("status", "--porcelain")).toBe("");
 });
 
+test("the commit's author and dates are its source's, so any machine makes the same one", async () => {
+  await using repo = await gitRepo();
+  await commitSource(repo);
+
+  const commit = await commitPackage(repo.path);
+
+  const people = await repo.git("log", "-1", "--format=%an <%ae> %aI%n%cn <%ce> %cI", commit);
+  const source = "OMH <omh@example.com> 2026-01-02T03:04:05+07:00";
+  expect(people.trim().split("\n")).toEqual([source, source]);
+});
+
 test("uncommitted changes are refused, since the commit's parent would not show them", async () => {
   await using repo = await gitRepo();
   await Bun.write(join(repo.path, "source.ts"), "export {};\n");
 
-  expect(commitPackage(repo.path)).rejects.toThrow("uncommitted changes");
+  await expect(commitPackage(repo.path)).rejects.toThrow("uncommitted changes");
 });
 
 test("the docs install this version, and the changelog says what is in it", async () => {
@@ -79,3 +86,9 @@ test("the docs install this version, and the changelog says what is in it", asyn
   }
   expect((await read("CHANGELOG.md")).split("\n")).toContain(`## ${VERSION}`);
 });
+
+async function commitSource(repo: GitRepo): Promise<void> {
+  await Bun.write(join(repo.path, "source.ts"), "export {};\n");
+  await repo.git("add", "-A");
+  await repo.git("commit", "-q", "-m", "source", "--date=2026-01-02T03:04:05+07:00");
+}

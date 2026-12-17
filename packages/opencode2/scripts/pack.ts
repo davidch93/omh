@@ -38,9 +38,10 @@ export async function buildPackage(out: string): Promise<void> {
 }
 
 /**
- * Commits the package in the repo at `root`, on top of `HEAD`, and gives the commit's id. It moves
- * no branch and touches neither the index nor the work tree. Throws on uncommitted changes, which
- * the commit's parent would not show.
+ * Commits the package in the repo at `root`, on top of `HEAD`, and gives the commit's id. The commit
+ * takes `HEAD`'s author and date, so the same source gives the same id on any machine, and a release
+ * can be checked by packing it again. It moves no branch and touches neither the index nor the work
+ * tree. Throws on uncommitted changes, which the commit's parent would not show.
  */
 export async function commitPackage(root: string): Promise<string> {
   if ((await git(["status", "--porcelain"], { cwd: root })) !== "") {
@@ -51,10 +52,18 @@ export async function commitPackage(root: string): Promise<string> {
     const cwd = join(temp, "package");
     await mkdir(cwd);
     await buildPackage(cwd);
+    const source = await git(["log", "-1", "--format=%an%n%ae%n%aI"], { cwd: root });
+    const [name = "", email = "", date = ""] = source.split("\n");
     const env = {
       GIT_DIR: await git(["rev-parse", "--absolute-git-dir"], { cwd: root }),
       GIT_WORK_TREE: cwd,
       GIT_INDEX_FILE: join(temp, "index"),
+      GIT_AUTHOR_NAME: name,
+      GIT_AUTHOR_EMAIL: email,
+      GIT_AUTHOR_DATE: date,
+      GIT_COMMITTER_NAME: name,
+      GIT_COMMITTER_EMAIL: email,
+      GIT_COMMITTER_DATE: date,
     };
     await git(["add", "--all", "--force", "."], { cwd, env });
     const tree = await git(["write-tree"], { cwd, env });
