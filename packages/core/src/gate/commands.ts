@@ -84,11 +84,28 @@ function separatorAt(line: string, i: number): number {
 const startsComment = (line: string, i: number) =>
   line.charAt(i) === "#" && /^[\s;&|()]?$/.test(line.charAt(i - 1));
 
-/** One line of a script, without the comment that ends it. */
+/**
+ * One line of a script, without the comment that ends it. With a bracket or backtick still open
+ * before the `#`, the line stays whole: the `#` may be text in there, as in `"$(grep "a #b" f)"`, and
+ * a cut would break the command.
+ */
 export function withoutComment(line: string): string {
   let i = 0;
-  while (i < line.length && !startsComment(line, i)) i = Math.max(quotedEnd(line, i), i + 1);
-  return line.slice(0, i).trimEnd();
+  let inWord = false;
+  while (i < line.length && (inWord || !startsComment(line, i))) {
+    const quoted = quotedEnd(line, i);
+    // What follows a quoted or escaped character is in its word, as in `a\ #b`.
+    inWord = quoted > i;
+    i = Math.max(quoted, i + 1);
+  }
+  const command = line.slice(0, i).trimEnd();
+  return closesAll(command) ? command : line;
+}
+
+/** Counted in quotes too, since a quote nested in a `$(…)` is not read as one. */
+function closesAll(text: string): boolean {
+  const count = (char: string) => text.split(char).length - 1;
+  return count("(") === count(")") && count("{") === count("}") && count("`") % 2 === 0;
 }
 
 /** What may stand before a command's name: a subshell's or a group's opening, and the keywords. */

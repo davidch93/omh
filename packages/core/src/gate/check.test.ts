@@ -110,6 +110,11 @@ test.each([
     `## Testing\n\n${fence}json\n{ "a": 1 }\n${fence}\n\nRun \`bun test\`.\n`,
     "bun test",
   ],
+  [
+    "a block, whole when its # is in a nested quote",
+    `## Checks\n\n${fence}sh\ntest -z "$(grep "TODO #" a.ts)"\n${fence}\n`,
+    'test -z "$(grep "TODO #" a.ts)"',
+  ],
   ["a tilde fence", "## Checks\n\n~~~\nmake check\n~~~\n", "make check"],
   ["a fence left open", `## Checks\n\n${fence}\nmake check\n`, "make check"],
   [
