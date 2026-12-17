@@ -32,6 +32,8 @@ The command exits 1 and keeps the run's directory, whose path it prints last:
 | `debug.log`   | the adapter's debug log, as `OMH_DEBUG=1` writes it. An `invalid` line names a host payload that failed its schema |
 | `server.log`  | OpenCode's own log                                                                                                 |
 | `project/`    | the git repo the sessions ran in                                                                                   |
+| `release/`    | the repo whose tag holds the built package                                                                         |
+| `installed/`  | the project that installs that tag                                                                                 |
 
 The last check fails on any `invalid` or `error` line in the debug log, even when every other check passed: a payload that no check reads can still drift.
 

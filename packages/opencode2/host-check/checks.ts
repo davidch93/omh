@@ -1,13 +1,14 @@
 // One check per host behaviour the adapter relies on, each named for the port methods it proves and
 // the spike that first measured it. Each drives a session through the stub model and reads what the
 // probe plugin recorded. A check throws to fail.
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AGENT, type Idle, type UsageUpdate, type UserPrompt } from "@omh/core";
+import { commitPackage, VERSION } from "../scripts/pack";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL } from "../src/hooks/tools";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
-import type { Env } from "./server";
+import { type Env, git, initRepo } from "./server";
 
 export interface Check {
   name: string;
@@ -623,6 +624,25 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "the plugin entry: the built package installs from a git tag, and OpenCode lists it as active (#32)",
+    run: async (env) => {
+      const source = folder(env, "release");
+      writeFileSync(join(source, "README.md"), "the source a release is built from\n");
+      initRepo(source);
+      git(source, "tag", `v${VERSION}`, await commitPackage(source));
+      // A project of its own, so OMH never meets the sessions of the other checks.
+      const directory = folder(env, "installed");
+      const spec = `git+file://${source}#v${VERSION}`;
+      writeFileSync(join(directory, "opencode.json"), JSON.stringify({ plugins: [spec] }));
+      initRepo(directory);
+      const plugin = await installed(env, directory);
+      expect(
+        plugin.id === "omh" && plugin.state.status === "active",
+        `OpenCode lists it as ${JSON.stringify(plugin)}`
+      );
+    },
+  },
+  {
     // Last, so it covers every hook the checks above drove, and each payload a check does not read.
     name: "every host payload parsed, and no handler threw: the debug log has no invalid or error line",
     run: async (env) => {
@@ -632,6 +652,24 @@ export const CHECKS: readonly Check[] = [
     },
   },
 ];
+
+function folder(env: Env, name: string): string {
+  const path = join(env.root, name);
+  mkdirSync(path);
+  return path;
+}
+
+/** The one package plugin of the project in `directory`, once OpenCode has installed it. */
+async function installed(env: Env, directory: string) {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    const { data } = await env.client.plugin.list({ location: { directory } });
+    const plugin = data.find(({ source }) => source.type === "package");
+    if (plugin) return plugin;
+    await Bun.sleep(100);
+  }
+  throw new Error("OpenCode lists no package plugin");
+}
 
 function shell(command: string, args: Record<string, unknown> = {}): Reply {
   return { tools: [{ name: "shell", args: { command, ...args } }] };
