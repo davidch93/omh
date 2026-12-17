@@ -23,10 +23,10 @@ import type {
 } from "./types";
 
 /**
- * Every host call OMH makes. Each method wraps the OpenCode 2.5 primitive below. An issue number
+ * Every host call OMH makes. Each method wraps the OpenCode 2 primitive below. An issue number
  * names the spike that measured the row, or the issue that still has to confirm it.
  *
- * | Method            | OpenCode 2.5 primitive                                                    |
+ * | Method            | OpenCode 2 primitive                                                      |
  * | ----------------- | ------------------------------------------------------------------------- |
  * | `onUserPrompt`    | the `prompt` hook, plus the session's agent, read at that moment (#6)     |
  * | `onToolBefore`    | tool `execute.before`, awaited: a throw refuses, an input edit runs (#5)  |

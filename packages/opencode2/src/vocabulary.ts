@@ -13,8 +13,9 @@ import { z } from "zod";
 import type { Validate } from "./safety";
 
 /**
- * Every tool OpenCode 2.5.1 offers, and what it does (#5, #7). The host repairs a model's alias,
- * such as `bash`, before any hook runs, so only these names arrive.
+ * Every tool OpenCode offers in the releases OMH supports, and what it does (#5, #7). The host
+ * repairs a model's alias, such as `bash`, before any hook runs, so only these names arrive. The
+ * host check fails on a release that offers one this map leaves out.
  */
 const TOOLS: Readonly<Record<string, ToolKind>> = {
   shell: "shell",
@@ -34,6 +35,23 @@ const TOOLS: Readonly<Record<string, ToolKind>> = {
   skill: "other",
   subagent: "other",
   execute: "other",
+  // The rest are Code Mode's, called from an `execute` script. Since 2.6.0 these two are on by
+  // default, ask no permission, and take any agent, so a session they reach can edit and push.
+  opencode_session_create: "session",
+  opencode_session_prompt: "session",
+  opencode_session_interrupt: "other",
+  opencode_session_move: "other",
+  opencode_session_rename: "other",
+  opencode_worktree_create: "other",
+  opencode_worktree_list: "other",
+  opencode_worktree_remove: "other",
+  opencode_models: "other",
+  opencode_list_mcp_events: "other",
+  opencode_list_mcp_resources: "other",
+  opencode_read_mcp_resource: "other",
+  classify: "other",
+  generate_image: "other",
+  generate_video: "other",
 };
 
 /**
