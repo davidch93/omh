@@ -9,7 +9,7 @@ You need the Bun version that `package.json` pins, the GitHub CLI, `jq` and the 
 1. Set `version` in `packages/opencode2/package.json`, then run `bun install`, which copies it into `bun.lock`.
 2. Put the same version in the README's install command and in the example in `docs/reference/configuration.md`.
 3. Add its section at the top of `CHANGELOG.md`. A test compares all of these with the package.
-4. Run `bun run check` and `bun run host-check`, which also installs the built package from a git tag.
+4. Run `bun run check`, then `bun run host-check` on the oldest and the newest OpenCode release that OMH supports. It also installs the built package from a git tag.
 5. Run [the smoke test](smoke-test.md), and paste the results into the PR.
 
 ## 2. Build the package

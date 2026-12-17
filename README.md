@@ -25,12 +25,12 @@ That is one check: any other that your `AGENTS.md` asks for is up to the agent. 
 
 ## Install
 
-You need git and OpenCode 2.5.1 or a later 2.5 release: `opencode --version` says which you have. Homebrew's `opencode-v2` installs it as `opencode`, and npm's `@opencode/cli` as both `opencode` and `opencode2`.
+You need git and OpenCode 2.5 or 2.6, from 2.5.1 on: `opencode --version` says which you have. Homebrew's `opencode-v2` installs it as `opencode`, and npm's `@opencode/cli` as both `opencode` and `opencode2`.
 
 1. **Add the plugin** to your global OpenCode config:
 
    ```sh
-   opencode plugin add "github:davidch93/omh#v0.1.0"
+   opencode plugin add "github:davidch93/omh#v0.1.1"
    ```
 
 2. **Name your project's check** in its `AGENTS.md`: one command that runs what your CI runs. Without this section OMH guesses from the file's text, and the guess can be wrong.
@@ -54,7 +54,8 @@ To upgrade, change the version in the config's `plugins` entry. Don't run `plugi
 **Nothing is checked unless the prompt box says Conductor.** When OMH can't load, OpenCode goes on with its own `build` agent, and the footer says that a plugin failed.
 
 - **In a script**, name the agent: `opencode run --agent conductor "…"` stops with an error when OMH is missing. With `default_agent` alone, `build` does the work and nothing says so.
-- **After an OpenCode update**: this version loads on OpenCode 2.5 only, so 2.6 will need a new one first. Leave OpenCode's `update` setting at `notify`, its default: on `auto`, it installs any new release by itself.
+- **Outside a git repo**: OMH does nothing there, and no error says so. After `git init`, run `opencode service restart`, then open OpenCode again.
+- **After an OpenCode update**: this version loads on OpenCode 2.5 and 2.6 only, so 2.7 will need a new one first. Leave OpenCode's `update` setting at `notify`, its default: on `auto`, it installs any new release by itself.
 
 ## Docs
 

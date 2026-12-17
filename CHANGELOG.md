@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## 0.1.1
+
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6. On 2.6, v0.1.0 does not load. To upgrade, change the version in the `plugins` entry of your OpenCode config.
+
+- **OpenCode 2.6**: OMH loads on it, and does there what it does on 2.5.
+- **The Conductor can't start or prompt another session.** OpenCode 2.6 lets an agent's script do both without asking you, and OMH checks nothing in a session on another agent, not even a push.
+- **On OpenCode 2.6, a check that takes over 10 minutes runs twice**, however high `checkTimeoutMs` is. OpenCode waits no longer than that for the Conductor's own run, so OMH runs the check itself at the stop.
+
 ## 0.1.0
 
 The first release, for OpenCode 2.5.1 and later 2.5 releases.
