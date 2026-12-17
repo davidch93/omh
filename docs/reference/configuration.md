@@ -98,7 +98,7 @@ Under any other heading, such as Tests or Build and test, it finds nothing. The 
 The `check` option wins over both files. Use it only where you can't edit `AGENTS.md`:
 
 - In the global config it applies to every repo, whatever its own check is.
-- An entry for OMH in a project's own config replaces the global entry's options whole. It has to repeat the others, such as `scout.model`.
+- An entry for OMH in a project's own config replaces the global entry's options whole, so it has to repeat the others, such as `scout.model`. It must name the same version: with another one, the global entry loads and the project's is refused as a duplicate.
 
 ### How OMH runs it
 
@@ -111,7 +111,7 @@ When the Conductor has run the check itself on the same files, OMH counts that r
 
 ### In a project that restricts shell commands
 
-OMH puts `set -o pipefail` before a line of the Conductor's that runs the check, unless the check is alone on it, and OpenCode judges that command by your rules. If your config asks about shell commands by default, or denies them, allow it beside the check. The last rule that matches wins, so it goes after the default:
+OMH puts `set -o pipefail` before a line of the Conductor's that runs the check, unless the check is alone on it, and before a push piped into `tail`. OpenCode judges that command by your rules. If your config asks about shell commands by default, or denies them, allow it beside the check. The last rule that matches wins, so it goes after the default:
 
 ```json
 {
@@ -137,7 +137,7 @@ Without the last rule such a line is asked about or denied, and `opencode run` w
 - **The guard reads the command, not what it starts.** It can't see a push inside a script, a variable or a `$(…)`, or behind another command, as in `timeout 60 git push`.
 - **Outside a git repo OMH does nothing.**
 - **One work tree per session.** OMH watches the one OpenCode was opened in. In another it counts no check run, and each push is a question, so open OpenCode in the worktree you want checked.
-- **The Conductor starts no subagent but Scouts**, so neither `general` nor one of your own.
+- **The Conductor starts no subagent but Scouts**, so neither `general` nor one of your own. It can't schedule an automation either, since no check or guard sees what one runs later.
 - **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg` and `git log`, whatever your config allows.
 - **Scouts can't use MCP tools yet**, though the Conductor can. In a project that allows every tool, a Scout's `execute` is not refused, so there a Scout is not fully read-only (#55).
 - **A file you always keep uncommitted brings a question at each new commit's push.** If it is untracked, name it in `.git/info/exclude` to end that.
