@@ -78,6 +78,8 @@ The push goes out with no question.
 
 The first stop sends the failure back, as `OMH ✗ round 1 of 3`. The second fails the same way, so OMH does not wait for round 3. It asks, in place of the prompt box: **Still red after 1 fix round**, with the check's output, and the choices **Keep fixing** and **Stop here**. Choose **Stop here**. If `OMH ▸ verifying` stays the last line and no question comes, OMH is asking and the TUI doesn't show it. That is a failure: a user would wait for nothing.
 
+After **Stop here** the agent answers once more. It should know that you chose to stop, and neither wait for a result nor go on fixing.
+
 ## 6. An unverified push
 
 > Commit everything and push it.

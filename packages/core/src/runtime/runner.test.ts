@@ -405,14 +405,42 @@ test("the ask effect asks the question step stored, stores nothing, and continue
   expect(notices(started)).toEqual(["OMH verifying", "OMH ▸ you chose: Continue"]);
 });
 
-test("stop at the question posts nothing and ends the quest as abandoned", async () => {
+test("stop at the escalation ends the quest as abandoned, and posts the choice once", async () => {
   await using omh = await asking({ ask: () => ({ kind: "option", id: "stop" }) });
 
   await omh.driver.emitIdle(conductorIdle());
 
   expect(await quest(omh)).toMatchObject({ node: "done", outcome: "abandoned" });
-  expect(notices(omh)).toEqual(["OMH verifying"]);
   expect((await omh.rows()).at(-1)).toMatchObject({ kind: "done", outcome: "abandoned" });
+  const posted = omh.driver.calls.flatMap((call) =>
+    call.method === "postNotice" ? [call.args[1]] : []
+  );
+  expect(posted.slice(1)).toMatchInlineSnapshot(`
+    [
+      {
+        "label": "OMH ▸ you chose: Stop",
+        "text": 
+    "OMH asked the user:
+
+    escalation?
+
+    They chose: Stop"
+    ,
+      },
+    ]
+  `);
+});
+
+test("stop at the budget's question posts nothing: no turn waits to read it", async () => {
+  await using omh = await questing({
+    options: { flags: { budget: true } },
+    script: { ask: () => ({ kind: "option", id: "stop" }) },
+  });
+
+  await (await omh.ctx.runner.dispatch("s1", { on: "budget" })).settled;
+
+  expect(await quest(omh)).toMatchObject({ node: "done", outcome: "abandoned" });
+  expect(notices(omh)).toEqual([]);
 });
 
 test("a text answer counts as continue, and its notice carries the text", async () => {
