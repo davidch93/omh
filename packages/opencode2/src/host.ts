@@ -45,6 +45,7 @@ export function createOpenCodeHost(
   const tools = createToolHooks(ctx, {
     ...deps,
     refusesBackground: (session, agent) => live.has(session) || agents.allowlisted(agent),
+    refusesScripts: agents.scriptless,
     pipefail: hasPipefail(shell),
   });
   const idle = createIdleHook(ctx, deps);
@@ -55,7 +56,7 @@ export function createOpenCodeHost(
   });
   const usage = createUsageHook(deps);
   const queries = createQueries(ctx, log);
-  /** An agent OMH names holds `execute.before` too, which refuses a background shell (#8). */
+  /** An agent OMH names holds `execute.before` too, for what no permission sees (#8). */
   const withToolBefore = (register: () => Promise<Release>) => both(tools.holdBefore, register);
 
   return {

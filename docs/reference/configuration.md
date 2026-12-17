@@ -106,8 +106,8 @@ When the Conductor has run the check itself on the same files, OMH counts that r
 
 - must come from a repo you trust
 - must need no input
-- must end within `checkTimeoutMs`, and is best kept under 10 minutes: OpenCode 2.6 waits no longer than that for the Conductor's own run, which then counts for nothing, so OMH runs the check again at the stop
-- may run twice at once, when the agent sends the check and the push together, so one that needs a fixed port can fail
+- must end within `checkTimeoutMs`, and is best kept under 10 minutes: past that, OpenCode 2.6 moves the Conductor's own run to the background, where it counts for nothing, and OMH runs the check again at the stop
+- may run twice at once, when the agent sends the check and the push together, or when its own run was moved to the background, so one that needs a fixed port can fail
 
 ### In a project that restricts shell commands
 
@@ -139,5 +139,5 @@ Without the last rule such a line is asked about or denied, and `opencode run` w
 - **One work tree per session.** OMH watches the one OpenCode was opened in. In another it counts no check run, and each push is a question, so open OpenCode in the worktree you want checked.
 - **The Conductor starts no subagent but Scouts**, so neither `general` nor one of your own. It can't schedule an automation, or start or prompt another session, either: no check or guard sees what is done there.
 - **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg` and `git log`, whatever your config allows.
-- **Scouts can't use MCP tools yet**, though the Conductor can. In a project that allows every tool, a Scout's `execute` is not refused, so there a Scout is not fully read-only (#55).
+- **Scouts can't use MCP tools yet**, though the Conductor can (#55). Nor can they run a script (`execute`), even in a project that allows every tool.
 - **A file you always keep uncommitted brings a question at each new commit's push.** If it is untracked, name it in `.git/info/exclude` to end that.

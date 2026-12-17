@@ -51,6 +51,10 @@ describe("the tool map", () => {
   test("an unknown tool is other, and says it is unknown", () => {
     expect(kindOf("mcp_browser_click")).toEqual({ kind: "other", known: false });
   });
+
+  test("an unknown tool on sessions is a session call, and still says it is unknown", () => {
+    expect(kindOf("opencode_session_fork")).toEqual({ kind: "session", known: false });
+  });
 });
 
 describe("a tool call", () => {

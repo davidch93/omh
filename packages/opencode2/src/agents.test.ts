@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AGENT, type AgentDef, ToolRefusal } from "@omh/core";
-import { BACKGROUND_REFUSAL } from "./hooks/tools";
-import { hostAgent, logged, stubHost, stubSession } from "./testing";
+import { BACKGROUND_REFUSAL, scriptRefusal } from "./hooks/tools";
+import { hostAgent, logged, stubHost, stubSession, toolBefore } from "./testing";
 
 const projectRules = [
   { action: "edit", resource: "*", effect: "deny" as const },
@@ -269,5 +269,35 @@ describe("rules over the project's", () => {
       new ToolRefusal(BACKGROUND_REFUSAL)
     );
     await stub.fire("tool:execute.before", call("build"));
+  });
+
+  test("an agent whose own rules deny Code Mode may not run a script; one they allow, or OMH does not name, may", async () => {
+    const all = { action: "*", resource: "*" };
+    const scout = hostAgent("explore", {
+      mode: "subagent",
+      // The order the host gives them: its defaults, the agent's own, then what it may use.
+      permissions: [
+        { ...all, effect: "allow" },
+        { ...all, effect: "deny" },
+        { action: "read", resource: "*", effect: "allow" },
+      ],
+    });
+    const { stub, host } = stubHost({ agents: [scout, hostAgent("build")], sessions });
+    await host.transformAgent(AGENT.explore, (agent) => ({ ...agent, permissions: {} }));
+    await host.registerAgent({
+      id: AGENT.conductor,
+      mode: "primary",
+      permissions: { subagents: [AGENT.explore] },
+    });
+    stub.agents();
+    const run = (agent: string, tool = "execute") =>
+      stub.fire(
+        "tool:execute.before",
+        toolBefore({ code: "return 1;" }, { tool, agent, sessionID: "ses_1" })
+      );
+    await expect(run(AGENT.explore)).rejects.toThrow(new ToolRefusal(scriptRefusal(AGENT.explore)));
+    await run(AGENT.explore, "read");
+    await run(AGENT.conductor);
+    await run("build");
   });
 });

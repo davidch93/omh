@@ -10,7 +10,7 @@ import {
   toolAfter,
   toolBefore,
 } from "../testing";
-import { BACKGROUND_REFUSAL, hasPipefail } from "./tools";
+import { BACKGROUND_REFUSAL, hasPipefail, scriptRefusal } from "./tools";
 
 const sessions = [stubSession("ses_1", { agent: "plan" }), stubSession("ses_2")];
 
@@ -294,5 +294,11 @@ describe("pipefail", () => {
 test("the background refusal's wording", () => {
   expect(BACKGROUND_REFUSAL).toMatchInlineSnapshot(
     `"OMH: this agent may not leave a shell running in the background. Run it in the foreground."`
+  );
+});
+
+test("the script refusal's wording", () => {
+  expect(scriptRefusal("explore")).toMatchInlineSnapshot(
+    `"OMH: the explore agent may not use execute."`
   );
 });
