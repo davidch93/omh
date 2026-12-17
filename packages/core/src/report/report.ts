@@ -14,19 +14,35 @@ export interface QuestFigures {
   outcome: RowOf<"done">["outcome"] | "unfinished";
   /** A transition names a tree other than the one it started on. */
   changed: boolean;
+  /** It changed something or pushed. In any other, such as a question, OMH had nothing to check. */
+  guarded: boolean;
+  /** It sent a helper, such as a Scout. */
+  helped: boolean;
   /** To the end of its work, the waits on the user left out. An unfinished quest has none. */
   wallMs?: number;
   /** What OMH cost it and found nothing with. */
   overheadMs: number;
+  /** Each stretch of `wallMs` over `SILENT_MS` with no row to say what took the time. */
+  silentMs: number[];
   toolCalls: number;
   editCalls: number;
   /** Absent when no edit tool ran: an edit made through the shell leaves none. */
   firstEditMs?: number;
 }
 
+/** Longer than a model takes to write one reply, so something else went on. */
+export const SILENT_MS = 5 * 60_000;
+
 interface Runs {
   count: number;
   ms: number;
+}
+
+/** The size, in tokens, of a model request's prompt. */
+interface RequestSize {
+  tokens: number;
+  /** The same for its quest's first request: what the session already held when the quest began. */
+  began: number;
 }
 
 export interface Report {
@@ -42,8 +58,8 @@ export interface Report {
    * `unexplained`: with neither, which only a bug in the guard can give.
    */
   commits: { sent: number; allowed: number; unexplained: number };
-  /** The prompt's size, in tokens, of each request in the quests' own sessions. */
-  requests: number[];
+  /** Each request in the quests' own sessions. */
+  requests: RequestSize[];
   /** The push and PR commands the guard saw, and how often each rule refused or asked. */
   guard: { seen: number; rules: Map<Rule, { refused: number; asked: number }> };
   faults: Map<RowOf<"fault">["during"], number>;
@@ -62,9 +78,7 @@ export function report(rows: readonly TraceRow[], { since = 0 }: { since?: numbe
     checks: { agent: runsBy("agent", receipts), omh: runsBy("omh", receipts) },
     repeated: receipts.filter((r) => r.by === "omh" && passed(r, r.ts - r.ms)).length,
     commits: commitsIn(quests, passed),
-    requests: only(own, "request")
-      .filter((r) => r.helper === undefined)
-      .map((r) => r.input + r.cache_read),
+    requests: quests.flatMap(requestsIn),
     guard: guardIn(only(own, "ship")),
     faults: tally(only(own, "fault").map((r) => r.during)),
   };
@@ -91,11 +105,15 @@ function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
   const last = transitions.at(-1);
   const totals = done ?? last;
   const waits = waitsIn(rows);
+  const changed = transitions.some((r) => r.tree !== undefined && r.tree !== start.tree);
   const figures: QuestFigures = {
     outcome: done?.outcome ?? (last?.to === "ready" ? "ready" : "unfinished"),
-    changed: transitions.some((r) => r.tree !== undefined && r.tree !== start.tree),
+    changed,
+    guarded: changed || only(rows, "ship").length > 0,
+    helped: only(rows, "request").some((r) => r.helper !== undefined),
     // A cost that overlaps another, or a wait, counts once.
     overheadMs: covered([...costsIn(rows, passed), ...waits]) - covered(waits),
+    silentMs: [],
     toolCalls: totals?.tool_calls ?? 0,
     editCalls: totals?.edit_calls ?? 0,
   };
@@ -104,9 +122,20 @@ function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
     // A quest closed at `ready` ended there, so what it waited for later isn't in its time.
     const within = waits.filter((wait) => wait.from < end);
     figures.wallMs = end - start.ts - covered(within);
+    figures.silentMs = silencesIn(
+      rows.filter((row) => row.ts <= end),
+      waits
+    );
   }
   if (done?.first_edit_ms !== undefined) figures.firstEditMs = done.first_edit_ms;
   return figures;
+}
+
+function requestsIn({ rows }: Quest): RequestSize[] {
+  const own = only(rows, "request").filter((r) => r.helper === undefined);
+  const sizes = own.map((r) => r.input + r.cache_read);
+  const [began = 0] = sizes;
+  return sizes.map((tokens) => ({ tokens, began }));
 }
 
 interface Span {
@@ -147,6 +176,16 @@ function endsWait(row: TraceRow, halted: boolean): boolean {
   if (row.kind === "prompt") return halted || !AT_WORK.has(row.node);
   if (row.kind === "ship") return row.verdict === "confirmed" || row.verdict === "declined";
   return row.kind === "transition" && row.on === "answered";
+}
+
+/** The gaps between rows that are no wait the trace knows, less the run that the later row reports. */
+function silencesIn(rows: readonly TraceRow[], waits: readonly Span[]): number[] {
+  return rows.flatMap((row, i) => {
+    const before = rows[i - 1];
+    if (before === undefined || waits.some((wait) => wait.from === before.ts)) return [];
+    const silent = row.ts - before.ts - ("ms" in row ? row.ms : 0);
+    return silent > SILENT_MS ? [silent] : [];
+  });
 }
 
 /** A stop on a tree OMH had already judged, or the user's interrupt. */

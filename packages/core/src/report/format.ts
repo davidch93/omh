@@ -1,7 +1,7 @@
 // The metrics report in words: a Markdown table, since the field trial posts it as a comment (#33).
 // Anyone can read it there, so it holds numbers and OMH's own words, never a command, a path or a
 // session.
-import type { QuestFigures, Report } from "./report";
+import { type QuestFigures, type Report, SILENT_MS } from "./report";
 
 /** v0's targets, from the epic (#1). */
 const TARGETS = {
@@ -23,8 +23,9 @@ const NO_ROWS = "n/a (no rows)";
 
 /** What the report can't know, so nobody reads a number as more than it is. */
 const UNSEEN =
-  "The trace doesn't show a wait on the Conductor's question tool, or after the user interrupts " +
-  "the Conductor: both count as work. A check in `AGENTS.md` other than OMH's leaves no row, " +
+  "The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the " +
+  "user interrupts the Conductor: all count as work, and a long one shows as a stretch with no " +
+  "row. A check in `AGENTS.md` other than OMH's leaves no row, " +
   "whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the " +
   "background, read as one after the other.";
 
@@ -60,15 +61,18 @@ function cellsOf({ metric, n, of, value, target }: Line): string[] {
 function questLines({ quests, faults }: Report): Line[] {
   const finished = quests.filter(isFinished);
   const changed = finished.filter((quest) => quest.changed);
+  const unchanged = finished.filter((quest) => !quest.changed);
   const small = changed.filter((quest) => quest.editCalls <= SMALL_EDITS);
   const wallOf = (quest: Finished) => quest.wallMs;
-  // With no time of its own, such as a quest that only waited, a quest has no share to give.
-  const timed = finished.filter((quest) => quest.wallMs > 0);
+  // Where OMH had nothing to check it cost nothing, and those quests would hide what it cost in the
+  // others. With no time of its own, such as one that only waited, a quest has no share to give.
+  const timed = finished.filter((quest) => quest.guarded && quest.wallMs > 0);
   const shareOf = (quest: Finished) => quest.overheadMs / quest.wallMs;
   const long = timed.filter((quest) => quest.wallMs > LONG_MS);
   const firstEdits = quests.flatMap(({ firstEditMs }) => firstEditMs ?? []);
   const outcomes = Map.groupBy(quests, (quest) => quest.outcome);
-  const faultCount = [...faults.values()].reduce((sum, count) => sum + count, 0);
+  const silences = finished.flatMap((quest) => quest.silentMs);
+  const faultCount = sum([...faults.values()]);
   return [
     {
       metric: "How the quests ended",
@@ -84,21 +88,36 @@ function questLines({ quests, faults }: Report): Line[] {
       format: duration,
       most: TARGETS.smallWallMs,
     }),
-    medianLine("OMH's overhead, share of the wall clock, median", timed.map(shareOf), {
-      format: percent,
-    }),
-    medianLine("The same, quests over a minute", long.map(shareOf), {
-      format: percent,
-      most: TARGETS.overhead,
-    }),
     medianLine(
-      "Tool calls, median",
-      finished.map((quest) => quest.toolCalls),
+      "Its tool calls, median",
+      changed.map((quest) => quest.toolCalls),
       { format: String, most: TARGETS.toolCalls }
     ),
     medianLine("Time to the first edit, median", firstEdits, {
       format: duration,
       most: TARGETS.firstEditMs,
+    }),
+    medianLine("Wall clock of a quest that changed nothing, median", unchanged.map(wallOf), {
+      format: duration,
+    }),
+    {
+      metric: `Stretches over ${duration(SILENT_MS)} with no row to explain them`,
+      n: finished.length,
+      of: "quest",
+      value: silences.length === 0 ? "0" : `${silences.length}, ${duration(sum(silences))} in all`,
+    },
+    {
+      metric: "Quests that sent a helper, such as a Scout",
+      n: quests.length,
+      of: "quest",
+      value: String(quests.filter((quest) => quest.helped).length),
+    },
+    medianLine("OMH's overhead where it had work to check, median", timed.map(shareOf), {
+      format: percent,
+    }),
+    medianLine("The same, quests over a minute", long.map(shareOf), {
+      format: percent,
+      most: TARGETS.overhead,
     }),
     {
       metric: "Faults",
@@ -110,11 +129,11 @@ function questLines({ quests, faults }: Report): Line[] {
   ];
 }
 
-function checkLines({ quests, stops, checks, repeated }: Report): Line[] {
-  const perQuest = ({ count, ms }: Report["checks"]["omh"]) => ({
+function checkLines({ stops, checks, repeated }: Report): Line[] {
+  const timeOf = ({ count, ms }: Report["checks"]["omh"]) => ({
     n: count,
     of: "run",
-    value: `${duration(ms / quests.length)} a quest`,
+    value: `${duration(ms / count)} a run`,
   });
   return [
     {
@@ -123,8 +142,8 @@ function checkLines({ quests, stops, checks, repeated }: Report): Line[] {
       of: "stop",
       value: String(stops.red),
     },
-    { metric: "Check runs by the Conductor, mean time", ...perQuest(checks.agent) },
-    { metric: "Check runs by OMH, mean time", ...perQuest(checks.omh) },
+    { metric: "Check runs by the Conductor, mean time", ...timeOf(checks.agent) },
+    { metric: "Check runs by OMH, mean time", ...timeOf(checks.omh) },
     {
       metric: "Check runs by OMH on a tree that had passed",
       n: checks.omh.count,
@@ -137,7 +156,12 @@ function checkLines({ quests, stops, checks, repeated }: Report): Line[] {
 
 function otherLines({ commits, guard, requests }: Report): Line[] {
   const { sent, allowed, unexplained } = commits;
-  const large = nearestRank(requests, 0.9);
+  const large = nearestRank(
+    requests.map(({ tokens }) => tokens),
+    0.9
+  );
+  const over = requests.filter(({ tokens }) => tokens >= TARGETS.requestTokens);
+  const inherited = over.filter(({ began }) => began >= TARGETS.requestTokens).length;
   return [
     {
       metric: "Commits sent out with no passing check",
@@ -156,8 +180,14 @@ function otherLines({ commits, guard, requests }: Report): Line[] {
       metric: "Size of a model request, p90",
       n: requests.length,
       of: "request",
-      value: tokens(large),
+      value: kiloTokens(large),
       target: { text: "< 100 K", met: large < TARGETS.requestTokens },
+    },
+    {
+      metric: "Requests of 100 K tokens or more",
+      n: requests.length,
+      of: "request",
+      value: `${over.length}${inherited > 0 ? `, ${inherited} in a quest that began there` : ""}`,
     },
   ];
 }
@@ -196,9 +226,10 @@ function listed<V>(entries: ReadonlyMap<string, V>, format: (value: V) => string
   return [...entries].map(([name, value]) => `${name}: ${format(value)}`).join("; ") || "none";
 }
 
+const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;
-const tokens = (count: number) => `${(count / 1_000).toFixed(1)} K tokens`;
+const kiloTokens = (count: number) => `${(count / 1_000).toFixed(1)} K tokens`;
 
 /** Seconds under a minute, else minutes. */
 const duration = (ms: number) =>
