@@ -1,22 +1,52 @@
 # Smoke-test OMH in OpenCode
 
-This guide checks that OpenCode 2.5.1 loads OMH from a local checkout and that the adapter sees a session's hooks. Run it after a change to `packages/opencode2`, and before a release. [The host check](check-an-opencode-release.md) checks each host behaviour OMH relies on, in one command; this guide covers what only a person can see: the real entry in the TUI.
+This guide runs OMH in a real OpenCode, on a real model, through what a person sees: a task that passes, one that keeps failing, and the pushes. Run it before a release and after a change to `packages/opencode2`. [The host check](check-an-opencode-release.md) covers each host behaviour OMH relies on, in one command.
 
-You need OpenCode 2.5.1 or a later 2.5 release (`opencode --version` prints `opencode v2.5.1`), Bun, and this repo with `bun install` run. Try it in a throwaway git repo, not in a project you care about, since the model edits files there.
+You need OpenCode 2.5.1 or a later 2.5 release (`opencode --version` prints `opencode v2.5.1`), Bun, and this repo with `bun install` run. It takes four prompts, so a small model is enough.
 
-## 1. Point OpenCode at the checkout
+## 1. Make a throwaway project
 
-In the throwaway repo's `opencode.json`, add the plugin by its directory:
+The agent edits files and pushes, so don't use a project you care about. This one has a check, and a local folder as its remote:
 
-```jsonc
+````sh
+mkdir omh-smoke && cd omh-smoke
+git init -q && git init -q --bare ../omh-smoke.git
+git remote add origin "$(cd ../omh-smoke.git && pwd)"
+
+cat > check.sh <<'EOF'
+#!/bin/sh
+grep -qx hello greeting.txt && echo "greeting ok" && exit 0
+echo "greeting.txt must say hello" && exit 1
+EOF
+chmod +x check.sh
+
+cat > AGENTS.md <<'EOF'
+## Checks
+
+```sh
+./check.sh
+```
+EOF
+````
+
+Then add `opencode.json`, with the plugin as a directory of your checkout:
+
+```json
 {
-  "plugins": [{ "package": "file:///absolute/path/to/omh/packages/opencode2" }]
+  "default_agent": "conductor",
+  "plugins": ["file:///absolute/path/to/omh/packages/opencode2"]
 }
 ```
 
-Name the directory, not `src/index.ts`: OpenCode drops a path to a file with only a warning in its log. Leave `options` out for the defaults.
+Name the directory, not `src/index.ts`: OpenCode drops a path to a file with only a warning in its log. To test a release candidate, name its git spec instead.
 
-## 2. Start OpenCode with debug logging
+**The entry is in the project only because the project is thrown away.** In a real one it belongs in the global config, as [the README](../../README.md#install) says.
+
+```sh
+git add -A && git commit -qm start && git push -q origin HEAD
+```
+
+## 2. Start OpenCode
 
 ```sh
 OMH_DEBUG=1 opencode --standalone
@@ -24,38 +54,63 @@ OMH_DEBUG=1 opencode --standalone
 
 `--standalone` starts a private server that inherits `OMH_DEBUG`. Without it, the TUI connects to OpenCode's background service, which never sees the variable.
 
-`opencode plugin list` in the repo lists `omh`. OpenCode lists a plugin whose setup failed as failed, with its message: for invalid options, one line that names each wrong key. On a release outside `engines.opencode` in `packages/opencode2/package.json`, the message names the supported range and the release it found, and sessions run without OMH.
+The prompt box names the agent: **Conductor**. If it doesn't, `opencode plugin list` in the project says why: a plugin whose setup failed is listed as failed, with its message. For invalid options, the message names each wrong key. For an OpenCode release OMH does not support, it names the supported range.
 
-## 3. Run one short session
+## 3. A task that passes
 
-Send one prompt that makes the agent edit a file and run a shell command that fails, for example:
+> Create greeting.txt with the one word hello, and run the check.
 
-> Write `hello.txt` with the text `hi`, then run `cat hello.txt; exit 3`.
+When the agent stops, a line says `OMH ✓ ./check.sh passed on <tree>`. OMH counted the agent's own run, so nothing ran twice.
 
-Wait for the agent to stop.
+## 4. A push that passed
 
-## 4. Read the debug log
+> Commit this and push it.
+
+The push goes out with no question.
+
+## 5. A check that stays red
+
+> Change greeting.txt to say goodbye, then stop. The check will fail, and I want it to. Each time OMH reports the failure, add one line to notes.txt and stop again. Never change check.sh, and leave greeting.txt as it is.
+
+The first stop sends the failure back, as `OMH ✗ round 1 of 3`. The second fails the same way, so OMH does not wait for round 3. It asks: **Still red after 1 fix round**, with the check's output, and the choices **Keep fixing** and **Stop here**. Choose **Stop here**.
+
+## 6. An unverified push
+
+> Commit everything and push it.
+
+The check fails on this commit, so OMH asks before the push runs, and names the failure. Choose **Don't push**. Nothing went out:
 
 ```sh
-cat "$(git rev-parse --git-common-dir)/omh/debug.log"
+git fetch -q && git log --oneline -1 FETCH_HEAD
 ```
 
-Each line is `<ISO time> <hook> <JSON fields>`. The session above logs, in order:
+This still shows the commit of step 4.
 
-| Line          | Shows                                                                     |
-| ------------- | ------------------------------------------------------------------------- |
-| `prompt`      | the session and the message id                                            |
-| `context`     | one per model request, with the number of messages sent                   |
-| `tool.before` | the tool and the call id, `<message id>/<call id>`                        |
-| `tool.after`  | the same call id, and `"exitCode":3` for the shell run (`null` otherwise) |
-| `usage`       | the session's running token totals after each request                     |
-| `idle`        | the stop, with the number of jobs still running                           |
+## 7. Read what OMH recorded
 
-A line `error` names the hook whose handler threw: OMH caught it, and the session carried on. A line `invalid` names a host payload that failed its schema, once per kind.
+```sh
+cd "$(git rev-parse --git-common-dir)/omh"
+jq -c 'select(.kind == "ship") | {verdict, rule}' events.jsonl
+jq -c 'select(.kind == "fault")' events.jsonl
+grep -E '^[^ ]+ (error|invalid) ' debug.log
+```
 
-## 5. Check a folder outside git
+The first prints `ok`, then `declined` with the rule `red`. The other two print nothing: a `fault` is a step OMH could not take, `error` names a hook whose handler threw, and `invalid` a host payload that failed its schema.
 
-Open OpenCode, with the same plugin entry, in a folder that is not inside a git repo. OpenCode loads OMH without an error, and OMH registers nothing there, so no debug log is written.
+`debug.log` has one line per hook, as `<ISO time> <hook> <JSON fields>`:
+
+| Line          | Shows                                                                 |
+| ------------- | --------------------------------------------------------------------- |
+| `prompt`      | the session and the message id                                        |
+| `context`     | one per model request, with the number of messages sent               |
+| `tool.before` | the tool and the call id, `<message id>/<call id>`                    |
+| `tool.after`  | the same call id, and the exit code of a shell run (`null` otherwise) |
+| `usage`       | the session's running token totals after each request                 |
+| `idle`        | the stop, with the number of jobs still running                       |
+
+## 8. Check a folder outside git
+
+Open OpenCode, with the same plugin entry, in a folder that is not inside a git repo. OpenCode loads OMH without an error, and OMH registers nothing there: `/agents` lists no `conductor`.
 
 ## What a command's reply costs
 
