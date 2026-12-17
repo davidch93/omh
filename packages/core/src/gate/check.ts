@@ -15,6 +15,15 @@ const INSTRUCTIONS = ["AGENTS.md", "CLAUDE.md"] as const;
 /** A heading with one of these names, in any case and at any level, holds the check. */
 const HEADINGS: ReadonlySet<string> = new Set(["validation", "checks", "check", "testing"]);
 
+/** Of those, the headings read before the rest. */
+const EXPLICIT: ReadonlySet<string> = new Set(["checks", "check"]);
+
+/**
+ * Inline code is a command when it has two words or more, the first a plain name or a path, after
+ * any `VAR=x`. Prose names paths, globs and code in backticks far more often than commands.
+ */
+const READS_AS_COMMAND = /^(?:[A-Za-z_]\w*=\S+ +)*[\w./-]+ +\S/;
+
 /**
  * A fenced block holds the check only when its language names a shell, or nothing: a `ts` or
  * `json` block under `## Testing` shows how to write a test, and run as the check it fails forever.
@@ -59,19 +68,29 @@ type Block =
   | { kind: "line"; text: string };
 
 /**
- * The first command of the first section, under a heading named for the check, that has one: its
- * first shell block's first command, or else its first inline code that is more than a comment. A
- * section runs to the next heading of the same level or higher, so a heading nested inside it adds
- * to it.
+ * The first command of the first section, under a heading named for the check, that has one.
+ * Sections headed Checks or Check are read first, then the others, each group in file order. In a
+ * section, the first shell block's first command wins, else the first inline code that is more than
+ * a comment, and only if it reads as a command: when it doesn't, the section gives none. A section
+ * runs to the next heading of the same level or higher, so a heading nested inside it adds to it.
  */
 function checkIn(markdown: string): string | undefined {
   const blocks = blocksOf(markdown);
+  const named: { name: string; section: Block[] }[] = [];
   for (const [at, block] of blocks.entries()) {
     if (block.kind !== "heading" || !HEADINGS.has(block.name)) continue;
     const end = blocks.findIndex(
       (b, i) => i > at && b.kind === "heading" && b.level <= block.level
     );
-    const command = commandIn(blocks.slice(at + 1, end === -1 ? undefined : end));
+    named.push({ name: block.name, section: blocks.slice(at + 1, end === -1 ? undefined : end) });
+  }
+  // A section headed Checks or Check is the user's own word for it, so it is read first.
+  const sections = [
+    ...named.filter((s) => EXPLICIT.has(s.name)),
+    ...named.filter((s) => !EXPLICIT.has(s.name)),
+  ];
+  for (const { section } of sections) {
+    const command = commandIn(section);
     if (command !== undefined) return command;
   }
   return undefined;
@@ -82,12 +101,19 @@ function commandIn(section: readonly Block[]): string | undefined {
     const command = block.kind === "fence" && block.shell ? firstCommand(block.lines) : undefined;
     if (command !== undefined) return command;
   }
+  return inlineCommandIn(section);
+}
+
+function inlineCommandIn(section: readonly Block[]): string | undefined {
   for (const block of section) {
     if (block.kind !== "line") continue;
     for (const [, , code = ""] of block.text.matchAll(INLINE_CODE)) {
       // Nothing is left of a comment, such as Rust's `#[cfg(test)]`: run as the check, it would pass.
       const command = withoutComment(code.trim());
-      if (command !== "") return command;
+      if (command === "") continue;
+      // The first code that is no command ends the search: a later one is a worse guess, and some
+      // of those pass and prove nothing.
+      return READS_AS_COMMAND.test(command) ? command : undefined;
     }
   }
   return undefined;
