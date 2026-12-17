@@ -19,7 +19,7 @@ flowchart LR
 
 **A `git push` by the Conductor goes out only if your project's check passed on that commit, or you said yes.**
 
-That is one check: any other that your `AGENTS.md` asks for is up to the agent. OMH reads the agent's commands, so it can't see a push inside a script.
+That is one check: any other that your `AGENTS.md` asks for is up to the agent. OMH reads the agent's commands, so it can't see a push inside a shell script.
 
 **What it doesn't claim:** better or faster work. In a pilot of four tasks, OMH took about as long as OpenCode alone and wasn't shown to do better work. The guarantee is only as good as your check.
 
