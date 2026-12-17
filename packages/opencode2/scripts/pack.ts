@@ -18,12 +18,13 @@ const PUBLISHED = {
   version: VERSION,
   description: "Pushes from your OpenCode agent go out only with a passing check, or your yes.",
   repository: "github:davidch93/omh",
+  license: "MIT",
   type: "module",
   exports: { ".": "./index.js" },
   engines: manifest.engines,
 };
 
-/** Writes the package into `out`: the bundle, its manifest, and the licence of the zod inside it. */
+/** Writes the package into `out`: the bundle, its manifest, and the licences of OMH and its zod. */
 export async function buildPackage(out: string): Promise<void> {
   await Bun.build({
     entrypoints: [join(import.meta.dir, "..", "src", "index.ts")],
@@ -33,6 +34,7 @@ export async function buildPackage(out: string): Promise<void> {
     external: ["@opencode/*"],
   });
   await Bun.write(join(out, "package.json"), `${JSON.stringify(PUBLISHED, null, 2)}\n`);
+  await Bun.write(join(out, "LICENSE"), Bun.file(join(ROOT, "LICENSE")));
   const zod = dirname(Bun.resolveSync("zod/package.json", import.meta.dir));
   await Bun.write(join(out, "LICENSE.zod"), Bun.file(join(zod, "LICENSE")));
 }
