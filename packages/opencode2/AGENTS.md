@@ -24,7 +24,7 @@ Under `src/`:
 
 `host-check/` boots a private OpenCode on a stub model (`model.ts`) and loads `plugin/` instead of the plugin entry: the adapter's real host, started by core's `start()` with a probe module in place of OMH's features. `checks.ts` holds one check per host behaviour.
 
-`scripts/pack.ts` builds the package users install, `opencode-omh`: one bundle with core and assets inside. Its manifest has no `scripts`, `workspaces` or dependencies, because OpenCode can't install a git package that has the first two.
+`scripts/pack.ts` builds the package users install, `opencode-omh`: one bundle with core and assets inside. Its manifest has no `workspaces`, `scripts` or dependencies: OpenCode can't install a git package that has workspaces, or a script to build or install it.
 
 ## Rules
 
