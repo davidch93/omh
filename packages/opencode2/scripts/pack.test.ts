@@ -20,7 +20,7 @@ test("the package installs with nothing to build or fetch", async () => {
     exports: { ".": "./index.js" },
     engines: { opencode: SUPPORTED_HOSTS },
   });
-  // With `scripts` or `workspaces`, OpenCode 2.5.1 runs itself as npm, and the install fails.
+  // With workspaces or a build script, OpenCode 2.5.1 runs itself as npm, and the install fails.
   for (const key of ["scripts", "workspaces", "dependencies", "private"]) {
     expect(manifest).not.toHaveProperty(key);
   }

@@ -1,7 +1,7 @@
 // `bun run pack`: commits the package users install, for a release tag to name. OpenCode installs a
-// git spec from the tagged tree as it stands. It builds nothing, and a manifest with `workspaces` or
-// `scripts`, as this repo's has, fails to install on 2.5.1 (#32). So the commit holds the built
-// package and nothing else, and its parent is the source it was built from.
+// git spec from the tagged tree as it stands. It builds nothing, and on 2.5.1 a manifest with
+// `workspaces`, as this repo's has, or with a build or install script fails to install (#32). So the
+// commit holds the built package and nothing else, and its parent is the source it was built from.
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
