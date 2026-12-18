@@ -135,6 +135,7 @@ A check finds what your tests look for. With `flags.critic` on, OMH also has a s
 ```
 
 - **A quest gets one review**, at its first push of a change over `small.files` files or `small.lines` lines. A quest that changed nothing gets none.
+- **A push that OMH already has a question about gets no review**, as in a project with no check. If you say yes, it goes out unread.
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. So it can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a rebase, or an amended commit that was already pushed, it is the whole branch again.
 - **A blocking defect refuses the push.** The Conductor reads every defect, and fixes them or tells you why not. A new commit then goes out on the check alone. For the same commit, OMH asks you.
 - **Minor defects don't hold the push.** The Conductor reads them with the push's result, so it can tell you.
