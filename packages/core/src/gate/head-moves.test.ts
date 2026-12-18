@@ -39,11 +39,12 @@ test("a call that never ends, or that failed, holds no later push", () => {
   expect(moves.hold(call("push", "m3"))).toBe(false);
 });
 
-test("one in the background holds the pushes of the next step that pushes, and no more", () => {
+test("one in the background holds its own step's pushes and those of the next step that pushes, and no more", () => {
   const moves = createHeadMoves();
   moves.start(call("commit", "m1"));
   moves.end(call("commit", "m1"), result(null, 120_000));
 
+  expect(moves.hold(call("beside", "m1"))).toBe(true);
   expect(moves.hold(call("push", "m4"))).toBe(true);
   expect(moves.hold(call("pr", "m4"))).toBe(true);
   expect(moves.hold(call("push", "m5"))).toBe(false);

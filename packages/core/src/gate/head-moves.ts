@@ -14,11 +14,14 @@ interface Move {
   session: string;
   /**
    * The step whose pushes it holds: its own. The next step starts once this one's calls are over, so
-   * one that never ran, and so never ends, holds no later push. A call in the background outlives
-   * its step, and no hook hears of its end, so it holds the pushes of one later step: `undefined`
-   * until that step pushes.
+   * one that never ran, and so never ends, holds no later push.
    */
-  step: string | undefined;
+  step: string;
+  /**
+   * It outlives its step, and no hook hears of its end. So it also holds the pushes of one later
+   * step, the next that pushes.
+   */
+  background: boolean;
 }
 
 export function createHeadMoves(): HeadMoves {
@@ -26,20 +29,23 @@ export function createHeadMoves(): HeadMoves {
   const keyOf = ({ session, id }: ToolCall) => JSON.stringify([session.id, id]);
   return {
     start: (call) => {
-      moves.set(keyOf(call), { session: call.session.id, step: call.step });
+      moves.set(keyOf(call), { session: call.session.id, step: call.step, background: false });
     },
     end: (call, { exitCode, ms }) => {
       const move = moves.get(keyOf(call));
       if (move === undefined) return;
       // A call that failed, such as one the user interrupted, reports no time either.
-      if (exitCode === null && ms !== null) move.step = undefined;
+      if (exitCode === null && ms !== null) move.background = true;
       else moves.delete(keyOf(call));
     },
     hold: ({ session, step }) => {
       let held = false;
       for (const [key, move] of moves) {
         if (move.session !== session.id) continue;
-        move.step ??= step;
+        if (move.background && move.step !== step) {
+          move.step = step;
+          move.background = false;
+        }
         if (move.step === step) held = true;
         else moves.delete(key);
       }

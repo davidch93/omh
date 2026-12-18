@@ -37,7 +37,8 @@ export const MODULES: readonly OmhModule[] = [
   scouts,
   critic,
   // Before `receipts`, which hashes the work tree before a check runs. The guard must hear of a line
-  // such as `bun test; git commit` before that, for a push sent beside it (#85).
+  // such as `bun test; git commit` before that, for a push sent beside it (#85). Results come in the
+  // same order, so for `bun test && git push` the trace has the quest's `done` row before the run's.
   shipGuard,
   receipts,
   budget,

@@ -260,12 +260,13 @@ describe("a push sent beside a command that can move HEAD", () => {
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
   });
 
-  test("is refused in one later step when that moved to the background", async () => {
+  test("is refused, and again in one later step, when that moved to the background", async () => {
     await using omh = await edited();
     const commits = beside(omh, "git commit -qam x");
     await omh.driver.emitToolBefore(commits);
     await omh.driver.emitToolAfter(commits, { ...ended, exitCode: null });
 
+    expect(await push(omh)).toMatchObject(held);
     expect(await ran(omh, shell(omh, "git push"))).toMatchObject(held);
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
   });
