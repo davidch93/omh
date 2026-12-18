@@ -4,8 +4,8 @@ import { passing, type QuestState } from "./quest";
 import type { Join, StopFacts } from "./types";
 
 /**
- * The check did not fail and the Critic asked for no fix. A missing check or a Critic `error`
- * still counts, and the ship guard asks the user before such a push (#19).
+ * The check did not fail and the Critic asked for no fix. A missing check, which the ship guard asks
+ * the user about (#19), still counts, and so does a Critic `error`.
  */
 export const green = (join: Pick<Join, "check" | "critic">): boolean =>
   join.check !== "fail" && join.critic !== "fix";
