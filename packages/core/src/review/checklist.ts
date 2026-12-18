@@ -36,7 +36,9 @@ export function renderChecklist(
   const checks = state.plan?.approved
     ? state.plan.steps.flatMap((step) => (step.accept === undefined ? [] : [`- ${step.accept}`]))
     : [];
-  const followUps = state.followUps.map((text) => tagged("follow-up", text));
+  // A prompt held at `ready` asks for work too, and the push may carry it.
+  const asked = [...state.followUps, ...(state.held ? [state.held.ask] : [])];
+  const followUps = asked.map((text) => tagged("follow-up", text));
   return [
     `# Review the change from tree ${from} to tree ${tree}`,
     ...(from === state.startTree ? [] : [EARLIER_WORK]),
