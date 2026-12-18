@@ -100,6 +100,13 @@ export interface DiffOptions extends PathOptions {
   context?: number;
 }
 
+/** `files`, with their lines added up. */
+export const statOf = (files: FileStat[]): DiffStat => ({
+  files,
+  totalAdded: files.reduce((sum, file) => sum + file.added, 0),
+  totalDeleted: files.reduce((sum, file) => sum + file.deleted, 0),
+});
+
 /**
  * The tree a commit of the whole work tree would record: untracked files in, ignored files out. It
  * adds to a copy of the real index, so the real one is never written or locked, and the copy's stat
@@ -154,28 +161,38 @@ export async function commitTree(
 }
 
 /**
- * The tree of the newest commit behind `HEAD` that a remote already has, going by the repo's
- * remote-tracking refs: a diff from it is what a push of `HEAD` would publish. The empty tree when no
- * remote has any of it.
+ * The trees of the commits behind `HEAD` that a remote already has and that a push of it builds on,
+ * going by the repo's remote-tracking refs. There are `others` only after a merge of two published
+ * branches, such as the main branch into one whose PR is open. The empty tree when no remote has any
+ * of it.
  */
-export async function publishedTree(
+export async function publishedTrees(
   cwd: string,
   { signal }: ReadOptions = {}
-): Promise<{ kind: "ok"; tree: string } | GitFailed> {
-  // The commits no remote has, then each published one they build on, marked `-`. After a merge of
-  // the main branch there are several, and `merge-base` picks the newest.
+): Promise<{ kind: "ok"; tree: string; others: string[] } | GitFailed> {
+  // The commits no remote has, then each published one they build on, marked `-`.
   const args = ["rev-list", "--boundary", "HEAD", "--not", "--remotes"];
   const listed = await git(cwd, args, { signal });
   if (listed.exitCode !== 0) return failed(listed);
-  const commits = listed.stdout.split("\n").filter((line) => line !== "");
-  if (commits.length === 0) return commitTree(cwd, "HEAD", { signal });
-  const published = commits.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
-  if (published.length === 0) {
-    const empty = await git(cwd, ["hash-object", "-t", "tree", "/dev/null"], { signal });
-    return empty.exitCode === 0 ? { kind: "ok", tree: empty.stdout.trim() } : failed(empty);
+  const commits = linesOf(listed.stdout);
+  let bases = ["HEAD"];
+  if (commits.length > 0) {
+    const published = commits.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
+    if (published.length === 0) {
+      const empty = await git(cwd, ["hash-object", "-t", "tree", "/dev/null"], { signal });
+      if (empty.exitCode !== 0) return failed(empty);
+      return { kind: "ok", tree: empty.stdout.trim(), others: [] };
+    }
+    // Without any that another of them holds.
+    const newest = await git(cwd, ["merge-base", "--all", "HEAD", ...published], { signal });
+    if (newest.exitCode !== 0) return failed(newest);
+    bases = linesOf(newest.stdout);
   }
-  const base = await git(cwd, ["merge-base", "HEAD", ...published], { signal });
-  return base.exitCode === 0 ? commitTree(cwd, base.stdout.trim(), { signal }) : failed(base);
+  const trees = bases.map((commit) => `${commit}^{tree}`);
+  const found = await git(cwd, ["rev-parse", ...trees], { signal });
+  if (found.exitCode !== 0) return failed(found);
+  const [tree = "", ...others] = linesOf(found.stdout);
+  return { kind: "ok", tree, others };
 }
 
 /** The root of the work tree holding `cwd`, resolved through links. */
@@ -306,12 +323,10 @@ function parseStat(out: string): DiffStat {
     at += entry.from === undefined ? 1 : 3;
     return { ...entry, added: Number(added) || 0, deleted: Number(deleted) || 0 };
   });
-  return {
-    files,
-    totalAdded: files.reduce((sum, file) => sum + file.added, 0),
-    totalDeleted: files.reduce((sum, file) => sum + file.deleted, 0),
-  };
+  return statOf(files);
 }
+
+const linesOf = (out: string) => out.split("\n").filter((line) => line !== "");
 
 const isMissing = (failure: unknown) =>
   typeof failure === "object" && failure !== null && "code" in failure && failure.code === "ENOENT";

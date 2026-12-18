@@ -11,7 +11,16 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { commitTree, commonDir, diff, diffStat, headTree, topLevel, treeHash } from "./git";
+import {
+  commitTree,
+  commonDir,
+  diff,
+  diffStat,
+  headTree,
+  publishedTrees,
+  topLevel,
+  treeHash,
+} from "./git";
 import { omhDir } from "./paths";
 import { run } from "./proc";
 import { type GitRepo, gitRepo, tempDir } from "./testing";
@@ -326,6 +335,7 @@ test("once the signal aborts, every read fails", async () => {
     treeHash(repo.path, { signal }),
     headTree(repo.path, { signal }),
     commitTree(repo.path, head, { signal }),
+    publishedTrees(repo.path, { signal }),
     topLevel(repo.path, { signal }),
     commonDir(repo.path, { signal }),
     diffStat(repo.path, head, head, { signal }),

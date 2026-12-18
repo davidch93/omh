@@ -193,7 +193,7 @@ const ReviewRowSchema = rowOf("review", {
   ms: Ms,
   /** The commit's. */
   tree: Text,
-  /** What a remote had of it, so the change read is the diff between the two. Absent if git failed. */
+  /** What a remote had of it, which the change was read from. Absent if git failed. */
   from: Text.optional(),
   /** `critic.model`. Absent when it is unset and the host picked the model. */
   model: Text.optional(),

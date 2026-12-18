@@ -1,14 +1,15 @@
 import { expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { diffStat, treeHash } from "../src/git";
+import { treeHash } from "../src/git";
 import { run } from "../src/proc";
 import { criticMessage } from "../src/review/brief";
+import { changeBetween } from "../src/review/change";
 import { gitRepo, questState, tempDir } from "../src/testing";
 
 const ROOT = join(import.meta.dir, "..", "..", "..");
 
-test("critic-brief prints the message a stop would send for the same state, and the schema", async () => {
+test("critic-brief prints the message a push would send for the same state, and the schema", async () => {
   await using repo = await gitRepo();
   await using dir = await tempDir();
   await writeFile(join(repo.path, "a.txt"), "one\n");
@@ -29,9 +30,8 @@ test("critic-brief prints the message a stop would send for the same state, and 
   const { tree } = hashed;
   const receipt = { command: "check", exit: 0, tree, tail: "", ms: 0, at: 0, by: "omh" } as const;
   const state = questState({ ask, startTree, receipts: [receipt] });
-  const read = await diffStat(repo.path, startTree, tree);
-  if (read.kind !== "ok") throw new Error(read.kind);
-  const change = { from: startTree, tree, stat: read.stat };
+  const change = await changeBetween(repo.path, startTree, tree);
+  if (change.kind !== "ok") throw new Error(change.reason);
   const expected = await criticMessage(repo.path, state, change);
 
   expect(printed.exitCode).toBe(0);

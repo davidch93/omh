@@ -2,10 +2,11 @@ import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PROMPTS } from "@omh/assets";
-import { diffStat, treeHash } from "../git";
+import { treeHash } from "../git";
 import { READ_ONLY_SHELL, withShell } from "../readonly";
 import { type GitRepo, gitRepo, questState } from "../testing";
 import { criticMessage } from "./brief";
+import { changeBetween } from "./change";
 
 /** The Critic's message for the change `edit` makes to a repo that holds `before`. */
 async function briefOf(before: Record<string, string>, edit: Record<string, string>) {
@@ -16,10 +17,9 @@ async function briefOf(before: Record<string, string>, edit: Record<string, stri
 }
 
 async function textOf(repo: GitRepo, from: string, tree: string): Promise<string> {
-  const read = await diffStat(repo.path, from, tree);
-  if (read.kind !== "ok") throw new Error(read.kind);
-  const state = questState({ startTree: from });
-  const message = await criticMessage(repo.path, state, { from, tree, stat: read.stat });
+  const change = await changeBetween(repo.path, from, tree);
+  if (change.kind !== "ok") throw new Error(change.reason);
+  const message = await criticMessage(repo.path, questState({ startTree: from }), change);
   if (message.kind !== "ok") throw new Error(message.reason);
   return message.text;
 }

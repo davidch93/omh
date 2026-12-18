@@ -3,11 +3,12 @@ import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CAST } from "@omh/assets";
-import { diffStat, treeHash } from "../git";
+import { treeHash } from "../git";
 import type { FakeHelper } from "../host/fake";
 import { AGENT, type HelperOptions } from "../host/types";
 import { READ_ONLY } from "../readonly";
 import { questState, type Started, type StartOptions, startOnFake } from "../testing";
+import { changeBetween } from "./change";
 import { critic, type ReviewRequest, runCritic } from "./critic";
 
 const blocking = { path: "a.ts", line: 1, severity: "blocking", why: "Loses a row" } as const;
@@ -30,9 +31,7 @@ async function reviewing(
     return hashed.kind === "ok" ? hashed.tree : "";
   };
   const [from, tree] = [await hash(), await hash()];
-  const read = await diffStat(omh.repo.path, from, tree);
-  if (read.kind !== "ok") throw new Error(read.kind);
-  const change = { kind: "ok", from, tree, stat: read.stat } as const;
+  const change = await changeBetween(omh.repo.path, from, tree);
   const { signal } = new AbortController();
   return { omh, request: { state: questState({ startTree: from }), tree, change, signal } };
 }

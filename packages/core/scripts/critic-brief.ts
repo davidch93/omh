@@ -3,15 +3,14 @@
 // schema. The bench's Critic arm reads it, so it never re-implements the checklist.
 import { resolve } from "node:path";
 import { z } from "zod";
-import { commitTree, diffStat, topLevel, treeHash } from "../src/git";
+import { commitTree, topLevel, treeHash } from "../src/git";
 import { firstQuest, NOTHING_SPENT, type QuestState } from "../src/graph/quest";
 import { criticMessage, ReviewSubmitSchema } from "../src/review/brief";
+import { changeBetween } from "../src/review/change";
 
-function ok<T extends { kind: "ok" }>(
-  result: T | { kind: "failed"; reason: string } | { kind: "too-large" }
-): T {
-  if (result.kind === "ok") return result as T;
-  throw new Error("reason" in result ? result.reason : "the diffstat is too large");
+function ok<T extends { kind: "ok" }>(result: T | { kind: "failed"; reason: string }): T {
+  if (result.kind === "failed") throw new Error(result.reason);
+  return result;
 }
 
 const [repo, from, askFile, ...rest] = process.argv.slice(2);
@@ -35,7 +34,6 @@ const state: QuestState = {
   // A push may ask for a review before the check has run. Here the check counts as passed.
   receipts: [{ command: "check", exit: 0, tree, tail: "", ms: 0, at: 0, by: "omh" }],
 };
-const { stat } = ok(await diffStat(dir, start.tree, tree));
-const change = { from: start.tree, tree, stat };
+const change = ok(await changeBetween(dir, start.tree, tree));
 const { text } = ok(await criticMessage(dir, state, change));
 console.log(JSON.stringify({ message: text, schema: z.toJSONSchema(ReviewSubmitSchema) }, null, 2));
