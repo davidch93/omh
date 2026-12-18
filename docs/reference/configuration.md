@@ -142,7 +142,7 @@ A check finds what your tests look for. With `flags.critic` on, OMH also has a s
 - **Minor defects don't hold the push.** The Conductor reads them with the push's result, so it can tell you.
 - **A review that fails or runs out of time doesn't hold it either.** A line says that none came back, and the quest gets no other.
 
-On a strong model, ten reviews took 13 to 144 seconds each, half of them under 25.
+On a strong model, a review takes about 15 to 45 seconds.
 
 The Critic can be wrong, and it can miss things: a push that it let through is checked, not proven right.
 
@@ -159,7 +159,7 @@ The Critic can be wrong, and it can miss things: a push that it let through is c
 - **Outside a git repo OMH does nothing.**
 - **One work tree per session.** OMH watches the one OpenCode was opened in. In another it counts no check run, and each push is a question, so open OpenCode in the worktree you want checked.
 - **The Conductor starts no subagent but Scouts**, so neither `general` nor one of your own. It can't schedule an automation, or start or prompt another session, either: no check or guard sees what is done there.
-- **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg` and `git log`, with no redirect, variable or `$(…)` and no `find` over the whole disk, whatever your config allows.
+- **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg`, `git log` and `gh issue view`, with no redirect, variable or `$(…)` and no `find` over the whole disk or home directory, whatever your config allows.
 - **OMH is tested in OpenCode's terminal UI.** In its desktop or web app, a question from OMH may not show ([opencode#68534](https://github.com/anomalyco/opencode/issues/68534)).
 - **Scouts can't use MCP tools yet**, though the Conductor can (#55). Nor can they run a script (`execute`), even in a project that allows every tool.
 - **A file you always keep uncommitted brings a question at each new commit's push.** If it is untracked, name it in `.git/info/exclude` to end that.

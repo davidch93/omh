@@ -141,7 +141,7 @@ describe("a line under an allowlist", () => {
     expect(refused(line)).toBeUndefined();
   });
 
-  // Each ran a program or wrote a file under these rules before OMH read the line itself.
+  // Each could run a program or write a file.
   test.each([
     ["export GIT_EXTERNAL_DIFF='touch a'; git diff", "export GIT_EXTERNAL_DIFF=touch a"],
     ["PATH=evil; ls", "PATH=evil"],
