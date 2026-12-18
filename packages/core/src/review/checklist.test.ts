@@ -11,6 +11,8 @@ const stat: DiffStat = {
   totalAdded: 2,
   totalDeleted: 1,
 };
+/** From the tree `questState()` starts on. */
+const change = { from: "t0", tree: "t1", stat };
 
 test("the checklist holds the ask verbatim, then what code knows about the change", () => {
   const state = questState({
@@ -30,9 +32,7 @@ test("the checklist holds the ask verbatim, then what code knows about the chang
     receipts: [{ command: "check", exit: 0, tree: "t1", tail: "", ms: 0, at: 0, by: "omh" }],
   });
 
-  expect(
-    renderChecklist(state, { tree: "t1", stat, diff: "-return xs[0];\n+return 0;\n" })
-  ).toMatchInlineSnapshot(`
+  expect(renderChecklist(state, change, "-return xs[0];\n+return 0;\n")).toMatchInlineSnapshot(`
     "# Review the change from tree t0 to tree t1
 
     ## The ask
@@ -89,7 +89,7 @@ test("a diff too large to send is read file by file, and a plan not approved add
     },
   });
 
-  expect(renderChecklist(state, { tree: "t1", stat })).toMatchInlineSnapshot(`
+  expect(renderChecklist(state, change, undefined)).toMatchInlineSnapshot(`
     "# Review the change from tree t0 to tree t1
 
     ## The ask
@@ -122,5 +122,19 @@ test.each([
     receipts: [{ command: "check", exit, tree: "t1", tail: "", ms: 0, at: 0, by: "omh" }],
   });
 
-  expect(renderChecklist(state, { tree: "t1", stat, diff: "" })).toContain(status);
+  expect(renderChecklist(state, change, "")).toContain(status);
+});
+
+test("a change from another tree than the quest's start says that some of it may be older", () => {
+  const [title, note, ask] = renderChecklist(questState(), { ...change, from: "main" }, "").split(
+    "\n\n"
+  );
+
+  expect([title, note, ask]).toMatchInlineSnapshot(`
+    [
+      "# Review the change from tree main to tree t1",
+      "This is all that the push would publish. Some of it may be from before the ask, so don't report a part only because the ask doesn't name it.",
+      "## The ask",
+    ]
+  `);
 });

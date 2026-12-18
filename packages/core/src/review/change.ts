@@ -1,35 +1,33 @@
-// The change a review reads: what a commit's tree holds that the quest's start tree did not.
+// The change a review reads: what the push would publish.
 import type { Config } from "../config";
-import {
-  type DiffStat,
-  diffStat,
-  type GitFailed,
-  pathsOf,
-  type ReadOptions,
-  type TooLarge,
-} from "../git";
+import { type DiffStat, diffStat, type GitFailed, publishedTree, type ReadOptions } from "../git";
 
-export interface ChangeOptions extends ReadOptions {
-  /**
-   * The files that were uncommitted before the quest, and that the commit leaves out. The start tree
-   * holds them and the commit does not, so the diff would show the user's own work as undone.
-   */
-  leaveOut?: readonly string[] | undefined;
+export interface Change {
+  /** What a remote already has of it. */
+  from: string;
+  /** The commit's. */
+  tree: string;
+  stat: DiffStat;
 }
 
-export async function changeStat(
+export type ChangeRead = ({ kind: "ok" } & Change) | GitFailed;
+
+/**
+ * The change that a push of `HEAD`, whose tree is `tree`, would publish. It isn't measured from the
+ * quest's start tree: a quest may leave the branch it started on, pull what others merged, or follow
+ * one whose work was never pushed.
+ */
+export async function unpublished(
   root: string,
-  from: string,
-  to: string,
-  { leaveOut = [], signal }: ChangeOptions = {}
-): Promise<{ kind: "ok"; stat: DiffStat } | GitFailed | TooLarge> {
-  const read = await diffStat(root, from, to, { signal });
-  if (read.kind !== "ok") return read;
-  const apart = new Set(leaveOut);
-  const all = read.stat.files.flatMap(pathsOf);
-  const paths = all.filter((path) => !apart.has(path));
-  // Read again rather than filtered: git may have paired a file left out with one that is new.
-  return paths.length === all.length ? read : diffStat(root, from, to, { paths, signal });
+  tree: string,
+  options: ReadOptions = {}
+): Promise<ChangeRead> {
+  const base = await publishedTree(root, options);
+  if (base.kind === "failed") return base;
+  const from = base.tree;
+  const read = await diffStat(root, from, tree, options);
+  if (read.kind === "too-large") return { kind: "failed", reason: "the diffstat is too large" };
+  return read.kind === "failed" ? read : { kind: "ok", from, tree, stat: read.stat };
 }
 
 /** Too small to be worth a review's time: within both limits. */

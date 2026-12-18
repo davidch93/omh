@@ -1,14 +1,14 @@
 // The ship guard (#19): nothing the Conductor pushes leaves without a passing receipt on the tree of
 // the commit it pushes, unless the user says yes. It reads `HEAD^{tree}`, not the work tree, since a
 // push sends commits. When nothing has run the check, OMH runs it while the push waits (#60), and
-// with `flags.critic` on, the Critic reviews a quest's change before its first push (#20). The guard
+// with `flags.critic` on, the Critic reviews what a quest's first push would publish (#20). The guard
 // guides the Conductor and is no security boundary: a line can hide a push from it, and the user can
 // always push from their own terminal.
 import { headTree, topLevel, treeHash } from "../git";
 import type { QuestState } from "../graph/quest";
 import { ToolRefusal } from "../host/port";
 import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
-import { changeStat, isSmall } from "../review/change";
+import { isSmall, unpublished } from "../review/change";
 import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
 import type { ModuleContext, OmhModule } from "../runtime/module";
 import type { TraceEntry } from "../trace";
@@ -171,20 +171,23 @@ async function waitFor(
   return run || review ? { state, run, review } : undefined;
 }
 
-/** A quest gets one review (#20): at its first push from the root of a change that is not small. */
+/**
+ * A quest gets one review (#20): at its first push from the root that would publish more than a small
+ * change. One that changed nothing gets none, so work the user did alone goes out as it is.
+ */
 async function reviewFor(
   { config, root }: ModuleContext,
   state: QuestState,
-  { headTree: tree, inRoot, leftOut }: Push,
+  { headTree: tree, inRoot }: Push,
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
   if (!config.flags.critic || state.reviews.length > 0 || !inRoot) return undefined;
-  if (tree === undefined || tree === state.shippedTree) return undefined;
-  const leaveOut = leftOut?.earlier;
-  const read = await changeStat(root, state.startTree, tree, { leaveOut, signal });
+  if (tree === undefined || tree === state.startTree || tree === state.shippedTree)
+    return undefined;
+  const change = await unpublished(root, tree, { signal });
   // A change that git cannot show may not be small. Its review fails too, and says why.
-  if (read.kind === "ok" && isSmall(read.stat, config.small)) return undefined;
-  return { state, tree, leaveOut, signal };
+  if (change.kind === "ok" && isSmall(change.stat, config.small)) return undefined;
+  return { state, tree, change, signal };
 }
 
 /**

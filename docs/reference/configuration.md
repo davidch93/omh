@@ -28,7 +28,7 @@ Every option may be left out, and an object given in part keeps the defaults of 
 | `checkTimeoutMs`   | `600000` | How long a run of the check may take, in milliseconds. Past it, the run counts as failed.                                                                                                                     |
 | `fix.maxRounds`    | `3`      | How many times a failing check goes back to the Conductor before OMH asks you. A failure that repeats unchanged asks sooner.                                                                                  |
 | `scout.model`      | none     | The model for Scouts, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                            |
-| `flags.critic`     | `false`  | Has the Critic [review a quest's change](#the-critic) before its first push.                                                                                                                                  |
+| `flags.critic`     | `false`  | Has the Critic [review a change](#the-critic) before a quest's first push.                                                                                                                                    |
 | `critic.model`     | none     | The Critic's model, as `provider/model`. See [Models](#models).                                                                                                                                               |
 | `critic.timeoutMs` | `360000` | How long a review may take, in milliseconds. Past it, the check alone decides the push.                                                                                                                       |
 | `small.files`      | `3`      | The most files a change may have and still go out with no review.                                                                                                                                             |
@@ -128,13 +128,14 @@ Without the last rule such a line is asked about or denied, and `opencode run` w
 
 ## The Critic
 
-A check finds what your tests look for. With `flags.critic` on, OMH also has a second agent, the Critic, read a quest's change before the quest's first push. It gets your prompts and the diff, can only read, and never sees what the Conductor says of the work. The push waits for it. When OMH has to run the check too, the two run side by side.
+A check finds what your tests look for. With `flags.critic` on, OMH also has a second agent, the Critic, read a change before a quest's first push. It gets your prompts and the diff, can only read, and never sees what the Conductor says of the work. The push waits for it. When OMH has to run the check too, the two run side by side.
 
 ```json
 { "options": { "flags": { "critic": true }, "critic": { "model": "provider/strong-model" } } }
 ```
 
-- **A quest gets one review**, at its first push of a change over `small.files` files or `small.lines` lines. Files that you had left uncommitted before the quest are no part of it, unless the commit has them.
+- **A quest gets one review**, at its first push of a change over `small.files` files or `small.lines` lines. A quest that changed nothing gets none.
+- **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. So it can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a rebase, or an amended commit that was already pushed, it is the whole branch again.
 - **A blocking defect refuses the push.** The Conductor reads every defect, and fixes them or tells you why not. A new commit then goes out on the check alone. For the same commit, OMH asks you.
 - **Minor defects don't hold the push.** The Conductor reads them with the push's result, so it can tell you.
 - **A review that fails or runs out of time doesn't hold it either.** A line says that none came back, and the quest gets no other.

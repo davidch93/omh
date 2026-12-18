@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CAST } from "@omh/assets";
-import { treeHash } from "../git";
+import { diffStat, treeHash } from "../git";
 import type { FakeHelper } from "../host/fake";
 import { AGENT, type HelperOptions } from "../host/types";
 import { READ_ONLY } from "../readonly";
@@ -29,9 +29,12 @@ async function reviewing(
     const hashed = await treeHash(omh.repo.path);
     return hashed.kind === "ok" ? hashed.tree : "";
   };
-  const state = questState({ startTree: await hash() });
-  const request = { state, tree: await hash(), signal: new AbortController().signal };
-  return { omh, request };
+  const [from, tree] = [await hash(), await hash()];
+  const read = await diffStat(omh.repo.path, from, tree);
+  if (read.kind !== "ok") throw new Error(read.kind);
+  const change = { kind: "ok", from, tree, stat: read.stat } as const;
+  const { signal } = new AbortController();
+  return { omh, request: { state: questState({ startTree: from }), tree, change, signal } };
 }
 
 const helpers = (omh: Started) =>
@@ -100,6 +103,8 @@ test.each([
     verdict,
     ...counts,
     ms: 500,
+    tree: request.tree,
+    from: request.state.startTree,
   });
 });
 
@@ -130,10 +135,12 @@ test("a change git cannot read gives the verdict error, with no helper", async (
   const { omh, request } = await reviewing(() => ({}));
   await using _ = omh;
 
-  const reviewed = await runCritic(omh.ctx, { ...request, tree: "0".repeat(40) });
+  const change = { kind: "failed", reason: "bad object" } as const;
+  const reviewed = await runCritic(omh.ctx, { ...request, change });
 
-  expect(reviewed).toMatchObject({ review: { verdict: "error" }, failure: expect.any(String) });
+  expect(reviewed).toMatchObject({ review: { verdict: "error" }, failure: "bad object" });
   expect(helpers(omh)).toEqual([]);
+  expect((await omh.rows())[0]).not.toHaveProperty("from");
 });
 
 test("aborted before or while the helper runs, it leaves no row", async () => {

@@ -105,9 +105,20 @@ const ENTRIES: TraceEntry[] = [
     blocking: 1,
     minor: 2,
     ms: 45_000,
+    tree: "t1",
+    from: "t0",
     model: "critic-model",
   },
-  { kind: "review", ...at, mode: "diagnose", verdict: "error", blocking: 0, minor: 0, ms: 9 },
+  {
+    kind: "review",
+    ...at,
+    mode: "diagnose",
+    verdict: "error",
+    blocking: 0,
+    minor: 0,
+    ms: 9,
+    tree: "t1",
+  },
   { kind: "budget", ...at, level: "warn", tokens: 1_600_000, usd: 16 },
   { kind: "fault", ...at, node: "build", during: "facts", reason: "git write-tree: timed out" },
   { kind: "fault", ...at, node: "verify", during: "verify", reason: "check runner threw" },
@@ -188,8 +199,8 @@ test("a line is one JSON object, with the shared fields first and detail last", 
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":null,"tree":"t1","by":"agent","ms":120000,"counted":false,"reason":"no-exit"}
     {"v":1,"kind":"ship","ts":1000,"session":"s1","quest":1,"command":"git push","tree":"t2","verdict":"refused","rule":"no-receipt","reason":"no passing check on t2"}
     {"v":1,"kind":"ship","ts":1000,"session":"s1","quest":1,"command":"git push","verdict":"refused","reason":"git failed"}
-    {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"fix","blocking":1,"minor":2,"ms":45000,"model":"critic-model"}
-    {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"diagnose","verdict":"error","blocking":0,"minor":0,"ms":9}
+    {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"fix","blocking":1,"minor":2,"ms":45000,"tree":"t1","from":"t0","model":"critic-model"}
+    {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"diagnose","verdict":"error","blocking":0,"minor":0,"ms":9,"tree":"t1"}
     {"v":1,"kind":"budget","ts":1000,"session":"s1","quest":1,"level":"warn","tokens":1600000,"usd":16}
     {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"build","during":"facts","reason":"git write-tree: timed out"}
     {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"verify","during":"verify","reason":"check runner threw"}

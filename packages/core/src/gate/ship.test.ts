@@ -633,15 +633,29 @@ describe("the Critic's review before a push", () => {
     await omh.repo.git("commit", "-qm", "change");
   }
 
-  /** A quest with the Critic on, whose check passes and whose user says yes to a push. */
-  const critical = (script: FakeScripts = found(), uncommitted = {}, flags = { critic: true }) =>
-    questing(
+  /** The remote's `branch` holds what `HEAD` does, as after a push. */
+  const publish = (omh: Started, branch: string) =>
+    omh.repo.git("update-ref", `refs/remotes/origin/${branch}`, "HEAD");
+
+  /**
+   * A quest with the Critic on, whose check passes and whose user says yes to a push. It starts on
+   * a commit the remote has.
+   */
+  async function critical(
+    script: FakeScripts = found(),
+    uncommitted = {},
+    flags = { critic: true }
+  ): Promise<Started> {
+    const omh = await questing(
       {
         options: { check: CHECK, flags },
         script: { exec: () => PASSES, ask: () => ({ kind: "option", id: "push" }), ...script },
       },
       uncommitted
     );
+    await publish(omh, "main");
+    return omh;
+  }
 
   /** The same, with a change of 4 files committed. */
   async function changed(script?: FakeScripts, uncommitted?: Record<string, string>) {
@@ -847,6 +861,44 @@ describe("the Critic's review before a push", () => {
     const [helper] = helpers(omh);
     expect(helper?.prompt).toContain("\n4 files, +4 -0\n");
     expect(helper?.prompt).not.toContain("notes.md");
+  });
+
+  test("reads nothing of the branch the quest started on and left", async () => {
+    await using omh = await critical();
+    await omh.repo.git("switch", "-qc", "open-pr");
+    await commit(omh, "open-pr.ts");
+    await publish(omh, "open-pr");
+    await omh.driver.emitUserPrompt(userPrompt("Now the next issue", { agent: AGENT.plan }));
+    await omh.repo.git("switch", "-qc", "next", "origin/main");
+    await change(omh);
+
+    expect(await push(omh)).toEqual(allowed);
+
+    const [helper] = helpers(omh);
+    expect(helper?.prompt).toContain("\n4 files, +4 -0\n");
+    expect(helper?.prompt).not.toContain("open-pr.ts");
+  });
+
+  test("covers the work of an earlier quest that no push took", async () => {
+    await using omh = await changed();
+    await omh.driver.emitUserPrompt(userPrompt("One more thing", { agent: AGENT.plan }));
+    await commit(omh, "more.ts");
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect((await omh.ctx.runner.read("s1"))?.quest).toBe(2);
+    expect(helpers(omh)).toHaveLength(1);
+    expect(helpers(omh)[0]?.prompt).toContain("\n5 files, +5 -0\n");
+  });
+
+  test("comes for no quest that changed nothing, though the remote lacks the user's commits", async () => {
+    await using omh = await changed();
+    await omh.driver.emitUserPrompt(userPrompt("Push my branch", { agent: AGENT.plan }));
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect((await omh.ctx.runner.read("s1"))?.quest).toBe(2);
+    expect(helpers(omh)).toEqual([]);
   });
 
   test("comes after every other refusal and question", async () => {

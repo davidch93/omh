@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { treeHash } from "../src/git";
+import { diffStat, treeHash } from "../src/git";
 import { run } from "../src/proc";
 import { criticMessage } from "../src/review/brief";
 import { gitRepo, questState, tempDir } from "../src/testing";
@@ -29,7 +29,10 @@ test("critic-brief prints the message a stop would send for the same state, and 
   const { tree } = hashed;
   const receipt = { command: "check", exit: 0, tree, tail: "", ms: 0, at: 0, by: "omh" } as const;
   const state = questState({ ask, startTree, receipts: [receipt] });
-  const expected = await criticMessage(repo.path, state, tree);
+  const read = await diffStat(repo.path, startTree, tree);
+  if (read.kind !== "ok") throw new Error(read.kind);
+  const change = { from: startTree, tree, stat: read.stat };
+  const expected = await criticMessage(repo.path, state, change);
 
   expect(printed.exitCode).toBe(0);
   const { message, schema } = JSON.parse(printed.stdout);

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type DiffStat, treeHash } from "../git";
+import type { DiffStat } from "../git";
 import { configOf, gitRepo } from "../testing";
-import { changeStat, isSmall } from "./change";
+import { isSmall, unpublished } from "./change";
 
 const change = (files: number, totalAdded: number, totalDeleted: number): DiffStat => ({
   files: Array.from({ length: files }, (_, i) => ({
@@ -24,38 +24,71 @@ test("a change is small up to 3 files and 100 lines, the added and the deleted o
   expect(isSmall(change(1, 60, 41), small)).toBe(false);
 });
 
-test("a file left out is in no rename, so a new file that resembles it shows as added", async () => {
-  await using repo = await gitRepo();
-  const hash = async () => {
-    const hashed = await treeHash(repo.path);
-    return hashed.kind === "ok" ? hashed.tree : "";
+/** A repo whose `main` a remote has, with `a.ts` in it. */
+async function cloned() {
+  const repo = await gitRepo();
+  const commit = async (...files: string[]) => {
+    for (const file of files) await writeFile(join(repo.path, file), `${file}\n`);
+    await repo.git("add", "--", ...files);
+    await repo.git("commit", "-qm", files.join(" "));
   };
-  const text = "one\ntwo\nthree\nfour\n";
-  await writeFile(join(repo.path, "notes.md"), text);
-  const from = await hash();
-  await writeFile(join(repo.path, "guide.md"), text);
-  await repo.git("rm", "-q", "--ignore-unmatch", "notes.md");
-  await repo.git("clean", "-fq", "notes.md");
-  const to = await hash();
+  /** As a push or a fetch leaves it. */
+  const publish = (branch: string) =>
+    repo.git("update-ref", `refs/remotes/origin/${branch}`, "HEAD");
+  const read = async () => {
+    const tree = (await repo.git("rev-parse", "HEAD^{tree}")).trim();
+    const change = await unpublished(repo.path, tree);
+    if (change.kind === "failed") throw new Error(change.reason);
+    return change.stat.files.map(({ path, status }) => `${status} ${path}`);
+  };
+  await commit("a.ts");
+  await repo.git("branch", "-M", "main");
+  await publish("main");
+  return { ...repo, commit, publish, read };
+}
 
-  const whole = await changeStat(repo.path, from, to);
-  const apart = await changeStat(repo.path, from, to, { leaveOut: ["notes.md"] });
+test("a change is every commit that no remote has, with no uncommitted file", async () => {
+  await using repo = await cloned();
+  await repo.git("switch", "-qc", "feat");
+  await repo.commit("b.ts");
+  await repo.commit("c.ts");
+  await writeFile(join(repo.path, "notes.md"), "mine\n");
 
-  expect(whole).toMatchObject({ stat: { files: [{ from: "notes.md", path: "guide.md" }] } });
-  expect(apart).toMatchObject({
-    stat: { files: [{ path: "guide.md", status: "added", added: 4 }], totalAdded: 4 },
-  });
+  expect(await repo.read()).toEqual(["added b.ts", "added c.ts"]);
+  await repo.publish("feat");
+  expect(await repo.read()).toEqual([]);
+  await repo.commit("d.ts");
+  expect(await repo.read()).toEqual(["added d.ts"]);
 });
 
-test("a change of nothing but files left out is empty", async () => {
-  await using repo = await gitRepo();
-  await writeFile(join(repo.path, "notes.md"), "mine\n");
-  const hashed = await treeHash(repo.path);
-  const from = hashed.kind === "ok" ? hashed.tree : "";
-  const empty = (await repo.git("hash-object", "-t", "tree", "-w", "/dev/null")).trim();
+test("what others merged is no part of it, pulled before the work or merged into it", async () => {
+  await using repo = await cloned();
+  await repo.git("switch", "-qc", "feat");
+  await repo.commit("b.ts");
+  await repo.git("switch", "-q", "main");
+  await repo.commit("theirs.ts");
+  await repo.publish("main");
+  await repo.git("switch", "-q", "feat");
 
-  expect(await changeStat(repo.path, from, empty, { leaveOut: ["notes.md"] })).toEqual({
-    kind: "ok",
-    stat: { files: [], totalAdded: 0, totalDeleted: 0 },
+  await repo.git("merge", "-q", "--no-edit", "main");
+  expect(await repo.read()).toEqual(["added b.ts"]);
+  await repo.commit("c.ts");
+  expect(await repo.read()).toEqual(["added b.ts", "added c.ts"]);
+});
+
+test("in a repo no remote has anything of, it is the whole commit", async () => {
+  await using repo = await cloned();
+  await repo.git("update-ref", "-d", "refs/remotes/origin/main");
+  await repo.commit("b.ts");
+
+  expect(await repo.read()).toEqual(["added a.ts", "added b.ts"]);
+});
+
+test("a tree git does not know is a failure with git's reason", async () => {
+  await using repo = await cloned();
+
+  expect(await unpublished(repo.path, "0".repeat(40))).toEqual({
+    kind: "failed",
+    reason: expect.any(String),
   });
 });
