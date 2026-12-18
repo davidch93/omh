@@ -1,6 +1,7 @@
 // The metrics report in words: a Markdown table, since the field trial posts it as a comment (#33).
 // Anyone can read it there, so it holds numbers and OMH's own words, never a command, a path or a
 // session.
+import { plural } from "../text";
 import { type QuestFigures, type Report, type Runs, SILENT_MS } from "./report";
 
 /** v0's targets, from the epic (#1). */
@@ -55,7 +56,7 @@ export function formatReport(report: Report): string {
 function cellsOf({ metric, n, of, value, target }: Line): string[] {
   if (n === 0) return [metric, NO_ROWS, target?.text ?? "", "0"];
   const verdict = target ? `${target.text} ${target.met ? "✓" : "✗"}` : "";
-  return [metric, value, verdict, counted(n, of)];
+  return [metric, value, verdict, plural(n, of)];
 }
 
 function questLines({ quests, faults }: Report): Line[] {
@@ -154,7 +155,7 @@ function checkLines({ stops, checks, repeated }: Report): Line[] {
   ];
 }
 
-function otherLines({ commits, guard, requests }: Report): Line[] {
+function otherLines({ commits, guard, reviews, requests }: Report): Line[] {
   const { sent, allowed, unexplained } = commits;
   const large = nearestRank(
     requests.map(({ tokens }) => tokens),
@@ -175,6 +176,12 @@ function otherLines({ commits, guard, requests }: Report): Line[] {
       n: guard.seen,
       of: "push or PR command",
       value: listed(guard.rules, ({ refused, asked }) => `${refused} refused, ${asked} asked`),
+    },
+    {
+      metric: "Reviews by the Critic before a push, mean time",
+      n: reviews.count,
+      of: "review",
+      value: `${duration(reviews.ms / reviews.count)} a review, ${reviews.refused} refused the push`,
     },
     {
       metric: "Size of a model request, p90",
@@ -228,7 +235,6 @@ function listed<V>(entries: ReadonlyMap<string, V>, format: (value: V) => string
 
 const totalOf = ({ count, ms }: Runs) => (count === 0 ? "0" : `${count}, ${duration(ms)} in all`);
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
-const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;
 const kiloTokens = (count: number) => `${(count / 1_000).toFixed(1)} K tokens`;
 

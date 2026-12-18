@@ -16,7 +16,7 @@ export interface QuestFigures {
   changed: boolean;
   /** It changed something or pushed. In any other, such as a question, OMH had nothing to check. */
   guarded: boolean;
-  /** It sent a helper, such as a Scout. */
+  /** It sent a helper, such as a Scout. The Critic, which OMH sends, is not one. */
   helped: boolean;
   /** To the end of its work, the waits on the user left out. An unfinished quest has none. */
   wallMs?: number;
@@ -65,6 +65,8 @@ export interface Report {
   requests: RequestSize[];
   /** The push and PR commands the guard saw, and how often each rule refused or asked. */
   guard: { seen: number; rules: Map<Rule, { refused: number; asked: number }> };
+  /** The Critic's, each before a push. Those that found a blocking defect `refused` it. */
+  reviews: Runs & { refused: number };
   faults: Map<RowOf<"fault">["during"], number>;
 }
 
@@ -74,6 +76,7 @@ export function report(rows: readonly TraceRow[], { since = 0 }: { since?: numbe
   const own = quests.flatMap((quest) => quest.rows);
   const passed = passesIn(rows);
   const receipts = only(own, "receipt");
+  const reviews = only(own, "review");
   const joins = only(own, "transition").filter((r) => r.from === "verify" && r.on === "joined");
   return {
     quests: quests.map((quest) => figuresOf(quest, passed)),
@@ -86,6 +89,7 @@ export function report(rows: readonly TraceRow[], { since = 0 }: { since?: numbe
     commits: commitsIn(quests, passed),
     requests: quests.flatMap(requestsIn),
     guard: guardIn(only(own, "ship")),
+    reviews: { ...runsOf(reviews), refused: reviews.filter((r) => r.verdict === "fix").length },
     faults: tally(only(own, "fault").map((r) => r.during)),
   };
 }
@@ -130,7 +134,7 @@ function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
     outcome: done?.outcome ?? (last?.to === "ready" ? "ready" : "unfinished"),
     changed,
     guarded: changed || only(rows, "ship").length > 0,
-    helped: only(rows, "request").some((r) => r.helper !== undefined),
+    helped: helpersIn(rows) > only(rows, "review").length,
     // A cost that overlaps another, or a wait, counts once.
     overheadMs: covered([...costsIn(rows, passed), ...waits]) - covered(waits),
     silentMs: [],
@@ -150,6 +154,10 @@ function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
   if (done?.first_edit_ms !== undefined) figures.firstEditMs = done.first_edit_ms;
   return figures;
 }
+
+/** Each review ran in a helper of its own. */
+const helpersIn = (rows: readonly TraceRow[]) =>
+  new Set(only(rows, "request").flatMap((r) => r.helper ?? [])).size;
 
 const repeatsIn = ({ rows }: Quest) =>
   only(rows, "receipt").filter((run, i, all) => repeats(run, all.slice(0, i)));
@@ -220,21 +228,26 @@ const isHalt = ({ on, to }: RowOf<"transition">) =>
 /**
  * Where OMH took time and found nothing: its own pass on a tree the Conductor had run the check on,
  * counted or not, the Conductor's reply to a `green`, and the way round a push it refused for want
- * of a receipt or a commit. A first run of the check, or one that fails, is work.
+ * of a receipt or a commit. A first run of the check, or one that fails, is work. A review counts
+ * whatever it found (#20), since nobody would wait for one without OMH.
  */
 function costsIn(rows: readonly TraceRow[], passed: Passed): Span[] {
-  return rows.flatMap((row, i) => {
+  const costs = rows.flatMap((row, i) => {
     const [before, after] = [rows.slice(0, i), rows.slice(i + 1)];
     if (row.kind === "receipt") {
       const wasted = repeats(row, before) && row.exit === 0;
-      return wasted ? [{ from: row.ts - row.ms, to: row.ts }] : [];
+      return wasted ? [spanOf(row)] : [];
     }
     let next: TraceRow | undefined;
     if (row.kind === "transition" && row.to === "ready") next = replyTo(row, before, after, passed);
     if (row.kind === "ship" && SENT_ROUND.has(row.rule)) next = only(after, "ship")[0];
     return next ? [{ from: row.ts, to: next.ts }] : [];
   });
+  return [...costs, ...only(rows, "review").map(spanOf)];
 }
+
+/** A run's row is written as it ends. */
+const spanOf = ({ ts, ms }: RowOf<"receipt" | "review">): Span => ({ from: ts - ms, to: ts });
 
 /** Whether OMH ran the check on a tree that the Conductor had run it on, counted or not. */
 const repeats = (run: RowOf<"receipt">, before: readonly TraceRow[]) =>
@@ -303,9 +316,9 @@ function guardIn(ships: readonly RowOf<"ship">[]): Report["guard"] {
   return { seen: ships.length, rules };
 }
 
-const runsOf = (receipts: readonly RowOf<"receipt">[]): Runs => ({
-  count: receipts.length,
-  ms: receipts.reduce((sum, r) => sum + r.ms, 0),
+const runsOf = (runs: readonly RowOf<"receipt" | "review">[]): Runs => ({
+  count: runs.length,
+  ms: runs.reduce((sum, r) => sum + r.ms, 0),
 });
 
 /** Both edges that a green join takes say so first in their note (`graph/edges.ts`). */
