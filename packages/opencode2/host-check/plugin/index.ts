@@ -160,7 +160,7 @@ async function probeShell(
   }
   if (command.includes(PROBE.pipefailMarker)) return { timeoutMs: 20_000, pipefail: true };
   if (command.includes(PROBE.joinMarker)) {
-    return { pipefail: true, command: command.replace(/(?:; |\n)git/, " && git") };
+    return { pipefail: true, command: command.replace(/(?:; |\n)(git.*)/s, " && { $1; }") };
   }
   return command.includes(PROBE.raiseMarker) ? { timeoutMs: 20_000 } : undefined;
 }

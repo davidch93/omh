@@ -30,8 +30,9 @@ export interface CountedRun {
   /** The check alone, without the commands, redirects and pipes around it. */
   check: string;
   /**
-   * With git commands after the check, the line to run in place of the one typed. `&&` joins each to
-   * what comes before it, so an exit 0 still means that the check passed.
+   * With git commands after the check, the line to run in place of the one typed. One `&&` joins them
+   * all to the check, so an exit 0 still means that the check passed, and after a pass they run as
+   * typed.
    */
   joined?: string;
   /** One of those is an `add` or a `commit`, whose hook may change files the check has read. */
@@ -94,9 +95,11 @@ function judged(line: string, check: string, options: MatchOptions): CountedRun 
 }
 
 /**
- * The run in `head` with the git commands `after` it, joined by `&&`. A `head` that ends in a comment
- * or in the word that closes a heredoc would take in the `&&`. One that ends in a filter other than
- * `tail` would skip them on a pass: in `check | grep error; git commit`, `grep` finds none and exits 1.
+ * The run in `head` with the git commands `after` it, joined by one `&&`. A `head` that ends in a
+ * comment or in the word that closes a heredoc would take in the `&&`. One that ends in a filter other
+ * than `tail` would skip them on a pass: in `check | grep error; git commit`, `grep` finds none and
+ * exits 1. Between the git commands each keeps the separator it was typed with: in `git add a ignored;
+ * git commit`, `add` exits 1, and an `&&` would skip the commit.
  */
 function joinedTo(
   head: string,
@@ -105,14 +108,19 @@ function joinedTo(
 ): CountedRun | undefined {
   const endsInRun = partsOf(head).at(-1)?.end === "" && unpiped(normalize(head)).endsWith(check);
   if (!endsInRun) return undefined;
-  const joined = [head, ...after.map(({ text }) => text)].join(" && ");
+  const list = after
+    .map(({ text, separator }, at) => (at === 0 ? text : separator + text))
+    .join("");
+  const grouped = after.slice(1).some(({ separator }) => separator === "; ");
+  const joined = `${head} && ${grouped ? `{ ${list}; }` : list}`;
   return { form: "last", check, joined, records: after.some(({ records }) => records) };
 }
 
 interface GitCommand {
   /** The command, with its pipe into `tail` if it has one. */
   text: string;
-  /** The line before it, without the separator. */
+  /** What separates it from the line before it. A newline does what `;` does. */
+  separator: " && " | "; ";
   before: string;
   records: boolean;
 }
@@ -120,7 +128,7 @@ interface GitCommand {
 /** A word that runs nothing, opens nothing and writes no file. Quotes may hold a separator. */
 const WORD = String.raw`(?:[^\s;|&<>(){}$\x60"'\\#]|'[^']*'|"(?:\\.|[^"$\x60\\])*")+`;
 const LAST_GIT = new RegExp(
-  String.raw`(?<!\\)(?:;|&&|\n)\s*(git[ \t]+(status|diff|log|show|add|commit)(?:[ \t]+${WORD})*)$`,
+  String.raw`(?<!\\)(;|&&|\n)\s*(git[ \t]+(status|diff|log|show|add|commit)(?:[ \t]+${WORD})*)$`,
   "s"
 );
 const RECORDS: ReadonlySet<string> = new Set(["add", "commit"]);
@@ -137,10 +145,11 @@ function lastGit(line: string): GitCommand | undefined {
   const tail = TAIL.exec(text)?.[0] ?? "";
   const found = LAST_GIT.exec(text.slice(0, text.length - tail.length));
   if (found === null) return undefined;
-  const [, command = "", name = ""] = found;
+  const [, typed, command = "", name = ""] = found;
   if (wordsOf(command).some((word) => WRITES.test(word))) return undefined;
   const before = text.slice(0, found.index).trimEnd();
-  return { text: command + tail, before, records: RECORDS.has(name) };
+  const separator = typed === "&&" ? " && " : "; ";
+  return { text: command + tail, separator, before, records: RECORDS.has(name) };
 }
 
 /**

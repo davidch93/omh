@@ -243,7 +243,7 @@ describe("git commands after the check", () => {
     ["./check\ngit diff --stat | tail -1\n", "./check && git diff --stat | tail -1"],
     [
       "echo a; ./check;\n\ngit log --format=%s -1;  git show --format=%s",
-      "echo a; ./check && git log --format=%s -1 && git show --format=%s",
+      "echo a; ./check && { git log --format=%s -1; git show --format=%s; }",
     ],
     [
       "set -o pipefail; ./check | tail -5; git diff",
@@ -257,7 +257,11 @@ describe("git commands after the check", () => {
     ],
     [
       "cat > a.py <<'EOF'\nprint('a; b')\nEOF\n./check; git add .; git commit -qm \"it's \\`a\\` | b\n\nc\"",
-      "cat > a.py <<'EOF'\nprint('a; b')\nEOF\n./check && git add . && git commit -qm \"it's \\`a\\` | b\n\nc\"",
+      "cat > a.py <<'EOF'\nprint('a; b')\nEOF\n./check && { git add .; git commit -qm \"it's \\`a\\` | b\n\nc\"; }",
+    ],
+    [
+      "./check | tail -3; git show nope\ngit add -A && git commit -qm a; git log --format=%s -1 | tail -1",
+      "./check | tail -3 && { git show nope; git add -A && git commit -qm a; git log --format=%s -1 | tail -1; }",
     ],
   ] as const;
 
