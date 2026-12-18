@@ -5,13 +5,13 @@ import type { HelperPermissions } from "./host/types";
 /**
  * Commands that only read. A deny refuses a flag that writes a file (`--output`, `-fprint`, `-fls`),
  * runs another program (`--pre`, `--hostname-bin`, `-exec`, `-ok`), opens a browser (`--web`) or
- * deletes. It also refuses what outlasts the host's two minutes, after which the host leaves it
+ * deletes. It also refuses what can outlast the host's two minutes, after which the host leaves it
  * running in the background, where it holds the quest at `build` (#6): following a file without end,
- * and a search of the whole disk or home directory, which took 120 s of a 134 s review (#82).
+ * and a `find` over the whole disk or home directory.
  *
- * `gh` connects to any host an address names, with no login there, and an issue's text could ask for
- * one that carries a secret. It reads a host from three forms: `host/owner/repo` and a URL, which take
- * two slashes, and `git@host:owner/repo` (#82).
+ * `gh` connects to any host an address names, and an issue's text could ask for one that carries a
+ * secret. A host is named by `host/owner/repo` or a URL, which take two slashes, or by
+ * `git@host:owner/repo` (#82).
  */
 export const READ_ONLY_SHELL = {
   allow: [

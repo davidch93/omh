@@ -1,7 +1,7 @@
 // Scouts: the host's own `explore` subagent, which the Conductor sends to read in parallel, narrowed
 // to one report format, `READ_ONLY`, and `scout.model` when it is set. The transform holds wherever
 // `explore` runs, in sessions with no quest too. The adapter keeps these rules over the project's, and
-// refuses a Scout's background shell and its scripts, so no hook here checks a Scout's calls (#8).
+// refuses what no permission sees, such as a background shell, so no hook here checks a Scout's calls.
 import { CAST, PROMPTS } from "@omh/assets";
 import { AGENT } from "./host/types";
 import { READ_ONLY, withShell } from "./readonly";

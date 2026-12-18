@@ -108,8 +108,8 @@ export const LINE_REFUSAL =
 /**
  * Why `rules` refuse a shell line as OMH reads it, or `undefined`. The host checks the commands it
  * finds in a line, as they are typed, and passes over the rest: `export GIT_EXTERNAL_DIFF=…; git diff`
- * ran any program, and `find -ex''ec` got past a deny of `-exec` (#82). It passes over a `cd` too,
- * which is harmless on a plain line.
+ * could run any program, and `find -ex''ec` gets past a deny of `-exec` (#82). It passes over a `cd`
+ * too, which is harmless on a plain line.
  */
 export function lineRefusal(
   agent: string,
