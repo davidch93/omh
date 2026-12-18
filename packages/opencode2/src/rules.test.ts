@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { agentRules, decide, helperRules, matches, refusal } from "./rules";
+import { READ_ONLY } from "@omh/core/testing";
+import {
+  agentRules,
+  decide,
+  helperRules,
+  LINE_REFUSAL,
+  lineRefusal,
+  matches,
+  refusal,
+} from "./rules";
 
 describe("the host's wildcard", () => {
   test.each([
@@ -110,5 +119,38 @@ describe("a refusal", () => {
 
   test("is undefined when the rules refuse nothing", () => {
     expect(refusal("critic", "shell", ["git log -p", "git diff"], rules)).toBeUndefined();
+  });
+});
+
+describe("a line under an allowlist", () => {
+  const rules = helperRules(READ_ONLY);
+  const refused = (line: string) => lineRefusal("critic", line, rules);
+
+  test.each([
+    "git diff HEAD~1 -- src/a/b.ts | head -50",
+    "cd src && git log --oneline; ls",
+    "cat a/b/c",
+    "git diff HEAD -- a/b/c",
+    `rg "foo$" src # where it ends`,
+  ])("%j runs", (line) => {
+    expect(refused(line)).toBeUndefined();
+  });
+
+  // Each ran a program or wrote a file under these rules before OMH read the line itself.
+  test.each([
+    ["export GIT_EXTERNAL_DIFF='touch a'; git diff", "export GIT_EXTERNAL_DIFF=touch a"],
+    ["PATH=evil; ls", "PATH=evil"],
+    ["for PATH in evil; do ls; done", "for PATH in evil, do ls, done"],
+    ["find . -ex''ec touch a \\;", "find . -exec touch a ;"],
+    ["rg --hostname-bin ./evil x", "rg --hostname-bin ./evil x"],
+  ])("%j is refused, by what it does", (line, named) => {
+    expect(refused(line)).toBe(`OMH: the critic agent may not run ${named}.`);
+  });
+
+  test("a line OMH can't read is refused, and the agent reads which lines run", () => {
+    expect(refused("cat $(export GIT_EXTERNAL_DIFF=evil; git diff)")).toBe(LINE_REFUSAL);
+    expect(LINE_REFUSAL).toMatchInlineSnapshot(
+      `"OMH: this agent's shell runs plain commands only, joined by \`|\`, \`&&\`, \`||\`, \`;\` or a newline. It takes no redirect, variable, \`$(…)\`, loop or subshell, and a \`{\` only in quotes."`
+    );
   });
 });

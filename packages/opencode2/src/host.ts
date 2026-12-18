@@ -44,7 +44,11 @@ export function createOpenCodeHost(
   const prompts = createPromptHook(ctx, deps);
   const tools = createToolHooks(ctx, {
     ...deps,
-    refusesBackground: (session, agent) => live.has(session) || agents.allowlisted(agent),
+    allowlistOf: async (session, agent) => {
+      // A live helper's rules sit on its session, and open with a deny of everything.
+      const own = live.has(session) ? [] : agents.allowlist(agent);
+      return own && [...own, ...(await sessions.facts(session)).rules];
+    },
     refusesScripts: agents.scriptless,
     pipefail: hasPipefail(shell),
   });

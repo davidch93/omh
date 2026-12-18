@@ -237,9 +237,10 @@ export type PinKey = z.infer<typeof PinKeySchema>;
 
 /**
  * A shell allowlist names commands by their first words, such as `git log`, and denies the rest. A
- * line runs only when each command in it is allowed, none redirects its output to a file, and the
- * agent does not send it to the background. A `deny` pattern refuses a command that `allow` names,
- * `*` matching any text: `*--output*`. Every deny holds even where the project's rules allow more.
+ * line runs only when it is plain commands, each of them allowed: it redirects, expands and sets
+ * nothing, and the agent does not send it to the background. A `deny` pattern refuses a command that
+ * `allow` names, `*` matching any text, however the command is quoted: `*--output*`. Every deny holds
+ * even where the project's rules allow more.
  */
 export const PermissionsSchema = z.object({
   edit: z.enum(["allow", "deny"]).optional(),

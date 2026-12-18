@@ -255,20 +255,25 @@ describe("rules over the project's", () => {
     expect(build.effect).toBe("allow");
   });
 
-  test("an agent whose shell is an allowlist may not run one in the background", async () => {
+  test("an agent whose shell is an allowlist runs no line in the background, or that does more than its commands", async () => {
     const { stub } = await evaluating();
-    const call = (agent: string) => ({
-      tool: "shell",
-      sessionID: "ses_1",
-      agent,
-      messageID: "m",
-      id: "c",
-      input: { command: "rg x", background: true },
-    });
-    await expect(stub.fire("tool:execute.before", call(AGENT.explore))).rejects.toThrow(
+    const run = (agent: string, input: Record<string, unknown>, sessionID = "ses_1") =>
+      stub.fire("tool:execute.before", toolBefore(input, { agent, sessionID }));
+    const background = { command: "git log", background: true };
+    const exported = { command: "export PAGER=evil; git log" };
+    await expect(run(AGENT.explore, background)).rejects.toThrow(
       new ToolRefusal(BACKGROUND_REFUSAL)
     );
-    await stub.fire("tool:execute.before", call("build"));
+    await expect(run(AGENT.explore, exported)).rejects.toThrow(
+      new ToolRefusal("OMH: the explore agent may not run export PAGER=evil.")
+    );
+    await run(AGENT.explore, { command: "cd src && git log" });
+    await run("build", background);
+    await run("build", exported);
+    // The session's own rules may lift a deny, as they do in the host's check.
+    const status = { command: "git status" };
+    await expect(run(AGENT.explore, status)).rejects.toThrow("may not run git status");
+    await run(AGENT.explore, status, "ses_lenient");
   });
 
   test("an agent whose own rules deny Code Mode may not run a script; one they allow, or OMH does not name, may", async () => {

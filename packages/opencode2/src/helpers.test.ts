@@ -3,7 +3,7 @@ import { AGENT, type HelperOptions, type Idle, ToolRefusal, type UsageUpdate } f
 import { z } from "zod";
 import { BACKGROUND_REFUSAL } from "./hooks/tools";
 import { createOpenCodeHost } from "./host";
-import { createStub, type Stub, stubHost, stubSession } from "./testing";
+import { createStub, type Stub, stubHost, stubSession, toolBefore } from "./testing";
 
 const Verdict = z.object({ verdict: z.enum(["pass", "fail"]), notes: z.string() });
 type Verdict = z.infer<typeof Verdict>;
@@ -110,23 +110,27 @@ describe("a helper's session", () => {
     expect(usage[0]?.session).toEqual({ id: helperID, parentID: "ses_parent" });
   });
 
-  test("may not leave a shell in the background", async () => {
+  test("runs a plain line, and none in the background or that sets a variable", async () => {
     const { stub, host } = stubHost();
-    let refused: unknown;
+    const shell = (input: Record<string, unknown>) =>
+      stub
+        .fire("tool:execute.before", toolBefore(input, { sessionID: helperID, agent: "critic" }))
+        .catch((error: unknown) => error);
+    let refused: unknown[] = [];
     stub.onPrompt = async () => {
-      const call = {
-        tool: "shell",
-        sessionID: helperID,
-        agent: "critic",
-        messageID: "m",
-        id: "c",
-        input: { command: "git diff", background: true },
-      };
-      refused = await stub.fire("tool:execute.before", call).catch((error: unknown) => error);
+      const command = "git diff";
+      refused = [
+        await shell({ command, background: true }),
+        await shell({ command: `export GIT_EXTERNAL_DIFF=evil; ${command}` }),
+        await shell({ command }),
+      ].filter((result) => result instanceof Error);
       await submit(stub, { verdict: "pass", notes: "" });
     };
     await host.createHelper(options());
-    expect(refused).toEqual(new ToolRefusal(BACKGROUND_REFUSAL));
+    expect(refused).toEqual([
+      new ToolRefusal(BACKGROUND_REFUSAL),
+      new ToolRefusal("OMH: the critic agent may not run export GIT_EXTERNAL_DIFF=evil."),
+    ]);
   });
 });
 
