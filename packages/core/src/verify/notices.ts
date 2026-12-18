@@ -2,9 +2,8 @@
 // escalation question. Pure: each renders from the state after the move and the event that took the
 // edge. The user sees only a notice's label, and the Conductor only its text (#6).
 import type { Config } from "../config";
-import { receiptOn } from "../gate/receipts";
 import { reviewDue } from "../graph/guards";
-import { passing, type QuestState, type Receipt, type Review } from "../graph/quest";
+import { passing, type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
 import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
 import type { RunnerParts } from "../runtime/runner";

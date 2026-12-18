@@ -5,19 +5,15 @@
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { treeHash } from "../git";
-import { passing, QUEST_LIMITS, type QuestState, type Receipt } from "../graph/quest";
+import { QUEST_LIMITS, type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import { AGENT, type ToolCall, type ToolResult } from "../host/types";
 import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
 import type { LongEffectContext } from "../runtime/runner";
+import { createShare } from "../share";
 import type { TraceEntry } from "../trace";
 import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
 import { type CountedRun, countedRun, type MatchOptions, runsCheck } from "./check-line";
-
-/** The receipt a verdict on `tree` rests on: a passing one, else its latest failing one. */
-export function receiptOn(state: QuestState, tree: string): Receipt | undefined {
-  return passing(state, tree) ?? state.receipts.findLast((receipt) => receipt.tree === tree);
-}
 
 /** The Conductor's runs of the check, witnessed through the tool hooks. */
 export const receipts: OmhModule = {
@@ -179,25 +175,15 @@ export type EnsureReceipt = (
 
 /**
  * Built from the feature context, since the runner's pieces are built before the runner exists.
- * Two calls for one session's tree at once share one run. It ends with the signal of the call that
- * started it, so a call still wanted then starts its own: the stop after an interrupt can come
- * while the interrupted run winds down (#6).
+ * Two calls for one session's tree at once share one run.
  */
 export function createEnsureReceipt(ctx: FeatureContext): EnsureReceipt {
-  const running = new Map<string, Promise<Ensured>>();
+  const share = createShare<Ensured>();
   return async (state, tree, effect) => {
     const held = receiptOn(state, tree);
     if (held !== undefined) return { kind: "receipt", receipt: held, ran: false };
     const key = JSON.stringify([state.session, tree]);
-    for (;;) {
-      let run = running.get(key);
-      if (run === undefined) {
-        run = runCheck(ctx, state.session, tree, effect).finally(() => running.delete(key));
-        running.set(key, run);
-      }
-      const ensured = await run;
-      if (ensured.kind !== "aborted" || effect.signal.aborted) return ensured;
-    }
+    return share(key, effect.signal, () => runCheck(ctx, state.session, tree, effect));
   };
 }
 

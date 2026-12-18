@@ -1,9 +1,9 @@
 // What the Critic reviews, rendered by code from the quest's state and its change. It never holds the
 // Conductor's account of the work. Pure.
 import { posix } from "node:path";
-import { receiptOn } from "../gate/receipts";
 import type { DiffStat, FileStat } from "../git";
 import type { GuardFlag, QuestState } from "../graph/quest";
+import { receiptOn } from "../graph/quest";
 
 /** Generated files, matched by name in any directory: they show in the diffstat only. */
 const LOCKFILES: ReadonlySet<string> = new Set([

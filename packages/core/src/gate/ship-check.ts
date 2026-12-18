@@ -1,11 +1,11 @@
 // What the ship guard (#19) says of a push: let it run, refuse it or ask the user, and in which
 // words. Pure: `ship.ts` reads what it judges.
 import type { QuestState, Receipt } from "../graph/quest";
+import { receiptOn } from "../graph/quest";
 import type { Notice } from "../host/types";
 import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, short } from "../text";
 import type { TraceEntry } from "../trace";
 import type { LeftOut } from "./left-out";
-import { receiptOn } from "./receipts";
 import type { Ship } from "./ship-line";
 
 /** What `shipCheck` judges, read before the push runs. */

@@ -265,6 +265,11 @@ export function passing(state: QuestState, tree: string): Receipt | undefined {
   return state.receipts.findLast((receipt) => receipt.tree === tree && receipt.exit === 0);
 }
 
+/** The receipt a verdict on `tree` rests on: a passing one, else its latest failing one. */
+export function receiptOn(state: QuestState, tree: string): Receipt | undefined {
+  return passing(state, tree) ?? state.receipts.findLast((receipt) => receipt.tree === tree);
+}
+
 /**
  * The session's next quest, fresh but for the receipts, which are keyed by tree and so still hold. A
  * helper's totals stay with its quest, or `seen` would grow by one per Critic and Scout run for the
