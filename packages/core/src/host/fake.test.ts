@@ -11,6 +11,7 @@ import {
   type ModelRequest,
   PIN,
   type ToolCall,
+  type ToolResult,
 } from "./types";
 
 const session = { id: "s1" };
@@ -274,6 +275,20 @@ describe("inbound hooks", () => {
     expect(seen).toEqual([typed]);
     driver.setPipefail(false);
     expect(await driver.emitToolBefore(typed)).toEqual({ kind: "allowed" });
+  });
+
+  test("two handlers' lines run neither, nor pipefail, as in the adapter", async () => {
+    const { host, driver } = createFakeHost();
+    await host.onToolBefore(async () => ({ pipefail: true, command: "check && git status" }));
+    await host.onToolBefore(async () => ({ pipefail: true, command: "another line" }));
+    const results: ToolResult[] = [];
+    await host.onToolAfter(async (_, result) => {
+      results.push(result);
+    });
+    const typed = shell("check; git status");
+    expect(await driver.emitToolBefore(typed)).toEqual({ kind: "allowed" });
+    await driver.emitToolAfter(typed, { exitCode: 0, output: "", ms: 1 });
+    expect(results).toMatchObject([{ pipefail: false }]);
   });
 
   test("a shell without pipefail runs the call without it", async () => {

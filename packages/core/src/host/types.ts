@@ -149,8 +149,9 @@ export const ToolChangeSchema = z.object({
    */
   pipefail: z.boolean().optional(),
   /**
-   * Runs this line in place of the agent's. It holds only where the call runs with `pipefail`, and
-   * the call that hooks and the agent read keeps the agent's own.
+   * Runs this line in place of the agent's. It holds only where the call runs with `pipefail`, so
+   * a result with `pipefail` ran it, and the call that hooks and the agent read keeps the agent's
+   * own.
    */
   command: z.string().min(1).optional(),
 });

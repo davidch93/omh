@@ -1,7 +1,7 @@
 // `onToolBefore` and `onToolAfter` on the host's `execute.before` and `execute.after` (#5). A call
 // reaches both handlers in OMH's words, a `ToolRefusal` refuses it, and a shell call runs with the
 // longest timeout a handler asks, and with `pipefail` when one asks and the shell has it, on the line
-// the handler gives for it.
+// a handler gives for it, if only one does.
 import { basename } from "node:path";
 import {
   type HostPort,
@@ -194,9 +194,12 @@ function changeShell(
   if (args.background) return false;
   const longest = Math.max(0, ...changes.map((change) => change.timeoutMs ?? 0));
   const raise = longest > (args.timeout || DEFAULT_SHELL_TIMEOUT_MS);
-  const pipefail = shell.pipefail && changes.some((change) => change.pipefail);
+  const [command, ...others] = new Set(changes.flatMap((change) => change.command ?? []));
+  // A handler that gave a line reads its run by `pipefail`, so with two the call runs as typed.
+  if (others.length > 0) shell.log("error", { hook: "onToolBefore", error: "two lines to run" });
+  const pipefail =
+    others.length === 0 && shell.pipefail && changes.some((change) => change.pipefail);
   if (!raise && !pipefail) return false;
-  const command = changes.findLast((change) => change.command !== undefined)?.command;
   p.input = {
     ...(p.input as object),
     ...(raise ? { timeout: longest } : {}),
