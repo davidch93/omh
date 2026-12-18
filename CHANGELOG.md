@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## 0.1.4
+
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.3. No option changed. To upgrade, change the version in the `plugins` entry of your OpenCode config.
+
+- **A push sent beside a commit that still runs is refused.** OpenCode runs the commands that an agent sends together side by side. When the Conductor sent `git commit` and `git push` that way, earlier versions could judge the commit before the new one. If that one had passed, the new commit went out with no check and no question. Now the Conductor is told to push again once the commit has finished, and OMH judges the new commit. The same goes for `gh pr create`, and for a push beside another command that moves `HEAD`, such as `git pull`.
+- **Two cases stay open**: a push sent just before the commit, and a commit left running in the background. [The known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits) describe both.
+
 ## 0.1.3
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.2. To upgrade, change the version in the `plugins` entry of your OpenCode config.
