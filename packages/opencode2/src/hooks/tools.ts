@@ -15,6 +15,7 @@ import {
 import type { Plugin } from "@opencode/plugin";
 import type { ToolHooks } from "@opencode/plugin/promise/tool";
 import type { Log } from "../debug";
+import { lineRefusal, type Rule } from "../rules";
 import { withHostSafety, withRefusals } from "../safety";
 import { both, released, remember } from "../shared";
 import {
@@ -62,8 +63,11 @@ export const BACKGROUND_REFUSAL =
 export const scriptRefusal = (agent: string) => `OMH: the ${agent} agent may not use execute.`;
 
 export interface ToolHookDeps extends HookDeps {
-  /** No permission sees `background`, so the hook refuses it where an allowlist holds (#8). */
-  refusesBackground(session: string, agent: string): boolean;
+  /**
+   * The rules on the call's shell, where an allowlist holds it. There the hook refuses what no
+   * permission sees: `background` (#8), and what a line does besides its commands (#82).
+   */
+  allowlistOf(session: string, agent: string): Promise<readonly Rule[] | undefined>;
   /**
    * No permission sees a Code Mode script or a tool only it can call, such as one that starts a
    * session on any agent. So the hook refuses the script to an agent whose rules deny it (#55).
@@ -104,9 +108,12 @@ export function createToolHooks(
   };
 
   /** Refuses what the agent's rules deny and no permission check sees. */
-  const refuseUnseen = (p: Before, args: ShellArgs | undefined) => {
-    if (args?.background && deps.refusesBackground(p.sessionID, p.agent)) {
-      throw new ToolRefusal(BACKGROUND_REFUSAL);
+  const refuseUnseen = async (p: Before, args: ShellArgs | undefined) => {
+    const allowlist = args && (await deps.allowlistOf(p.sessionID, p.agent));
+    if (allowlist) {
+      if (args.background) throw new ToolRefusal(BACKGROUND_REFUSAL);
+      const refused = lineRefusal(p.agent, args.command, allowlist);
+      if (refused) throw new ToolRefusal(refused);
     }
     if (p.tool === SCRIPT_TOOL && deps.refusesScripts(p.agent)) {
       throw new ToolRefusal(scriptRefusal(p.agent));
@@ -117,7 +124,7 @@ export function createToolHooks(
     withRefusals(log, "tool.before", undefined, async () => {
       log("tool.before", { session: p.sessionID, tool: p.tool, call: callId(p.messageID, p.id) });
       const args = shellArgs(p);
-      refuseUnseen(p, args);
+      await refuseUnseen(p, args);
       if (before.size === 0) return;
       // Started before the call is read, so an interrupt during the read still reaches the handlers.
       const { signal, end } = calls.start(p.sessionID);

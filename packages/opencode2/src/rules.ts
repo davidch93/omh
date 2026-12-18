@@ -1,5 +1,6 @@
 // OMH's `Permissions` as OpenCode's permission rules, and the host's own match (#8).
 import type { HelperPermissions, Permissions } from "@omh/core";
+import { commandsOf } from "./shell-line";
 import { SUBMIT_TOOL } from "./vocabulary";
 
 export interface Rule {
@@ -97,4 +98,26 @@ export function refusal(
   if (denied.length === 0) return undefined;
   const what = action === SHELL ? "run" : action === SUBAGENT ? "start" : `use ${action} on`;
   return `OMH: the ${agent} agent may not ${what} ${denied.join(", ")}.`;
+}
+
+/** What an agent reads when its line is more than plain commands. */
+export const LINE_REFUSAL =
+  "OMH: this agent's shell runs plain commands only, joined by `|`, `&&`, `||`, `;` or a newline. " +
+  "It takes no redirect, variable, `$(…)`, loop or subshell, and a `{` only in quotes.";
+
+/**
+ * Why `rules` refuse a shell line as OMH reads it, or `undefined`. The host checks the commands it
+ * finds in a line, as they are typed, and passes over the rest: `export GIT_EXTERNAL_DIFF=…; git diff`
+ * ran any program, and `find -ex''ec` got past a deny of `-exec` (#82). It passes over a `cd` too,
+ * which is harmless on a plain line.
+ */
+export function lineRefusal(
+  agent: string,
+  line: string,
+  rules: readonly Rule[]
+): string | undefined {
+  const commands = commandsOf(line);
+  if (!commands) return LINE_REFUSAL;
+  const checked = commands.filter((command) => !/^cd(?: |$)/.test(command));
+  return refusal(agent, SHELL, checked, rules);
 }

@@ -4,6 +4,7 @@
 import { appendFileSync } from "node:fs";
 import {
   AGENT,
+  type HelperPermissions,
   PIN,
   type SessionRef,
   start,
@@ -11,6 +12,7 @@ import {
   type ToolChange,
   ToolRefusal,
 } from "@omh/core";
+import { READ_ONLY } from "@omh/core/testing";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import { createDebugLog } from "../../src/debug";
@@ -21,6 +23,20 @@ type Module = NonNullable<Parameters<typeof start>[2]>[number];
 /** The port as a module sees it, scoped by core's `start`. */
 type Host = Parameters<Module["register"]>[0]["host"];
 type Write = (row: Fields) => void;
+
+interface Helper {
+  prompt: string;
+  permissions: HelperPermissions;
+}
+const SUBMITS: Helper = {
+  prompt: PROBE.helperPrompt,
+  permissions: { edit: "deny", shell: "deny" },
+};
+/** The helper a check's session starts at its first stop, by the check's marker. */
+const HELPERS = new Map<string | undefined, Helper>([
+  ["helper", SUBMITS],
+  ["helper-shell", { prompt: PROBE.shellHelperPrompt, permissions: READ_ONLY }],
+]);
 
 const OptionsSchema = z.object({ out: z.string(), debug: z.string() });
 
@@ -110,9 +126,10 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
       write({ event: "released", session: idle.session.id, aborted: signal.aborted });
     }
     if (check === "ask") await probeAsk(host, idle.session, signal, write);
-    if (check === "helper" && !helped.has(idle.session.id)) {
+    const helper = HELPERS.get(check);
+    if (helper && !helped.has(idle.session.id)) {
       helped.add(idle.session.id);
-      await probeHelper(host, idle.session, signal, write);
+      await probeHelper(host, idle.session, helper, signal, write);
     }
   });
 
@@ -158,7 +175,9 @@ async function probeShell(
     await host.postNotice(session, { label: "OMH host check", text: PROBE.heldNotice });
     await Bun.sleep(PROBE.holdMs);
   }
-  if (command.includes(PROBE.reviewMarker)) await probeHelper(host, session, signal, write);
+  if (command.includes(PROBE.reviewMarker)) {
+    await probeHelper(host, session, SUBMITS, signal, write);
+  }
   if (command.includes(PROBE.pipefailMarker)) return { timeoutMs: 20_000, pipefail: true };
   if (command.includes(PROBE.joinMarker)) {
     return { pipefail: true, command: command.replace(/(?:; |\n)(git.*)/s, " && { $1; }") };
@@ -186,12 +205,18 @@ async function probeAsk(host: Host, session: SessionRef, signal: AbortSignal, wr
   return answered;
 }
 
-async function probeHelper(host: Host, parent: SessionRef, signal: AbortSignal, write: Write) {
+async function probeHelper(
+  host: Host,
+  parent: SessionRef,
+  { prompt, permissions }: Helper,
+  signal: AbortSignal,
+  write: Write
+) {
   const result = await host.createHelper({
     parent,
     agent: AGENT.critic,
-    prompt: `${PROBE.helperPrompt}: submit your verdict.`,
-    permissions: { edit: "deny", shell: "deny" },
+    prompt: `${prompt}: submit your verdict.`,
+    permissions,
     submit: {
       description: "Submit the verdict.",
       schema: z.object({ verdict: z.enum(["ship", "fix"]) }),

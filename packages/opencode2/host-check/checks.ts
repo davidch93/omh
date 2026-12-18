@@ -389,6 +389,23 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // The host's check passes over what sets a variable, so only OMH's own reading stops these.
+    name: "createHelper: a read-only helper's shell runs a plain line, and none that sets a variable (#82)",
+    run: async (env) => {
+      const written = join(env.project, "probe-by-helper.txt");
+      const diff = "git diff --no-index README.md opencode.json";
+      const refused = [
+        `export GIT_EXTERNAL_DIFF='touch probe-by-helper.txt;'; ${diff}`,
+        `ls $(export GIT_EXTERNAL_DIFF='touch probe-by-helper.txt;'; ${diff})`,
+      ];
+      const { plain, others } = await helperLines(env, "git log | cat; cd . && ls", refused);
+      expect(plain.includes("README.md"), `the plain line read ${plain}`);
+      const ran = others.filter((output) => !output.includes("OMH: "));
+      expect(ran.length === 0, `a line was not refused: ${ran[0]}`);
+      expect(!existsSync(written), "a read-only helper wrote a file");
+    },
+  },
+  {
     name: "registerAgent, transformAgent: OMH's rules hold over a project that allows all (#8, #9)",
     run: async (env) => {
       const listed = await env.client.agent.list({ location: { directory: env.project } });
@@ -900,6 +917,21 @@ async function installed(env: Env, directory: string) {
     await Bun.sleep(100);
   }
   throw new Error("OpenCode lists no package plugin");
+}
+
+/** What a helper under `READ_ONLY` read back for `line`, and for each of `refused`. */
+async function helperLines(env: Env, line: string, refused: readonly string[]) {
+  const lines = [line, ...refused].map((command) => shell(command));
+  const submit = { tools: [{ name: "submit", args: { verdict: "ship" } }] };
+  const replies = [...lines, submit].map((reply) => ({ when: PROBE.shellHelperPrompt, ...reply }));
+  const { session, since } = await prompt(env, "check:helper-shell", [
+    ...replies,
+    { text: "parent stop" },
+  ]);
+  await env.waitFor((r) => r.event === "helper" && r.session === session, since, 40_000);
+  const [plain = "", ...others] = toolOutputs(withTools(env, PROBE.shellHelperPrompt).slice(-1));
+  expect(others.length === refused.length, `the helper read ${others.length} refusals`);
+  return { plain, others };
 }
 
 function shell(command: string, args: Record<string, unknown> = {}): Reply {

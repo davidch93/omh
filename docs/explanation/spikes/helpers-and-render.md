@@ -151,7 +151,7 @@ The host scans a line into its commands and checks each one as its own resource.
 | `find . -name README.md`, `rg probe \| head -5`, `git diff HEAD --stat`, `git status`     | ran                       |
 | `cat README.md 2>&1`                                                                      | denied, the cost of `*>*` |
 
-Nothing changed on disk in the confined run. So a helper that OMH creates is read-only through host permissions alone: rules on its session, a deny of every tool it does not need, an allowlist, and deny patterns for redirects and writing flags. No code check is needed for it. The port's `Permissions.shell` gains `deny` patterns, and its allowlist now promises that no command redirects its output, which the adapter keeps with `*>*`. A Scout and the plan agent run in sessions OMH does not create, so their rules sit on the agent, where a project's allow beats them (section 12).
+Nothing changed on disk in the confined run. So a helper that OMH creates is read-only through host permissions alone: rules on its session, a deny of every tool it does not need, an allowlist, and deny patterns for redirects and writing flags. No code check is needed for it, or so this run said: it tried no line that sets a variable. `export GIT_EXTERNAL_DIFF=…; git diff` wrote a file under these rules, and so did a flag split by quotes, as in `find -ex''ec`, so the adapter now reads an allowlisted line itself (#82). The port's `Permissions.shell` gains `deny` patterns, and its allowlist now promises that no command redirects its output, which the adapter keeps with `*>*`. A Scout and the plan agent run in sessions OMH does not create, so their rules sit on the agent, where a project's allow beats them (section 12).
 
 ## 2. The Critic's agent id
 

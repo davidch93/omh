@@ -16,8 +16,8 @@ type Transform = { id: AgentId; fn: (agent: AgentDef) => AgentDef };
 export interface Agents {
   register(agent: AgentDef): Promise<Release>;
   transform(id: AgentId, fn: (agent: AgentDef) => AgentDef): Promise<Release>;
-  /** OMH gives this agent's shell as an allowlist, which also refuses a background run. */
-  allowlisted(agent: string): boolean;
+  /** The agent's kept rules, if OMH gives its shell as an allowlist. */
+  allowlist(agent: string): readonly Rule[] | undefined;
   /** The agent's kept rules deny it Code Mode, as the host's own do for `explore`. */
   scriptless(agent: string): boolean;
 }
@@ -117,7 +117,7 @@ export function createAgents(
       transforms.add(entry);
       return add(() => transforms.delete(entry));
     },
-    allowlisted: (agent) => allowlisted.has(agent),
+    allowlist: (agent) => (allowlisted.has(agent) ? kept.get(agent) : undefined),
     scriptless: (agent) => decide(kept.get(agent) ?? [], SCRIPT_TOOL, "*") === "deny",
   };
 }

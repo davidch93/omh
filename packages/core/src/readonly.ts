@@ -4,8 +4,8 @@ import type { HelperPermissions } from "./host/types";
 
 /**
  * Commands that only read. A deny refuses a flag that writes a file (`--output`, `-fprint`, `-fls`),
- * runs another program (`--pre`, `-exec`, `-ok`), deletes, or follows a file without end, which
- * would leave a job running that holds the quest at `build` (#6).
+ * runs another program (`--pre`, `--hostname-bin`, `-exec`, `-ok`), deletes, or follows a file
+ * without end, which would leave a job running that holds the quest at `build` (#6).
  */
 export const READ_ONLY_SHELL = {
   allow: [
@@ -26,6 +26,7 @@ export const READ_ONLY_SHELL = {
   deny: [
     "*--output*",
     "rg *--pre*",
+    "rg *--hostname-bin*",
     "find *-exec*",
     "find *-execdir*",
     "find *-ok*",

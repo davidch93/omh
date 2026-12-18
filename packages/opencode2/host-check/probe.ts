@@ -29,6 +29,7 @@ export const PROBE = {
   pin: "probe-pinned-text",
   pinAfterCompaction: "probe-pinned-after-compaction",
   helperPrompt: "probe-helper-prompt",
+  shellHelperPrompt: "probe-shell-helper-prompt",
 } as const;
 
 /** What one port call saw, as the probe writes it. */
