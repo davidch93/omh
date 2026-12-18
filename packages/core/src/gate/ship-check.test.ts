@@ -245,7 +245,7 @@ describe("shipCheck", () => {
     expect(judge([receipt(HEAD, 0)], { movesHead: true })).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
-        "reason": "OMH checks the commit you push before your command runs. Commit first, then push in a separate command.",
+        "reason": "OMH checks the commit you push before your command runs. Commit first, then push in a separate command once that one has finished.",
         "rule": "commit-first",
       }
     `);

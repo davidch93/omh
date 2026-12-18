@@ -182,7 +182,7 @@ function onReceipts(
     return refuse(
       "commit-first",
       "OMH checks the commit you push before your command runs. Commit first, then push in a " +
-        "separate command."
+        "separate command once that one has finished."
     );
   }
   return withNoPass(state, tree, check, push);
