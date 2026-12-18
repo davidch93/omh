@@ -72,6 +72,10 @@ export interface FileStat {
   deleted: number;
 }
 
+/** Both paths of a renamed file. */
+export const pathsOf = ({ from, path }: FileStat): string[] =>
+  from === undefined ? [path] : [from, path];
+
 export interface DiffStat {
   files: FileStat[];
   totalAdded: number;
@@ -83,12 +87,15 @@ export interface ReadOptions {
   signal?: AbortSignal | undefined;
 }
 
-export interface DiffOptions extends ReadOptions {
+export interface PathOptions extends ReadOptions {
   /**
    * Only these files, each matched as written. An empty list gives an empty diff. A renamed file
    * needs both its paths, or it shows as added in full.
    */
   paths?: readonly string[];
+}
+
+export interface DiffOptions extends PathOptions {
   /** Lines of context around each change, 3 when left out. */
   context?: number;
 }
@@ -167,9 +174,12 @@ export async function diffStat(
   cwd: string,
   from: string,
   to: string,
-  { signal }: ReadOptions = {}
+  { paths, signal }: PathOptions = {}
 ): Promise<{ kind: "ok"; stat: DiffStat } | GitFailed | TooLarge> {
-  const args = ["diff-tree", "-r", "-M", "-z", "--raw", "--numstat", from, to];
+  if (paths?.length === 0) return { kind: "ok", stat: parseStat("") };
+  const flags = ["-r", "-M", "-z", "--raw", "--numstat"];
+  const args = ["--literal-pathspecs", "diff-tree", ...flags, from, to];
+  if (paths !== undefined) args.push("--", ...paths);
   const result = await git(cwd, args, { signal });
   if (result.exitCode !== 0) return failed(result);
   if (result.truncated) return { kind: "too-large" };

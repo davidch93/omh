@@ -2,8 +2,8 @@
 // Conductor's account of the work. Pure.
 import { posix } from "node:path";
 import type { DiffStat, FileStat } from "../git";
-import type { GuardFlag, QuestState } from "../graph/quest";
-import { receiptOn } from "../graph/quest";
+import { type GuardFlag, type QuestState, receiptOn } from "../graph/quest";
+import { plural } from "../text";
 
 /** Generated files, matched by name in any directory: they show in the diffstat only. */
 const LOCKFILES: ReadonlySet<string> = new Set([
@@ -44,7 +44,7 @@ export function renderChecklist(state: QuestState, { tree, stat, diff }: Change)
       : []),
     section("The project's check", checkStatus(state, tree)),
     section("Diffstat", statLines(stat)),
-    section("Diff", diffBlock(state.startTree, stat, diff)),
+    section("Diff", diffBlock(state.startTree, tree, stat, diff)),
   ].join("\n\n");
 }
 
@@ -69,16 +69,14 @@ function statLines({ files, totalAdded, totalDeleted }: DiffStat): string {
     const name = file.from === undefined ? file.path : `${file.from} → ${file.path}`;
     return `- ${file.status} ${name} (+${file.added} -${file.deleted})`;
   });
-  const count = `${files.length} ${files.length === 1 ? "file" : "files"}`;
-  return [...lines, `${count}, +${totalAdded} -${totalDeleted}`].join("\n");
+  return [...lines, `${plural(files.length, "file")}, +${totalAdded} -${totalDeleted}`].join("\n");
 }
 
-function diffBlock(startTree: string, stat: DiffStat, diff: string | undefined): string {
+function diffBlock(from: string, to: string, stat: DiffStat, diff: string | undefined): string {
   if (diff === undefined) {
     return (
       "The diff is too large to include. Read the diff of each file in the diffstat, lockfiles " +
-      `aside, with \`git diff ${startTree} -- <path>\`, which compares that tree with the work ` +
-      "tree. For a file git does not track, it shows nothing or a deletion, so read the file."
+      `aside, with \`git diff ${from} ${to} -- <path>\`.`
     );
   }
   if (diff !== "") return tagged("diff", diff.trimEnd());

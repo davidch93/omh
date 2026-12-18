@@ -110,7 +110,7 @@ test("a diff too large to send is read file by file, and a plan not approved add
 
     ## Diff
 
-    The diff is too large to include. Read the diff of each file in the diffstat, lockfiles aside, with \`git diff t0 -- <path>\`, which compares that tree with the work tree. For a file git does not track, it shows nothing or a deletion, so read the file."
+    The diff is too large to include. Read the diff of each file in the diffstat, lockfiles aside, with \`git diff t0 t1 -- <path>\`."
   `);
 });
 

@@ -62,8 +62,9 @@ export const ConfigSchema = z.strictObject({
   ship: section({ patterns }),
   guards: section({ testGlobs: patterns, gateFiles: patterns }),
   flags: section({
-    // Off while v0 ships without the Critic, which both need (#20, #22).
+    // The diagnosis is not built yet (#22).
     escalate: flag(false),
+    // One review before a quest's first push (#20). The field trial decides its default (#33).
     critic: flag(false),
     mask: flag(true),
     card: flag(true),
