@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## 0.1.3
+
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.2. To upgrade, change the version in the `plugins` entry of your OpenCode config.
+
+- **A second agent, the Critic, can review a change before its first push.** It is off by default: set `flags.critic` to `true`, and `critic.model` to a strong model. It reads a change of over 3 files or 100 lines, with your prompts and the GitHub issue or pull request they name. A blocking defect refuses the push, and the Conductor fixes it or tells you why not. [The configuration page](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#the-critic) says what it reads, how long it takes and what it can miss.
+- **If your config already sets `flags.critic` to `true`, reviews start with this version.** v0.1.2 accepted that option, `critic.model`, `critic.timeoutMs`, `small.files` and `small.lines`, and did nothing with them.
+- **A Scout refuses shell lines that got past its read-only rules.** In v0.1.2, `export GIT_EXTERNAL_DIFF=…; git diff`, `PATH=…; ls` or a `find` with its `-exec` split by quotes could run any program. A line with a variable, a `$(…)` or a loop is now refused.
+- **A Scout can read a GitHub issue or pull request**, through your own `gh`. It can no longer run `find` over the whole disk or your home directory.
+
 ## 0.1.2
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.1. No option changed. To upgrade, change the version in the `plugins` entry of your OpenCode config.
