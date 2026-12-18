@@ -130,8 +130,8 @@ function attemptOf(
   const { command, cwd, session } = call;
   const ship = shipIn(command, cwd, config.ship.patterns);
   if (ship === undefined) return undefined;
-  const movesHead = ship.movesHead || moves.hold(call);
-  return { ...ship, movesHead, session: session.id, command };
+  // `||`, since asking uses up the hold of a call in the background.
+  return { ...ship, movesHead: ship.movesHead || moves.hold(call), session: session.id, command };
 }
 
 /** Judges the push, asks the user if it must, and writes the row. */
