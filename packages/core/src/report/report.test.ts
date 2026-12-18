@@ -58,6 +58,11 @@ function questOf(session: string) {
       verdict: RowOf<"ship">["verdict"],
       of: Partial<Pick<RowOf<"ship">, "tree" | "rule">> = { tree: "t1" }
     ): TraceRow => ({ kind: "ship", ...at(seconds), command: "git push", verdict, ...of }),
+    /** A review that ends at `seconds`. */
+    review: (seconds: number, verdict: RowOf<"review">["verdict"], took: number): TraceRow => {
+      const found = { verdict, blocking: verdict === "fix" ? 1 : 0, minor: 0, ms: took * 1_000 };
+      return { kind: "review", ...at(seconds), mode: "review", ...found };
+    },
     fault: (seconds: number, node: RowOf<"fault">["node"]): TraceRow => {
       return { kind: "fault", ...at(seconds), node, during: "verify", reason: "it threw" };
     },
@@ -101,6 +106,7 @@ test("the hand run's quests leave out the waits, and cost OMH's second run of th
     | Check runs by OMH that repeated the Conductor's      | 2, 58 s in all | 0 ✗               | 2 runs                |
     | Commits sent out with no passing check               | 0              | 0 without a yes ✓ | 3 commits             |
     | What the ship guard refused or asked, by rule        | none           |                   | 5 push or PR commands |
+    | Reviews by the Critic before a push, mean time       | n/a (no rows)  |                   | 0                     |
     | Size of a model request, p90                         | 99.3 K tokens  | < 100 K ✓         | 52 requests           |
     | Requests of 100 K tokens or more                     | 5              |                   | 52 requests           |
 
@@ -186,6 +192,7 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     | Check runs by OMH that repeated the Conductor's      | 3, 1.1 min in all                                 | 0 ✗               | 5 runs                |
     | Commits sent out with no passing check               | 1, 1 on the user's yes                            | 0 without a yes ✓ | 5 commits             |
     | What the ship guard refused or asked, by rule        | red: 0 refused, 1 asked                           |                   | 8 push or PR commands |
+    | Reviews by the Critic before a push, mean time       | n/a (no rows)                                     |                   | 0                     |
     | Size of a model request, p90                         | 100.5 K tokens                                    | < 100 K ✗         | 55 requests           |
     | Requests of 100 K tokens or more                     | 6, 1 in a quest that began there                  |                   | 55 requests           |
 
@@ -329,6 +336,7 @@ test("a session that only read meets no target of the work OMH checks", () => {
     | Check runs by OMH that repeated the Conductor's      | n/a (no rows)                    | 0               | 0          |
     | Commits sent out with no passing check               | n/a (no rows)                    | 0 without a yes | 0          |
     | What the ship guard refused or asked, by rule        | n/a (no rows)                    |                 | 0          |
+    | Reviews by the Critic before a push, mean time       | n/a (no rows)                    |                 | 0          |
     | Size of a model request, p90                         | 160.1 K tokens                   | < 100 K ✗       | 4 requests |
     | Requests of 100 K tokens or more                     | 2, 1 in a quest that began there |                 | 4 requests |
 
@@ -414,6 +422,38 @@ test("a Scout's request is no reply, and its size is left out", () => {
   expect(secondsOf(found)).toEqual([[110, 5]]);
   expect(found.requests).toEqual([{ tokens: 100, began: 100 }]);
   expect(formatReport(found)).toMatch(/sent a helper, such as a Scout +\| 1 +\|/);
+});
+
+test("a review costs its time, once where OMH's run of the check repeated one beside it", () => {
+  const [q, other] = [questOf("s"), questOf("other")];
+  const found = report([
+    q.start(),
+    q.check(50, "agent", { counted: false }),
+    q.request(70, { helper: "critic" }),
+    q.check(80, "omh", { took: 20 }),
+    q.review(100, "fix", 40),
+    q.ship(100, "refused", { tree: "t1", rule: "review" }),
+    q.done(200, "shipped"),
+    other.start(),
+    other.request(20, { helper: "scout" }),
+    other.request(30, { helper: "critic" }),
+    other.review(80, "ship", 60),
+    other.ship(80, "ok"),
+    other.done(200, "shipped"),
+  ]);
+
+  expect(secondsOf(found)).toEqual([
+    [200, 40],
+    [200, 60],
+  ]);
+  expect(found.reviews).toEqual({ count: 2, ms: 100_000, refused: 1 });
+  expect(found.quests.map((quest) => quest.helped)).toEqual([false, true]);
+  const line = formatReport(found)
+    .split("\n")
+    .find((row) => row.includes("Reviews by the Critic"));
+  expect(line?.replace(/ +/g, " ")).toMatchInlineSnapshot(
+    `"| Reviews by the Critic before a push, mean time | 50 s a review, 1 refused the push | | 2 reviews |"`
+  );
 });
 
 test("the user's prompt right after a green leaves no reply to count", () => {
