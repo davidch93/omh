@@ -62,6 +62,30 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "onToolBefore, onToolAfter: a step's calls run side by side under its id, the next step waits for them, and one in the background reports its time but no exit code (#85)",
+    run: async (env) => {
+      const [slow, left, next] = ["sleep 1", "sleep 2", "echo probe-next"] as const;
+      const { session, since } = await prompt(env, "check:step", [
+        { tools: [...shell(slow).tools, ...shell(left, { background: true }).tools] },
+        shell(next),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      const row = (event: string, command: string) =>
+        only(env, event, session, since, (r) => callOf(r).command === command);
+      const [slowRan, leftRan] = [row("toolAfter", slow), row("toolAfter", left)];
+      const [beside, later] = [row("toolBefore", left), row("toolBefore", next)];
+      const stepOf = (r: Row) => callOf(r).step;
+      expect(stepOf(beside) === stepOf(slowRan), "two calls of one step name two steps");
+      expect(stepOf(later) !== stepOf(slowRan), "a call of the next step names the same step");
+      expect(beside.t < slowRan.t, "the second call waited for the first one's end");
+      expect(later.t >= slowRan.t, "the next step started before the first one's calls had ended");
+      const { exitCode, ms } = leftRan.result as { exitCode: unknown; ms: unknown };
+      expect(exitCode === null, `the background call's exit code is ${exitCode}, not null`);
+      expect(typeof ms === "number", "the background call reports no run time");
+    },
+  },
+  {
     name: "onToolBefore, postNotice: a shell call held past its own timeout still runs and reports its exit code, and a notice posted meanwhile adds no request (#60)",
     run: async (env) => {
       const timeout = 500;
@@ -950,8 +974,8 @@ async function helperLines(env: Env, line: string, refused: readonly string[]) {
   return { plain, others };
 }
 
-function shell(command: string, args: Record<string, unknown> = {}): Reply {
-  return { tools: [{ name: "shell", args: { command, ...args } }] };
+function shell(command: string, args: Record<string, unknown> = {}) {
+  return { tools: [{ name: "shell", args: { command, ...args } }] } satisfies Reply;
 }
 
 /** A Code Mode script. */

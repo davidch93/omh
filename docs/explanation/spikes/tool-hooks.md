@@ -138,6 +138,8 @@ execute.after  shell call_0 msg_26db01eb3001MAcR9bBMGs7POL   exitCode 0
 
 `messageID`, the assistant message that made the call, tells them apart and is the same in both hooks. A provider that numbers calls per message would have made #16 drop the second check run as a repeated hook. So `ToolCall.id` is now unique within its session, and the adapter builds it from the message id and the call id (#9). A call nested inside a Code Mode script gets an id the host mints (`call_26db09cc5002…`).
 
+**`messageID` also says which calls run side by side** (#85, measured on 2.6.1). The host starts the calls of one message together, so `sleep 0.5; git commit` and a second call beside it overlapped. It starts the next step once each has ended or moved to the background. The port names it `ToolCall.step`, and the host check proves both.
+
 ## 3. Pipes
 
 The shell is the user's login shell (`/bin/zsh` on this machine), with `pipefail` off:
@@ -163,6 +165,8 @@ The probe threw `Error("PROBE REFUSAL: a push needs a receipt for this tree")` o
 ```
 
 The command did not run, and the second call ran normally. The run ended with `outcome: "succeeded"`. The host records the failure as type `unknown`, not `Tool.Error`, but the message reaches the model verbatim, which is what `ToolRefusal` needs. **A refused call gets no `execute.after`**, and the port now says so: any state that `onToolBefore` starts for a call must not wait for `onToolAfter` to clear it.
+
+**Neither does a call whose permission the user rejects** (#85, measured on 2.6.1): the run ends there, and the calls beside it get none either. A call that a rule denies does get one, with `status: "error"`.
 
 ## 5. Awaiting in `execute.before`
 

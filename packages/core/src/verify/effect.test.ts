@@ -113,6 +113,7 @@ const stop = (omh: Started) => omh.driver.emitIdle(conductorIdle());
 async function shell(omh: Started, command: string, exitCode = 0): Promise<void> {
   const call = {
     id: randomUUID(),
+    step: randomUUID(),
     session: { id: "s1" },
     agent: AGENT.conductor,
     tool: "shell",

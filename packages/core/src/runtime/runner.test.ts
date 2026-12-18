@@ -261,6 +261,7 @@ test("a long verify does not hold up updates from other hooks", async () => {
   await omh.driver.emitToolAfter(
     {
       id: "c1",
+      step: "m1",
       session: s1,
       tool: "bash",
       agent: AGENT.conductor,

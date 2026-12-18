@@ -122,6 +122,7 @@ test("stop() also aborts the signal each onToolBefore handler got", async () => 
   ]);
   await driver.emitToolBefore({
     id: "m1/c1",
+    step: "m1",
     session: { id: "s1" },
     tool: "web",
     agent: AGENT.conductor,
@@ -349,6 +350,7 @@ test.each([
     const check = {
       ...call,
       id: "m2/c1",
+      step: "m2",
       tool: "shell",
       kind: "shell",
       command,
@@ -357,8 +359,9 @@ test.each([
 
     await driver.emitUserPrompt(userPrompt("Fix the failing test"));
     await writeFile(join(repo.path, "a.ts"), "export const a = 1;\n");
+    const edit = { ...call, id: "m1/c1", step: "m1", tool: "edit" };
     const edited = { exitCode: null, output: "", ms: null };
-    await driver.emitToolAfter({ ...call, id: "m1/c1", tool: "edit", kind: "edit", paths }, edited);
+    await driver.emitToolAfter({ ...edit, kind: "edit", paths }, edited);
     await driver.emitToolBefore(check);
     await driver.emitToolAfter(check, { exitCode: 0, output: "120 pass\n", ms: 1_000 });
     const session = { id: "s1" };

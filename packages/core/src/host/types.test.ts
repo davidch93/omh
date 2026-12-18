@@ -14,6 +14,7 @@ const session = { id: "s1" };
 test("a tool call keeps only the fields of its kind", () => {
   const call = {
     id: "call-1",
+    step: "m1",
     session,
     tool: "shell",
     agent: AGENT.conductor,
@@ -25,6 +26,7 @@ test("a tool call keeps only the fields of its kind", () => {
 
   expect(ToolCallSchema.parse(call)).toEqual({
     id: "call-1",
+    step: "m1",
     session,
     tool: "shell",
     agent: AGENT.conductor,
@@ -36,24 +38,21 @@ test("a tool call keeps only the fields of its kind", () => {
 
 test("a tool call of an unknown kind, or without one of its kind's fields, is refused", () => {
   const agent = AGENT.conductor;
-  const shell = { id: "call-1", session, tool: "shell", agent, kind: "shell" };
+  const ids = { id: "call-1", step: "m1" };
+  const shell = { ...ids, session, tool: "shell", agent, kind: "shell" };
   const calls = [
-    { id: "call-1", session, tool: "task", agent, kind: "subagent" },
-    { session, tool: "web", agent, kind: "other" },
-    { id: "call-1", session, tool: "web", kind: "other" },
+    { ...ids, session, tool: "task", agent, kind: "subagent" },
+    { step: "m1", session, tool: "web", agent, kind: "other" },
+    { id: "call-1", session, tool: "web", agent, kind: "other" },
+    { ...ids, session, tool: "web", kind: "other" },
     { ...shell, cwd: "/repo" },
     { ...shell, command: "ls" },
-    { id: "call-1", session, tool: "edit", agent, kind: "edit" },
+    { ...ids, session, tool: "edit", agent, kind: "edit" },
   ];
 
-  expect(calls.map((call) => ToolCallSchema.safeParse(call).success)).toEqual([
-    false,
-    false,
-    false,
-    false,
-    false,
-    false,
-  ]);
+  expect(calls.map((call) => ToolCallSchema.safeParse(call).success)).toEqual(
+    calls.map(() => false)
+  );
 });
 
 test("a tool output carries the kind of call it answers, so a mask can tell a read from a skill", () => {
@@ -67,6 +66,7 @@ test("a tool output carries the kind of call it answers, so a mask can tell a re
   };
   const read: ToolCall = {
     id: "call-1",
+    step: "m1",
     session,
     tool: "grep",
     agent: AGENT.conductor,

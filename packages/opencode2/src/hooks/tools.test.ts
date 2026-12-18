@@ -31,6 +31,7 @@ describe("tool calls before they run", () => {
     expect(seen).toEqual([
       {
         id: "msg_1/call_1",
+        step: "msg_1",
         session: { id: "ses_1" },
         tool: "shell",
         agent: "build",

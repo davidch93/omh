@@ -93,6 +93,11 @@ const KIND = ToolKindSchema.enum;
 const ToolCallBase = z.object({
   /** The same in `onToolBefore` and `onToolAfter` for one call, and unique within its session. */
   id: HostId,
+  /**
+   * The same for every call of one model response. The host runs those side by side, and the
+   * session's next step starts once each has ended, moved to the background or been refused (#85).
+   */
+  step: HostId,
   session: SessionRefSchema,
   /** The host's name for the tool, for the trace and notices only. Code branches on `kind`. */
   tool: z.string().min(1),

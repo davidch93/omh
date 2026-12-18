@@ -192,13 +192,17 @@ export function userPrompt(text: string, overrides: Partial<UserPrompt> = {}): U
   return { id, session, text, agent: AGENT.conductor, spent: NOTHING_SPENT, ...overrides };
 }
 
-/** The Conductor's shell call in `s1`, with a new id, at the repo's top level as the host names it. */
+/**
+ * The Conductor's shell call in `s1`, with a new id, at the repo's top level as the host names it. It
+ * is the only call of its step, unless `overrides` names one.
+ */
 export function shell(
   { repo }: Pick<Started, "repo">,
   command: string,
   overrides: Partial<ToolCall> = {}
 ): ToolCall {
-  const call = { id: randomUUID(), session: { id: "s1" }, tool: "shell", agent: AGENT.conductor };
+  const ids = { id: randomUUID(), step: randomUUID(), session: { id: "s1" } };
+  const call = { ...ids, tool: "shell", agent: AGENT.conductor };
   return { ...call, kind: "shell", command, cwd: repo.path, ...overrides } as ToolCall;
 }
 
