@@ -47,6 +47,7 @@ function onRealTree(root: () => string): RunnerParts {
 
 const edit = (id: string): ToolCall => ({
   id,
+  step: `m-${id}`,
   session: s1,
   tool: "edit",
   agent: AGENT.conductor,
@@ -55,6 +56,7 @@ const edit = (id: string): ToolCall => ({
 });
 const shell = (id: string, agent: string = AGENT.conductor): ToolCall => ({
   id,
+  step: `m-${id}`,
   session: s1,
   tool: "bash",
   agent,

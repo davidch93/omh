@@ -121,7 +121,8 @@ export function toToolCall(
   directory: string,
   validate: Validate
 ): ToolCall | undefined {
-  const base = { id: callId(site.messageID, site.id), session, tool: site.tool, agent: site.agent };
+  const { messageID, tool, agent } = site;
+  const base = { id: callId(messageID, site.id), step: messageID, session, tool, agent };
   const { kind } = kindOf(site.tool);
   if (kind === "shell") {
     const args = validate("shell call", ShellArgsSchema, site.input);

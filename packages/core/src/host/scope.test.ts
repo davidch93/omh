@@ -8,6 +8,7 @@ const running = () => new AbortController().signal;
 const question = { text: "Push unverified?", options: [{ id: "yes", label: "Push" }] };
 const push: ToolCall = {
   id: "m1/c1",
+  step: "m1",
   session,
   tool: "shell",
   agent: AGENT.conductor,

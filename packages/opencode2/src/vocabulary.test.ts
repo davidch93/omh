@@ -79,6 +79,7 @@ describe("a tool call", () => {
     );
     expect(plain).toEqual({
       id: "msg_1/call_1",
+      step: "msg_1",
       session,
       tool: "shell",
       agent: "build",
@@ -127,6 +128,7 @@ describe("a tool call", () => {
     };
     expect(toToolCall(site("automation_create", input), session, "/repo", validate)).toEqual({
       id: "msg_1/call_1",
+      step: "msg_1",
       session,
       tool: "automation_create",
       agent: "build",
@@ -138,6 +140,7 @@ describe("a tool call", () => {
     const input = { agent: "general", prompt: "git push" };
     expect(toToolCall(site("opencode_session_create", input), session, "/repo", validate)).toEqual({
       id: "msg_1/call_1",
+      step: "msg_1",
       session,
       tool: "opencode_session_create",
       agent: "build",

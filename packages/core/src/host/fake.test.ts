@@ -18,6 +18,7 @@ const session = { id: "s1" };
 const neverAborts = () => new AbortController().signal;
 const shell = (command: string): ToolCall => ({
   id: "call-1",
+  step: "m1",
   session,
   tool: "shell",
   agent: AGENT.conductor,
@@ -27,6 +28,7 @@ const shell = (command: string): ToolCall => ({
 });
 const edit = (paths: string[]): ToolCall => ({
   id: "call-2",
+  step: "m2",
   session,
   tool: "patch",
   agent: AGENT.conductor,
@@ -35,6 +37,7 @@ const edit = (paths: string[]): ToolCall => ({
 });
 const other: ToolCall = {
   id: "call-3",
+  step: "m3",
   session,
   tool: "web",
   agent: AGENT.conductor,
@@ -117,7 +120,7 @@ describe("inbound hooks", () => {
 
   test("an emit refuses a payload its schema refuses, as the adapter does", async () => {
     const { driver } = createFakeHost();
-    const noCommand = { id: "call-1", session, tool: "shell", kind: "shell" } as never;
+    const noCommand = { id: "call-1", step: "m1", session, tool: "shell", kind: "shell" } as never;
 
     await expect(driver.emitToolBefore(noCommand)).rejects.toThrow();
   });

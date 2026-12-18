@@ -146,7 +146,8 @@ test("a quest that a held prompt starts books only what comes after its first ed
   await omh.driver.emitUserPrompt(userPrompt("Add a footer", { spent: spentBy(FIRST) }));
   await omh.driver.emitUsage(SECOND);
 
-  const edit = { id: "c1", session: { id: "s1" }, tool: "edit", agent: AGENT.conductor } as const;
+  const by = { session: { id: "s1" }, agent: AGENT.conductor };
+  const edit = { ...by, id: "c1", step: "m1", tool: "edit" };
   const result = { exitCode: null, output: "", ms: null };
   await omh.driver.emitToolAfter({ ...edit, kind: "edit", paths: ["/a.ts"] }, result);
   await omh.driver.emitUsage(THIRD);

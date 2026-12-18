@@ -67,7 +67,7 @@ export interface HostPort {
   onToolBefore(
     fn: (call: ToolCall, signal: AbortSignal) => Promise<ToolChange | undefined>
   ): Promise<Release>;
-  /** Not for a call that `onToolBefore` refused. */
+  /** Not for a call that `onToolBefore` refused, or whose permission the user rejected. */
   onToolAfter(fn: (call: ToolCall, result: ToolResult) => Promise<void>): Promise<Release>;
   /**
    * Fires at each stop: a step of a session's run that ends on the agent's reply, including one
