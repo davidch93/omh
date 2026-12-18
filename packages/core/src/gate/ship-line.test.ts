@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { shipIn } from "./ship-line";
+import { movesHead, shipIn } from "./ship-line";
 
 describe("shipIn", () => {
   test.each([
@@ -92,4 +92,16 @@ describe("shipIn", () => {
     expect(shipIn("npm pack", "/repo", patterns)).toBeUndefined();
     expect(shipIn("npm publish", "/repo")).toBeUndefined();
   });
+});
+
+test.each([
+  ["git commit -qam x", true],
+  ["git -C ../other commit -qam x", true],
+  ["bun test 2>&1 | tail -5; git add -A && git commit -m x && git log -1", true],
+  ["git push && git checkout main", true],
+  ["git add -A && git status", false],
+  ["echo git commit", false],
+  ["git log --grep commit", false],
+])("in %j, a command can move HEAD: %j", (line, moves) => {
+  expect(movesHead(line)).toBe(moves);
 });

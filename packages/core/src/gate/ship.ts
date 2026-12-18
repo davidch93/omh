@@ -14,6 +14,7 @@ import type { ModuleContext, OmhModule } from "../runtime/module";
 import type { TraceEntry } from "../trace";
 import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
+import { createHeadMoves, type HeadMoves } from "./head-moves";
 import { readLeftOut } from "./left-out";
 import { createEnsureReceipt, type EnsureReceipt } from "./receipts";
 import {
@@ -27,7 +28,7 @@ import {
   unreadable,
   unreviewed,
 } from "./ship-check";
-import { type Ship, shipIn } from "./ship-line";
+import { movesHead, type Ship, shipIn } from "./ship-line";
 
 type ShipRow = Extract<TraceEntry, { kind: "ship" }>;
 
@@ -37,15 +38,15 @@ export const shipGuard: OmhModule = {
   register: async (ctx) => {
     /** The pushes that may run. */
     const passed = createCalls<Passed>();
+    const moves = createHeadMoves();
     const guard: Guard = {
       ctx,
       ensureReceipt: createEnsureReceipt(ctx),
       reviewOnce: createReviewOnce(ctx),
       told: new Map(),
     };
-    await ctx.host.onToolBefore(async (call, signal) => {
-      const attempt = attemptOf(ctx, call);
-      if (attempt === undefined) return undefined;
+    /** Refuses the push, or says how it runs. */
+    const letThrough = async (call: ShellCall, attempt: Attempt, signal: AbortSignal) => {
       // The adapter lets a call run when its handler throws anything but a refusal (rule 7), so a
       // guard that fails refuses.
       const { refusal, ...judged } = await decide(guard, attempt, signal).catch(
@@ -57,8 +58,17 @@ export const shipGuard: OmhModule = {
       passed.set(call, { dir: attempt.dir, ...(attempt.movesHead ? {} : judged) });
       // Else `tail` exits 0 for a push that failed, and the quest would end as shipped.
       return attempt.intoTail ? { pipefail: true } : undefined;
+    };
+    await ctx.host.onToolBefore(async (call, signal) => {
+      if (!isConductorShell(call)) return undefined;
+      const attempt = attemptOf(ctx, moves, call);
+      const change = attempt && (await letThrough(call, attempt, signal));
+      // With no push to judge, nothing is awaited before this: one sent beside the call must find it.
+      if (movesHead(call.command)) moves.start(call);
+      return change;
     });
     await ctx.host.onToolAfter(async (call, result) => {
+      moves.end(call, result);
       const push = passed.take(call);
       if (push === undefined || result.exitCode !== 0) return;
       const { dir, work } = push;
@@ -96,20 +106,32 @@ interface Judged extends Omit<Passed, "dir"> {
   refusal?: string | undefined;
 }
 
+/** With `movesHead` set too when another call that can move `HEAD` may still run. */
 interface Attempt extends Ship {
   session: string;
   command: string;
 }
 
+type ShellCall = Extract<ToolCall, { kind: "shell" }>;
+
 /**
- * A push by the Conductor. Judging its calls alone is enough: the only subagents it may start are
- * Scouts, whose shell cannot push (#23).
+ * Judging the Conductor's calls alone is enough: the only subagents it may start are Scouts, whose
+ * shell cannot push (#23).
  */
-function attemptOf({ config }: ModuleContext, call: ToolCall): Attempt | undefined {
-  if (call.kind !== "shell" || call.agent !== AGENT.conductor) return undefined;
+const isConductorShell = (call: ToolCall): call is ShellCall =>
+  call.kind === "shell" && call.agent === AGENT.conductor;
+
+/** The push in `call`, if there is one. */
+function attemptOf(
+  { config }: ModuleContext,
+  moves: HeadMoves,
+  call: ShellCall
+): Attempt | undefined {
   const { command, cwd, session } = call;
   const ship = shipIn(command, cwd, config.ship.patterns);
-  return ship && { ...ship, session: session.id, command };
+  if (ship === undefined) return undefined;
+  const movesHead = ship.movesHead || moves.hold(call);
+  return { ...ship, movesHead, session: session.id, command };
 }
 
 /** Judges the push, asks the user if it must, and writes the row. */

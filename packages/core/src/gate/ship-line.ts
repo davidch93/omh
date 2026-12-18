@@ -63,12 +63,18 @@ export function shipIn(
     const { words, runsIn } = withoutGitOptions(wordsOf(command), dir);
     const [name, sub = ""] = words;
     if (isShip(words, names)) ship = { dir: runsIn, movesHead, intoTail: at === tailed };
-    if (name === "git" && MOVES_HEAD.has(sub)) movesHead = true;
+    if (isMove(words)) movesHead = true;
     if (name === "cd") dir = resolve(dir, sub);
     if (closed > 0) dir = outer.splice(-closed)[0] ?? dir;
   }
   return ship;
 }
+
+/** Whether a command in `line` can move `HEAD`. */
+export const movesHead = (line: string): boolean =>
+  splitCommands(line).some((command) => isMove(withoutGitOptions(wordsOf(command), "").words));
+
+const isMove = ([name, sub = ""]: readonly string[]) => name === "git" && MOVES_HEAD.has(sub);
 
 function isShip(words: readonly string[], names: readonly string[][]): boolean {
   const [name, sub, ...args] = words;

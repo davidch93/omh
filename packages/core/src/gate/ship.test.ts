@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { treeHash } from "../git";
-import { AGENT, type Answer } from "../host/types";
+import { AGENT, type Answer, type ToolCall } from "../host/types";
+import { MODULES } from "../plugin";
 import {
   type FakeScripts,
   ran,
@@ -29,7 +30,7 @@ async function questing(
   options: StartOptions = {},
   uncommitted: Record<string, string> = {}
 ): Promise<Started> {
-  const modules = [receipts, shipGuard];
+  const modules = [shipGuard, receipts];
   const omh = await startOnFake({ modules, options: { check: CHECK }, ...options });
   await commit(omh, "a.ts");
   for (const [file, text] of Object.entries(uncommitted)) {
@@ -95,7 +96,7 @@ describe("a push by the Conductor", () => {
     for (const line of ["git commit -am x && git push", "git pull --rebase && git push"]) {
       expect(await ran(omh, shell(omh, line))).toMatchObject({
         kind: "refused",
-        reason: expect.stringContaining("Commit first, then push in a separate command."),
+        reason: expect.stringContaining("Commit first, then push in a separate command"),
       });
     }
     expect(await rules(omh)).toEqual(["commit-first", "commit-first"]);
@@ -194,6 +195,95 @@ describe("a push by the Conductor", () => {
     }
     expect(await shipRows(omh)).toEqual([]);
     expect((await omh.ctx.runner.read("s1"))?.shippedTree).toBeUndefined();
+  });
+});
+
+describe("a push sent beside a command that can move HEAD", () => {
+  /** A call of step `m1`, which the host runs beside every other one of that step. */
+  const beside = (omh: Started, line: string, overrides: Partial<ToolCall> = {}) =>
+    shell(omh, line, { step: "m1", ...overrides });
+  const push = (omh: Started) => ran(omh, beside(omh, "git push"));
+  const ended = { exitCode: 0, output: "", ms: 80 };
+  const held = {
+    kind: "refused",
+    reason: expect.stringContaining("push in a separate command once that one has finished."),
+  };
+
+  /** A quest whose commit has passed, with an edit to commit next. OMH's own run passes. */
+  async function edited(modules?: StartOptions["modules"]): Promise<Started> {
+    const script = { exec: () => ({ exitCode: 0 }) };
+    const omh = await questing({ script, ...(modules && { modules }) });
+    await ran(omh, shell(omh, CHECK));
+    await writeFile(join(omh.repo.path, "a.ts"), "export const broken = true;\n");
+    return omh;
+  }
+
+  test("is refused while that runs, as is every other push of the step, and nothing else happens", async () => {
+    await using omh = await edited();
+    await omh.driver.emitToolBefore(beside(omh, "git commit -qam x"));
+
+    for (const line of ["git push", "git push origin HEAD:release", "gh pr create --fill"]) {
+      expect(await ran(omh, beside(omh, line))).toMatchObject(held);
+    }
+    expect(await rules(omh)).toEqual(["commit-first", "commit-first", "commit-first"]);
+    expect(omh.driver.calls).toEqual([]);
+    expect((await omh.ctx.runner.read("s1"))?.shippedTree).toBeUndefined();
+  });
+
+  test("is refused when that line runs the check first, with OMH's own modules", async () => {
+    await using omh = await edited(MODULES);
+
+    const committing = omh.driver.emitToolBefore(beside(omh, `${CHECK}; git commit -qam x`));
+    expect(await push(omh)).toMatchObject(held);
+
+    expect(await committing).toMatchObject({ kind: "allowed" });
+  });
+
+  test("is judged on the new commit once that has ended", async () => {
+    await using omh = await edited();
+    const commits = beside(omh, "git commit -qam x");
+    await omh.driver.emitToolBefore(commits);
+    expect(await push(omh)).toMatchObject(held);
+    await omh.repo.git("commit", "-qam", "x");
+    await omh.driver.emitToolAfter(commits, ended);
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(execs(omh)).toHaveLength(1);
+    expect((await shipRows(omh)).at(-1)).toMatchObject({ verdict: "ok", tree: await headOf(omh) });
+  });
+
+  test("runs in a later step as usual when that never ran", async () => {
+    await using omh = await edited();
+    await omh.driver.emitToolBefore(beside(omh, "git commit -qam x"));
+
+    expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
+  });
+
+  test("is refused in one later step when that moved to the background", async () => {
+    await using omh = await edited();
+    const commits = beside(omh, "git commit -qam x");
+    await omh.driver.emitToolBefore(commits);
+    await omh.driver.emitToolAfter(commits, { ...ended, exitCode: null });
+
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject(held);
+    expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
+  });
+
+  test("is refused beside a line that pushes first and then moves HEAD", async () => {
+    await using omh = await edited();
+    const line = beside(omh, "git push && git checkout main");
+    expect(await omh.driver.emitToolBefore(line)).toEqual(allowed);
+
+    expect(await ran(omh, beside(omh, "gh pr create --fill"))).toMatchObject(held);
+  });
+
+  test("is judged as usual when that is another session's, or another agent's", async () => {
+    await using omh = await edited();
+    await omh.driver.emitToolBefore(beside(omh, "git commit -qam x", { session: { id: "s2" } }));
+    await omh.driver.emitToolBefore(beside(omh, "git commit -qam x", { agent: "build" }));
+
+    expect(await push(omh)).toEqual(allowed);
   });
 });
 
@@ -580,7 +670,7 @@ describe("a push the guard asks about", () => {
 
   test("in a session with no quest, writes no row", async () => {
     await using omh = await startOnFake({
-      modules: [receipts, shipGuard],
+      modules: [shipGuard, receipts],
       options: { check: CHECK },
       ...answers({ kind: "option", id: "push" }),
     });
@@ -908,13 +998,15 @@ describe("the Critic's review before a push", () => {
 
   test("comes after every other refusal and question", async () => {
     await using omh = await changed({ ask: () => ({ kind: "option", id: "cancel" }) });
-    const refused = async (line: string, rule: ShipRow["rule"]) => {
-      await ran(omh, shell(omh, line));
+    const refused = async (line: string, rule: ShipRow["rule"], step: string = randomUUID()) => {
+      await ran(omh, shell(omh, line, { step }));
       expect((await rules(omh)).at(-1)).toBe(rule);
       expect(helpers(omh)).toEqual([]);
     };
 
     await refused("git commit -qam x && git push", "commit-first");
+    await omh.driver.emitToolBefore(shell(omh, "git commit -qam x", { step: "m1" }));
+    await refused("git push", "commit-first", "m1");
     const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
     await omh.repo.git("worktree", "add", "-q", other);
     try {

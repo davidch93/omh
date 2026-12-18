@@ -36,8 +36,10 @@ export const MODULES: readonly OmhModule[] = [
   conductor,
   scouts,
   critic,
-  receipts,
+  // Before `receipts`, which hashes the work tree before a check runs. The guard must hear of a line
+  // such as `bun test; git commit` before that, for a push sent beside it (#85).
   shipGuard,
+  receipts,
   budget,
 ];
 
