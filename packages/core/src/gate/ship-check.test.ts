@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import type { Receipt } from "../graph/quest";
+import type { Defect, Receipt, Review } from "../graph/quest";
 import { NoticeSchema } from "../host/types";
 import { questState } from "../testing";
-import { failedCheck, type Push, runningCheck, shipCheck } from "./ship-check";
+import {
+  afterReview,
+  failedCheck,
+  type Push,
+  reviewing,
+  runningCheck,
+  shipCheck,
+} from "./ship-check";
 
 const CHECK = "bun run check";
 const HEAD = "1a2b3c4d5e";
@@ -75,6 +82,121 @@ describe("OMH's run of the check before a push", () => {
 
       (no output)"
     `);
+  });
+});
+
+describe("the Critic's review before a push", () => {
+  const defect = (severity: Defect["severity"], path: string): Defect => ({
+    path,
+    line: 3,
+    severity,
+    why: "Counts a failed batch as read.",
+  });
+  const review = (verdict: Review["verdict"], ...defects: Defect[]): Review => ({
+    tree: HEAD,
+    verdict,
+    defects,
+  });
+
+  test("is announced with the commit it reads, and with the check when OMH runs that beside it", () => {
+    expect([reviewing(HEAD, undefined), reviewing(HEAD, CHECK)]).toMatchInlineSnapshot(`
+      [
+        {
+          "label": "OMH ▸ the Critic's review of 1a2b3c4 before the push",
+          "text": "OMH started the Critic's review of the commit before the push, which runs only if the review finds nothing that blocks it.",
+        },
+        {
+          "label": "OMH ▸ running bun run check and the Critic's review of 1a2b3c4 before the push",
+          "text": "OMH started running bun run check and the Critic's review of the commit before the push, which runs only if the check passes and the review finds nothing that blocks it.",
+        },
+      ]
+    `);
+    const long = reviewing(HEAD, `make \\\n  ${"x".repeat(80)}`);
+    expect(NoticeSchema.parse(long)).toEqual(long);
+  });
+
+  test("that blocks refuses the push, whatever the check let out or would ask", () => {
+    const fix = review("fix", defect("minor", "README.md"), defect("blocking", "src/a.ts"));
+    const refusal = afterReview({ kind: "ok" }, fix);
+
+    expect(refusal).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": 
+      "OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
+      - src/a.ts:3 Counts a failed batch as read.
+
+      Minor:
+      - README.md:3 Counts a failed batch as read.
+
+      Fix these, or tell the user why not, then push again."
+      ,
+        "rule": "review",
+      }
+    `);
+    expect(afterReview({ kind: "ask", rule: "uncommitted", question: "Push?" }, fix)).toEqual(
+      refusal
+    );
+  });
+
+  test("that blocks is told after the refusal the push already had", () => {
+    const red = failedCheck(CHECK, receipt(WORK, 1, "1 fail"));
+
+    expect(afterReview(red, review("fix", defect("blocking", "src/a.ts")))).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": 
+      "OMH ran \`bun run check\` on your working tree before the push, and it fails. Fix it, or tell the user why not.
+
+      1 fail
+
+      OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
+      - src/a.ts:3 Counts a failed batch as read.
+
+      Fix these, or tell the user why not, then push again."
+      ,
+        "rule": "red",
+      }
+    `);
+  });
+
+  test("that does not block changes no verdict", () => {
+    const red = failedCheck(CHECK, receipt(WORK, 1, "1 fail"));
+    for (const verdict of [{ kind: "ok" } as const, red]) {
+      expect(afterReview(verdict, review("ship", defect("minor", "README.md")))).toBe(verdict);
+      expect(afterReview(verdict, review("error"))).toBe(verdict);
+    }
+  });
+
+  test("that blocked this commit makes its next push a question, with the first defect", () => {
+    const fix = review(
+      "fix",
+      defect("minor", "a.md"),
+      defect("blocking", "a"),
+      defect("blocking", "b")
+    );
+    const again = (held: Receipt[], overrides?: Partial<Push>) =>
+      shipCheck(questState({ receipts: held, reviews: [fix] }), push(overrides));
+    const passed = [receipt(HEAD, 0)];
+
+    expect(again(passed)).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "The Critic found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). Push anyway?",
+        "rule": "review",
+      }
+    `);
+    expect(again([receipt(HEAD, 1, "2 fail")])).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "The Critic found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?",
+        "rule": "red",
+      }
+    `);
+    expect(again([])).toMatchObject({ kind: "refuse", rule: "no-receipt" });
+    expect(again([receipt(WORK, 0)], { headTree: WORK })).toEqual({ kind: "ok" });
+    const shipped = questState({ receipts: passed, reviews: [fix], shippedTree: HEAD });
+    expect(shipCheck(shipped, push())).toEqual({ kind: "ok" });
   });
 });
 

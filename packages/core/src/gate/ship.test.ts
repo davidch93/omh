@@ -17,7 +17,7 @@ import {
 import type { TraceRow } from "../trace";
 import { receipts } from "./receipts";
 import { shipGuard } from "./ship";
-import { runningCheck } from "./ship-check";
+import { reviewing, runningCheck } from "./ship-check";
 
 const CHECK = "bun run check";
 
@@ -611,6 +611,323 @@ describe("a push the guard asks about", () => {
     expect(await outcome).toMatchObject({ kind: "refused" });
     expect(await openQuestion(omh)).toBe(false);
     expect(await verdicts(omh)).toEqual(["refused"]);
+  });
+});
+
+describe("the Critic's review before a push", () => {
+  const push = (omh: Started) => ran(omh, shell(omh, "git push"));
+  const PASSES = { exitCode: 0 };
+  const blocking = { path: "c0.ts", line: 4, severity: "blocking", why: "Loses a row." } as const;
+  const minor = { path: "c1.ts", line: 9, severity: "minor", why: "Names the old flag." } as const;
+  const found = (...defects: (typeof blocking | typeof minor)[]): FakeScripts => ({
+    createHelper: () => ({ submits: [{ defects }] }),
+  });
+
+  /** Commits a change of `files` new files, each of `lines` lines. */
+  async function change(omh: Started, files = 4, lines = 1): Promise<void> {
+    for (let i = 0; i < files; i++) {
+      const text = Array.from({ length: lines }, () => `// ${randomUUID()}\n`).join("");
+      await writeFile(join(omh.repo.path, `c${i}.ts`), text);
+      await omh.repo.git("add", `c${i}.ts`);
+    }
+    await omh.repo.git("commit", "-qm", "change");
+  }
+
+  /** A quest with the Critic on, whose check passes and whose user says yes to a push. */
+  const critical = (script: FakeScripts = found(), uncommitted = {}, flags = { critic: true }) =>
+    questing(
+      {
+        options: { check: CHECK, flags },
+        script: { exec: () => PASSES, ask: () => ({ kind: "option", id: "push" }), ...script },
+      },
+      uncommitted
+    );
+
+  /** The same, with a change of 4 files committed. */
+  async function changed(script?: FakeScripts, uncommitted?: Record<string, string>) {
+    const omh = await critical(script, uncommitted);
+    await change(omh);
+    return omh;
+  }
+
+  const helpers = (omh: Started) =>
+    omh.driver.calls.flatMap((call) => (call.method === "createHelper" ? [call.args[0]] : []));
+  const notices = (omh: Started) =>
+    omh.driver.calls.flatMap((call) => (call.method === "postNotice" ? [call.args[1]] : []));
+  const reviews = async (omh: Started) => (await omh.ctx.runner.read("s1"))?.reviews;
+  const questions = (omh: Started) =>
+    asked(omh).map((call) => (call.method === "ask" ? call.args[1].text : ""));
+  /** Without the tree, which differs at each run. */
+  const steady = (text: string) => text.replace(/tree `\w+`/g, "tree `<tree>`");
+  const reasonOf = (outcome: Awaited<ReturnType<typeof push>>) =>
+    outcome.kind === "refused" ? steady(outcome.reason) : outcome.kind;
+
+  test("comes once, at the quest's first push of a change over 3 files or 100 lines", async () => {
+    await using omh = await changed();
+    const tree = await headOf(omh);
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(helpers(omh)).toHaveLength(1);
+    expect(notices(omh)).toEqual([reviewing(tree, CHECK)]);
+    expect(await reviews(omh)).toEqual([{ tree, verdict: "ship", defects: [] }]);
+    expect((await omh.rows()).filter((row) => row.kind === "review")).toMatchObject([
+      { verdict: "ship", blocking: 0, minor: 0 },
+    ]);
+    await change(omh);
+    expect(await push(omh)).toEqual(allowed);
+    expect(helpers(omh)).toHaveLength(1);
+
+    await using long = await critical();
+    await change(long, 1, 101);
+    expect(await push(long)).toEqual(allowed);
+    expect(helpers(long)).toHaveLength(1);
+  });
+
+  test("comes neither for 3 files and 100 lines, nor with the flag off", async () => {
+    await using small = await critical();
+    await change(small, 2, 33);
+    await writeFile(join(small.repo.path, "d.ts"), "//\n".repeat(34));
+    await small.repo.git("add", "d.ts");
+    await small.repo.git("commit", "-qm", "d");
+    expect(await push(small)).toEqual(allowed);
+    expect(helpers(small)).toEqual([]);
+
+    await using off = await critical(found(), {}, { critic: false });
+    await change(off);
+    expect(await push(off)).toEqual(allowed);
+    expect(helpers(off)).toEqual([]);
+  });
+
+  test("runs beside OMH's run of the check: each has started before the other ends", async () => {
+    const checking = Promise.withResolvers<void>();
+    const reading = Promise.withResolvers<void>();
+    await using omh = await changed({
+      exec: async () => {
+        checking.resolve();
+        await reading.promise;
+        return PASSES;
+      },
+      createHelper: async () => {
+        reading.resolve();
+        await checking.promise;
+        return { submits: [{ defects: [] }] };
+      },
+    });
+
+    expect(await push(omh)).toEqual(allowed);
+  });
+
+  test("comes alone for a commit that has its pass, and is announced as such", async () => {
+    await using omh = await changed();
+    await ran(omh, shell(omh, CHECK));
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(execs(omh)).toEqual([]);
+    expect(notices(omh)).toEqual([reviewing(await headOf(omh), undefined)]);
+  });
+
+  test("with a blocking defect refuses the push once, then asks about the same commit", async () => {
+    await using omh = await changed(found(minor, blocking));
+
+    expect(reasonOf(await push(omh))).toMatchInlineSnapshot(`
+      "OMH: the Critic read the commit you're pushing (tree \`<tree>\`) and found 1 blocking defect:
+      - c0.ts:4 Loses a row.
+
+      Minor:
+      - c1.ts:9 Names the old flag.
+
+      Fix these, or tell the user why not, then push again."
+    `);
+    expect(asked(omh)).toEqual([]);
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(questions(omh).map(steady)).toMatchInlineSnapshot(`
+      [
+        "The Critic found 1 blocking defect in the commit you're pushing (tree \`<tree>\`): c0.ts:4 Loses a row. Push anyway?",
+      ]
+    `);
+    expect(helpers(omh)).toHaveLength(1);
+    expect(notices(omh)).toHaveLength(1);
+    expect(await shipRows(omh)).toMatchObject([
+      { verdict: "refused", rule: "review", reason: expect.stringContaining("c0.ts:4") },
+      { verdict: "confirmed", rule: "review" },
+    ]);
+  });
+
+  test("with a blocking defect lets another commit out on the check alone", async () => {
+    await using omh = await changed(found(blocking));
+    await push(omh);
+    await change(omh);
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(helpers(omh)).toHaveLength(1);
+    expect(execs(omh)).toHaveLength(2);
+    expect(asked(omh)).toEqual([]);
+    expect(await verdicts(omh)).toEqual(["refused", "ok"]);
+  });
+
+  test("with minor defects lets the push out, and posts them before it runs", async () => {
+    await using omh = await changed(found(minor));
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(notices(omh)).toMatchObject([
+      {},
+      { text: expect.stringContaining("- c1.ts:9 Names the old flag.") },
+    ]);
+    expect(notices(omh).some((notice) => notice.quiet)).toBe(false);
+  });
+
+  test("that never comes back lets the push out on the check, says so, and is not tried again", async () => {
+    await using omh = await changed({ createHelper: () => ({ ms: 360_001 }) });
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(notices(omh)).toMatchObject([{}, { text: expect.stringContaining("ran past") }]);
+    expect(await reviews(omh)).toMatchObject([{ verdict: "error" }]);
+    await change(omh);
+    expect(await push(omh)).toEqual(allowed);
+    expect(helpers(omh)).toHaveLength(1);
+  });
+
+  test("and a check that fails too give one refusal that holds both", async () => {
+    await using omh = await changed({
+      ...found(blocking),
+      exec: () => ({ exitCode: 1, output: "(fail) adds\n1 fail\n" }),
+    });
+
+    expect(reasonOf(await push(omh))).toMatchInlineSnapshot(`
+      "OMH ran \`bun run check\` on your working tree before the push, and it fails. Fix it, or tell the user why not.
+
+      (fail) adds
+      1 fail
+
+      OMH: the Critic read the commit you're pushing (tree \`<tree>\`) and found 1 blocking defect:
+      - c0.ts:4 Loses a row.
+
+      Fix these, or tell the user why not, then push again."
+    `);
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(questions(omh).map(steady)).toMatchInlineSnapshot(`
+      [
+        "The Critic found 1 blocking defect in the commit you're pushing (tree \`<tree>\`): c0.ts:4 Loses a row. The check fails on the commit you're pushing (tree \`<tree>\`): 1 fail. Push anyway?",
+      ]
+    `);
+    expect(await rules(omh)).toEqual(["red", "red"]);
+  });
+
+  test("with a blocking defect comes before the question about the user's earlier file", async () => {
+    await using omh = await changed(found(blocking), { "notes.md": "mine\n" });
+
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
+    expect(asked(omh)).toEqual([]);
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(questions(omh).map(steady)).toMatchInlineSnapshot(`
+      [
+        "The Critic found 1 blocking defect in the commit you're pushing (tree \`<tree>\`): c0.ts:4 Loses a row. The check passed with changes that this commit leaves out and that were there before this quest: notes.md. Push anyway?",
+      ]
+    `);
+    expect(await rules(omh)).toEqual(["review", "uncommitted"]);
+  });
+
+  test("leaves out the user's earlier files, from its size and from what the Critic reads", async () => {
+    const mine = { "notes.md": "mine\n", "a.ts": "mine too\n" };
+    await using small = await critical(found(), mine);
+    await change(small, 3);
+    await push(small);
+    expect(helpers(small)).toEqual([]);
+
+    await using omh = await changed(found(), mine);
+    await push(omh);
+    const [helper] = helpers(omh);
+    expect(helper?.prompt).toContain("\n4 files, +4 -0\n");
+    expect(helper?.prompt).not.toContain("notes.md");
+  });
+
+  test("comes after every other refusal and question", async () => {
+    await using omh = await changed({ ask: () => ({ kind: "option", id: "cancel" }) });
+    const refused = async (line: string, rule: ShipRow["rule"]) => {
+      await ran(omh, shell(omh, line));
+      expect((await rules(omh)).at(-1)).toBe(rule);
+      expect(helpers(omh)).toEqual([]);
+    };
+
+    await refused("git commit -qam x && git push", "commit-first");
+    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
+    await omh.repo.git("worktree", "add", "-q", other);
+    try {
+      await writeFile(join(other, "d.ts"), "//\n");
+      await omh.repo.git("-C", other, "add", "-A");
+      await omh.repo.git("-C", other, "commit", "-qm", "d");
+      await refused(`git -C ${other} push`, "elsewhere");
+    } finally {
+      await omh.repo.git("worktree", "remove", "--force", other);
+    }
+    await writeFile(join(omh.repo.path, "d.ts"), "//\n");
+    await refused("git push", "uncommitted");
+    await omh.repo.git("add", "-A");
+    await omh.repo.git("commit", "-qm", "d");
+    await ran(omh, shell(omh, CHECK), { exitCode: 1, output: "1 fail\n" });
+    await refused("git push", "red");
+  });
+
+  test("comes neither for the PR of a push that went out, nor for one the user said yes to", async () => {
+    await using omh = await changed();
+    await push(omh);
+    expect(await ran(omh, shell(omh, "gh pr create --fill"))).toEqual(allowed);
+    expect(helpers(omh)).toHaveLength(1);
+
+    await using red = await changed();
+    await ran(red, shell(red, CHECK), { exitCode: 1 });
+    expect(await push(red)).toEqual(allowed);
+    expect(await ran(red, shell(red, "gh pr create --fill"))).toEqual(allowed);
+    expect(helpers(red)).toEqual([]);
+    expect(await verdicts(red)).toEqual(["confirmed", "ok"]);
+  });
+
+  test("is shared with a PR command sent beside the push, and refuses both", async () => {
+    await using omh = await changed(found(blocking));
+
+    const both = [shell(omh, "git push"), shell(omh, "gh pr create --fill")];
+    const outcomes = await Promise.all(both.map((call) => omh.driver.emitToolBefore(call)));
+
+    expect(outcomes).toMatchObject([{ kind: "refused" }, { kind: "refused" }]);
+    expect(helpers(omh)).toHaveLength(1);
+    expect(await reviews(omh)).toHaveLength(1);
+    expect(asked(omh)).toEqual([]);
+  });
+
+  test("interrupted, ends the helper, stores and posts nothing, and comes with the next push", async () => {
+    const reading = Promise.withResolvers<AbortSignal>();
+    await using omh = await changed({
+      createHelper: ({ signal }) => {
+        reading.resolve(signal);
+        return new Promise<never>(() => {});
+      },
+    });
+    await ran(omh, shell(omh, CHECK));
+    const call = new AbortController();
+
+    const outcome = omh.driver.emitToolBefore(shell(omh, "git push"), call.signal);
+    const helper = await reading.promise;
+    call.abort();
+
+    expect(reasonOf(await outcome)).toMatchInlineSnapshot(
+      `"OMH: the push was interrupted before the Critic's review of its commit came back."`
+    );
+    expect(helper.aborted).toBe(true);
+    expect(await reviews(omh)).toEqual([]);
+    expect((await omh.rows()).filter((row) => row.kind === "review")).toEqual([]);
+    expect(notices(omh)).toHaveLength(1);
+
+    omh.driver.script.createHelper = () => ({ submits: [{ defects: [] }] });
+    expect(await push(omh)).toEqual(allowed);
+    expect(helpers(omh)).toHaveLength(2);
   });
 });
 

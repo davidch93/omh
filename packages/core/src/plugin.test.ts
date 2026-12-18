@@ -305,6 +305,33 @@ test("OMH's own modules register the Conductor and the Scouts, and no tool", asy
   expect(calls.filter((method) => !registrations.includes(method))).toEqual([]);
 });
 
+test("with `flags.critic` on, OMH's own modules review a quest's change before its first push", async () => {
+  await using omh = await startOnFake({
+    modules: MODULES,
+    parts: wire,
+    options: { check: "bun run check", flags: { critic: true } },
+    script: { exec: () => ({ exitCode: 0 }), createHelper: () => ({ submits: [{ defects: [] }] }) },
+  });
+  const { driver, repo } = omh;
+  expect(driver.agent(AGENT.critic)?.name).toBe(CAST.critic.name);
+
+  await driver.emitUserPrompt(userPrompt("Fix it, and push"));
+  for (const file of ["a.ts", "b.ts", "c.ts", "d.ts"]) {
+    await writeFile(join(repo.path, file), "export {};\n");
+  }
+  await repo.git("add", "-A");
+  await repo.git("commit", "-qm", "fix");
+  expect(await ran(omh, shell(omh, "git push"))).toEqual({ kind: "allowed" });
+  await driver.emitIdle(conductorIdle());
+
+  expect((await omh.ctx.runner.read("s1"))?.node).toBe("done");
+  const kinds = (await omh.rows()).map((row) => row.kind);
+  expect(kinds.filter((kind) => ["review", "ship", "fault"].includes(kind))).toEqual([
+    "review",
+    "ship",
+  ]);
+});
+
 test.each([
   "bun run check 2>&1 | tail -40",
   "sed -i s/8/21/ a.ts\nbun run check 2>&1 | grep -E 'ERROR|BUILD' | head -20",

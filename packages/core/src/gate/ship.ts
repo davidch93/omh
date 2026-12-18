@@ -1,12 +1,15 @@
 // The ship guard (#19): nothing the Conductor pushes leaves without a passing receipt on the tree of
 // the commit it pushes, unless the user says yes. It reads `HEAD^{tree}`, not the work tree, since a
-// push sends commits. When nothing has run the check, OMH runs it while the push waits (#60). It
+// push sends commits. When nothing has run the check, OMH runs it while the push waits (#60), and
+// with `flags.critic` on, the Critic reviews a quest's change before its first push (#20). The guard
 // guides the Conductor and is no security boundary: a line can hide a push from it, and the user can
 // always push from their own terminal.
 import { headTree, topLevel, treeHash } from "../git";
 import type { QuestState } from "../graph/quest";
 import { ToolRefusal } from "../host/port";
 import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
+import { changeStat, isSmall } from "../review/change";
+import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
 import type { ModuleContext, OmhModule } from "../runtime/module";
 import type { TraceEntry } from "../trace";
 import { createCalls } from "./calls";
@@ -14,12 +17,15 @@ import { resolveCheck } from "./check";
 import { readLeftOut } from "./left-out";
 import { createEnsureReceipt, type EnsureReceipt } from "./receipts";
 import {
+  afterReview,
   failedCheck,
   type Push,
+  reviewing,
   runningCheck,
   type ShipVerdict,
   shipCheck,
   unreadable,
+  unreviewed,
 } from "./ship-check";
 import { type Ship, shipIn } from "./ship-line";
 
@@ -31,7 +37,12 @@ export const shipGuard: OmhModule = {
   register: async (ctx) => {
     /** The pushes that may run. */
     const passed = createCalls<Passed>();
-    const guard: Guard = { ctx, ensureReceipt: createEnsureReceipt(ctx), told: new Map() };
+    const guard: Guard = {
+      ctx,
+      ensureReceipt: createEnsureReceipt(ctx),
+      reviewOnce: createReviewOnce(ctx),
+      told: new Map(),
+    };
     await ctx.host.onToolBefore(async (call, signal) => {
       const attempt = attemptOf(ctx, call);
       if (attempt === undefined) return undefined;
@@ -61,6 +72,7 @@ export const shipGuard: OmhModule = {
 interface Guard {
   ctx: ModuleContext;
   ensureReceipt: EnsureReceipt;
+  reviewOnce: ReviewOnce;
   /**
    * By session, the quest and the tree of the commit last refused over the files it leaves out. In
    * memory, so after a reload it may be refused once more.
@@ -127,30 +139,87 @@ interface Judgement {
   push?: Push;
 }
 
-/**
- * The verdict on the push. When a run of the check is the next step, OMH makes it, once, instead of
- * sending the Conductor to. A pass speaks for the tree it left, which may hold a file the check
- * wrote, and `HEAD` may have moved meanwhile, so then everything is read again, as for a new push.
- */
 async function judge(guard: Guard, attempt: Attempt, signal: AbortSignal): Promise<Judgement> {
   const first = await look(guard, attempt, signal);
-  const { state, verdict, push } = first;
+  const wait = await waitFor(guard.ctx, first, signal);
+  return wait ? hold(guard, attempt, first, wait, signal) : first;
+}
+
+/** What a push waits for: OMH's run of the check on the work tree, the Critic's review, or both. */
+interface Wait {
+  state: QuestState;
+  run: { check: string; tree: string } | undefined;
+  review: ReviewRequest | undefined;
+}
+
+/**
+ * When a run of the check is the next step, OMH makes it, instead of sending the Conductor to. Any
+ * other refusal or question comes before a review.
+ */
+async function waitFor(
+  ctx: ModuleContext,
+  { state, verdict, push }: Judgement,
+  signal: AbortSignal
+): Promise<Wait | undefined> {
+  if (state === undefined || push === undefined) return undefined;
+  const { check, workTree } = push;
   const unchecked = verdict.kind === "refuse" && verdict.rule === "no-receipt";
   // When git cannot hash the work tree, a run would speak for no tree.
-  if (!unchecked || !state || !push?.check || !push.workTree) return first;
-  const { check, workTree } = push;
-  const { ctx, ensureReceipt } = guard;
+  const run = unchecked && check && workTree ? { check, tree: workTree } : undefined;
+  if (verdict.kind !== "ok" && run === undefined) return undefined;
+  const review = await reviewFor(ctx, state, push, signal);
+  return run || review ? { state, run, review } : undefined;
+}
+
+/** A quest gets one review (#20): at its first push from the root of a change that is not small. */
+async function reviewFor(
+  { config, root }: ModuleContext,
+  state: QuestState,
+  { headTree: tree, inRoot, leftOut }: Push,
+  signal: AbortSignal
+): Promise<ReviewRequest | undefined> {
+  if (!config.flags.critic || state.reviews.length > 0 || !inRoot) return undefined;
+  if (tree === undefined || tree === state.shippedTree) return undefined;
+  const leaveOut = leftOut?.earlier;
+  const read = await changeStat(root, state.startTree, tree, { leaveOut, signal });
+  // A change that git cannot show may not be small. Its review fails too, and says why.
+  if (read.kind === "ok" && isSmall(read.stat, config.small)) return undefined;
+  return { state, tree, leaveOut, signal };
+}
+
+/**
+ * Runs what the push waits for, all at once, and gives the verdict. A pass speaks for the tree it
+ * left, which may hold a file the check wrote, and `HEAD` may have moved meanwhile, so then
+ * everything is read again, as for a new push.
+ */
+async function hold(
+  guard: Guard,
+  attempt: Attempt,
+  first: Judgement,
+  { state, run, review }: Wait,
+  signal: AbortSignal
+): Promise<Judgement> {
+  const { ctx, ensureReceipt, reviewOnce } = guard;
   const { session } = attempt;
-  await ctx.host.postNotice({ id: session }, runningCheck(check, workTree));
-  const ran = await ensureReceipt(state, workTree, {
-    signal,
-    update: (fn) => ctx.runner.update(session, fn),
-  });
-  if (ran.kind === "aborted") return first;
-  if (ran.kind === "receipt" && ran.receipt.exit !== 0) {
-    return { ...first, verdict: failedCheck(check, ran.receipt) };
+  const notice = review
+    ? reviewing(review.tree, run?.check)
+    : run && runningCheck(run.check, run.tree);
+  // After an interrupt, a notice would restart the run the user stopped.
+  if (notice && !signal.aborted) await ctx.host.postNotice({ id: session }, notice);
+  const update = (fn: (s: QuestState) => QuestState) => ctx.runner.update(session, fn);
+  const [ran, reviewed] = await Promise.all([
+    run && ensureReceipt(state, run.tree, { signal, update }),
+    review && reviewOnce(review),
+  ]);
+  if (ran?.kind === "aborted" || reviewed?.kind === "aborted") {
+    // With a run to make, the push was refused already.
+    return run ? first : { ...first, verdict: unreviewed };
   }
-  return look(guard, attempt, signal);
+  const { verdict, ...rest } =
+    run && ran?.kind === "receipt" && ran.receipt.exit !== 0
+      ? { ...first, verdict: failedCheck(run.check, ran.receipt) }
+      : await look(guard, attempt, signal);
+  return { ...rest, verdict: reviewed ? afterReview(verdict, reviewed.review) : verdict };
 }
 
 /** Reads what the push would send, and what is there beside it, and gives the verdict. */
