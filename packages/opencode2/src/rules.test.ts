@@ -157,6 +157,8 @@ describe("a line under an allowlist", () => {
     "gh issue view 1 --repo=host/a/b",
     "gh issue view https://host/a/b/issues/1",
     "gh pr view https://host/a/b/pull/1",
+    "gh issue view 1 -R git@host:a/b",
+    "gh pr view 1 --repo=git@host:a%2Fb",
     "GH_HOST=host gh issue view 1",
     "GH_HOST=host; gh issue view 1",
     "export GH_HOST=host; gh issue view 1 -R a/b",
