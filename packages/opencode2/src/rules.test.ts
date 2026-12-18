@@ -132,6 +132,10 @@ describe("a line under an allowlist", () => {
     "cat a/b/c",
     "git diff HEAD -- a/b/c",
     `rg "foo$" src # where it ends`,
+    "gh issue view 3",
+    "gh issue view 3 --comments | head -50",
+    "gh issue view 3 -R owner/repo --json title,body",
+    "gh pr view 4 --comments",
   ])("%j runs", (line) => {
     expect(refused(line)).toBeUndefined();
   });
@@ -145,6 +149,33 @@ describe("a line under an allowlist", () => {
     ["rg --hostname-bin ./evil x", "rg --hostname-bin ./evil x"],
   ])("%j is refused, by what it does", (line, named) => {
     expect(refused(line)).toBe(`OMH: the critic agent may not run ${named}.`);
+  });
+
+  test.each([
+    "gh issue view 1 -R host/a/b",
+    "gh issue view 1 -cR host/a/b",
+    "gh issue view 1 --repo=host/a/b",
+    "gh issue view https://host/a/b/issues/1",
+    "gh pr view https://host/a/b/pull/1",
+    "GH_HOST=host gh issue view 1",
+    "GH_HOST=host; gh issue view 1",
+    "export GH_HOST=host; gh issue view 1 -R a/b",
+    "H=host/a/b; gh issue view 1 -R $H",
+    "gh issue view 1 -R $(cat a)",
+  ])("%j names another host, and is refused", (line) => {
+    expect(refused(line)).toStartWith("OMH: ");
+  });
+
+  test.each([
+    "gh issue view 3 --web",
+    "gh issue view 3 -w",
+    "gh issue view 3 -cw",
+    `gh issue view 3 "--web"`,
+    "gh issue edit 3",
+    "gh pr comment 4",
+    "gh api repos/a/b",
+  ])("%j does more than read, and is refused", (line) => {
+    expect(refused(line)).toStartWith("OMH: the critic agent may not run gh ");
   });
 
   test("a line OMH can't read is refused, and the agent reads which lines run", () => {

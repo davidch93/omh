@@ -17,6 +17,8 @@ export interface Env {
   project: string;
   /** The adapter's debug log, as `OMH_DEBUG=1` writes it. */
   debugLog: string;
+  /** The arguments of each run of `gh` so far: a stand-in for it on the server's `PATH` logs them. */
+  ghRuns(): string[];
   /** `SHELL`, which the server inherits: the host's shell tool runs it, and the adapter reads it. */
   shell: string | undefined;
   model: Model;
@@ -79,6 +81,10 @@ export async function startEnv(opencode: string): Promise<Env> {
   const project = dir("project");
   const out = join(root, "probe.jsonl");
   const debugLog = join(root, "debug.log");
+  const ghLog = join(root, "gh.log");
+  writeFileSync(ghLog, "");
+  const bin = dir("bin");
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$@" >> '${ghLog}'\n`, { mode: 0o755 });
   writeFileSync(out, "");
   const model = startModel();
   let server: Bun.Subprocess<"ignore", "pipe", Bun.BunFile> | undefined;
@@ -93,6 +99,7 @@ export async function startEnv(opencode: string): Promise<Env> {
     initProject(project, model.url, probe, ALLOW_ALL);
     const isolated = {
       ...inherited(),
+      PATH: `${bin}:${process.env.PATH}`,
       HOME: dir("home"),
       XDG_DATA_HOME: dir("xdg-data"),
       XDG_STATE_HOME: dir("xdg-state"),
@@ -112,11 +119,9 @@ export async function startEnv(opencode: string): Promise<Env> {
       baseUrl: url,
       headers: { authorization: `Basic ${btoa(`opencode:${PASSWORD}`)}` },
     });
-    const rows = (): Row[] =>
-      readFileSync(out, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as Row);
+    const linesOf = (file: string) => readFileSync(file, "utf8").split("\n").filter(Boolean);
+    const rows = (): Row[] => linesOf(out).map((line) => JSON.parse(line) as Row);
+    const ghRuns = () => linesOf(ghLog);
     const waitFor = async (match: (row: Row) => boolean, since: number, timeoutMs = 20_000) => {
       const deadline = Date.now() + timeoutMs;
       for (;;) {
@@ -185,7 +190,7 @@ export async function startEnv(opencode: string): Promise<Env> {
     const shell = process.env.SHELL;
     const files = { version, root, project, debugLog, shell };
     const drive = { session, projectUnder, runCli, openTui, waitFor, stop };
-    return { ...files, model, client, rows, ...drive };
+    return { ...files, model, client, rows, ghRuns, ...drive };
   } catch (error) {
     await stop();
     const why = error instanceof Error ? error.message : String(error);
