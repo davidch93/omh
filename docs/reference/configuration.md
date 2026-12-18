@@ -128,7 +128,7 @@ Without the last rule such a line is asked about or denied, and `opencode run` w
 
 ## The Critic
 
-A check finds what your tests look for. With `flags.critic` on, OMH also has a second agent, the Critic, read a change before a quest's first push. It gets your prompts and the diff, can only read, and never sees what the Conductor says of the work. The push waits for it. When OMH has to run the check too, the two run side by side.
+A check finds what your tests look for. With `flags.critic` on, OMH also has a second agent, the Critic, read a change before a quest's first push. It gets your prompts and the diff, and can only read. OMH doesn't give it the Conductor's messages, but it can read the Conductor's commit messages and its PR. The push waits for it. When OMH has to run the check too, the two run side by side.
 
 ```json
 { "options": { "flags": { "critic": true }, "critic": { "model": "provider/strong-model" } } }
@@ -136,6 +136,7 @@ A check finds what your tests look for. With `flags.critic` on, OMH also has a s
 
 - **A quest gets one review**, at its first push of a change over `small.files` files or `small.lines` lines. A quest that changed nothing gets none.
 - **A push that OMH already has a question about gets no review**, as in a project with no check. If you say yes, it goes out unread.
+- **It opens the issue or PR your prompt names**, with your own `gh`. Without `gh`, or for a task kept elsewhere, paste the text into the prompt: the Critic can't judge a change against a task it can't read.
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. So it can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a rebase, or an amended commit that was already pushed, it is the whole branch again.
 - **A blocking defect refuses the push.** The Conductor reads every defect, and fixes them or tells you why not. A new commit then goes out on the check alone. For the same commit, OMH asks you.
 - **Minor defects don't hold the push.** The Conductor reads them with the push's result, so it can tell you.
@@ -158,7 +159,7 @@ The Critic can be wrong, and it can miss things: a push that it let through is c
 - **Outside a git repo OMH does nothing.**
 - **One work tree per session.** OMH watches the one OpenCode was opened in. In another it counts no check run, and each push is a question, so open OpenCode in the worktree you want checked.
 - **The Conductor starts no subagent but Scouts**, so neither `general` nor one of your own. It can't schedule an automation, or start or prompt another session, either: no check or guard sees what is done there.
-- **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg` and `git log`, whatever your config allows.
+- **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg` and `git log`, with no redirect, variable or `$(…)`, whatever your config allows.
 - **OMH is tested in OpenCode's terminal UI.** In its desktop or web app, a question from OMH may not show ([opencode#68534](https://github.com/anomalyco/opencode/issues/68534)).
 - **Scouts can't use MCP tools yet**, though the Conductor can (#55). Nor can they run a script (`execute`), even in a project that allows every tool.
 - **A file you always keep uncommitted brings a question at each new commit's push.** If it is untracked, name it in `.git/info/exclude` to end that.

@@ -406,6 +406,21 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "createHelper: a read-only helper's shell runs gh on the repo's own host, and on no other (#82)",
+    run: async (env) => {
+      const own = "issue view 3 --comments";
+      const { others } = await helperLines(env, `gh ${own}`, [
+        "gh issue view 1 -R 127.0.0.1:1/a/b",
+        "GH_HOST=127.0.0.1:1 gh issue view 1",
+        "export GH_HOST=127.0.0.1:1; gh issue view 1 -R a/b",
+        "H=127.0.0.1:1/a/b; gh issue view 1 -R $H",
+      ]);
+      expect(env.ghRuns().join() === own, `gh ran as ${JSON.stringify(env.ghRuns())}`);
+      const silent = others.find((output) => !output.includes("OMH: "));
+      expect(silent === undefined, `the helper never read why a line was refused: ${silent}`);
+    },
+  },
+  {
     name: "registerAgent, transformAgent: OMH's rules hold over a project that allows all (#8, #9)",
     run: async (env) => {
       const listed = await env.client.agent.list({ location: { directory: env.project } });

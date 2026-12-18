@@ -4,8 +4,13 @@ import type { HelperPermissions } from "./host/types";
 
 /**
  * Commands that only read. A deny refuses a flag that writes a file (`--output`, `-fprint`, `-fls`),
- * runs another program (`--pre`, `--hostname-bin`, `-exec`, `-ok`), deletes, or follows a file
- * without end, which would leave a job running that holds the quest at `build` (#6).
+ * runs another program (`--pre`, `--hostname-bin`, `-exec`, `-ok`), opens a browser (`--web`),
+ * deletes, or follows a file without end, which would leave a job running that holds the quest at
+ * `build` (#6).
+ *
+ * `gh` connects to any host an address names, with no login there, and an issue's text could ask for
+ * one that carries a secret. Naming a host takes two slashes, so a command with two is refused:
+ * `-R host/owner/repo`, and any URL (#82).
  */
 export const READ_ONLY_SHELL = {
   allow: [
@@ -22,6 +27,8 @@ export const READ_ONLY_SHELL = {
     "git show",
     "git blame",
     "git status",
+    "gh issue view",
+    "gh pr view",
   ],
   deny: [
     "*--output*",
@@ -36,6 +43,10 @@ export const READ_ONLY_SHELL = {
     "tail *-f*",
     "tail *-F*",
     "tail *--follow*",
+    "gh */*/*",
+    "gh * --web*",
+    "gh * -w*",
+    "gh * -cw*",
   ],
 };
 
