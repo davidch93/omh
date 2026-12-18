@@ -118,6 +118,8 @@ describe("a helper's session", () => {
         .catch((error: unknown) => error);
     let refused: unknown[] = [];
     stub.onPrompt = async () => {
+      // Its rules are OMH's own, so they hold even when the host can't read the session.
+      stub.sessions.delete(helperID);
       const command = "git diff";
       refused = [
         await shell({ command, background: true }),
