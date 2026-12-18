@@ -159,7 +159,7 @@ The Critic can be wrong, and it can miss things: a push that it let through is c
 - **Outside a git repo OMH does nothing.**
 - **One work tree per session.** OMH watches the one OpenCode was opened in. In another it counts no check run, and each push is a question, so open OpenCode in the worktree you want checked.
 - **The Conductor starts no subagent but Scouts**, so neither `general` nor one of your own. It can't schedule an automation, or start or prompt another session, either: no check or guard sees what is done there.
-- **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg` and `git log`, with no redirect, variable or `$(…)`, whatever your config allows.
+- **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg` and `git log`, with no redirect, variable or `$(…)` and no `find` over the whole disk, whatever your config allows.
 - **OMH is tested in OpenCode's terminal UI.** In its desktop or web app, a question from OMH may not show ([opencode#68534](https://github.com/anomalyco/opencode/issues/68534)).
 - **Scouts can't use MCP tools yet**, though the Conductor can (#55). Nor can they run a script (`execute`), even in a project that allows every tool.
 - **A file you always keep uncommitted brings a question at each new commit's push.** If it is untracked, name it in `.git/info/exclude` to end that.
