@@ -15,6 +15,7 @@ test.each([
   ["bun run check", "plain", "bun run check"],
   ["  bun  run check 2>&1", "plain", "bun run check"],
   ["cd /repo && bun run check 2>&1 | tail -40", "piped", "bun run check"],
+  ["cd /repo\nbun run check 2>&1 | tail -40", "piped", "bun run check"],
   ["cd '/my repo' && bun run check >/dev/null | tail -n 5", "piped", "bun run check"],
   ["scripts/check.sh --all", "plain", "scripts/check.sh --all"],
   ["bun lint && bun test | tail -5", "piped", "bun lint && bun test"],
@@ -37,6 +38,10 @@ describe("countedRun", () => {
     ["bun run check | tail -n 40", "piped"],
     ["bun run check 2>&1|tail -c 2000", "piped"],
     ["cd /repo && bun run check 2>&1 | tail", "piped"],
+    ["cd /repo; bun run check", "plain"],
+    ["cd /repo/ ;bun run check", "plain"],
+    ["cd /repo&&bun run check", "plain"],
+    ["cd /repo\n\nbun run check 2>&1 | tail -5", "piped"],
   ])("%j counts, %s", (command, form) => {
     expect(countedRun(command, CHECK, repo)?.form).toBe(form as "plain" | "piped");
   });
@@ -44,6 +49,12 @@ describe("countedRun", () => {
   test.each([
     "cd sub && bun run check",
     "cd /elsewhere && bun run check",
+    "cd sub; bun run check",
+    "cd /elsewhere\nbun run check",
+    "cd sub;/repo; bun run check",
+    "cd /repo;; bun run check",
+    "cd /repo & bun run check",
+    "cd /repo \\\nbun run check",
     "bun run check | tail -f",
     "bun run check | tail -F",
     "bun run check | tail --follow",
@@ -73,6 +84,7 @@ describe("countedRun", () => {
     "for f in a b; do echo $f | grep a; done\nif true; then echo a | grep a; fi; ./check | tail -5",
     "echo $(date) `date`; ./check | grep -A 3 -i build 2>&1",
     "cat <<-'A' <<B > a.txt\n\tit's\n\tA\n  B\nB\n./check | tail -5",
+    "cd /repo\n./check 2>&1 | grep -E 'BUILD|Tests run' | grep -v findbugs | tail -3",
   ];
 
   test.each(LAST)("%j counts as a line that ends in the check", (line) => {
@@ -160,6 +172,12 @@ describe("countedRun", () => {
     for (const line of ["cd /private/var/repo && bun run check", "cd /var/repo && bun run check"]) {
       expect(countedRun(line, CHECK, linked)?.form).toBe("plain");
     }
+  });
+
+  test("a leading cd's path ends where the shell ends it", () => {
+    const odd = { cwd: "/my;repo", root: "/my;repo" };
+    expect(countedRun("cd /my;repo; bun run check", CHECK, odd)).toBeUndefined();
+    expect(countedRun("cd '/my;repo'; bun run check", CHECK, odd)?.form).toBe("plain");
   });
 
   test("checkMatch accepts a whole wrapper command, and nothing chained to it", () => {

@@ -49,7 +49,11 @@ export interface MatchOptions {
 
 /** What OMH itself puts before a line. Some models type it too. */
 const PREFIX = /^\s*set[ \t]+-o[ \t]+pipefail[ \t]*(?:;|&&|\n)\s*/;
-const CD = /^cd (?:"([^"]*)"|'([^']*)'|(\S+)) && /;
+/**
+ * A `cd` into the root before the check, as models often type it. Only a call at the root counts
+ * (`receipts.ts`), so after a `;` or a newline, a `cd` that fails leaves the shell there too.
+ */
+const CD = /^cd (?:"([^"]*)"|'([^']*)'|([^\s;&|<>()$`"'\\]+)) ?(?:&&|;(?!;)|\n)\s*/;
 const REDIRECTS = /(?: (?:2>&1|1?> ?\/dev\/null))+$/;
 /** Each runs another command, or hides the check's exit code. */
 const UNSAFE = /[|;&`\n]|\$\(|\b(?:ba|z|k|da)?sh -c\b/;
@@ -140,9 +144,10 @@ function lastGit(line: string): GitCommand | undefined {
 
 /**
  * How `command` runs the check, if its exit code can speak for it. `plain` and `piped` are `[cd <root>
- * &&] <check> [2>&1] [>/dev/null]`, then for `piped`, one pipe into `tail` with at most a line or byte
- * count. `last` is what `endsInCheck` accepts. `checkMatch`, a regular expression, must match the whole
- * command, and accepts none of `|`, `;`, `&`, a backtick, `$(` or `sh -c`.
+ * &&] <check> [2>&1] [>/dev/null]`, with `;` or a newline in place of `&&` too, then for `piped`, one
+ * pipe into `tail` with at most a line or byte count. `last` is what `endsInCheck` accepts.
+ * `checkMatch`, a regular expression, must match the whole command, and accepts none of `|`, `;`, `&`,
+ * a backtick, `$(` or `sh -c`.
  */
 function formOf(command: string, check: string, options: MatchOptions): Form | false {
   let rest = normalize(command);
