@@ -30,7 +30,7 @@ const state: QuestState = {
     at: 0,
     spent: NOTHING_SPENT,
   }),
-  // A stop asks for a review beside the check. Here the check counts as passed.
+  // A push may ask for a review before the check has run. Here the check counts as passed.
   receipts: [{ command: "check", exit: 0, tree, tail: "", ms: 0, at: 0, by: "omh" }],
 };
 const { text } = ok(await criticMessage(dir, state, tree));

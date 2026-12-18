@@ -3,11 +3,12 @@
 // edge. The user sees only a notice's label, and the Conductor only its text (#6).
 import type { Config } from "../config";
 import { reviewDue } from "../graph/guards";
-import { passing, type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
+import { passing, type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
+import { defectLines } from "../review/notices";
 import type { RunnerParts } from "../runtime/runner";
-import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, oneLine, short } from "../text";
+import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
 
 const REASON_CHARS = 300;
 const STEP_CHARS = 200;
@@ -139,12 +140,6 @@ function joinIn(event: Event): Join {
   return event.join;
 }
 
-/** A line per blocking defect, as `path:line why`. */
-export const blockingLines = (review: Review): string[] =>
-  review.defects
-    .filter((defect) => defect.severity === "blocking")
-    .map(({ path, line, why }) => `${path}:${line} ${oneLine(why)}`);
-
 const NO_CHECK =
   "Tell the user no check ran. To add one, they set OMH's `check` option, or put one command in a " +
   "shell block under a Checks heading in AGENTS.md";
@@ -188,7 +183,7 @@ const tailOf = (receipt: Receipt | undefined, lines: number): string =>
 /** The latest review's blocking defects as one block, or none. */
 function blockingOf(state: QuestState): string[] {
   const review = state.reviews.at(-1);
-  const lines = review ? blockingLines(review) : [];
+  const lines = review ? defectLines(review, "blocking") : [];
   if (lines.length === 0) return [];
   const shown = lines.slice(0, DEFECTS_SHOWN).map((line) => `- ${line}`);
   const more = lines.length - shown.length;
@@ -196,7 +191,6 @@ function blockingOf(state: QuestState): string[] {
 }
 
 const dotted = (...all: string[]) => all.join(" · ");
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /** `52s` or `1m52s`. */
 function duration(ms: number): string {

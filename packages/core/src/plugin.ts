@@ -7,6 +7,7 @@ import { topLevel } from "./git";
 import type { HostPort } from "./host/port";
 import { scopeHost } from "./host/scope";
 import { omhDir } from "./paths";
+import { critic } from "./review/critic";
 import { registerHooks } from "./runtime/hooks";
 import type { Cleanup, FeatureContext, ModuleContext, OmhModule } from "./runtime/module";
 import { createRunner, type RunnerParts } from "./runtime/runner";
@@ -31,7 +32,14 @@ export interface StartInput {
   now?: () => number;
 }
 
-export const MODULES: readonly OmhModule[] = [conductor, scouts, receipts, shipGuard, budget];
+export const MODULES: readonly OmhModule[] = [
+  conductor,
+  scouts,
+  critic,
+  receipts,
+  shipGuard,
+  budget,
+];
 
 /**
  * What the features give the runner. A piece no feature has built yet throws when a quest reaches

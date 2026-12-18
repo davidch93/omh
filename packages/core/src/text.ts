@@ -17,6 +17,10 @@ export function cut(text: string, max: number): string {
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
 }
 
+/** `1 file`, `2 files`. */
+export const plural = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
+
 /** The last `count` lines of a command's output, without the blank ones at its end. */
 export const lastLines = (output: string, count: number): string =>
   output.trimEnd().split("\n").slice(-count).join("\n");
