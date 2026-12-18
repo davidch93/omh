@@ -411,6 +411,7 @@ export const CHECKS: readonly Check[] = [
       const own = "issue view 3 --comments";
       const { others } = await helperLines(env, `gh ${own}`, [
         "gh issue view 1 -R 127.0.0.1:1/a/b",
+        "gh issue view 1 -R git@127.0.0.1:a/b",
         "GH_HOST=127.0.0.1:1 gh issue view 1",
         "export GH_HOST=127.0.0.1:1; gh issue view 1 -R a/b",
         "H=127.0.0.1:1/a/b; gh issue view 1 -R $H",

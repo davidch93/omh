@@ -9,8 +9,8 @@ import type { HelperPermissions } from "./host/types";
  * `build` (#6).
  *
  * `gh` connects to any host an address names, with no login there, and an issue's text could ask for
- * one that carries a secret. Naming a host takes two slashes, so a command with two is refused:
- * `-R host/owner/repo`, and any URL (#82).
+ * one that carries a secret. It reads a host from three forms: `host/owner/repo` and a URL, which take
+ * two slashes, and `git@host:owner/repo` (#82).
  */
 export const READ_ONLY_SHELL = {
   allow: [
@@ -44,6 +44,7 @@ export const READ_ONLY_SHELL = {
     "tail *-F*",
     "tail *--follow*",
     "gh */*/*",
+    "gh *git@*",
     "gh * --web*",
     "gh * -w*",
     "gh * -cw*",
