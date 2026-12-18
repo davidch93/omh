@@ -8,6 +8,8 @@ export type Reply = {
   text?: string;
   /** Tool calls, in one assistant message, with their arguments. */
   tools?: { name: string; args: Record<string, unknown> }[];
+  /** How long the model takes to answer. */
+  delayMs?: number;
 };
 
 /** One request as the host sent it: the tools it offered and the messages, oldest first. */
@@ -57,7 +59,8 @@ export function startModel(): Model {
       const tools = (body.tools ?? []).map((tool) => tool.function.name).sort();
       seen.push({ tools, messages: body.messages, raw });
       calls += 1;
-      const reply = tools.length > 0 ? take(raw) : { text: DEFAULT_TEXT };
+      const reply: Reply = tools.length > 0 ? take(raw) : { text: DEFAULT_TEXT };
+      if (reply.delayMs !== undefined) await Bun.sleep(reply.delayMs);
       return new Response(stream(reply, calls), {
         headers: { "content-type": "text/event-stream" },
       });

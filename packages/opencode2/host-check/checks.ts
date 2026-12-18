@@ -89,6 +89,36 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "onToolBefore, createHelper: a shell call held by a helper for longer than its own timeout still runs (#20)",
+    run: async (env) => {
+      const timeout = 500;
+      const { session, since } = await prompt(env, "check:review", [
+        {
+          when: PROBE.helperPrompt,
+          tools: [{ name: "submit", args: { verdict: "ship" } }],
+          delayMs: PROBE.holdMs,
+        },
+        shell(`echo ${PROBE.reviewMarker}; exit 3`, { timeout }),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      const before = only(env, "toolBefore", session, since, (r) => callOf(r).kind === "shell");
+      const helper = only(env, "helper", session, since);
+      const after = only(env, "toolAfter", session, since, (r) => callOf(r).kind === "shell");
+      const held = helper.t - before.t;
+      expect(held > timeout, `the helper ran for ${held} ms, not past the ${timeout} ms timeout`);
+      const result = JSON.stringify(helper.result);
+      expect(
+        result === '{"kind":"submitted","value":{"verdict":"ship"}}',
+        `the helper ended ${result}`
+      );
+      const { exitCode } = after.result as { exitCode: unknown };
+      expect(exitCode === 3, `the held call's exit code is ${exitCode}, not 3`);
+      const requests = withTools(env, "check:review");
+      expect(requests.length === 2, `the run took ${requests.length} requests, not 2`);
+    },
+  },
+  {
     name: "onToolBefore, onToolAfter: pipefail makes a pipe report its first failure under $SHELL, unseen by the model (#16)",
     run: async (env) => {
       // The first line names the shell the host ran, so the check sees it is the one the adapter read.
@@ -947,7 +977,7 @@ function only(
   event: string,
   session: string,
   since: number,
-  match: (r: Row) => boolean
+  match: (r: Row) => boolean = () => true
 ): Row {
   const found = rows(env, event, session, since).filter(match);
   if (found.length !== 1) throw new Error(`expected one ${event} row, found ${found.length}`);

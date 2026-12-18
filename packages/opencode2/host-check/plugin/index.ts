@@ -158,6 +158,7 @@ async function probeShell(
     await host.postNotice(session, { label: "OMH host check", text: PROBE.heldNotice });
     await Bun.sleep(PROBE.holdMs);
   }
+  if (command.includes(PROBE.reviewMarker)) await probeHelper(host, session, signal, write);
   if (command.includes(PROBE.pipefailMarker)) return { timeoutMs: 20_000, pipefail: true };
   if (command.includes(PROBE.joinMarker)) {
     return { pipefail: true, command: command.replace(/(?:; |\n)(git.*)/s, " && { $1; }") };

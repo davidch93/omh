@@ -23,6 +23,7 @@ export const PROBE = {
   holdMarker: "probe-hold-first",
   holdMs: 1_500,
   heldNotice: "probe-held-text",
+  reviewMarker: "probe-review-first",
   secret: "probe-secret-output",
   masked: "[masked by the host check]",
   pin: "probe-pinned-text",
