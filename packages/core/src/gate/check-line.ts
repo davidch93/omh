@@ -53,9 +53,9 @@ const PREFIX = /^\s*set[ \t]+-o[ \t]+pipefail[ \t]*(?:;|&&|\n)\s*/;
 /**
  * A `cd` into the root before the check, as models often type it. Only a call at the root counts
  * (`receipts.ts`), so after a `;` or a newline, a `cd` that fails leaves the shell there too. A path
- * that the shell expands, as in `~/..` or `"$S/.."`, may lead anywhere, so none counts.
+ * that the shell expands, as in `~/..`, `"$S/.."` or `{a/b,c}/../..`, may lead anywhere, so none counts.
  */
-const CD = /^cd (?:"([^"$`\\]*)"|'([^']*)'|(?!~)([^\s;&|<>()$`"'\\]+)) ?(?:&&|;(?!;)|\n)\s*/;
+const CD = /^cd (?:"([^"$`\\]*)"|'([^']*)'|(?!~)([^\s;&|<>(){*?[$`"'\\]+)) ?(?:&&|;(?!;)|\n)\s*/;
 const REDIRECTS = /(?: (?:2>&1|1?> ?\/dev\/null))+$/;
 /** Each runs another command, or hides the check's exit code. */
 const UNSAFE = /[|;&`\n]|\$\(|\b(?:ba|z|k|da)?sh -c\b/;
