@@ -21,7 +21,7 @@ flowchart LR
 
 That is one check: any other that your `AGENTS.md` asks for is up to the agent. OMH reads the agent's commands, so it can't see a push inside a shell script.
 
-**What it doesn't claim:** better or faster work. In a pilot of four tasks, OMH took about as long as OpenCode alone and wasn't shown to do better work. The guarantee is only as good as your check.
+**What it doesn't claim:** better or faster work. In a pilot of four tasks, OMH took about as long as OpenCode alone and wasn't shown to do better work. The guarantee is only as good as your check. A second agent, the Critic, can also [review a change](docs/reference/configuration.md#the-critic) before its first push. It is off by default: on six past changes picked for a known defect, it found all six on a strong model, but it hasn't been tried on new work.
 
 ## Install
 
