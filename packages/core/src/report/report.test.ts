@@ -61,7 +61,7 @@ function questOf(session: string) {
     /** A review that ends at `seconds`. */
     review: (seconds: number, verdict: RowOf<"review">["verdict"], took: number): TraceRow => {
       const found = { verdict, blocking: verdict === "fix" ? 1 : 0, minor: 0, ms: took * 1_000 };
-      return { kind: "review", ...at(seconds), mode: "review", ...found };
+      return { kind: "review", ...at(seconds), mode: "review", tree: "t1", ...found };
     },
     fault: (seconds: number, node: RowOf<"fault">["node"]): TraceRow => {
       return { kind: "fault", ...at(seconds), node, during: "verify", reason: "it threw" };

@@ -4,6 +4,7 @@ import { posix } from "node:path";
 import type { DiffStat, FileStat } from "../git";
 import { type GuardFlag, type QuestState, receiptOn } from "../graph/quest";
 import { plural } from "../text";
+import type { Change } from "./change";
 
 /** Generated files, matched by name in any directory: they show in the diffstat only. */
 const LOCKFILES: ReadonlySet<string> = new Set([
@@ -21,21 +22,24 @@ const LOCKFILES: ReadonlySet<string> = new Set([
 
 export const isLockfile = (file: FileStat): boolean => LOCKFILES.has(posix.basename(file.path));
 
-export interface Change {
-  /** The tree under review. */
-  tree: string;
-  stat: DiffStat;
-  /** Without the lockfiles. Left out when it is too large to send. */
-  diff?: string;
-}
+/** Work from before the ask would read as unasked. */
+const EARLIER_WORK =
+  "This is all that the push would publish. Some of it may be from before the ask, so don't report a " +
+  "part only because the ask doesn't name it.";
 
-export function renderChecklist(state: QuestState, { tree, stat, diff }: Change): string {
+/** `diff` leaves out the lockfiles, and is `undefined` when it is too large to send. */
+export function renderChecklist(
+  state: QuestState,
+  { from, tree, stat }: Change,
+  diff: string | undefined
+): string {
   const checks = state.plan?.approved
     ? state.plan.steps.flatMap((step) => (step.accept === undefined ? [] : [`- ${step.accept}`]))
     : [];
   const followUps = state.followUps.map((text) => tagged("follow-up", text));
   return [
-    `# Review the change from tree ${state.startTree} to tree ${tree}`,
+    `# Review the change from tree ${from} to tree ${tree}`,
+    ...(from === state.startTree ? [] : [EARLIER_WORK]),
     section("The ask", tagged("ask", state.ask)),
     ...(followUps.length > 0 ? [section("Follow-ups", followUps.join("\n"))] : []),
     ...(checks.length > 0 ? [section("The plan's acceptance checks", checks.join("\n"))] : []),
@@ -44,7 +48,7 @@ export function renderChecklist(state: QuestState, { tree, stat, diff }: Change)
       : []),
     section("The project's check", checkStatus(state, tree)),
     section("Diffstat", statLines(stat)),
-    section("Diff", diffBlock(state.startTree, tree, stat, diff)),
+    section("Diff", diffBlock(from, tree, stat, diff)),
   ].join("\n\n");
 }
 

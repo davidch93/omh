@@ -2,23 +2,26 @@ import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PROMPTS } from "@omh/assets";
-import { treeHash } from "../git";
+import { diffStat, treeHash } from "../git";
 import { READ_ONLY_SHELL, withShell } from "../readonly";
 import { type GitRepo, gitRepo, questState } from "../testing";
 import { criticMessage } from "./brief";
 
 /** The Critic's message for the change `edit` makes to a repo that holds `before`. */
-async function briefOf(
-  before: Record<string, string>,
-  edit: Record<string, string>,
-  leaveOut: string[] = []
-) {
+async function briefOf(before: Record<string, string>, edit: Record<string, string>) {
   await using repo = await gitRepo();
-  const startTree = await commit(repo, before);
+  const from = await commit(repo, before);
   const tree = await commit(repo, edit);
-  const message = await criticMessage(repo.path, questState({ startTree }), tree, { leaveOut });
+  return { text: await textOf(repo, from, tree), from, tree };
+}
+
+async function textOf(repo: GitRepo, from: string, tree: string): Promise<string> {
+  const read = await diffStat(repo.path, from, tree);
+  if (read.kind !== "ok") throw new Error(read.kind);
+  const state = questState({ startTree: from });
+  const message = await criticMessage(repo.path, state, { from, tree, stat: read.stat });
   if (message.kind !== "ok") throw new Error(message.reason);
-  return { text: message.text, startTree, tree };
+  return message.text;
 }
 
 async function commit(repo: GitRepo, files: Record<string, string>): Promise<string> {
@@ -74,32 +77,19 @@ test("a diff just under 200 KB is sent whole", async () => {
 });
 
 test("a diff over 200 KB is left out, with how to read it", async () => {
-  const { text, startTree, tree } = await briefOf({}, bigFile(2600));
+  const { text, from, tree } = await briefOf({}, bigFile(2600));
 
   expect(text).not.toContain("<diff>");
   expect(text).toContain("- added big.txt (+2600 -0)");
-  expect(text).toContain(`git diff ${startTree} ${tree} -- <path>`);
-});
-
-test("a file to leave out shows in neither the diffstat nor the diff", async () => {
-  const { text } = await briefOf(
-    { "a.ts": "1\n", "notes.md": "mine\n" },
-    { "a.ts": "2\n", "notes.md": "gone\n" },
-    ["notes.md"]
-  );
-
-  expect(text).toContain("- modified a.ts (+1 -1)\n1 file, +1 -1");
-  expect(text).not.toContain("notes.md");
+  expect(text).toContain(`git diff ${from} ${tree} -- <path>`);
 });
 
 test("a renamed file shows as a rename in the diff, not as added in full", async () => {
   await using repo = await gitRepo();
-  const startTree = await commit(repo, { "old.ts": "a\nb\nc\n" });
+  const from = await commit(repo, { "old.ts": "a\nb\nc\n" });
   await repo.git("add", "-A");
   await repo.git("mv", "old.ts", "new.ts");
   const tree = await commit(repo, {});
 
-  const message = await criticMessage(repo.path, questState({ startTree }), tree);
-
-  expect(message.kind === "ok" && message.text).toContain("rename from old.ts\nrename to new.ts");
+  expect(await textOf(repo, from, tree)).toContain("rename from old.ts\nrename to new.ts");
 });

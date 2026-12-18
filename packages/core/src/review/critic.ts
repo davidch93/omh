@@ -1,6 +1,6 @@
-// The Critic (#20): a helper session that reads a quest's change before the quest's first push, and
-// answers with defects. The verdict is code's. `gate/ship.ts` decides when to ask for a review, and
-// what it means for the push.
+// The Critic (#20): a helper session that reads what a quest's first push would publish, and answers
+// with defects. The verdict is code's. `gate/ship.ts` decides when to ask for a review, and what it
+// means for the push.
 import { CAST } from "@omh/assets";
 import type { QuestState, Review } from "../graph/quest";
 import { AGENT, type HelperResult } from "../host/types";
@@ -8,7 +8,7 @@ import { READ_ONLY } from "../readonly";
 import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
 import { createShare } from "../share";
 import { criticMessage, type ReviewSubmit, ReviewSubmitSchema } from "./brief";
-import type { ChangeOptions } from "./change";
+import type { ChangeRead } from "./change";
 import { defectLines, reviewNotice } from "./notices";
 
 /** Registered only with the flag on, so an install that never reviews has no agent it can't use. */
@@ -22,11 +22,12 @@ export const critic: OmhModule = {
   },
 };
 
-export interface ReviewRequest extends ChangeOptions {
-  /** The quest, whose change is read from its start tree. */
+export interface ReviewRequest {
   state: QuestState;
   /** The commit's. */
   tree: string;
+  /** Its review fails when git could not read it. */
+  change: ChangeRead;
   signal: AbortSignal;
 }
 
@@ -38,12 +39,13 @@ export type Reviewed =
 
 /** Runs one review and writes its row. A Critic that gives no answer is a verdict, never a throw. */
 export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Promise<Reviewed> {
+  const { tree, change } = request;
   const { session, quest } = request.state;
   const { model, timeoutMs } = ctx.config.critic;
   const startedAt = ctx.now();
   const answer = await ask(ctx, request);
   if (answer.kind === "aborted") return answer;
-  const review = reviewOf(request.tree, answer);
+  const review = reviewOf(tree, answer);
   const failure = failureOf(answer, timeoutMs);
   const ts = ctx.now();
   await ctx.trace.append({
@@ -56,6 +58,8 @@ export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Pr
     blocking: defectLines(review, "blocking").length,
     minor: defectLines(review, "minor").length,
     ms: Math.max(0, ts - startedAt),
+    tree,
+    ...(change.kind === "ok" ? { from: change.from } : {}),
     ...(model === undefined ? {} : { model }),
     ...(failure === undefined ? {} : { detail: failure }),
   });
@@ -71,10 +75,11 @@ function reviewOf(tree: string, answer: HelperResult<ReviewSubmit>): Review {
 
 async function ask(
   ctx: FeatureContext,
-  { state, tree, leaveOut, signal }: ReviewRequest
+  { state, change, signal }: ReviewRequest
 ): Promise<HelperResult<ReviewSubmit>> {
   const { model, timeoutMs } = ctx.config.critic;
-  const message = await criticMessage(ctx.root, state, tree, { leaveOut, signal });
+  const message =
+    change.kind === "ok" ? await criticMessage(ctx.root, state, change, { signal }) : change;
   // An abort kills git, which then reads as failed.
   if (message.kind === "failed") return signal.aborted ? { kind: "aborted" } : message;
   return ctx.host.createHelper({

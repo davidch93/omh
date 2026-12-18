@@ -153,6 +153,31 @@ export async function commitTree(
   return found.exitCode === 0 ? { kind: "ok", tree: found.stdout.trim() } : failed(found);
 }
 
+/**
+ * The tree of the newest commit behind `HEAD` that a remote already has, going by the repo's
+ * remote-tracking refs: a diff from it is what a push of `HEAD` would publish. The empty tree when no
+ * remote has any of it.
+ */
+export async function publishedTree(
+  cwd: string,
+  { signal }: ReadOptions = {}
+): Promise<{ kind: "ok"; tree: string } | GitFailed> {
+  // The commits no remote has, then each published one they build on, marked `-`. After a merge of
+  // the main branch there are several, and `merge-base` picks the newest.
+  const args = ["rev-list", "--boundary", "HEAD", "--not", "--remotes"];
+  const listed = await git(cwd, args, { signal });
+  if (listed.exitCode !== 0) return failed(listed);
+  const commits = listed.stdout.split("\n").filter((line) => line !== "");
+  if (commits.length === 0) return commitTree(cwd, "HEAD", { signal });
+  const published = commits.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
+  if (published.length === 0) {
+    const empty = await git(cwd, ["hash-object", "-t", "tree", "/dev/null"], { signal });
+    return empty.exitCode === 0 ? { kind: "ok", tree: empty.stdout.trim() } : failed(empty);
+  }
+  const base = await git(cwd, ["merge-base", "HEAD", ...published], { signal });
+  return base.exitCode === 0 ? commitTree(cwd, base.stdout.trim(), { signal }) : failed(base);
+}
+
 /** The root of the work tree holding `cwd`, resolved through links. */
 export async function topLevel(
   cwd: string,
