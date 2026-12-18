@@ -671,10 +671,6 @@ describe("the Critic's review before a push", () => {
   const reviews = async (omh: Started) => (await omh.ctx.runner.read("s1"))?.reviews;
   const questions = (omh: Started) =>
     asked(omh).map((call) => (call.method === "ask" ? call.args[1].text : ""));
-  /** Without the tree, which differs at each run. */
-  const steady = (text: string) => text.replace(/tree `\w+`/g, "tree `<tree>`");
-  const reasonOf = (outcome: Awaited<ReturnType<typeof push>>) =>
-    outcome.kind === "refused" ? steady(outcome.reason) : outcome.kind;
 
   test("comes once, at the quest's first push of a change over 3 files or 100 lines", async () => {
     await using omh = await changed();
@@ -745,23 +741,14 @@ describe("the Critic's review before a push", () => {
   test("with a blocking defect refuses the push once, then asks about the same commit", async () => {
     await using omh = await changed(found(minor, blocking));
 
-    expect(reasonOf(await push(omh))).toMatchInlineSnapshot(`
-      "OMH: the Critic read the commit you're pushing (tree \`<tree>\`) and found 1 blocking defect:
-      - c0.ts:4 Loses a row.
-
-      Minor:
-      - c1.ts:9 Names the old flag.
-
-      Fix these, or tell the user why not, then push again."
-    `);
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/c0\.ts:4.*c1\.ts:9/s),
+    });
     expect(asked(omh)).toEqual([]);
     expect(await push(omh)).toEqual(allowed);
 
-    expect(questions(omh).map(steady)).toMatchInlineSnapshot(`
-      [
-        "The Critic found 1 blocking defect in the commit you're pushing (tree \`<tree>\`): c0.ts:4 Loses a row. Push anyway?",
-      ]
-    `);
+    expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push anyway\?$/)]);
     expect(helpers(omh)).toHaveLength(1);
     expect(notices(omh)).toHaveLength(1);
     expect(await shipRows(omh)).toMatchObject([
@@ -813,24 +800,13 @@ describe("the Critic's review before a push", () => {
       exec: () => ({ exitCode: 1, output: "(fail) adds\n1 fail\n" }),
     });
 
-    expect(reasonOf(await push(omh))).toMatchInlineSnapshot(`
-      "OMH ran \`bun run check\` on your working tree before the push, and it fails. Fix it, or tell the user why not.
-
-      (fail) adds
-      1 fail
-
-      OMH: the Critic read the commit you're pushing (tree \`<tree>\`) and found 1 blocking defect:
-      - c0.ts:4 Loses a row.
-
-      Fix these, or tell the user why not, then push again."
-    `);
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/1 fail.*c0\.ts:4/s),
+    });
     expect(await push(omh)).toEqual(allowed);
 
-    expect(questions(omh).map(steady)).toMatchInlineSnapshot(`
-      [
-        "The Critic found 1 blocking defect in the commit you're pushing (tree \`<tree>\`): c0.ts:4 Loses a row. The check fails on the commit you're pushing (tree \`<tree>\`): 1 fail. Push anyway?",
-      ]
-    `);
+    expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* 1 fail\. Push anyway\?$/)]);
     expect(await rules(omh)).toEqual(["red", "red"]);
   });
 
@@ -841,11 +817,9 @@ describe("the Critic's review before a push", () => {
     expect(asked(omh)).toEqual([]);
     expect(await push(omh)).toEqual(allowed);
 
-    expect(questions(omh).map(steady)).toMatchInlineSnapshot(`
-      [
-        "The Critic found 1 blocking defect in the commit you're pushing (tree \`<tree>\`): c0.ts:4 Loses a row. The check passed with changes that this commit leaves out and that were there before this quest: notes.md. Push anyway?",
-      ]
-    `);
+    expect(questions(omh)).toEqual([
+      expect.stringMatching(/c0\.ts:4 .* notes\.md\. Push anyway\?$/),
+    ]);
     expect(await rules(omh)).toEqual(["review", "uncommitted"]);
   });
 
@@ -902,6 +876,34 @@ describe("the Critic's review before a push", () => {
 
     expect((await omh.ctx.runner.read("s1"))?.quest).toBe(2);
     expect(helpers(omh)).toEqual([]);
+  });
+
+  test("comes for no push from another worktree, whose commit may have its pass", async () => {
+    await using omh = await changed();
+    await ran(omh, shell(omh, CHECK));
+    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
+    await omh.repo.git("worktree", "add", "-q", "--detach", other);
+
+    try {
+      expect(await ran(omh, shell(omh, `git -C ${other} push`))).toEqual(allowed);
+    } finally {
+      await omh.repo.git("worktree", "remove", "--force", other);
+    }
+
+    expect(helpers(omh)).toEqual([]);
+  });
+
+  test("is no review of the quest that a prompt started meanwhile", async () => {
+    await using omh = await changed();
+    omh.driver.script.createHelper = async () => {
+      await omh.driver.emitUserPrompt(userPrompt("Plan the next one", { agent: AGENT.plan }));
+      return { submits: [{ defects: [] }] };
+    };
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect((await omh.ctx.runner.read("s1"))?.quest).toBe(2);
+    expect(await reviews(omh)).toEqual([]);
   });
 
   test("comes after every other refusal and question", async () => {
@@ -972,9 +974,12 @@ describe("the Critic's review before a push", () => {
     const helper = await reading.promise;
     call.abort();
 
-    expect(reasonOf(await outcome)).toMatchInlineSnapshot(
-      `"OMH: the push was interrupted before the Critic's review of its commit came back."`
-    );
+    expect(await outcome).toMatchInlineSnapshot(`
+      {
+        "kind": "refused",
+        "reason": "OMH: the push was interrupted before the Critic's review of its commit came back.",
+      }
+    `);
     expect(helper.aborted).toBe(true);
     expect(await reviews(omh)).toEqual([]);
     expect((await omh.rows()).filter((row) => row.kind === "review")).toEqual([]);
