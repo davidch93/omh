@@ -54,18 +54,20 @@ export const shipGuard: OmhModule = {
           refusal: `OMH could not judge this push: ${messageOf(failure)}. Ask the user to push it.`,
         })
       );
-      if (refusal !== undefined) throw new ToolRefusal(refusal);
+      if (refusal !== undefined) {
+        moves.end(call);
+        throw new ToolRefusal(refusal);
+      }
       passed.set(call, { dir: attempt.dir, ...(attempt.movesHead ? {} : judged) });
       // Else `tail` exits 0 for a push that failed, and the quest would end as shipped.
       return attempt.intoTail ? { pipefail: true } : undefined;
     };
     await ctx.host.onToolBefore(async (call, signal) => {
       if (!isConductorShell(call)) return undefined;
-      const attempt = attemptOf(ctx, moves, call);
-      const change = attempt && (await letThrough(call, attempt, signal));
-      // With no push to judge, nothing is awaited before this: one sent beside the call must find it.
+      // Before anything is awaited, since a push sent beside this call must find it.
       if (movesHead(call.command)) moves.start(call);
-      return change;
+      const attempt = attemptOf(ctx, moves, call);
+      return attempt && letThrough(call, attempt, signal);
     });
     await ctx.host.onToolAfter(async (call, result) => {
       moves.end(call, result);
@@ -94,7 +96,8 @@ interface Passed {
   dir: string;
   /**
    * The tree the guard judged, since a command after the push may move `HEAD` to one nobody checked.
-   * `undefined` when one before it could, with the user's yes: then `HEAD` names it once it ran.
+   * `undefined` when one before or beside it could, with the user's yes: then `HEAD` names it once
+   * it ran.
    */
   tree?: string | undefined;
   /** The work tree then, when the commit leaves out nothing that the quest changed. */

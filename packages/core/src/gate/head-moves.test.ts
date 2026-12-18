@@ -50,6 +50,15 @@ test("one in the background holds its own step's pushes and those of the next st
   expect(moves.hold(call("push", "m5"))).toBe(false);
 });
 
+test("a call that also pushes does not hold its own push, even when the host delivers it twice", () => {
+  const moves = createHeadMoves();
+  const line = call("push && checkout", "m1");
+  moves.start(line);
+
+  expect(moves.hold(line)).toBe(false);
+  expect(moves.hold(call("pr", "m1"))).toBe(true);
+});
+
 test("a call holds no push of another session", () => {
   const moves = createHeadMoves();
   moves.start(call("commit", "m1", "s2"));

@@ -271,12 +271,20 @@ describe("a push sent beside a command that can move HEAD", () => {
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
   });
 
-  test("is refused beside a line that pushes first and then moves HEAD", async () => {
+  test("is refused while a line that pushes first and then moves HEAD is still being judged", async () => {
     await using omh = await edited();
-    const line = beside(omh, "git push && git checkout main");
-    expect(await omh.driver.emitToolBefore(line)).toEqual(allowed);
+    const line = omh.driver.emitToolBefore(beside(omh, "git push && git checkout main"));
 
     expect(await ran(omh, beside(omh, "gh pr create --fill"))).toMatchObject(held);
+
+    expect(await line).toEqual(allowed);
+  });
+
+  test("is judged as usual in the same step once that line was refused", async () => {
+    await using omh = await edited();
+    expect(await ran(omh, beside(omh, "git commit -qam x && git push"))).toMatchObject(held);
+
+    expect(await push(omh)).toEqual(allowed);
   });
 
   test("is judged as usual when that is another session's, or another agent's", async () => {

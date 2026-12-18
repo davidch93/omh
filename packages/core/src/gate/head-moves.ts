@@ -5,8 +5,9 @@ import type { ToolCall, ToolResult } from "../host/types";
 export interface HeadMoves {
   /** `call` can move `HEAD`, and may now run. */
   start(call: ToolCall): void;
-  end(call: ToolCall, result: ToolResult): void;
-  /** Whether one may still run while `push` does. */
+  /** With no `result`, `call` was refused and never ran. */
+  end(call: ToolCall, result?: ToolResult): void;
+  /** Whether another call may still move `HEAD` while `push` runs. */
   hold(push: ToolCall): boolean;
 }
 
@@ -31,17 +32,19 @@ export function createHeadMoves(): HeadMoves {
     start: (call) => {
       moves.set(keyOf(call), { session: call.session.id, step: call.step, background: false });
     },
-    end: (call, { exitCode, ms }) => {
+    end: (call, result) => {
       const move = moves.get(keyOf(call));
       if (move === undefined) return;
       // A call that failed, such as one the user interrupted, reports no time either.
-      if (exitCode === null && ms !== null) move.background = true;
+      if (result?.exitCode === null && result.ms !== null) move.background = true;
       else moves.delete(keyOf(call));
     },
-    hold: ({ session, step }) => {
+    hold: (push) => {
+      const { session, step } = push;
+      const own = keyOf(push);
       let held = false;
       for (const [key, move] of moves) {
-        if (move.session !== session.id) continue;
+        if (move.session !== session.id || key === own) continue;
         if (move.background && move.step !== step) {
           move.step = step;
           move.background = false;
