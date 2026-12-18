@@ -21,7 +21,7 @@ flowchart LR
 
 That is one check: any other that your `AGENTS.md` asks for is up to the agent. OMH reads the agent's commands, so it can't see a push inside a shell script.
 
-**What it doesn't claim:** better or faster work. In a pilot of four tasks, OMH took about as long as OpenCode alone and wasn't shown to do better work. The guarantee is only as good as your check. A second agent, the Critic, can also [review a change](docs/reference/configuration.md#the-critic) before its first push. It is off by default: on six past changes picked for a known defect, it found all six on a strong model, but it hasn't been tried on new work.
+**What it doesn't claim:** better or faster work. In a pilot of four tasks, OMH took about as long as OpenCode alone and wasn't shown to do better work. The guarantee is only as good as your check. A second agent, the Critic, can also [review a change](docs/reference/configuration.md#the-critic) before its first push. It is off by default, and has had only small trials. On a strong model, it found the known defect in each of six past changes. On five new tasks in small repos, it refused four of the six pushes it read, each time over a real defect that the check had let through.
 
 ## Install
 
@@ -30,7 +30,7 @@ You need git and OpenCode 2.5 or 2.6, from 2.5.1 on: `opencode --version` says w
 1. **Add the plugin** to your global OpenCode config:
 
    ```sh
-   opencode plugin add "github:davidch93/omh#v0.1.3"
+   opencode plugin add "github:davidch93/omh#v0.1.4"
    ```
 
 2. **Name your project's check** in its `AGENTS.md`: one command that runs what your CI runs. Without this section OMH guesses from the file's text, and the guess can be wrong.
