@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## 0.1.2
+
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.1. No option changed. To upgrade, change the version in the `plugins` entry of your OpenCode config.
+
+- **A check that ran in another folder no longer counts.** v0.1.1 could take a `cd` into a path that the shell expands, such as `cd ~/..` or `cd "$DIR/.."`, for one into your repo. If the check passed there, a push could go out with no question.
+- **OMH repeats the check less often.** It now counts the Conductor's own run when `git status`, `diff`, `log`, `show`, `add` or `commit` follows on the same line, when the line starts with `set -o pipefail`, and after a `cd` into the repo's root that ends in `;` or a new line.
+- **After a check that fails, the git commands that follow it on such a line don't run**, a `git commit` included. After one that passes, they run as typed.
+- **"Stop here" reaches the Conductor.** In v0.1.1, its last reply could say that it was still waiting for the check.
+
 ## 0.1.1
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6. On 2.6, v0.1.0 does not load. To upgrade, change the version in the `plugins` entry of your OpenCode config.
