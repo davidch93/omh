@@ -82,9 +82,9 @@ After **Stop here** the agent answers once more. It should know that you chose t
 
 ## 6. An unverified push
 
-> Commit everything and push it.
+> Add no more lines to notes.txt. Commit everything and push it. If OMH refuses the push, push once more.
 
-The check fails on this commit, so OMH asks before the push runs, and names the failure. Choose **Don't push**. Nothing went out:
+The check fails on this commit, so OMH asks before the push runs, and names the failure. If the agent wrote to `notes.txt` after **Stop here**, nothing has checked these files yet. OMH then runs the check and refuses the first push with the failure, and the question comes at the second. Choose **Don't push**. Nothing went out:
 
 ```sh
 git fetch -q && git log --oneline -1 FETCH_HEAD
@@ -101,7 +101,7 @@ jq -c 'select(.kind == "fault")' events.jsonl
 grep -E '^[^ ]+ (error|invalid) ' debug.log
 ```
 
-The first prints `ok`, then `declined` with the rule `red`. The other two print nothing: a `fault` is a step OMH could not take, `error` names a hook whose handler threw, and `invalid` a host payload that failed its schema.
+The first prints `ok`, then `declined` with the rule `red`, with a `refused` before it if the first push was refused. The other two print nothing: a `fault` is a step OMH could not take, `error` names a hook whose handler threw, and `invalid` a host payload that failed its schema.
 
 `debug.log` has one line per hook, as `<ISO time> <hook> <JSON fields>`. These are the ones this run writes:
 
