@@ -95,11 +95,12 @@ function judged(line: string, check: string, options: MatchOptions): CountedRun 
 }
 
 /**
- * The run in `head` with the git commands `after` it, joined by one `&&`. A `head` that ends in a
- * comment or in the word that closes a heredoc would take in the `&&`. One that ends in a filter other
- * than `tail` would skip them on a pass: in `check | grep error; git commit`, `grep` finds none and
- * exits 1. Between the git commands each keeps the separator it was typed with: in `git add a ignored;
- * git commit`, `add` exits 1, and an `&&` would skip the commit.
+ * The run in `head` with the git commands `after` it, joined by one `&&`. Between them each keeps the
+ * separator it was typed with: in `git add a ignored; git commit`, `add` exits 1, and an `&&` would
+ * skip the commit. Gives none where a git command could still be skipped after a pass:
+ * - `head` ends in a comment or in the word that closes a heredoc, which would take in the `&&`.
+ * - `head` ends in a filter other than `tail`: in `check | grep error`, `grep` finds none and exits 1.
+ * - An `&&` follows a git command piped into `tail`: `pipefail` lets that command's failure stop it.
  */
 function joinedTo(
   head: string,
@@ -107,7 +108,10 @@ function joinedTo(
   after: readonly GitCommand[]
 ): CountedRun | undefined {
   const endsInRun = partsOf(head).at(-1)?.end === "" && unpiped(normalize(head)).endsWith(check);
-  if (!endsInRun) return undefined;
+  const readsPipe = after.some(
+    ({ text }, at) => TAIL.test(text) && after[at + 1]?.separator === " && "
+  );
+  if (!endsInRun || readsPipe) return undefined;
   const list = after
     .map(({ text, separator }, at) => (at === 0 ? text : separator + text))
     .join("");

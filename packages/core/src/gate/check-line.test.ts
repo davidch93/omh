@@ -260,8 +260,8 @@ describe("git commands after the check", () => {
       "cat > a.py <<'EOF'\nprint('a; b')\nEOF\n./check && { git add .; git commit -qm \"it's \\`a\\` | b\n\nc\"; }",
     ],
     [
-      "./check | tail -3; git show nope\ngit add -A && git commit -qm a; git log --format=%s -1 | tail -1",
-      "./check | tail -3 && { git show nope; git add -A && git commit -qm a; git log --format=%s -1 | tail -1; }",
+      "./check | tail -3; git show nope | tail -1\ngit add -A && git commit -qm a; git log --format=%s -1",
+      "./check | tail -3 && { git show nope | tail -1; git add -A && git commit -qm a; git log --format=%s -1; }",
     ],
   ] as const;
 
@@ -329,6 +329,7 @@ describe("git commands after the check", () => {
     ["a heredoc would take in the &&", "cat > a <<EOF && ./check\nx\nEOF\ngit commit -am x"],
     ["a pass with no match would skip it", "./check | grep FAIL; git commit -am x"],
     ["a pass cut short would skip it", "./check | tail -9 | head -2; git commit -am x"],
+    ["a failed pipe would skip it", "./check; git show nope | tail -1 && git commit -am x"],
   ])("when %s, the line does not count: %j", (_, line) => {
     expect(countedRun(line, "./check", repo)).toBeUndefined();
   });
