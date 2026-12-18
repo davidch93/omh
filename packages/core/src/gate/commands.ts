@@ -203,7 +203,7 @@ export const TAIL = / ?\| ?tail(?: (?:-\d+|-[nc] ?\+?\d+|--(?:lines|bytes)=\+?\d
 export const isPipe = ({ end }: Part) => end === "|" || end === "|&";
 
 /**
- * Whether `line` ends in a pipe into `tail`, in the form `matches` counts, and has no other pipe.
+ * Whether `line` ends in a pipe into `tail`, in the form `TAIL` reads, and has no other pipe.
  * Then `pipefail` changes only what that pipe reports. With another it could stop the line: in
  * `git log | head -1 && git push | tail -5`, `head` closes its pipe early, which fails `git log`,
  * and the push never runs.

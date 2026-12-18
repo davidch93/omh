@@ -52,24 +52,23 @@ async function witness(
   start: string | undefined
 ): Promise<void> {
   const run = await conductorRun(ctx, call);
-  const given = run && givenBy(run, result);
-  if (run === undefined || given === undefined) return;
+  const gives = run && givenBy(run, result);
+  if (run === undefined || gives === undefined) return;
   // A row names its tree, so with no tree nothing is written: the stop's facts say so once
   // (`verify/facts.ts`).
   const tree =
-    given.kind === "receipt"
-      ? await verdictTree(ctx, given.exit, start, ctx.signal)
+    gives.kind === "receipt"
+      ? await verdictTree(ctx, gives.exit, start, ctx.signal)
       : await leftTree(ctx);
   if (tree === undefined || ctx.signal.aborted) return;
   // A commit's hook may have rewritten files after the check read them, and committed that.
-  const unseen = given.kind === "receipt" && run.counted?.records && tree !== start;
-  const gives: Given = unseen ? { kind: "row", reason: "form" } : given;
+  const unseen = run.counted?.records && tree !== start;
   const session = call.session.id;
   const { exitCode: exit, ms, output } = result;
   const ran = { command: run.command, exit, tree, ms: ms ?? 0, by: "agent" } as const;
-  if (gives.kind === "row") {
+  if (gives.kind === "row" || unseen) {
     const quest = (await ctx.runner.read(session))?.quest;
-    const { reason } = gives;
+    const reason = gives.kind === "row" ? gives.reason : "form";
     if (quest !== undefined) await row(ctx, session, quest, { ...ran, counted: false, reason });
     return;
   }
