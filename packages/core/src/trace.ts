@@ -164,7 +164,8 @@ const ShipRowSchema = rowOf("ship", {
   verdict: z.enum(["ok", "refused", "confirmed", "declined"]),
   /**
    * The guard's rule that refused or asked, for a reader to count. `elsewhere` is another worktree
-   * or repo, and `unreadable` a commit git could not read. Absent on `ok`.
+   * or repo, `review` the Critic's blocking defects, and `unreadable` a commit git could not read.
+   * Absent on `ok`.
    */
   rule: z
     .enum([
@@ -174,6 +175,7 @@ const ShipRowSchema = rowOf("ship", {
       "uncommitted",
       "no-receipt",
       "red",
+      "review",
       "unreadable",
     ])
     .optional(),
@@ -181,6 +183,7 @@ const ShipRowSchema = rowOf("ship", {
   reason: Text.optional(),
 });
 
+/** One per review the Critic ended, whatever it found. With `error`, `detail` says what went wrong. */
 const ReviewRowSchema = rowOf("review", {
   mode: z.enum(["review", "diagnose"]),
   /** In diagnose mode, `ship` is a diagnosis returned, as the join says. */

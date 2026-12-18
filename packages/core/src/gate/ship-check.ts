@@ -1,9 +1,9 @@
 // What the ship guard (#19) says of a push: let it run, refuse it or ask the user, and in which
 // words. Pure: `ship.ts` reads what it judges.
-import type { QuestState, Receipt } from "../graph/quest";
-import { receiptOn } from "../graph/quest";
+import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
 import type { Notice } from "../host/types";
-import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, short } from "../text";
+import { bullets, defectLines } from "../review/notices";
+import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
 import type { TraceEntry } from "../trace";
 import type { LeftOut } from "./left-out";
 import type { Ship } from "./ship-line";
@@ -42,6 +42,8 @@ const ask = (rule: Rule | undefined, question: string): ShipVerdict => ({
 });
 
 const EVIDENCE_CHARS = 200;
+/** A defect has at most 400 characters of its own after its path. */
+const DEFECT_CHARS = 500;
 
 /** For a push from a directory whose commit git cannot read. */
 export const unreadable = (dir: string, reason: string): ShipVerdict =>
@@ -65,6 +67,21 @@ export function runningCheck(check: string, tree: string): Notice {
 }
 
 /**
+ * The same for a push that waits for the Critic's review of the commit with `tree`, and for OMH's
+ * run of `check` beside it when there is one to make.
+ */
+export function reviewing(tree: string, check: string | undefined): Notice {
+  const run = check === undefined ? "" : `running ${cut(check, COMMAND_CHARS)} and `;
+  const passes = check === undefined ? "" : "the check passes and ";
+  return {
+    label: `OMH ▸ ${run}the Critic's review of ${short(tree)} before the push`,
+    text:
+      `OMH started ${run}the Critic's review of the commit before the push, which runs only if ` +
+      `${passes}the review finds nothing that blocks it.`,
+  };
+}
+
+/**
  * For a push whose check OMH ran, when it failed. The Conductor has not seen this failure, so it
  * gets a turn to fix it. The same commit pushed again is a question.
  */
@@ -76,18 +93,69 @@ export const failedCheck = (check: string, { exit, tail }: Receipt): ShipVerdict
       (lastLines(tail, FAILURE_LINES) || "(no output)")
   );
 
+/** For a push that was dropped while the Critic read its commit, as when the user interrupts. */
+export const unreviewed: ShipVerdict = refuse(
+  "review",
+  "OMH: the push was interrupted before the Critic's review of its commit came back."
+);
+
+/**
+ * `verdict`, once the review that held the push is back. Its blocking defects refuse the push, with
+ * every defect listed, since the Conductor has seen none of them and gets a turn to fix them. A push
+ * refused for another reason says both at once. The same commit pushed again is a question.
+ */
+export function afterReview(verdict: ShipVerdict, review: Review): ShipVerdict {
+  if (review.verdict !== "fix") return verdict;
+  const blocking = defectLines(review, "blocking");
+  const minor = defectLines(review, "minor");
+  const reason = [
+    `OMH: the Critic read ${commitOf(review.tree)} and found ` +
+      `${plural(blocking.length, "blocking defect")}:\n${bullets(blocking)}`,
+    ...(minor.length > 0 ? [`Minor:\n${bullets(minor)}`] : []),
+    "Fix these, or tell the user why not, then push again.",
+  ].join("\n\n");
+  if (verdict.kind !== "refuse") return refuse("review", reason);
+  return { ...verdict, reason: `${verdict.reason}\n\n${reason}` };
+}
+
 /**
  * The first rule that applies wins. It refuses when the Conductor can settle it, and the refusal
  * names the one action that does. It asks when only the user can. A commit whose check failed is
  * asked about too: the user can push it from their own terminal, so a refusal would protect nothing.
  */
 export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdict {
-  const { check, movesHead } = push;
+  const { movesHead } = push;
   if (push.headTree === undefined && !movesHead) return { kind: "ok" };
   // The guard reads `HEAD` before the line runs, so a commit the line makes has no tree yet.
   const tree = movesHead ? undefined : push.headTree;
   // It went out with a pass or the user's yes, so the PR opened for it asks nothing twice.
   if (tree !== undefined && tree === state?.shippedTree) return { kind: "ok" };
+  const verdict = onReceipts(state, tree, push);
+  const review = state?.reviews.find((held) => held.verdict === "fix" && held.tree === tree);
+  return review ? withDefects(verdict, review) : verdict;
+}
+
+/** The Conductor has read the defects and pushes the same commit, so its user hears of them. */
+function withDefects(verdict: ShipVerdict, review: Review): ShipVerdict {
+  const [first = "", ...others] = defectLines(review, "blocking");
+  const said = cut(first, DEFECT_CHARS).replace(/\.$/, "");
+  const more = others.length > 0 ? ` (and ${others.length} more)` : "";
+  const found =
+    `The Critic found ${plural(others.length + 1, "blocking defect")} in ` +
+    `${commitOf(review.tree)}: ${said}${more}.`;
+  if (verdict.kind === "ok") return ask("review", `${found} Push anyway?`);
+  return verdict.kind === "ask"
+    ? { ...verdict, question: `${found} ${verdict.question}` }
+    : verdict;
+}
+
+/** What the runs of the check say of the push. */
+function onReceipts(
+  state: QuestState | undefined,
+  tree: string | undefined,
+  push: Push
+): ShipVerdict {
+  const { check } = push;
   if (check === undefined) {
     return ask(
       "no-check",
