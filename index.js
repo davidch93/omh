@@ -1,0 +1,11159 @@
+// @bun
+// packages/core/src/host/port.ts
+class ToolRefusal extends Error {
+  name = "ToolRefusal";
+}
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/util.js
+function getEnumValues(entries) {
+  const numericValues = Object.values(entries).filter((v) => typeof v === "number");
+  const values = Object.entries(entries).filter(([k, _]) => numericValues.indexOf(+k) === -1).map(([_, v]) => v);
+  return values;
+}
+function joinValues(array, separator = "|") {
+  return array.map((val) => stringifyPrimitive(val)).join(separator);
+}
+function jsonStringifyReplacer(_, value) {
+  if (typeof value === "bigint")
+    return value.toString();
+  return value;
+}
+
+class Cached {
+  constructor(getter) {
+    this._getter = getter;
+    this._value = undefined;
+  }
+  get value() {
+    const getter = this._getter;
+    if (getter !== undefined) {
+      this._value = getter();
+      this._getter = undefined;
+    }
+    return this._value;
+  }
+}
+function cached(getter) {
+  return new Cached(getter);
+}
+function nullish(input) {
+  return input === null || input === undefined;
+}
+function cleanRegex(source) {
+  const start = source.startsWith("^") ? 1 : 0;
+  const end = source.endsWith("$") ? source.length - 1 : source.length;
+  return source.slice(start, end);
+}
+function floatSafeRemainder(val, step) {
+  const ratio = val / step;
+  const roundedRatio = Math.round(ratio);
+  const tolerance = 4 * Number.EPSILON * Math.max(Math.abs(ratio), 1);
+  if (Math.abs(ratio - roundedRatio) < tolerance)
+    return 0;
+  return ratio - roundedRatio;
+}
+function assignProp(target, prop, value) {
+  Object.defineProperty(target, prop, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true
+  });
+}
+function rawShape(def) {
+  const desc = Object.getOwnPropertyDescriptor(def, "shape");
+  return desc?.get ? desc.get.raw : desc?.value;
+}
+function sourceShape(schema) {
+  return rawShape(schema._zod.def) ?? schema._zod.def.shape;
+}
+function deferProp(target, key, getter) {
+  Object.defineProperty(target, key, {
+    get() {
+      const value = getter();
+      assignProp(this, key, value);
+      return value;
+    },
+    enumerable: true,
+    configurable: true
+  });
+}
+function putProp(target, key, value) {
+  if (key in target)
+    assignProp(target, key, value);
+  else
+    target[key] = value;
+}
+function mirrorShape(target, source, keys, wrap) {
+  const raw = sourceShape(source);
+  for (const key of keys) {
+    const desc = Object.getOwnPropertyDescriptor(raw, key);
+    if (!desc.enumerable)
+      continue;
+    if (desc.get) {
+      deferProp(target, key, () => {
+        const value = source._zod.def.shape[key];
+        return wrap ? wrap(value, key) : value;
+      });
+    } else
+      putProp(target, key, wrap ? wrap(desc.value, key) : desc.value);
+  }
+}
+function mirrorProps(target, source) {
+  for (const key of Reflect.ownKeys(source)) {
+    const desc = Object.getOwnPropertyDescriptor(source, key);
+    if (!desc.enumerable)
+      continue;
+    if (desc.get)
+      deferProp(target, key, () => source[key]);
+    else
+      putProp(target, key, desc.value);
+  }
+}
+function mergeDefs(...defs) {
+  const mergedDescriptors = {};
+  for (const def of defs) {
+    const descriptors = Object.getOwnPropertyDescriptors(def);
+    Object.assign(mergedDescriptors, descriptors);
+  }
+  return Object.defineProperties({}, mergedDescriptors);
+}
+function esc(str) {
+  return JSON.stringify(str);
+}
+function slugify(input) {
+  return input.toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "");
+}
+var captureStackTrace = "captureStackTrace" in Error ? Error.captureStackTrace : (..._args) => {};
+function isObject(data) {
+  return typeof data === "object" && data !== null && !Array.isArray(data);
+}
+var allowsEval = /* @__PURE__ */ cached(() => {
+  if (globalConfig.jitless) {
+    return false;
+  }
+  if (typeof navigator !== "undefined" && navigator?.userAgent?.includes("Cloudflare")) {
+    return false;
+  }
+  try {
+    const F = Function;
+    new F("");
+    return true;
+  } catch (_) {
+    return false;
+  }
+});
+function isPlainObject(o) {
+  if (isObject(o) === false)
+    return false;
+  const ctor = o.constructor;
+  if (ctor === undefined)
+    return true;
+  if (typeof ctor !== "function")
+    return true;
+  const prot = ctor.prototype;
+  if (isObject(prot) === false)
+    return false;
+  if (Object.prototype.hasOwnProperty.call(prot, "isPrototypeOf") === false) {
+    return false;
+  }
+  return true;
+}
+function shallowClone(o) {
+  if (isPlainObject(o))
+    return { ...o };
+  if (Array.isArray(o))
+    return [...o];
+  if (o instanceof Map)
+    return new Map(o);
+  if (o instanceof Set)
+    return new Set(o);
+  return o;
+}
+var propertyKeyTypes = /* @__PURE__ */ new Set(["string", "number", "symbol"]);
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function clone(inst, def, params) {
+  const cl = new inst._zod.constr(def ?? inst._zod.def);
+  if (!def || params?.parent)
+    cl._zod.parent = inst;
+  return cl;
+}
+function normalizeParams(_params) {
+  const params = _params;
+  if (!params)
+    return {};
+  if (typeof params === "string")
+    return { error: () => params };
+  if (params?.message !== undefined) {
+    if (params?.error !== undefined)
+      throw new Error("Cannot specify both `message` and `error` params");
+    params.error = params.message;
+  }
+  delete params.message;
+  if (typeof params.error === "string")
+    return { ...params, error: () => params.error };
+  return params;
+}
+function stringifyPrimitive(value) {
+  if (typeof value === "bigint")
+    return value.toString() + "n";
+  if (typeof value === "string")
+    return `"${value}"`;
+  return `${value}`;
+}
+function optionalKeys(shape) {
+  return Object.keys(shape).filter((k) => {
+    return shape[k]._zod.optin !== undefined && shape[k]._zod.optout === "optional";
+  });
+}
+var NUMBER_FORMAT_RANGES = /* @__PURE__ */ (() => ({
+  safeint: [Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+  int32: [-2147483648, 2147483647],
+  uint32: [0, 4294967295],
+  float32: [-340282346638528860000000000000000000000, 340282346638528860000000000000000000000],
+  float64: [-Number.MAX_VALUE, Number.MAX_VALUE]
+}))();
+var BIGINT_FORMAT_RANGES = {
+  int64: [/* @__PURE__ */ BigInt("-9223372036854775808"), /* @__PURE__ */ BigInt("9223372036854775807")],
+  uint64: [/* @__PURE__ */ BigInt(0), /* @__PURE__ */ BigInt("18446744073709551615")]
+};
+function pick(schema, mask) {
+  const currDef = schema._zod.def;
+  const checks = currDef.checks;
+  const hasChecks = checks && checks.length > 0;
+  if (hasChecks) {
+    throw new Error(".pick() cannot be used on object schemas containing refinements");
+  }
+  const newShape = {};
+  mirrorShape(newShape, schema, maskedKeys(schema, mask));
+  return clone(schema, mergeDefs(currDef, { shape: newShape, checks: [] }));
+}
+function maskedKeys(schema, mask) {
+  const raw = sourceShape(schema);
+  const keys = [];
+  for (const key of Reflect.ownKeys(mask)) {
+    if (!Object.getOwnPropertyDescriptor(raw, key)?.enumerable) {
+      throw new Error(`Unrecognized key: "${String(key)}"`);
+    }
+    if (mask[key])
+      keys.push(key);
+  }
+  return keys;
+}
+function omit(schema, mask) {
+  const currDef = schema._zod.def;
+  const checks = currDef.checks;
+  const hasChecks = checks && checks.length > 0;
+  if (hasChecks) {
+    throw new Error(".omit() cannot be used on object schemas containing refinements");
+  }
+  const omitted = new Set(maskedKeys(schema, mask));
+  const newShape = {};
+  mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)).filter((key) => !omitted.has(key)));
+  return clone(schema, mergeDefs(currDef, { shape: newShape, checks: [] }));
+}
+function extend(schema, shape) {
+  if (!isPlainObject(shape)) {
+    throw new Error("Invalid input to extend: expected a plain object");
+  }
+  const checks = schema._zod.def.checks;
+  const hasChecks = checks && checks.length > 0;
+  if (hasChecks) {
+    const existingShape = sourceShape(schema);
+    for (const key of Reflect.ownKeys(shape)) {
+      if (Object.getOwnPropertyDescriptor(existingShape, key) !== undefined) {
+        throw new Error("Cannot overwrite keys on object schemas containing refinements. Use `.safeExtend()` instead.");
+      }
+    }
+  }
+  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape) }));
+}
+function extended(schema, shape) {
+  const newShape = {};
+  mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)));
+  mirrorProps(newShape, shape);
+  return newShape;
+}
+function safeExtend(schema, shape) {
+  if (!isPlainObject(shape)) {
+    throw new Error("Invalid input to safeExtend: expected a plain object");
+  }
+  return clone(schema, mergeDefs(schema._zod.def, { shape: extended(schema, shape) }));
+}
+function merge(a, b) {
+  if (!b?._zod?.def) {
+    throw new Error("Invalid input to merge: expected an object schema. To merge a plain shape, use `.extend()`.");
+  }
+  if (a._zod.def.checks?.length) {
+    throw new Error(".merge() cannot be used on object schemas containing refinements. Use .safeExtend() instead.");
+  }
+  const newShape = {};
+  mirrorShape(newShape, a, Reflect.ownKeys(sourceShape(a)));
+  mirrorShape(newShape, b, Reflect.ownKeys(sourceShape(b)));
+  const def = mergeDefs(a._zod.def, {
+    shape: newShape,
+    get catchall() {
+      return b._zod.def.catchall;
+    },
+    checks: b._zod.def.checks ?? []
+  });
+  return clone(a, def);
+}
+function partial(Class, schema, mask, name = "partial") {
+  const currDef = schema._zod.def;
+  const checks = currDef.checks;
+  const hasChecks = checks && checks.length > 0;
+  if (hasChecks) {
+    throw new Error(`.${name}() cannot be used on object schemas containing refinements`);
+  }
+  const selected = mask ? new Set(maskedKeys(schema, mask)) : undefined;
+  const newShape = {};
+  mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)), Class && ((value, key) => selected && !selected.has(key) ? value : new Class({ type: "optional", innerType: value })));
+  return clone(schema, mergeDefs(schema._zod.def, { shape: newShape, checks: [] }));
+}
+function required(Class, schema, mask) {
+  const selected = mask ? new Set(maskedKeys(schema, mask)) : undefined;
+  const newShape = {};
+  mirrorShape(newShape, schema, Reflect.ownKeys(sourceShape(schema)), (value, key) => selected && !selected.has(key) ? value : new Class({ type: "nonoptional", innerType: value }));
+  return clone(schema, mergeDefs(schema._zod.def, { shape: newShape }));
+}
+function aborted(x, startIndex = 0) {
+  if (x.aborted === true)
+    return true;
+  for (let i = startIndex;i < x.issues.length; i++) {
+    if (x.issues[i]?.continue !== true) {
+      return true;
+    }
+  }
+  return false;
+}
+function explicitlyAborted(x, startIndex = 0) {
+  if (x.aborted === true)
+    return true;
+  for (let i = startIndex;i < x.issues.length; i++) {
+    if (x.issues[i]?.continue === false) {
+      return true;
+    }
+  }
+  return false;
+}
+function prefixIssues(path, issues) {
+  return issues.map((iss) => {
+    var _a;
+    (_a = iss).path ?? (_a.path = []);
+    iss.path.unshift(path);
+    return iss;
+  });
+}
+function unwrapMessage(message) {
+  return typeof message === "string" ? message : message?.message;
+}
+function sizeCaps(defChecks) {
+  const caps = [];
+  for (const ch of defChecks ?? []) {
+    const d = ch._zod.def;
+    if (!/_(length|size)$|_equals$/.test(d.check))
+      break;
+    const max = d.maximum ?? d.length ?? d.size;
+    if (max >= 0)
+      caps.push([max, ch]);
+  }
+  return caps;
+}
+function attachSchema(issues, start, inst) {
+  var _a;
+  for (let i = start;i < issues.length; i++) {
+    (_a = issues[i]).schema ?? (_a.schema = inst);
+  }
+}
+function finalizeIssue(iss, ctx, config) {
+  var _a;
+  const traits = iss.inst?._zod?.traits;
+  if (traits?.has("$ZodType")) {
+    if (traits.has("$ZodCheck"))
+      (_a = iss).schema ?? (_a.schema = iss.inst);
+    else
+      iss.schema = iss.inst;
+  }
+  const schemaError = iss.schema !== iss.inst ? iss.schema?._zod.def?.error : undefined;
+  const message = iss.message ? iss.message : unwrapMessage(iss.inst?._zod.def?.error?.(iss)) ?? unwrapMessage(schemaError?.(iss)) ?? unwrapMessage(ctx?.error?.(iss)) ?? unwrapMessage(config.customError?.(iss)) ?? unwrapMessage(config.localeError?.(iss)) ?? "Invalid input";
+  const full = {};
+  for (const k of Object.keys(iss)) {
+    if (k === "inst" || k === "schema" || k === "continue" || k === "input" || k === "__proto__")
+      continue;
+    full[k] = iss[k];
+  }
+  full.path ?? (full.path = []);
+  full.message = message;
+  if (ctx?.reportInput) {
+    full.input = iss.input;
+  }
+  return full;
+}
+var highSurrogate = /[\uD800-\uDBFF]/;
+function codePointLength(str) {
+  const units = str.length;
+  if (!highSurrogate.test(str))
+    return units;
+  let count = units;
+  for (let i = 0;i < units - 1; i++) {
+    if ((str.charCodeAt(i) & 64512) === 55296 && (str.charCodeAt(i + 1) & 64512) === 56320) {
+      count--;
+      i++;
+    }
+  }
+  return count;
+}
+function getLengthableOrigin(input) {
+  if (Array.isArray(input))
+    return "array";
+  if (typeof input === "string")
+    return "string";
+  return "unknown";
+}
+function parsedType(data) {
+  const t = typeof data;
+  switch (t) {
+    case "number": {
+      return Number.isNaN(data) ? "nan" : "number";
+    }
+    case "object": {
+      if (data === null) {
+        return "null";
+      }
+      if (Array.isArray(data)) {
+        return "array";
+      }
+      const obj = data;
+      if (obj && Object.getPrototypeOf(obj) !== Object.prototype && "constructor" in obj && obj.constructor) {
+        return obj.constructor.name;
+      }
+    }
+  }
+  return t;
+}
+function issue(...args) {
+  const [iss, input, inst] = args;
+  if (typeof iss === "string") {
+    return {
+      message: iss,
+      code: "custom",
+      input,
+      inst
+    };
+  }
+  return { ...iss };
+}
+function members(proto, table) {
+  for (const key in table) {
+    const desc = Object.getOwnPropertyDescriptor(table, key);
+    if (desc.get)
+      Object.defineProperty(proto, key, { ...desc, enumerable: false });
+    else
+      defineBound(proto, key, desc.value);
+  }
+}
+function own(inst, key, value, enumerable = true) {
+  Object.defineProperty(inst, key, { configurable: true, writable: true, enumerable, value });
+  return value;
+}
+function hide(inst, key, value) {
+  return own(inst, key, value, false);
+}
+function derived(computes, table) {
+  for (const key in computes) {
+    const compute = computes[key];
+    Object.defineProperty(table, key, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return own(this, key, compute(this));
+      },
+      set(value) {
+        own(this, key, value);
+      }
+    });
+  }
+  return table;
+}
+function defineBound(proto, key, fn) {
+  Object.defineProperty(proto, key, {
+    configurable: true,
+    get() {
+      return this == null ? fn : own(this, key, fn.bind(this));
+    },
+    set(value) {
+      own(this, key, value);
+    }
+  });
+}
+function claim(inst, sentinel) {
+  const proto = Object.getPrototypeOf(inst);
+  return sentinel in proto ? undefined : proto;
+}
+var installing;
+var broke = false;
+var breaker = {
+  configurable: true,
+  get() {
+    broke = true;
+    return;
+  }
+};
+function defineLazyInternal(inst, key, compute) {
+  const proto = Object.getPrototypeOf(inst._zod);
+  if (key in proto && installing !== inst._zod) {
+    installing = undefined;
+    return;
+  }
+  installing = inst._zod;
+  Object.defineProperty(proto, key, {
+    configurable: true,
+    get() {
+      Object.defineProperty(this, key, breaker);
+      const outer = broke;
+      broke = false;
+      try {
+        const value = compute(this);
+        if (broke)
+          delete this[key];
+        else
+          Object.defineProperty(this, key, { configurable: true, writable: true, value });
+        broke = broke || outer;
+        return value;
+      } catch (err) {
+        delete this[key];
+        broke = broke || outer;
+        throw err;
+      }
+    },
+    set(value) {
+      Object.defineProperty(this, key, { configurable: true, writable: true, value });
+    }
+  });
+}
+function installLazyProp(inst, key, make, enumerable) {
+  const proto = claim(inst, key);
+  if (!proto)
+    return;
+  Object.defineProperty(proto, key, {
+    configurable: true,
+    get() {
+      const desc = { configurable: true, writable: true, enumerable, value: undefined };
+      Object.defineProperty(this, key, desc);
+      desc.value = make(this);
+      Object.defineProperty(this, key, desc);
+      return desc.value;
+    },
+    set(value) {
+      Object.defineProperty(this, key, { configurable: true, writable: true, enumerable, value });
+    }
+  });
+}
+var CONSTANT_CATCH = "~constantCatch";
+function constantCatch(value) {
+  const fn = () => value;
+  fn[CONSTANT_CATCH] = true;
+  return fn;
+}
+
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/core.js
+var _a;
+var _zodDesc = { value: undefined, enumerable: false };
+var _E = "captureStackTrace" in Error ? Error : null;
+function newError(Definition) {
+  const E = _E;
+  if (E) {
+    const saved = E.stackTraceLimit;
+    if (typeof saved === "number") {
+      try {
+        E.stackTraceLimit = 0;
+      } catch {
+        _E = null;
+        return new Definition;
+      }
+      try {
+        return new Definition;
+      } finally {
+        E.stackTraceLimit = saved;
+      }
+    }
+  }
+  return new Definition;
+}
+function $constructor(name, initializer, proto, params) {
+  const zodProto = {};
+  function Internals(def) {
+    this.def = def;
+    this.constr = _;
+    this.traits = new Set;
+  }
+  Internals.prototype = zodProto;
+  const protoMembers = proto;
+  const initialized = protoMembers && new WeakSet;
+  function init(inst, def) {
+    if (!inst._zod) {
+      _zodDesc.value = new Internals(def);
+      try {
+        Object.defineProperty(inst, "_zod", _zodDesc);
+      } finally {
+        _zodDesc.value = undefined;
+      }
+    } else if (inst._zod.traits.has(name)) {
+      return;
+    }
+    inst._zod.traits.add(name);
+    initializer(inst, def);
+    if (initialized) {
+      const own = Object.getPrototypeOf(inst);
+      const ctorProto = inst._zod.constr.prototype;
+      let up = own;
+      while (up && up !== ctorProto)
+        up = Object.getPrototypeOf(up);
+      const target = up ?? own;
+      if (!initialized.has(target)) {
+        initialized.add(target);
+        members(target, protoMembers);
+      }
+    }
+    const proto = _.prototype;
+    for (const k in proto) {
+      if (!Object.prototype.hasOwnProperty.call(proto, k))
+        continue;
+      if (!(k in inst)) {
+        inst[k] = proto[k].bind(inst);
+      }
+    }
+  }
+  const Parent = params?.Parent ?? Object;
+
+  class Definition extends Parent {
+  }
+  Object.defineProperty(Definition, "name", { value: name });
+  function _(def) {
+    const inst = params?.Parent ? newError(Definition) : this;
+    init(inst, def);
+    const deferred = inst._zod.deferred;
+    if (deferred) {
+      for (const fn of deferred) {
+        fn();
+      }
+      inst._zod.deferred = undefined;
+    }
+    const pp = globalThis.__zod_globalConfig?.postProcessor;
+    if (pp)
+      pp(inst);
+    return inst;
+  }
+  Object.defineProperty(_, "init", { value: init });
+  Object.defineProperty(_, Symbol.hasInstance, {
+    value: (inst) => {
+      if (params?.Parent && inst instanceof params.Parent)
+        return true;
+      return inst?._zod?.traits?.has(name);
+    }
+  });
+  Object.defineProperty(_, "name", { value: name });
+  return _;
+}
+class $ZodAsyncError extends Error {
+  constructor() {
+    super(`Encountered Promise during synchronous parse. Use .parseAsync() instead.`);
+  }
+}
+
+class $ZodEncodeError extends Error {
+  constructor(name) {
+    super(`Encountered unidirectional transform during encode: ${name}`);
+    this.name = "ZodEncodeError";
+  }
+}
+(_a = globalThis).__zod_globalConfig ?? (_a.__zod_globalConfig = {});
+var globalConfig = globalThis.__zod_globalConfig;
+function config(newConfig) {
+  if (newConfig)
+    Object.assign(globalConfig, newConfig);
+  return globalConfig;
+}
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/errors.js
+function _getMessage() {
+  const internals = this._zod;
+  internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
+  return internals.message;
+}
+function _setMessage(value) {
+  this._zod.message = value;
+}
+var _messageDesc = {
+  get: _getMessage,
+  set: _setMessage,
+  enumerable: true,
+  configurable: true
+};
+var _issuesDesc = { value: undefined, enumerable: false };
+var _installedToString = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
+var initializer = (inst, def) => {
+  inst.name = "$ZodError";
+  _issuesDesc.value = def;
+  Object.defineProperty(inst, "issues", _issuesDesc);
+  _issuesDesc.value = undefined;
+  Object.defineProperty(inst, "message", _messageDesc);
+  const proto = Object.getPrototypeOf(inst);
+  if (!_installedToString.has(proto)) {
+    _installedToString.add(proto);
+    Object.defineProperty(proto, "toString", {
+      configurable: true,
+      enumerable: false,
+      get() {
+        const value = () => this.message;
+        Object.defineProperty(this, "toString", { value, configurable: true, writable: true });
+        return value;
+      },
+      set(value) {
+        Object.defineProperty(this, "toString", { value, configurable: true, writable: true });
+      }
+    });
+  }
+};
+var $ZodError = $constructor("$ZodError", initializer);
+var $ZodRealError = $constructor("$ZodError", initializer, undefined, {
+  Parent: Error
+});
+function node(obj, key, make) {
+  if (!Object.prototype.hasOwnProperty.call(obj, key)) {
+    if (key === "__proto__") {
+      Object.defineProperty(obj, key, { value: make(), writable: true, enumerable: true, configurable: true });
+    } else {
+      obj[key] = make();
+    }
+  }
+  return obj[key];
+}
+function flattenError(error, mapper = (issue) => issue.message) {
+  const fieldErrors = {};
+  const formErrors = [];
+  for (const sub of error.issues) {
+    if (sub.path.length > 0) {
+      node(fieldErrors, sub.path[0], () => []).push(mapper(sub));
+    } else {
+      formErrors.push(mapper(sub));
+    }
+  }
+  return { formErrors, fieldErrors };
+}
+function formatError(error, mapper = (issue) => issue.message) {
+  const fieldErrors = { _errors: [] };
+  const processError = (error, path = []) => {
+    for (const issue of error.issues) {
+      if (issue.code === "invalid_union" && issue.errors.length) {
+        issue.errors.map((issues) => processError({ issues }, [...path, ...issue.path]));
+      } else if (issue.code === "invalid_key") {
+        processError({ issues: issue.issues }, [...path, ...issue.path]);
+      } else if (issue.code === "invalid_element") {
+        processError({ issues: issue.issues }, [...path, ...issue.path]);
+      } else {
+        const fullpath = [...path, ...issue.path];
+        if (fullpath.length === 0) {
+          fieldErrors._errors.push(mapper(issue));
+        } else {
+          let curr = fieldErrors;
+          let i = 0;
+          while (i < fullpath.length) {
+            const el = fullpath[i];
+            const terminal = i === fullpath.length - 1;
+            if (el === "_errors") {
+              if (terminal)
+                curr._errors.push(mapper(issue));
+              i++;
+              continue;
+            }
+            if (!Object.prototype.hasOwnProperty.call(curr, el)) {
+              Object.defineProperty(curr, el, {
+                value: { _errors: [] },
+                enumerable: true,
+                writable: true,
+                configurable: true
+              });
+            }
+            const node = curr[el];
+            if (terminal) {
+              node._errors.push(mapper(issue));
+            }
+            curr = node;
+            i++;
+          }
+        }
+      }
+    }
+  };
+  processError(error);
+  return fieldErrors;
+}
+function toDotPath(_path) {
+  const segs = [];
+  const path = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path) {
+    if (typeof seg === "number")
+      segs.push(`[${seg}]`);
+    else if (typeof seg === "symbol")
+      segs.push(`[${JSON.stringify(String(seg))}]`);
+    else if (/[^\w$]/.test(seg))
+      segs.push(`[${JSON.stringify(seg)}]`);
+    else {
+      if (segs.length)
+        segs.push(".");
+      segs.push(seg);
+    }
+  }
+  return segs.join("");
+}
+function prettifyError(error) {
+  const lines = [];
+  const issues = [...error.issues].sort((a, b) => (a.path ?? []).length - (b.path ?? []).length);
+  for (const issue of issues) {
+    lines.push(`\u2716 ${issue.message}`);
+    if (issue.path?.length)
+      lines.push(`  \u2192 at ${toDotPath(issue.path)}`);
+  }
+  return lines.join(`
+`);
+}
+
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/parse.js
+function finalizeParams(callee, params) {
+  return { callee: params?.callee ?? callee, Err: params?.Err };
+}
+var _parse = (_Err) => {
+  const fn = (schema, value, _ctx, _params) => {
+    const ctx = _ctx ? { ..._ctx, async: false } : { async: false };
+    const result = schema._zod.run({ value, issues: [] }, ctx);
+    if (result instanceof Promise) {
+      throw new $ZodAsyncError;
+    }
+    if (result.issues.length) {
+      const e = new (_params?.Err ?? _Err)(result.issues.map((iss) => finalizeIssue(iss, ctx, config())));
+      captureStackTrace(e, _params?.callee ?? fn);
+      throw e;
+    }
+    return result.value;
+  };
+  return fn;
+};
+var _parseAsync = (_Err) => {
+  const fn = async (schema, value, _ctx, params) => {
+    const ctx = _ctx ? { ..._ctx, async: true } : { async: true };
+    let result = schema._zod.run({ value, issues: [] }, ctx);
+    if (result instanceof Promise)
+      result = await result;
+    if (result.issues.length) {
+      const e = new (params?.Err ?? _Err)(result.issues.map((iss) => finalizeIssue(iss, ctx, config())));
+      captureStackTrace(e, params?.callee ?? fn);
+      throw e;
+    }
+    return result.value;
+  };
+  return fn;
+};
+var _safeParse = (_Err) => (schema, value, _ctx) => {
+  const ctx = _ctx ? { ..._ctx, async: false } : { async: false };
+  const result = schema._zod.run({ value, issues: [] }, ctx);
+  if (result instanceof Promise) {
+    throw new $ZodAsyncError;
+  }
+  return result.issues.length ? failure(_Err, result.issues, ctx) : { success: true, data: result.value };
+};
+function failure(Err, issues, ctx) {
+  let error;
+  return {
+    success: false,
+    get error() {
+      if (!error) {
+        error = new Err(issues.map((iss) => finalizeIssue(iss, ctx, config())));
+        issues = undefined;
+        ctx = undefined;
+      }
+      return error;
+    },
+    set error(e) {
+      error = e;
+      issues = undefined;
+      ctx = undefined;
+    }
+  };
+}
+var _safeParseAsync = (_Err) => async (schema, value, _ctx) => {
+  const ctx = _ctx ? { ..._ctx, async: true } : { async: true };
+  let result = schema._zod.run({ value, issues: [] }, ctx);
+  if (result instanceof Promise)
+    result = await result;
+  return result.issues.length ? failure(_Err, result.issues, ctx) : { success: true, data: result.value };
+};
+var COMPILE_INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
+var COMPILE_FALLBACK = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
+var validate = (schema, value, _ctx) => {
+  const validator = schema._zod.bag.validator;
+  if (validator !== undefined) {
+    if (validator(value) !== COMPILE_INVALID)
+      return true;
+    if (validator.definite === true && _ctx === undefined)
+      return false;
+  }
+  return validateFallback(schema, value, _ctx);
+};
+function validateFallback(schema, value, _ctx) {
+  const ctx = _ctx ? { ..._ctx, async: false, abortEarly: true } : { async: false, abortEarly: true };
+  const fallbackRun = schema._zod.bag.fallbackRun;
+  let result;
+  if (fallbackRun) {
+    ctx[COMPILE_FALLBACK] = true;
+    result = fallbackRun({ value, issues: [] }, ctx);
+  } else {
+    result = schema._zod.run({ value, issues: [] }, ctx);
+  }
+  if (result instanceof Promise) {
+    throw new $ZodAsyncError;
+  }
+  return result.issues.length === 0;
+}
+var validateAsync = async (schema, value, _ctx) => {
+  const ctx = _ctx ? { ..._ctx, async: true, abortEarly: true } : { async: true, abortEarly: true };
+  let result = schema._zod.run({ value, issues: [] }, ctx);
+  if (result instanceof Promise)
+    result = await result;
+  return result.issues.length === 0;
+};
+var _encode = (_Err) => {
+  const parse = _parse(_Err);
+  const fn = (schema, value, _ctx, _params) => {
+    const ctx = _ctx ? { ..._ctx, direction: "backward" } : { direction: "backward" };
+    return parse(schema, value, ctx, finalizeParams(fn, _params));
+  };
+  return fn;
+};
+var _decode = (_Err) => {
+  const parse = _parse(_Err);
+  const fn = (schema, value, _ctx, _params) => {
+    return parse(schema, value, _ctx, finalizeParams(fn, _params));
+  };
+  return fn;
+};
+var _encodeAsync = (_Err) => {
+  const parseAsync = _parseAsync(_Err);
+  const fn = async (schema, value, _ctx, _params) => {
+    const ctx = _ctx ? { ..._ctx, direction: "backward" } : { direction: "backward" };
+    return await parseAsync(schema, value, ctx, finalizeParams(fn, _params));
+  };
+  return fn;
+};
+var _decodeAsync = (_Err) => {
+  const parseAsync = _parseAsync(_Err);
+  const fn = async (schema, value, _ctx, _params) => {
+    return await parseAsync(schema, value, _ctx, finalizeParams(fn, _params));
+  };
+  return fn;
+};
+var _safeEncode = (_Err) => (schema, value, _ctx) => {
+  const ctx = _ctx ? { ..._ctx, direction: "backward" } : { direction: "backward" };
+  return _safeParse(_Err)(schema, value, ctx);
+};
+var _safeDecode = (_Err) => (schema, value, _ctx) => {
+  return _safeParse(_Err)(schema, value, _ctx);
+};
+var _safeEncodeAsync = (_Err) => async (schema, value, _ctx) => {
+  const ctx = _ctx ? { ..._ctx, direction: "backward" } : { direction: "backward" };
+  return _safeParseAsync(_Err)(schema, value, ctx);
+};
+var _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
+  return _safeParseAsync(_Err)(schema, value, _ctx);
+};
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/regexes.js
+var cuid = /^[cC][0-9a-z]{6,}$/;
+var cuid2 = /^[0-9a-z]+$/;
+var ulid = /^[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25}$/;
+var xid = /^[0-9a-vA-V]{20}$/;
+var ksuid = /^[A-Za-z0-9]{27}$/;
+var nanoid = /^[a-zA-Z0-9_-]{21}$/;
+function nanoidOfLength(length) {
+  return new RegExp(`^[a-zA-Z0-9_-]{${length}}$`);
+}
+var duration = /^P(?:(\d+W)|(?!.*W)(?=\d|T\d)(\d+Y)?(\d+M)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+([.,]\d+)?S)?)?)$/;
+var guid = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/;
+var uuid = (version) => {
+  if (!version)
+    return /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
+  return new RegExp(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-${version}[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$`);
+};
+var email = /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
+var _emoji = `^(?=[\\s\\S]*[\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u20E3])[\\p{Extended_Pictographic}\\p{Emoji_Component}]+$`;
+function emoji() {
+  return new RegExp(_emoji, "u");
+}
+var ipv4 = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/;
+var ipv6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
+var cidrv4 = /^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/([0-9]|[1-2][0-9]|3[0-2])$/;
+var cidrv6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$/;
+var base64 = /^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$/;
+var base64url = /^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$/;
+var httpProtocol = /^https?$/;
+var e164 = /^\+[1-9]\d{6,14}$/;
+var dateSource = `(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))`;
+function anchor(source) {
+  return new RegExp(`^${source}$`);
+}
+var date = /* @__PURE__ */ anchor(dateSource);
+function timeSource(args) {
+  const hhmm = `(?:[01]\\d|2[0-3]):[0-5]\\d`;
+  const regex = typeof args.precision === "number" ? args.precision === -1 ? `${hhmm}` : args.precision === 0 ? `${hhmm}:[0-5]\\d` : `${hhmm}:[0-5]\\d\\.\\d{${args.precision}}` : args.seconds ? `${hhmm}:[0-5]\\d(?:\\.\\d+)?` : `${hhmm}(?::[0-5]\\d(?:\\.\\d+)?)?`;
+  return regex;
+}
+function time(args) {
+  return new RegExp(`^${timeSource(args)}$`);
+}
+function datetime(args) {
+  const opts = ["Z"];
+  if (args.offset)
+    opts.push(`([+-](?:[01]\\d|2[0-3]):[0-5]\\d)`);
+  const qualified = `${timeSource({ precision: args.precision, seconds: true })}(?:${opts.join("|")})`;
+  const timeRegex = args.local ? `${qualified}|${timeSource({ precision: args.precision })}` : qualified;
+  return new RegExp(`^${dateSource}T(?:${timeRegex})$`);
+}
+var anyString = /^[\s\S]{0,}$/;
+var integer = /^-?\d+$/;
+var number = /^-?\d+(?:\.\d+)?$/;
+var boolean = /^(?:true|false)$/i;
+var lowercase = /^[^A-Z]*$/;
+var uppercase = /^[^a-z]*$/;
+
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/checks.js
+var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
+  var _a;
+  inst._zod ?? (inst._zod = {});
+  inst._zod.def = def;
+  (_a = inst._zod).onattach ?? (_a.onattach = []);
+});
+var _whenHasLength = (payload) => {
+  const val = payload.value;
+  return !nullish(val) && val.length !== undefined;
+};
+var numericOriginMap = {
+  number: "number",
+  bigint: "bigint",
+  object: "date"
+};
+var $ZodCheckLessThan = /* @__PURE__ */ $constructor("$ZodCheckLessThan", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  const origin = numericOriginMap[typeof def.value];
+  inst._zod.check = (payload) => {
+    if (def.inclusive ? payload.value <= def.value : payload.value < def.value) {
+      return;
+    }
+    payload.issues.push({
+      origin: numericOriginMap[typeof payload.value] ?? origin,
+      code: "too_big",
+      maximum: typeof def.value === "object" ? def.value.getTime() : def.value,
+      input: payload.value,
+      inclusive: def.inclusive,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckGreaterThan = /* @__PURE__ */ $constructor("$ZodCheckGreaterThan", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  const origin = numericOriginMap[typeof def.value];
+  inst._zod.check = (payload) => {
+    if (def.inclusive ? payload.value >= def.value : payload.value > def.value) {
+      return;
+    }
+    payload.issues.push({
+      origin: numericOriginMap[typeof payload.value] ?? origin,
+      code: "too_small",
+      minimum: typeof def.value === "object" ? def.value.getTime() : def.value,
+      input: payload.value,
+      inclusive: def.inclusive,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckMultipleOf = /* @__PURE__ */ $constructor("$ZodCheckMultipleOf", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  inst._zod.check = (payload) => {
+    if (typeof payload.value !== typeof def.value)
+      throw new Error("Cannot mix number and bigint in multiple_of check.");
+    const isMultiple = typeof payload.value === "bigint" ? def.value !== BigInt(0) && payload.value % def.value === BigInt(0) : floatSafeRemainder(payload.value, def.value) === 0;
+    if (isMultiple)
+      return;
+    payload.issues.push({
+      origin: typeof payload.value,
+      code: "not_multiple_of",
+      divisor: def.value,
+      input: payload.value,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  def.format = def.format || "float64";
+  const isInt = def.format?.includes("int");
+  const origin = isInt ? "int" : "number";
+  const [minimum, maximum] = NUMBER_FORMAT_RANGES[def.format];
+  inst._zod.check = (payload) => {
+    const input = payload.value;
+    if (isInt) {
+      if (!Number.isInteger(input)) {
+        payload.issues.push({
+          expected: origin,
+          format: def.format,
+          code: "invalid_type",
+          continue: false,
+          input,
+          inst
+        });
+        return;
+      }
+      if (!Number.isSafeInteger(input)) {
+        if (input > 0) {
+          payload.issues.push({
+            input,
+            code: "too_big",
+            maximum: Number.MAX_SAFE_INTEGER,
+            note: "Integers must be within the safe integer range.",
+            inst,
+            origin,
+            inclusive: true,
+            continue: !def.abort
+          });
+        } else {
+          payload.issues.push({
+            input,
+            code: "too_small",
+            minimum: Number.MIN_SAFE_INTEGER,
+            note: "Integers must be within the safe integer range.",
+            inst,
+            origin,
+            inclusive: true,
+            continue: !def.abort
+          });
+        }
+        return;
+      }
+    }
+    if (input < minimum) {
+      payload.issues.push({
+        origin: "number",
+        input,
+        code: "too_small",
+        minimum,
+        inclusive: true,
+        inst,
+        continue: !def.abort
+      });
+    }
+    if (input > maximum) {
+      payload.issues.push({
+        origin: "number",
+        input,
+        code: "too_big",
+        maximum,
+        inclusive: true,
+        inst,
+        continue: !def.abort
+      });
+    }
+  };
+});
+var $ZodCheckMaxLength = /* @__PURE__ */ $constructor("$ZodCheckMaxLength", (inst, def) => {
+  var _a;
+  $ZodCheck.init(inst, def);
+  (_a = inst._zod.def).when ?? (_a.when = _whenHasLength);
+  inst._zod.check = (payload) => {
+    const input = payload.value;
+    const units = input.length;
+    const length = typeof input === "string" && units > def.maximum ? codePointLength(input) : units;
+    if (length <= def.maximum)
+      return;
+    const origin = getLengthableOrigin(input);
+    payload.issues.push({
+      origin,
+      code: "too_big",
+      maximum: def.maximum,
+      inclusive: true,
+      input,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckMinLength = /* @__PURE__ */ $constructor("$ZodCheckMinLength", (inst, def) => {
+  var _a;
+  $ZodCheck.init(inst, def);
+  (_a = inst._zod.def).when ?? (_a.when = _whenHasLength);
+  inst._zod.check = (payload) => {
+    const input = payload.value;
+    const units = input.length;
+    const length = typeof input === "string" && units >= def.minimum && units < def.minimum * 2 ? codePointLength(input) : units;
+    if (length >= def.minimum)
+      return;
+    const origin = getLengthableOrigin(input);
+    payload.issues.push({
+      origin,
+      code: "too_small",
+      minimum: def.minimum,
+      inclusive: true,
+      input,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckLengthEquals = /* @__PURE__ */ $constructor("$ZodCheckLengthEquals", (inst, def) => {
+  var _a;
+  $ZodCheck.init(inst, def);
+  (_a = inst._zod.def).when ?? (_a.when = _whenHasLength);
+  inst._zod.check = (payload) => {
+    const input = payload.value;
+    const units = input.length;
+    const length = typeof input === "string" && units >= def.length && units <= def.length * 2 ? codePointLength(input) : units;
+    if (length === def.length)
+      return;
+    const origin = getLengthableOrigin(input);
+    const tooBig = length > def.length;
+    payload.issues.push({
+      origin,
+      ...tooBig ? { code: "too_big", maximum: def.length } : { code: "too_small", minimum: def.length },
+      inclusive: true,
+      exact: true,
+      input: payload.value,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckStringFormat = /* @__PURE__ */ $constructor("$ZodCheckStringFormat", (inst, def) => {
+  var _a, _b;
+  $ZodCheck.init(inst, def);
+  if (def.pattern)
+    (_a = inst._zod).check ?? (_a.check = (payload) => {
+      def.pattern.lastIndex = 0;
+      if (def.pattern.test(payload.value))
+        return;
+      payload.issues.push({
+        origin: "string",
+        code: "invalid_format",
+        format: def.format,
+        input: payload.value,
+        ...def.pattern ? { pattern: def.pattern.toString() } : {},
+        inst,
+        continue: !def.abort
+      });
+    });
+  else
+    (_b = inst._zod).check ?? (_b.check = () => {});
+});
+var $ZodCheckRegex = /* @__PURE__ */ $constructor("$ZodCheckRegex", (inst, def) => {
+  $ZodCheckStringFormat.init(inst, def);
+  inst._zod.check = (payload) => {
+    def.pattern.lastIndex = 0;
+    if (def.pattern.test(payload.value))
+      return;
+    payload.issues.push({
+      origin: "string",
+      code: "invalid_format",
+      format: "regex",
+      input: payload.value,
+      pattern: def.pattern.toString(),
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckLowerCase = /* @__PURE__ */ $constructor("$ZodCheckLowerCase", (inst, def) => {
+  def.pattern ?? (def.pattern = lowercase);
+  $ZodCheckStringFormat.init(inst, def);
+});
+var $ZodCheckUpperCase = /* @__PURE__ */ $constructor("$ZodCheckUpperCase", (inst, def) => {
+  def.pattern ?? (def.pattern = uppercase);
+  $ZodCheckStringFormat.init(inst, def);
+});
+var $ZodCheckIncludes = /* @__PURE__ */ $constructor("$ZodCheckIncludes", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  const escapedRegex = escapeRegex(def.includes);
+  const pattern = new RegExp(typeof def.position === "number" ? `^.{${def.position},}${escapedRegex}` : escapedRegex);
+  def.pattern = pattern;
+  inst._zod.check = (payload) => {
+    if (payload.value.includes(def.includes, def.position))
+      return;
+    payload.issues.push({
+      origin: "string",
+      code: "invalid_format",
+      format: "includes",
+      includes: def.includes,
+      input: payload.value,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckStartsWith = /* @__PURE__ */ $constructor("$ZodCheckStartsWith", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  const pattern = new RegExp(`^${escapeRegex(def.prefix)}.*`);
+  def.pattern ?? (def.pattern = pattern);
+  inst._zod.check = (payload) => {
+    if (payload.value.startsWith(def.prefix))
+      return;
+    payload.issues.push({
+      origin: "string",
+      code: "invalid_format",
+      format: "starts_with",
+      prefix: def.prefix,
+      input: payload.value,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckEndsWith = /* @__PURE__ */ $constructor("$ZodCheckEndsWith", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  const pattern = new RegExp(`.*${escapeRegex(def.suffix)}$`);
+  def.pattern ?? (def.pattern = pattern);
+  inst._zod.check = (payload) => {
+    if (payload.value.endsWith(def.suffix))
+      return;
+    payload.issues.push({
+      origin: "string",
+      code: "invalid_format",
+      format: "ends_with",
+      suffix: def.suffix,
+      input: payload.value,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  inst._zod.check = (payload) => {
+    payload.value = def.tx(payload.value);
+  };
+});
+
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/doc.js
+class Doc {
+  constructor(args = [], closed = {}) {
+    this.content = [];
+    this.indent = 0;
+    this.args = args;
+    this.closed = closed;
+  }
+  indented(fn) {
+    this.indent += 1;
+    try {
+      fn(this);
+    } finally {
+      this.indent -= 1;
+    }
+  }
+  write(arg) {
+    if (typeof arg === "function") {
+      arg(this, { execution: "sync" });
+      arg(this, { execution: "async" });
+      return;
+    }
+    const content = arg;
+    const lines = content.split(`
+`).filter((x) => x);
+    const minIndent = Math.min(...lines.map((x) => x.length - x.trimStart().length));
+    const dedented = lines.map((x) => x.slice(minIndent)).map((x) => " ".repeat(this.indent * 2) + x);
+    for (const line of dedented) {
+      this.content.push(line);
+    }
+  }
+  compile() {
+    const F = Function;
+    const content = this?.content ?? [``];
+    const factory = new F(...Object.keys(this.closed), `return function (${this.args.join(", ")}) {
+${content.join(`
+`)}
+};`);
+    return factory(...Object.values(this.closed));
+  }
+}
+
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/versions.js
+var version = {
+  major: 4,
+  minor: 6,
+  patch: 7
+};
+
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/schemas.js
+var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
+  var _a;
+  inst ?? (inst = {});
+  inst._zod.def = def;
+  inst._zod.bag = inst._zod.bag || {};
+  inst._zod.version = version;
+  const defChecks = inst._zod.def.checks;
+  const checks = inst._zod.traits.has("$ZodCheck") ? [inst, ...defChecks ?? []] : defChecks?.length ? [...defChecks] : [];
+  for (const ch of checks) {
+    for (const fn of ch._zod.onattach) {
+      fn(inst);
+    }
+  }
+  if (checks.length === 0) {
+    (_a = inst._zod).deferred ?? (_a.deferred = []);
+    inst._zod.deferred?.push(() => {
+      inst._zod.run = inst._zod.parse;
+    });
+  } else {
+    const runChecks = (payload, checks, ctx) => {
+      if (payload.memo)
+        return payload;
+      let isAborted = aborted(payload);
+      let asyncResult;
+      for (const ch of checks) {
+        if (ch._zod.def.when) {
+          if (explicitlyAborted(payload))
+            continue;
+          const shouldRun = ch._zod.def.when(payload);
+          if (!shouldRun)
+            continue;
+        } else if (isAborted) {
+          continue;
+        }
+        const currLen = payload.issues.length;
+        const _ = ch._zod.check(payload);
+        if (_ instanceof Promise && ctx?.async === false) {
+          throw new $ZodAsyncError;
+        }
+        if (asyncResult || _ instanceof Promise) {
+          asyncResult = (asyncResult ?? Promise.resolve()).then(async () => {
+            await _;
+            const nextLen = payload.issues.length;
+            if (nextLen === currLen)
+              return;
+            attachSchema(payload.issues, currLen, inst);
+            if (!isAborted)
+              isAborted = aborted(payload, currLen);
+          });
+        } else {
+          const nextLen = payload.issues.length;
+          if (nextLen === currLen)
+            continue;
+          attachSchema(payload.issues, currLen, inst);
+          if (!isAborted)
+            isAborted = aborted(payload, currLen);
+        }
+      }
+      if (asyncResult) {
+        return asyncResult.then(() => {
+          return payload;
+        });
+      }
+      return payload;
+    };
+    const handleCanaryResult = (canary, payload, ctx) => {
+      if (aborted(canary)) {
+        canary.aborted = true;
+        return canary;
+      }
+      const checkResult = runChecks(payload, checks, ctx);
+      if (checkResult instanceof Promise) {
+        if (ctx.async === false)
+          throw new $ZodAsyncError;
+        return checkResult.then((checkResult) => inst._zod.parse(checkResult, ctx));
+      }
+      return inst._zod.parse(checkResult, ctx);
+    };
+    inst._zod.run = (payload, ctx) => {
+      if (ctx.skipChecks) {
+        return inst._zod.parse(payload, ctx);
+      }
+      if (ctx.direction === "backward") {
+        const canary = inst._zod.parse({ value: payload.value, issues: [] }, { ...ctx, skipChecks: true });
+        if (canary instanceof Promise) {
+          return canary.then((canary) => {
+            return handleCanaryResult(canary, payload, ctx);
+          });
+        }
+        return handleCanaryResult(canary, payload, ctx);
+      }
+      const result = inst._zod.parse(payload, ctx);
+      if (result instanceof Promise) {
+        if (ctx.async === false)
+          throw new $ZodAsyncError;
+        return result.then((result) => runChecks(result, checks, ctx));
+      }
+      return runChecks(result, checks, ctx);
+    };
+  }
+}, {
+  get "~standard"() {
+    return hide(this, "~standard", standardProps(this));
+  },
+  set "~standard"(value) {
+    own(this, "~standard", value);
+  }
+});
+var toStandardResult = (r, ctx) => r.issues.length ? { issues: r.issues.map((iss) => finalizeIssue(iss, ctx, config())) } : { value: r.value };
+async function validateAsync2(inst, value) {
+  const ctx = { async: true };
+  return toStandardResult(await inst._zod.run({ value, issues: [] }, ctx), ctx);
+}
+function standardProps(inst) {
+  return {
+    validate: (value) => {
+      const ctx = { async: false };
+      try {
+        const r = inst._zod.run({ value, issues: [] }, ctx);
+        if (!(r instanceof Promise))
+          return toStandardResult(r, ctx);
+      } catch (_) {}
+      return validateAsync2(inst, value);
+    },
+    vendor: "zod",
+    version: 1
+  };
+}
+var $ZodString = /* @__PURE__ */ $constructor("$ZodString", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.pattern = def.pattern ?? anyString;
+  inst._zod.parse = (payload, _) => {
+    if (def.coerce)
+      try {
+        payload.value = String(payload.value);
+      } catch (_) {}
+    if (typeof payload.value === "string")
+      return payload;
+    payload.issues.push({
+      expected: "string",
+      code: "invalid_type",
+      input: payload.value,
+      inst
+    });
+    return payload;
+  };
+});
+var $ZodStringFormat = /* @__PURE__ */ $constructor("$ZodStringFormat", (inst, def) => {
+  $ZodCheckStringFormat.init(inst, def);
+  $ZodString.init(inst, def);
+});
+var $ZodGUID = /* @__PURE__ */ $constructor("$ZodGUID", (inst, def) => {
+  def.pattern ?? (def.pattern = guid);
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodUUID = /* @__PURE__ */ $constructor("$ZodUUID", (inst, def) => {
+  if (def.version) {
+    const versionMap = {
+      v1: 1,
+      v2: 2,
+      v3: 3,
+      v4: 4,
+      v5: 5,
+      v6: 6,
+      v7: 7,
+      v8: 8
+    };
+    const v = versionMap[def.version];
+    if (v === undefined)
+      throw new Error(`Invalid UUID version: "${def.version}"`);
+    def.pattern ?? (def.pattern = uuid(v));
+  } else
+    def.pattern ?? (def.pattern = uuid());
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodEmail = /* @__PURE__ */ $constructor("$ZodEmail", (inst, def) => {
+  def.pattern ?? (def.pattern = email);
+  $ZodStringFormat.init(inst, def);
+});
+var URL_BAD_FORMAT = 1;
+var URL_UNPARSEABLE = 2;
+function canParseURL(input) {
+  try {
+    if (typeof URL !== "undefined" && typeof URL.canParse === "function")
+      return URL.canParse(input);
+    new URL(input);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function validateURL(trimmed, def) {
+  if (!("normalize" in def) && !("hostname" in def) && !("protocol" in def)) {
+    return canParseURL(trimmed) || URL_UNPARSEABLE;
+  }
+  return parseURLObject(trimmed, def);
+}
+function parseURLObject(trimmed, def) {
+  if (!def.normalize && def.protocol?.source === httpProtocol.source && !/^https?:\/\//i.test(trimmed)) {
+    return URL_BAD_FORMAT;
+  }
+  try {
+    if (typeof URL !== "undefined") {
+      const URLStatic = URL;
+      if (typeof URLStatic.parse === "function")
+        return URLStatic.parse(trimmed) ?? URL_UNPARSEABLE;
+    }
+    return new URL(trimmed);
+  } catch {
+    return URL_UNPARSEABLE;
+  }
+}
+var asciiTabOrNewline = /[\t\n\r]/g;
+function stripTabAndNewline(value) {
+  return value.replace(asciiTabOrNewline, "");
+}
+function urlHostnameOk(url, hostname) {
+  hostname.lastIndex = 0;
+  return hostname.test(url.hostname);
+}
+function urlProtocolOk(url, protocol) {
+  protocol.lastIndex = 0;
+  return protocol.test(url.protocol.endsWith(":") ? url.protocol.slice(0, -1) : url.protocol);
+}
+var $ZodURL = /* @__PURE__ */ $constructor("$ZodURL", (inst, def) => {
+  $ZodStringFormat.init(inst, def);
+  inst._zod.check = (payload) => {
+    try {
+      const trimmed = payload.value.trim();
+      const url = validateURL(trimmed, def);
+      if (url === URL_BAD_FORMAT) {
+        payload.issues.push({
+          code: "invalid_format",
+          format: "url",
+          note: "Invalid URL format",
+          input: payload.value,
+          inst,
+          continue: !def.abort
+        });
+        return;
+      }
+      if (url === URL_UNPARSEABLE) {
+        payload.issues.push({
+          code: "invalid_format",
+          format: "url",
+          input: payload.value,
+          inst,
+          continue: !def.abort
+        });
+        return;
+      }
+      if (url === true) {
+        payload.value = stripTabAndNewline(trimmed);
+        return;
+      }
+      if (def.hostname && !urlHostnameOk(url, def.hostname)) {
+        payload.issues.push({
+          code: "invalid_format",
+          format: "url",
+          note: "Invalid hostname",
+          pattern: def.hostname.source,
+          input: payload.value,
+          inst,
+          continue: !def.abort
+        });
+      }
+      if (def.protocol && !urlProtocolOk(url, def.protocol)) {
+        payload.issues.push({
+          code: "invalid_format",
+          format: "url",
+          note: "Invalid protocol",
+          pattern: def.protocol.source,
+          input: payload.value,
+          inst,
+          continue: !def.abort
+        });
+      }
+      payload.value = def.normalize ? url.href : stripTabAndNewline(trimmed);
+      return;
+    } catch (_) {
+      payload.issues.push({
+        code: "invalid_format",
+        format: "url",
+        input: payload.value,
+        inst,
+        continue: !def.abort
+      });
+    }
+  };
+});
+var $ZodEmoji = /* @__PURE__ */ $constructor("$ZodEmoji", (inst, def) => {
+  def.pattern ?? (def.pattern = emoji());
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodNanoID = /* @__PURE__ */ $constructor("$ZodNanoID", (inst, def) => {
+  if (def.length !== undefined && (!Number.isInteger(def.length) || def.length < 1))
+    throw new Error(`Invalid nanoid length: ${def.length}`);
+  def.pattern ?? (def.pattern = def.length === undefined ? nanoid : nanoidOfLength(def.length));
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodCUID = /* @__PURE__ */ $constructor("$ZodCUID", (inst, def) => {
+  def.pattern ?? (def.pattern = cuid);
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodCUID2 = /* @__PURE__ */ $constructor("$ZodCUID2", (inst, def) => {
+  def.pattern ?? (def.pattern = cuid2);
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodULID = /* @__PURE__ */ $constructor("$ZodULID", (inst, def) => {
+  def.pattern ?? (def.pattern = ulid);
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodXID = /* @__PURE__ */ $constructor("$ZodXID", (inst, def) => {
+  def.pattern ?? (def.pattern = xid);
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodKSUID = /* @__PURE__ */ $constructor("$ZodKSUID", (inst, def) => {
+  def.pattern ?? (def.pattern = ksuid);
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodISODateTime = /* @__PURE__ */ $constructor("$ZodISODateTime", (inst, def) => {
+  def.pattern ?? (def.pattern = datetime(def));
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodISODate = /* @__PURE__ */ $constructor("$ZodISODate", (inst, def) => {
+  def.pattern ?? (def.pattern = date);
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodISOTime = /* @__PURE__ */ $constructor("$ZodISOTime", (inst, def) => {
+  def.pattern ?? (def.pattern = time(def));
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodISODuration = /* @__PURE__ */ $constructor("$ZodISODuration", (inst, def) => {
+  def.pattern ?? (def.pattern = duration);
+  $ZodStringFormat.init(inst, def);
+});
+var $ZodIPv4 = /* @__PURE__ */ $constructor("$ZodIPv4", (inst, def) => {
+  def.pattern ?? (def.pattern = ipv4);
+  $ZodStringFormat.init(inst, def);
+});
+var ipv6Alphabet = /^[0-9a-fA-F:.]+$/;
+function isValidIPv6(value) {
+  if (!ipv6Alphabet.test(value))
+    return false;
+  return canParseURL(`http://[${value}]`);
+}
+var $ZodIPv6 = /* @__PURE__ */ $constructor("$ZodIPv6", (inst, def) => {
+  def.pattern ?? (def.pattern = ipv6);
+  $ZodStringFormat.init(inst, def);
+  inst._zod.check = (payload) => {
+    if (!isValidIPv6(payload.value)) {
+      payload.issues.push({
+        code: "invalid_format",
+        format: "ipv6",
+        input: payload.value,
+        inst,
+        continue: !def.abort
+      });
+    }
+  };
+});
+var $ZodCIDRv4 = /* @__PURE__ */ $constructor("$ZodCIDRv4", (inst, def) => {
+  def.pattern ?? (def.pattern = cidrv4);
+  $ZodStringFormat.init(inst, def);
+});
+function isValidCIDRv6(value) {
+  const parts = value.split("/");
+  if (parts.length !== 2)
+    return false;
+  const [address, prefix] = parts;
+  if (!prefix)
+    return false;
+  const prefixNum = Number(prefix);
+  if (`${prefixNum}` !== prefix)
+    return false;
+  if (prefixNum < 0 || prefixNum > 128)
+    return false;
+  return isValidIPv6(address);
+}
+var $ZodCIDRv6 = /* @__PURE__ */ $constructor("$ZodCIDRv6", (inst, def) => {
+  def.pattern ?? (def.pattern = cidrv6);
+  $ZodStringFormat.init(inst, def);
+  inst._zod.check = (payload) => {
+    if (!isValidCIDRv6(payload.value)) {
+      payload.issues.push({
+        code: "invalid_format",
+        format: "cidrv6",
+        input: payload.value,
+        inst,
+        continue: !def.abort
+      });
+    }
+  };
+});
+function isValidBase64(data) {
+  if (data === "")
+    return true;
+  if (/\s/.test(data))
+    return false;
+  if (data.length % 4 !== 0)
+    return false;
+  try {
+    atob(data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+var base64Charset = /^[0-9a-zA-Z+/]*={0,2}$/;
+var $ZodBase64 = /* @__PURE__ */ $constructor("$ZodBase64", (inst, def) => {
+  def.pattern ?? (def.pattern = base64Charset);
+  $ZodStringFormat.init(inst, def);
+  inst._zod.check = (payload) => {
+    if (isValidBase64(payload.value))
+      return;
+    payload.issues.push({
+      code: "invalid_format",
+      format: "base64",
+      input: payload.value,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var base64urlCharset = /^[A-Za-z0-9_-]*$/;
+function isValidBase64URL(data) {
+  if (!base64urlCharset.test(data))
+    return false;
+  const base64 = data.replace(/[-_]/g, (c) => c === "-" ? "+" : "/");
+  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+  return isValidBase64(padded);
+}
+var $ZodBase64URL = /* @__PURE__ */ $constructor("$ZodBase64URL", (inst, def) => {
+  def.pattern ?? (def.pattern = base64urlCharset);
+  $ZodStringFormat.init(inst, def);
+  inst._zod.check = (payload) => {
+    if (isValidBase64URL(payload.value))
+      return;
+    payload.issues.push({
+      code: "invalid_format",
+      format: "base64url",
+      input: payload.value,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodE164 = /* @__PURE__ */ $constructor("$ZodE164", (inst, def) => {
+  def.pattern ?? (def.pattern = e164);
+  $ZodStringFormat.init(inst, def);
+});
+function isValidJWT(token, algorithm = null) {
+  try {
+    const tokensParts = token.split(".");
+    if (tokensParts.length !== 3)
+      return false;
+    const [header] = tokensParts;
+    if (!header)
+      return false;
+    const parsedHeader = JSON.parse(atob(header));
+    if ("typ" in parsedHeader && parsedHeader?.typ !== "JWT")
+      return false;
+    if (!parsedHeader.alg)
+      return false;
+    if (algorithm && (!("alg" in parsedHeader) || parsedHeader.alg !== algorithm))
+      return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+var $ZodJWT = /* @__PURE__ */ $constructor("$ZodJWT", (inst, def) => {
+  $ZodStringFormat.init(inst, def);
+  inst._zod.check = (payload) => {
+    if (isValidJWT(payload.value, def.alg))
+      return;
+    payload.issues.push({
+      code: "invalid_format",
+      format: "jwt",
+      input: payload.value,
+      inst,
+      continue: !def.abort
+    });
+  };
+});
+var $ZodNumber = /* @__PURE__ */ $constructor("$ZodNumber", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.pattern = number;
+  inst._zod.parse = (payload, _ctx) => {
+    if (def.coerce)
+      try {
+        payload.value = Number(payload.value);
+      } catch (_) {}
+    const input = payload.value;
+    if (typeof input === "number" && !Number.isNaN(input) && Number.isFinite(input)) {
+      return payload;
+    }
+    const received = typeof input === "number" ? Number.isNaN(input) ? "NaN" : !Number.isFinite(input) ? String(input) : undefined : undefined;
+    payload.issues.push({
+      expected: "number",
+      code: "invalid_type",
+      input,
+      inst,
+      ...received ? { received } : {}
+    });
+    return payload;
+  };
+});
+var $ZodNumberFormat = /* @__PURE__ */ $constructor("$ZodNumberFormat", (inst, def) => {
+  $ZodCheckNumberFormat.init(inst, def);
+  $ZodNumber.init(inst, def);
+});
+var $ZodBoolean = /* @__PURE__ */ $constructor("$ZodBoolean", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.pattern = boolean;
+  inst._zod.parse = (payload, _ctx) => {
+    if (def.coerce)
+      try {
+        payload.value = Boolean(payload.value);
+      } catch (_) {}
+    const input = payload.value;
+    if (typeof input === "boolean")
+      return payload;
+    payload.issues.push({
+      expected: "boolean",
+      code: "invalid_type",
+      input,
+      inst
+    });
+    return payload;
+  };
+});
+var $ZodUnknown = /* @__PURE__ */ $constructor("$ZodUnknown", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.parse = (payload) => payload;
+});
+var $ZodNever = /* @__PURE__ */ $constructor("$ZodNever", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.parse = (payload, _ctx) => {
+    payload.issues.push({
+      expected: "never",
+      code: "invalid_type",
+      input: payload.value,
+      inst
+    });
+    return payload;
+  };
+});
+function capSize(inst, size) {
+  const caps = sizeCaps(inst._zod.def.checks);
+  if (!caps.length)
+    return;
+  const cap = Math.min(...caps.map((c) => c[0]));
+  const parse = inst._zod.parse;
+  inst._zod.parse = (payload, ctx) => {
+    const n = size(payload.value);
+    if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
+      for (const [max, ch] of sizeCaps(inst._zod.def.checks)) {
+        if (n > max && ch._zod.def.when(payload)) {
+          const start = payload.issues.length;
+          ch._zod.check(payload);
+          payload.issues[start].continue = false;
+          attachSchema(payload.issues, start, inst);
+          return payload;
+        }
+      }
+    }
+    return parse(payload, ctx);
+  };
+}
+var arraySize = (input) => Array.isArray(input) ? input.length : -1;
+function handleArrayResult(result, final, index) {
+  if (result.issues.length) {
+    final.issues.push(...prefixIssues(index, result.issues));
+  }
+  final.value[index] = result.value;
+}
+var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
+  $ZodType.init(inst, def);
+  const memo = globalConfig.memoizer;
+  memo?.attach(inst);
+  inst._zod.parse = (payload, ctx) => {
+    const input = payload.value;
+    if (!Array.isArray(input)) {
+      payload.issues.push({
+        expected: "array",
+        code: "invalid_type",
+        input,
+        inst
+      });
+      return payload;
+    }
+    payload.value = memo ? memo.alloc(inst, payload, Array(input.length), ctx) : Array(input.length);
+    const proms = [];
+    const abortEarly = ctx?.abortEarly;
+    for (let i = 0;i < input.length; i++) {
+      const item = input[i];
+      const result = def.element._zod.run({
+        value: item,
+        issues: []
+      }, ctx);
+      if (result instanceof Promise) {
+        proms.push(result.then((result) => handleArrayResult(result, payload, i)));
+      } else {
+        handleArrayResult(result, payload, i);
+        if (abortEarly && result.issues.length !== 0 && aborted(result))
+          break;
+      }
+    }
+    if (proms.length) {
+      return Promise.all(proms).then(() => payload);
+    }
+    return payload;
+  };
+  capSize(inst, arraySize);
+});
+function handlePropertyResult(result, final, key, input, optin, optout) {
+  const isPresent = key in input;
+  const isOptionalOut = optout === "optional";
+  if (!isPresent && isOptionalOut && optin === "optional") {
+    return;
+  }
+  if (result.issues.length) {
+    if (optin !== undefined && isOptionalOut && !isPresent) {
+      return;
+    }
+    final.issues.push(...prefixIssues(key, result.issues));
+  }
+  if (!isPresent && optin === undefined) {
+    if (!result.issues.length) {
+      final.issues.push({
+        code: "invalid_type",
+        expected: "nonoptional",
+        input: undefined,
+        path: [key]
+      });
+    }
+    return;
+  }
+  if (result.value === undefined) {
+    if (isPresent || optin === "defaulted" && !isOptionalOut) {
+      final.value[key] = undefined;
+    }
+  } else {
+    final.value[key] = result.value;
+  }
+}
+var NO_SYMBOL_KEYS = [];
+function normalizeDef(def) {
+  const keys = Object.keys(def.shape);
+  const ownSymbols = Object.getOwnPropertySymbols(def.shape);
+  const symbolKeys = ownSymbols.length ? ownSymbols : NO_SYMBOL_KEYS;
+  const allKeys = symbolKeys.length ? [...keys, ...symbolKeys] : keys;
+  for (const k of allKeys) {
+    if (!def.shape?.[k]?._zod?.traits?.has("$ZodType")) {
+      throw new Error(`Invalid element at key "${String(k)}": expected a Zod schema`);
+    }
+  }
+  const okeys = optionalKeys(def.shape);
+  return {
+    ...def,
+    allKeys,
+    symbolKeys,
+    keySet: new Set(keys),
+    numKeys: keys.length,
+    optionalKeys: new Set(okeys)
+  };
+}
+function handleCatchall(proms, input, payload, ctx, def, inst, abortEarly) {
+  const unrecognized = [];
+  const keySet = def.keySet;
+  const _catchall = def.catchall._zod;
+  const t = _catchall.def.type;
+  const optin = _catchall.optin;
+  const optout = _catchall.optout;
+  let seen = 0;
+  for (const key in input) {
+    if (abortEarly && payload.issues.length !== seen) {
+      if (aborted(payload, seen))
+        break;
+      seen = payload.issues.length;
+    }
+    if (keySet.has(key))
+      continue;
+    if (key === "__proto__") {
+      if (t === "never")
+        unrecognized.push(key);
+      continue;
+    }
+    if (t === "never") {
+      unrecognized.push(key);
+      continue;
+    }
+    const r = _catchall.run({ value: input[key], issues: [] }, ctx);
+    if (r instanceof Promise) {
+      proms.push(r.then((r) => handlePropertyResult(r, payload, key, input, optin, optout)));
+    } else {
+      handlePropertyResult(r, payload, key, input, optin, optout);
+    }
+  }
+  if (unrecognized.length) {
+    payload.issues.push({
+      code: "unrecognized_keys",
+      keys: unrecognized,
+      input,
+      inst,
+      continue: true
+    });
+  }
+  if (!proms.length)
+    return payload;
+  return Promise.all(proms).then(() => {
+    return payload;
+  });
+}
+var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
+  $ZodType.init(inst, def);
+  const desc = Object.getOwnPropertyDescriptor(def, "shape");
+  const sh = desc?.get ? desc.get.raw : def.shape ?? {};
+  if (sh) {
+    const get = () => {
+      const newSh = { ...sh };
+      Object.defineProperty(def, "shape", { value: newSh });
+      get.raw = newSh;
+      return newSh;
+    };
+    get.raw = sh;
+    Object.defineProperty(def, "shape", { get });
+  }
+  const _normalized = cached(() => normalizeDef(def));
+  defineLazyInternal(inst, "propValues", (zod) => {
+    const shape = zod.def.shape;
+    const propValues = {};
+    for (const key in shape) {
+      const field = shape[key]._zod;
+      if (field.values) {
+        if (!Object.prototype.hasOwnProperty.call(propValues, key)) {
+          assignProp(propValues, key, new Set);
+        }
+        for (const v of field.values)
+          propValues[key].add(v);
+        if (field.optin !== undefined)
+          propValues[key].add(undefined);
+      }
+    }
+    return propValues;
+  });
+  const isObject2 = isObject;
+  const catchall = def.catchall;
+  let value;
+  const memo = globalConfig.memoizer;
+  memo?.attach(inst);
+  inst._zod.parse = (payload, ctx) => {
+    value ?? (value = _normalized.value);
+    const input = payload.value;
+    if (!isObject2(input)) {
+      payload.issues.push({
+        expected: "object",
+        code: "invalid_type",
+        input,
+        inst
+      });
+      return payload;
+    }
+    payload.value = memo ? memo.alloc(inst, payload, {}, ctx) : {};
+    const proms = [];
+    const shape = value.shape;
+    const abortEarly = ctx?.abortEarly;
+    let seen = payload.issues.length;
+    for (const key of value.allKeys) {
+      if (abortEarly && payload.issues.length !== seen) {
+        if (aborted(payload, seen))
+          break;
+        seen = payload.issues.length;
+      }
+      if (key === "__proto__")
+        continue;
+      const el = shape[key];
+      const optin = el._zod.optin;
+      const optout = el._zod.optout;
+      const r = el._zod.run({ value: input[key], issues: [] }, ctx);
+      if (r instanceof Promise) {
+        proms.push(r.then((r) => handlePropertyResult(r, payload, key, input, optin, optout)));
+      } else {
+        handlePropertyResult(r, payload, key, input, optin, optout);
+      }
+    }
+    if (!catchall) {
+      return proms.length ? Promise.all(proms).then(() => payload) : payload;
+    }
+    return handleCatchall(proms, input, payload, ctx, _normalized.value, inst, abortEarly === true);
+  };
+});
+var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) => {
+  $ZodObject.init(inst, def);
+  const superParse = inst._zod.parse;
+  const _normalized = cached(() => normalizeDef(def));
+  const memo = globalConfig.memoizer;
+  const generateFastpass = (shape) => {
+    const normalized = _normalized.value;
+    const syms = normalized.symbolKeys;
+    const doc = new Doc(["payload", "ctx"], { shape, inst, memo, syms });
+    const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
+    const prefixStr = (id, k) => `
+          let ${id}_ab = false;
+          for (let i = 0; i < ${id}.issues.length; i++) {
+            const iss = ${id}.issues[i];
+            iss.path = iss.path ? [${k}, ...iss.path] : [${k}];
+            payload.issues.push(iss);
+            if (iss.continue !== true) ${id}_ab = true;
+          }
+          if (${id}_ab && ctx && ctx.abortEarly) {
+            payload.value = newResult;
+            return payload;
+          }`;
+    doc.write(`const input = payload.value;`);
+    const ids = Object.create(null);
+    let counter = 0;
+    for (const key of normalized.allKeys) {
+      ids[key] = `key_${counter++}`;
+    }
+    doc.write(memo ? `const newResult = memo.alloc(inst, payload, {}, ctx);` : `const newResult = {};`);
+    for (const key of normalized.allKeys) {
+      if (key === "__proto__")
+        continue;
+      const id = ids[key];
+      const k = typeof key === "symbol" ? `syms[${syms.indexOf(key)}]` : esc(key);
+      const isPresent = `${k} in input`;
+      const schema = shape[key];
+      const optin = schema?._zod?.optin;
+      const isOptionalIn = optin !== undefined;
+      const isOptionalOut = schema?._zod?.optout === "optional";
+      doc.write(`const ${id} = ${parseStr(k)};`);
+      if (isOptionalIn && isOptionalOut) {
+        const assign = optin === "optional" ? `${id}_present` : `${id}.value !== undefined || ${id}_present`;
+        doc.write(`
+        const ${id}_present = ${isPresent};
+        if (!${id}.issues.length || ${id}_present) {
+          if (${id}.issues.length) {${prefixStr(id, k)}
+          }
+
+          if (${assign}) {
+            newResult[${k}] = ${id}.value;
+          }
+        }
+
+      `);
+      } else if (!isOptionalIn) {
+        doc.write(`
+        const ${id}_present = ${isPresent};
+        if (${id}.issues.length) {${prefixStr(id, k)}
+        }
+        if (!${id}_present && !${id}.issues.length) {
+          payload.issues.push({
+            code: "invalid_type",
+            expected: "nonoptional",
+            input: undefined,
+            path: [${k}]
+          });
+          if (ctx && ctx.abortEarly) {
+            payload.value = newResult;
+            return payload;
+          }
+        }
+
+        if (${id}_present) {
+          newResult[${k}] = ${id}.value;
+        }
+
+      `);
+      } else {
+        doc.write(`
+        if (${id}.issues.length) {${prefixStr(id, k)}
+        }
+      `);
+        if (optin === "defaulted") {
+          doc.write(`newResult[${k}] = ${id}.value;`);
+        } else {
+          doc.write(`
+        if (${id}.value !== undefined || ${isPresent}) {
+          newResult[${k}] = ${id}.value;
+        }
+      `);
+        }
+      }
+    }
+    doc.write(`payload.value = newResult;`);
+    doc.write(`return payload;`);
+    return doc.compile();
+  };
+  let fastpass;
+  const isObject2 = isObject;
+  const jit = !globalConfig.jitless;
+  const allowsEval2 = allowsEval;
+  const fastEnabled = jit && allowsEval2.value;
+  const catchall = def.catchall;
+  let value;
+  inst._zod.parse = (payload, ctx) => {
+    value ?? (value = _normalized.value);
+    const input = payload.value;
+    if (!isObject2(input)) {
+      payload.issues.push({
+        expected: "object",
+        code: "invalid_type",
+        input,
+        inst
+      });
+      return payload;
+    }
+    if (jit && fastEnabled && ctx?.async === false && ctx.jitless !== true) {
+      if (!fastpass)
+        fastpass = generateFastpass(def.shape);
+      payload = fastpass(payload, ctx);
+      if (!catchall)
+        return payload;
+      return handleCatchall([], input, payload, ctx, value, inst, ctx?.abortEarly === true);
+    }
+    return superParse(payload, ctx);
+  };
+});
+function handleUnionResults(results, final, inst, ctx) {
+  for (const result of results) {
+    if (result.issues.length === 0) {
+      final.value = result.value;
+      return final;
+    }
+  }
+  const nonaborted = results.filter((r) => !aborted(r));
+  if (nonaborted.length === 1) {
+    final.value = nonaborted[0].value;
+    return nonaborted[0];
+  }
+  final.issues.push({
+    code: "invalid_union",
+    input: final.value,
+    inst,
+    errors: results.map((result) => result.issues.map((iss) => finalizeIssue(iss, ctx, config())))
+  });
+  return final;
+}
+var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
+  $ZodType.init(inst, def);
+  defineLazyInternal(inst, "optin", (zod) => zod.def.options.some((o) => o._zod.optin === "defaulted") ? "defaulted" : zod.def.options.some((o) => o._zod.optin !== undefined) ? "optional" : undefined);
+  defineLazyInternal(inst, "optout", (zod) => zod.def.options.some((o) => o._zod.optout === "optional") ? "optional" : undefined);
+  defineLazyInternal(inst, "values", (zod) => {
+    if (zod.def.options.every((o) => o._zod.values)) {
+      return new Set(zod.def.options.flatMap((option) => Array.from(option._zod.values)));
+    }
+    return;
+  });
+  defineLazyInternal(inst, "pattern", (zod) => {
+    if (zod.def.options.every((o) => o._zod.pattern)) {
+      const patterns = zod.def.options.map((o) => o._zod.pattern);
+      return new RegExp(`^(${patterns.map((p) => cleanRegex(p.source)).join("|")})$`);
+    }
+    return;
+  });
+  const first = def.options.length === 1 ? def.options[0]._zod.run : null;
+  inst._zod.parse = (payload, ctx) => {
+    if (first) {
+      return first(payload, ctx);
+    }
+    let async = false;
+    const results = [];
+    for (const option of def.options) {
+      const result = option._zod.run({
+        value: payload.value,
+        issues: []
+      }, ctx);
+      if (result instanceof Promise) {
+        results.push(result);
+        async = true;
+      } else {
+        if (result.issues.length === 0)
+          return result;
+        results.push(result);
+      }
+    }
+    if (!async)
+      return handleUnionResults(results, payload, inst, ctx);
+    return Promise.all(results).then((results) => {
+      return handleUnionResults(results, payload, inst, ctx);
+    });
+  };
+});
+function discriminatorMap(def) {
+  const map = new Map;
+  for (const option of def.options) {
+    const values = option._zod.propValues?.[def.discriminator];
+    if (!values || values.size === 0)
+      throw new Error(`Invalid discriminated union option at index "${def.options.indexOf(option)}"`);
+    for (const value of values) {
+      if (map.has(value)) {
+        if (value !== undefined)
+          throw new Error(`Duplicate discriminator value "${String(value)}"`);
+        map.set(value, null);
+      } else {
+        map.set(value, option);
+      }
+    }
+  }
+  return map;
+}
+var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnion", (inst, def) => {
+  def.inclusive = false;
+  $ZodUnion.init(inst, def);
+  const _super = inst._zod.parse;
+  defineLazyInternal(inst, "propValues", (zod) => {
+    const propValues = {};
+    let undefinedCount = 0;
+    for (const option of zod.def.options) {
+      const pv = option._zod.propValues;
+      if (!pv || Object.keys(pv).length === 0)
+        throw new Error(`Invalid discriminated union option at index "${zod.def.options.indexOf(option)}"`);
+      if (pv[zod.def.discriminator]?.has(undefined))
+        undefinedCount++;
+      for (const [k, v] of Object.entries(pv)) {
+        if (!Object.prototype.hasOwnProperty.call(propValues, k)) {
+          assignProp(propValues, k, new Set);
+        }
+        for (const val of v) {
+          propValues[k].add(val);
+        }
+      }
+    }
+    if (!zod.def.unionFallback && undefinedCount > 1)
+      propValues[zod.def.discriminator]?.delete(undefined);
+    return propValues;
+  });
+  def.options.forEach((option, i) => {
+    const propShape = rawShape(option._zod.def);
+    if (propShape && !Object.prototype.hasOwnProperty.call(propShape, def.discriminator)) {
+      throw new Error(`Invalid discriminated union option at index "${i}"`);
+    }
+  });
+  const disc = cached(() => discriminatorMap(def));
+  inst._zod.parse = (payload, ctx) => {
+    const input = payload.value;
+    if (!isObject(input)) {
+      payload.issues.push({
+        code: "invalid_type",
+        expected: "object",
+        input,
+        inst
+      });
+      return payload;
+    }
+    const value = input?.[def.discriminator];
+    const opt = disc.value.get(value);
+    if (opt && (value !== undefined || ctx.direction !== "backward")) {
+      return opt._zod.run(payload, ctx);
+    }
+    if (def.unionFallback || ctx.direction === "backward") {
+      return _super(payload, ctx);
+    }
+    payload.issues.push({
+      code: "invalid_union",
+      errors: [],
+      note: "No matching discriminator",
+      discriminator: def.discriminator,
+      options: Array.from(disc.value.keys()).filter((value) => disc.value.get(value) !== null),
+      input,
+      path: [def.discriminator],
+      inst
+    });
+    return payload;
+  };
+});
+var $ZodIntersection = /* @__PURE__ */ $constructor("$ZodIntersection", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.parse = (payload, ctx) => {
+    const input = payload.value;
+    const left = def.left._zod.run({ value: input, issues: [] }, ctx);
+    const right = def.right._zod.run({ value: input, issues: [] }, ctx);
+    const async = left instanceof Promise || right instanceof Promise;
+    if (async) {
+      return Promise.all([left, right]).then(([left, right]) => {
+        return handleIntersectionResults(payload, left, right);
+      });
+    }
+    return handleIntersectionResults(payload, left, right);
+  };
+});
+function mergeValues(a, b) {
+  if (a === b) {
+    return { valid: true, data: a };
+  }
+  if (a instanceof Date && b instanceof Date && +a === +b) {
+    return { valid: true, data: a };
+  }
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const bKeys = Object.keys(b);
+    const sharedKeys = Object.keys(a).filter((key) => bKeys.indexOf(key) !== -1);
+    const newObj = { ...a, ...b };
+    if (Object.prototype.hasOwnProperty.call(newObj, "__proto__"))
+      delete newObj.__proto__;
+    for (const key of sharedKeys) {
+      if (key === "__proto__")
+        continue;
+      const sharedValue = mergeValues(a[key], b[key]);
+      if (!sharedValue.valid) {
+        return {
+          valid: false,
+          mergeErrorPath: [key, ...sharedValue.mergeErrorPath]
+        };
+      }
+      newObj[key] = sharedValue.data;
+    }
+    return { valid: true, data: newObj };
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) {
+      return { valid: false, mergeErrorPath: [] };
+    }
+    const newArray = [];
+    for (let index = 0;index < a.length; index++) {
+      const itemA = a[index];
+      const itemB = b[index];
+      const sharedValue = mergeValues(itemA, itemB);
+      if (!sharedValue.valid) {
+        return {
+          valid: false,
+          mergeErrorPath: [index, ...sharedValue.mergeErrorPath]
+        };
+      }
+      newArray.push(sharedValue.data);
+    }
+    return { valid: true, data: newArray };
+  }
+  return { valid: false, mergeErrorPath: [] };
+}
+function handleIntersectionResults(result, left, right) {
+  const unrecKeys = new Map;
+  let unrecIssue;
+  const keyIssues = new Map;
+  const collect = (iss, side) => {
+    let keys;
+    if (iss.code === "unrecognized_keys" && !iss.path?.length) {
+      unrecIssue ?? (unrecIssue = iss);
+      keys = iss.keys;
+    } else if (iss.code === "invalid_key" && iss.origin === "record" && iss.path?.length === 1) {
+      const k = String(iss.path[0]);
+      if (!keyIssues.has(k))
+        keyIssues.set(k, iss);
+      keys = [k];
+    } else {
+      return false;
+    }
+    for (const k of keys) {
+      if (!unrecKeys.has(k))
+        unrecKeys.set(k, {});
+      unrecKeys.get(k)[side] = true;
+    }
+    return true;
+  };
+  for (const iss of left.issues) {
+    if (!collect(iss, "l"))
+      result.issues.push(iss);
+  }
+  for (const iss of right.issues) {
+    if (!collect(iss, "r"))
+      result.issues.push(iss);
+  }
+  const bothKeys = [...unrecKeys].filter(([, f]) => f.l && f.r).map(([k]) => k);
+  if (bothKeys.length) {
+    const aggregated = unrecIssue ? bothKeys.filter((k) => unrecIssue.keys.includes(k)) : [];
+    if (aggregated.length)
+      result.issues.push({ ...unrecIssue, keys: aggregated });
+    for (const k of bothKeys) {
+      if (!aggregated.includes(k) && keyIssues.has(k))
+        result.issues.push(keyIssues.get(k));
+    }
+  }
+  const merged = mergeValues(left.value, right.value);
+  if (!merged.valid) {
+    if (aborted(result))
+      return result;
+    throw new Error(`Unmergable intersection. Error path: ` + `${JSON.stringify(merged.mergeErrorPath)}`);
+  }
+  result.value = merged.data;
+  return result;
+}
+var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
+  $ZodType.init(inst, def);
+  const memo = globalConfig.memoizer;
+  memo?.attach(inst);
+  inst._zod.parse = (payload, ctx) => {
+    const input = payload.value;
+    if (!isPlainObject(input)) {
+      payload.issues.push({
+        expected: "record",
+        code: "invalid_type",
+        input,
+        inst
+      });
+      return payload;
+    }
+    const proms = [];
+    const values = def.keyType._zod.values;
+    if (values && !def.partial) {
+      payload.value = memo ? memo.alloc(inst, payload, {}, ctx) : {};
+      const recordKeys = new Set;
+      for (const key of values) {
+        if (typeof key === "string" || typeof key === "number" || typeof key === "symbol") {
+          recordKeys.add(typeof key === "number" ? key.toString() : key);
+          if (key === "__proto__")
+            continue;
+          const keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
+          if (keyResult instanceof Promise) {
+            throw new Error("Async schemas not supported in object keys currently");
+          }
+          if (keyResult.issues.length) {
+            payload.issues.push({
+              code: "invalid_key",
+              origin: "record",
+              issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
+              input: key,
+              path: [key],
+              inst
+            });
+            continue;
+          }
+          const outKey = keyResult.value;
+          if (outKey === "__proto__")
+            continue;
+          const result = def.valueType._zod.run({ value: input[key], issues: [] }, ctx);
+          if (result instanceof Promise) {
+            proms.push(result.then((result) => {
+              if (result.issues.length) {
+                payload.issues.push(...prefixIssues(key, result.issues));
+              }
+              payload.value[outKey] = result.value;
+            }));
+          } else {
+            if (result.issues.length) {
+              payload.issues.push(...prefixIssues(key, result.issues));
+            }
+            payload.value[outKey] = result.value;
+          }
+        }
+      }
+      let unrecognized;
+      for (const key in input) {
+        if (!recordKeys.has(key)) {
+          if (def.mode === "loose") {
+            if (key === "__proto__")
+              continue;
+            payload.value[key] = input[key];
+          } else {
+            unrecognized = unrecognized ?? [];
+            unrecognized.push(key);
+          }
+        }
+      }
+      if (unrecognized && unrecognized.length > 0) {
+        payload.issues.push({
+          code: "unrecognized_keys",
+          input,
+          inst,
+          keys: unrecognized,
+          continue: true
+        });
+      }
+    } else {
+      payload.value = memo ? memo.alloc(inst, payload, {}, ctx) : {};
+      let unrecognized;
+      for (const key of Reflect.ownKeys(input)) {
+        if (key === "__proto__")
+          continue;
+        if (!Object.prototype.propertyIsEnumerable.call(input, key))
+          continue;
+        let keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
+        if (keyResult instanceof Promise) {
+          throw new Error("Async schemas not supported in object keys currently");
+        }
+        const checkNumericKey = typeof key === "string" && number.test(key) && keyResult.issues.length;
+        if (checkNumericKey) {
+          const retryResult = def.keyType._zod.run({ value: Number(key), issues: [] }, ctx);
+          if (retryResult instanceof Promise) {
+            throw new Error("Async schemas not supported in object keys currently");
+          }
+          if (retryResult.issues.length === 0) {
+            keyResult = retryResult;
+          }
+        }
+        if (keyResult.issues.length) {
+          if (def.mode === "loose") {
+            payload.value[key] = input[key];
+          } else if (values) {
+            unrecognized = unrecognized ?? [];
+            unrecognized.push(key);
+          } else {
+            payload.issues.push({
+              code: "invalid_key",
+              origin: "record",
+              issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
+              input: key,
+              path: [key],
+              inst
+            });
+          }
+          continue;
+        }
+        const outKey = keyResult.value;
+        if (outKey === "__proto__")
+          continue;
+        const result = def.valueType._zod.run({ value: input[key], issues: [] }, ctx);
+        if (result instanceof Promise) {
+          proms.push(result.then((result) => {
+            if (result.issues.length) {
+              payload.issues.push(...prefixIssues(key, result.issues));
+            }
+            payload.value[outKey] = result.value;
+          }));
+        } else {
+          if (result.issues.length) {
+            payload.issues.push(...prefixIssues(key, result.issues));
+          }
+          payload.value[outKey] = result.value;
+        }
+      }
+      if (unrecognized && unrecognized.length > 0) {
+        payload.issues.push({
+          code: "unrecognized_keys",
+          input,
+          inst,
+          keys: unrecognized,
+          continue: true
+        });
+      }
+    }
+    if (proms.length) {
+      return Promise.all(proms).then(() => payload);
+    }
+    return payload;
+  };
+});
+var $ZodEnum = /* @__PURE__ */ $constructor("$ZodEnum", (inst, def) => {
+  $ZodType.init(inst, def);
+  const values = getEnumValues(def.entries);
+  const valuesSet = new Set(values);
+  inst._zod.values = valuesSet;
+  defineLazyInternal(inst, "pattern", (zod) => {
+    const patternValues = getEnumValues(zod.def.entries).filter((k) => propertyKeyTypes.has(typeof k));
+    return new RegExp(patternValues.length ? `^(${patternValues.map((o) => escapeRegex(o.toString())).join("|")})$` : "^[^\\s\\S]$");
+  });
+  inst._zod.parse = (payload, _ctx) => {
+    const input = payload.value;
+    if (valuesSet.has(input)) {
+      return payload;
+    }
+    payload.issues.push({
+      code: "invalid_value",
+      values,
+      input,
+      inst
+    });
+    return payload;
+  };
+});
+var $ZodLiteral = /* @__PURE__ */ $constructor("$ZodLiteral", (inst, def) => {
+  $ZodType.init(inst, def);
+  const values = new Set(def.values);
+  inst._zod.values = values;
+  defineLazyInternal(inst, "pattern", (zod) => {
+    const vals = zod.def.values;
+    return new RegExp(vals.length ? `^(${vals.map((o) => typeof o === "string" ? escapeRegex(o) : o ? escapeRegex(o.toString()) : String(o)).join("|")})$` : "^[^\\s\\S]$");
+  });
+  inst._zod.parse = (payload, _ctx) => {
+    const input = payload.value;
+    if (values.has(input)) {
+      return payload;
+    }
+    payload.issues.push({
+      code: "invalid_value",
+      values: def.values,
+      input,
+      inst
+    });
+    return payload;
+  };
+});
+var $ZodTransform = /* @__PURE__ */ $constructor("$ZodTransform", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.optin = "optional";
+  globalConfig.memoizer?.guard(inst);
+  inst._zod.parse = (payload, ctx) => {
+    if (ctx.direction === "backward") {
+      throw new $ZodEncodeError(inst.constructor.name);
+    }
+    const _out = def.transform(payload.value, payload);
+    if (ctx.async) {
+      const output = _out instanceof Promise ? _out : Promise.resolve(_out);
+      return output.then((output) => {
+        payload.value = output;
+        return payload;
+      });
+    }
+    if (_out instanceof Promise) {
+      throw new $ZodAsyncError;
+    }
+    payload.value = _out;
+    return payload;
+  };
+});
+function handleOptionalResult(payload, result) {
+  payload.value = result.issues.length ? undefined : result.value;
+  return payload;
+}
+var $ZodOptional = /* @__PURE__ */ $constructor("$ZodOptional", (inst, def) => {
+  $ZodType.init(inst, def);
+  defineLazyInternal(inst, "optin", (zod) => zod.def.innerType._zod.optin === "defaulted" ? "defaulted" : "optional");
+  inst._zod.optout = "optional";
+  defineLazyInternal(inst, "values", (zod) => {
+    const values = zod.def.innerType._zod.values;
+    return values ? new Set([...values, undefined]) : undefined;
+  });
+  defineLazyInternal(inst, "pattern", (zod) => {
+    const pattern = zod.def.innerType._zod.pattern;
+    return pattern ? new RegExp(`^(${cleanRegex(pattern.source)})?$`) : undefined;
+  });
+  inst._zod.parse = (payload, ctx) => {
+    if (payload.value === undefined) {
+      if (def.innerType._zod.optin !== "defaulted")
+        return payload;
+      const result = def.innerType._zod.run({ value: payload.value, issues: [] }, ctx);
+      if (result instanceof Promise)
+        return result.then((result) => handleOptionalResult(payload, result));
+      return handleOptionalResult(payload, result);
+    }
+    return def.innerType._zod.run(payload, ctx);
+  };
+});
+var $ZodExactOptional = /* @__PURE__ */ $constructor("$ZodExactOptional", (inst, def) => {
+  $ZodOptional.init(inst, def);
+  defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
+  defineLazyInternal(inst, "pattern", (zod) => zod.def.innerType._zod.pattern);
+  inst._zod.parse = (payload, ctx) => {
+    return def.innerType._zod.run(payload, ctx);
+  };
+});
+var $ZodNullable = /* @__PURE__ */ $constructor("$ZodNullable", (inst, def) => {
+  $ZodType.init(inst, def);
+  defineLazyInternal(inst, "optin", (zod) => zod.def.innerType._zod.optin);
+  defineLazyInternal(inst, "optout", (zod) => zod.def.innerType._zod.optout);
+  defineLazyInternal(inst, "pattern", (zod) => {
+    const pattern = zod.def.innerType._zod.pattern;
+    return pattern ? new RegExp(`^(${cleanRegex(pattern.source)}|null)$`) : undefined;
+  });
+  defineLazyInternal(inst, "values", (zod) => {
+    return zod.def.innerType._zod.values ? new Set([...zod.def.innerType._zod.values, null]) : undefined;
+  });
+  inst._zod.parse = (payload, ctx) => {
+    if (payload.value === null)
+      return payload;
+    return def.innerType._zod.run(payload, ctx);
+  };
+});
+var $ZodDefault = /* @__PURE__ */ $constructor("$ZodDefault", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.optin = "defaulted";
+  defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
+  inst._zod.parse = (payload, ctx) => {
+    if (ctx.direction === "backward") {
+      return def.innerType._zod.run(payload, ctx);
+    }
+    if (payload.value === undefined) {
+      payload.value = def.defaultValue;
+      return payload;
+    }
+    const result = def.innerType._zod.run(payload, ctx);
+    if (result instanceof Promise) {
+      return result.then((result) => handleDefaultResult(result, def));
+    }
+    return handleDefaultResult(result, def);
+  };
+});
+function handleDefaultResult(payload, def) {
+  if (payload.value === undefined) {
+    payload.value = def.defaultValue;
+  }
+  return payload;
+}
+var $ZodPrefault = /* @__PURE__ */ $constructor("$ZodPrefault", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.optin = "defaulted";
+  defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
+  inst._zod.parse = (payload, ctx) => {
+    if (ctx.direction === "backward") {
+      return def.innerType._zod.run(payload, ctx);
+    }
+    if (payload.value === undefined) {
+      payload.value = def.defaultValue;
+    }
+    return def.innerType._zod.run(payload, ctx);
+  };
+});
+var $ZodNonOptional = /* @__PURE__ */ $constructor("$ZodNonOptional", (inst, def) => {
+  $ZodType.init(inst, def);
+  defineLazyInternal(inst, "values", (zod) => {
+    const v = zod.def.innerType._zod.values;
+    return v ? new Set([...v].filter((x) => x !== undefined)) : undefined;
+  });
+  inst._zod.parse = (payload, ctx) => {
+    const result = def.innerType._zod.run(payload, ctx);
+    if (result instanceof Promise) {
+      return result.then((result) => handleNonOptionalResult(result, inst));
+    }
+    return handleNonOptionalResult(result, inst);
+  };
+});
+function handleNonOptionalResult(payload, inst) {
+  if (!payload.issues.length && payload.value === undefined) {
+    payload.issues.push({
+      code: "invalid_type",
+      expected: "nonoptional",
+      input: payload.value,
+      inst
+    });
+  }
+  return payload;
+}
+function handleCatchResult(payload, result, def, ctx) {
+  if (!result.issues.length) {
+    payload.value = result.value;
+    if (result.memo)
+      payload.memo = true;
+    return payload;
+  }
+  payload.value = def.catchValue({
+    ...result,
+    value: payload.value,
+    error: {
+      issues: result.issues.map((iss) => finalizeIssue(iss, ctx, config()))
+    },
+    input: payload.value
+  });
+  return payload;
+}
+var $ZodCatch = /* @__PURE__ */ $constructor("$ZodCatch", (inst, def) => {
+  $ZodType.init(inst, def);
+  defineLazyInternal(inst, "optin", (zod) => zod.def.innerType._zod.optin === "defaulted" ? "defaulted" : "optional");
+  defineLazyInternal(inst, "optout", (zod) => zod.def.innerType._zod.optout);
+  defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
+  inst._zod.parse = (payload, ctx) => {
+    if (ctx.direction === "backward") {
+      return def.innerType._zod.run(payload, ctx);
+    }
+    const result = def.innerType._zod.run({ value: payload.value, issues: [] }, ctx);
+    if (result instanceof Promise) {
+      return result.then((result) => handleCatchResult(payload, result, def, ctx));
+    }
+    return handleCatchResult(payload, result, def, ctx);
+  };
+});
+var $ZodPipe = /* @__PURE__ */ $constructor("$ZodPipe", (inst, def) => {
+  $ZodType.init(inst, def);
+  defineLazyInternal(inst, "values", (zod) => zod.def.in._zod.values);
+  defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
+  defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
+  defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
+  inst._zod.parse = (payload, ctx) => {
+    if (ctx.direction === "backward") {
+      const right = def.out._zod.run(payload, ctx);
+      if (right instanceof Promise) {
+        return right.then((right) => handlePipeResult(right, def.in, ctx));
+      }
+      return handlePipeResult(right, def.in, ctx);
+    }
+    const left = def.in._zod.run(payload, ctx);
+    if (left instanceof Promise) {
+      return left.then((left) => handlePipeResult(left, def.out, ctx));
+    }
+    return handlePipeResult(left, def.out, ctx);
+  };
+});
+function handlePipeResult(left, next, ctx) {
+  if (left.issues.some((iss) => iss.code !== "unrecognized_keys")) {
+    left.aborted = true;
+    return left;
+  }
+  return next._zod.run({ value: left.value, issues: left.issues }, ctx);
+}
+var $ZodReadonly = /* @__PURE__ */ $constructor("$ZodReadonly", (inst, def) => {
+  $ZodType.init(inst, def);
+  defineLazyInternal(inst, "propValues", (zod) => zod.def.innerType._zod.propValues);
+  defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
+  defineLazyInternal(inst, "optin", (zod) => zod.def.innerType?._zod?.optin);
+  defineLazyInternal(inst, "optout", (zod) => zod.def.innerType?._zod?.optout);
+  inst._zod.parse = (payload, ctx) => {
+    if (ctx.direction === "backward") {
+      return def.innerType._zod.run(payload, ctx);
+    }
+    const result = def.innerType._zod.run(payload, ctx);
+    if (result instanceof Promise) {
+      return result.then(handleReadonlyResult);
+    }
+    return handleReadonlyResult(result);
+  };
+});
+function handleReadonlyResult(payload) {
+  if (!payload.memo)
+    payload.value = Object.freeze(payload.value);
+  return payload;
+}
+var $ZodCustom = /* @__PURE__ */ $constructor("$ZodCustom", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  $ZodType.init(inst, def);
+  inst._zod.parse = (payload, _) => {
+    return payload;
+  };
+  inst._zod.check = (payload) => {
+    const input = payload.value;
+    const r = def.fn(input);
+    if (r instanceof Promise) {
+      return r.then((r) => handleRefineResult(r, payload, input, inst));
+    }
+    handleRefineResult(r, payload, input, inst);
+    return;
+  };
+});
+function handleRefineResult(result, payload, input, inst) {
+  if (!result) {
+    const _iss = {
+      code: "custom",
+      input,
+      inst,
+      path: [...inst._zod.def.path ?? []],
+      continue: !inst._zod.def.abort
+    };
+    if (inst._zod.def.params)
+      _iss.params = inst._zod.def.params;
+    payload.issues.push(issue(_iss));
+  }
+}
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/memoizer.js
+class $ZodCyclicError extends Error {
+  constructor() {
+    super(`Cannot parse a reference cycle that closes through a transform`);
+    this.name = "ZodCyclicError";
+  }
+}
+var STATE = "~memo";
+var NO_ISSUES = [];
+function isRef(value) {
+  return value !== null && typeof value === "object";
+}
+function cloneIssues(issues) {
+  return issues.map((iss) => iss.path ? { ...iss, path: iss.path.slice() } : { ...iss });
+}
+var recursive = /* @__PURE__ */ new WeakMap;
+var NONE = 0;
+var ASSUMED = 1;
+var PROVEN = 2;
+function isRecursive(inst, stack, resolve) {
+  const cached = recursive.get(inst);
+  if (cached !== undefined)
+    return cached ? PROVEN : NONE;
+  if (stack.has(inst))
+    return PROVEN;
+  stack.add(inst);
+  let result = NONE;
+  const check = (child) => {
+    if (result !== PROVEN && child?._zod) {
+      const answer = isRecursive(child, stack, resolve);
+      if (answer > result)
+        result = answer;
+    }
+  };
+  const shape = (sh, spread) => {
+    let answer = NONE;
+    for (const key of Reflect.ownKeys(sh)) {
+      const desc = Object.getOwnPropertyDescriptor(sh, key);
+      if (spread && !desc.enumerable)
+        continue;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve) : NONE;
+      if (child > answer)
+        answer = child;
+    }
+    return answer;
+  };
+  const merge = (answer) => {
+    if (answer > result)
+      result = answer;
+  };
+  const def = inst._zod.def;
+  const kind = def.type;
+  switch (kind) {
+    case "object": {
+      const raw = rawShape(def);
+      merge(raw ? shape(raw, true) : ASSUMED);
+      check(def.catchall);
+      break;
+    }
+    case "array":
+      check(def.element);
+      break;
+    case "tuple":
+      for (const el of def.items)
+        check(el);
+      check(def.rest);
+      break;
+    case "record":
+    case "map":
+      check(def.keyType);
+      check(def.valueType);
+      break;
+    case "set":
+      check(def.valueType);
+      break;
+    case "union":
+      for (const el of def.options)
+        check(el);
+      break;
+    case "intersection":
+      check(def.left);
+      check(def.right);
+      break;
+    case "optional":
+    case "nullable":
+    case "default":
+    case "prefault":
+    case "catch":
+    case "readonly":
+    case "nonoptional":
+    case "promise":
+    case "success":
+      check(def.innerType);
+      break;
+    case "pipe":
+      check(def.in);
+      check(def.out);
+      break;
+    case "function":
+      check(def.input);
+      check(def.output);
+      break;
+    case "lazy": {
+      const inner = def._cachedInner ?? (resolve ? inst._zod.innerType : undefined);
+      merge(inner ? isRecursive(inner, stack, false) : ASSUMED);
+      break;
+    }
+    case "template_literal":
+    case "string":
+    case "number":
+    case "int":
+    case "boolean":
+    case "bigint":
+    case "symbol":
+    case "undefined":
+    case "null":
+    case "void":
+    case "never":
+    case "any":
+    case "unknown":
+    case "date":
+    case "nan":
+    case "enum":
+    case "literal":
+    case "file":
+    case "transform":
+    case "custom":
+      break;
+    default: {
+      for (const key in def) {
+        const desc = Object.getOwnPropertyDescriptor(def, key);
+        if (!desc || desc.get)
+          continue;
+        const value = desc.value;
+        if (!value || typeof value !== "object")
+          continue;
+        if (value._zod)
+          check(value);
+        else if (Array.isArray(value))
+          for (const el of value)
+            check(el);
+      }
+    }
+  }
+  stack.delete(inst);
+  return settle(inst, result);
+}
+function settle(inst, answer) {
+  if (answer !== ASSUMED)
+    recursive.set(inst, answer === PROVEN);
+  return answer;
+}
+function bucketFor(state, inst) {
+  let bucket = state.buckets.get(inst);
+  if (!bucket) {
+    bucket = new WeakMap;
+    state.buckets.set(inst, bucket);
+  }
+  return bucket;
+}
+var handoff;
+var open = [];
+var memo = {
+  alloc(_inst, payload, empty) {
+    const bucket = handoff;
+    if (!bucket)
+      return empty;
+    handoff = undefined;
+    const entry = { value: empty, issues: null };
+    bucket.set(payload.value, entry);
+    open.push(entry);
+    return empty;
+  },
+  guard(inst) {
+    var _a;
+    (_a = inst._zod).deferred ?? (_a.deferred = []);
+    inst._zod.deferred.push(() => {
+      const base = inst._zod.parse;
+      const wrapped = (payload, ctx) => {
+        if (ctx.direction !== "backward" && isBackEdge(ctx, payload.value))
+          throw new $ZodCyclicError;
+        return base(payload, ctx);
+      };
+      inst._zod.parse = wrapped;
+      if (inst._zod.run === base)
+        inst._zod.run = wrapped;
+    });
+  },
+  attach(inst) {
+    var _a;
+    let isRecursiveInst;
+    let rechecked = false;
+    let lastCtx;
+    let lastBucket;
+    (_a = inst._zod).deferred ?? (_a.deferred = []);
+    inst._zod.deferred.push(() => {
+      const base = inst._zod.parse;
+      const wrapped = (payload, ctx) => {
+        if (isRecursiveInst === undefined) {
+          const walked = isRecursive(inst, new Set, false);
+          if (walked === NONE) {
+            inst._zod.parse = base;
+            if (inst._zod.run === wrapped)
+              inst._zod.run = base;
+            return base(payload, ctx);
+          }
+          if (walked === PROVEN || rechecked)
+            isRecursiveInst = true;
+          else
+            rechecked = true;
+        }
+        const input = payload.value;
+        if (!isRef(input))
+          return base(payload, ctx);
+        let state = ctx[STATE];
+        if (!state) {
+          state = { buckets: new WeakMap, backEdges: undefined };
+          ctx[STATE] = state;
+        }
+        let bucket;
+        if (lastCtx === ctx) {
+          bucket = lastBucket;
+        } else {
+          bucket = bucketFor(state, inst);
+          lastCtx = ctx;
+          lastBucket = bucket;
+        }
+        const hit = bucket.get(input);
+        if (hit) {
+          payload.value = hit.value;
+          if (hit.issues) {
+            if (hit.issues.length)
+              payload.issues.push(...cloneIssues(hit.issues));
+          } else {
+            payload.memo = true;
+            state.backEdges ?? (state.backEdges = new WeakSet);
+            state.backEdges.add(hit.value);
+          }
+          return payload;
+        }
+        handoff = bucket;
+        const depth = open.length;
+        const result = base(payload, ctx);
+        handoff = undefined;
+        const entry = open.length > depth ? open.pop() : undefined;
+        if (result instanceof Promise) {
+          return result.then((r) => {
+            if (entry)
+              entry.issues = r.issues.length ? cloneIssues(r.issues) : NO_ISSUES;
+            return r;
+          });
+        }
+        if (entry)
+          entry.issues = result.issues.length ? cloneIssues(result.issues) : NO_ISSUES;
+        return result;
+      };
+      inst._zod.parse = wrapped;
+      if (inst._zod.run === base)
+        inst._zod.run = wrapped;
+    });
+  }
+};
+function memoizer() {
+  return memo;
+}
+function isBackEdge(ctx, value) {
+  const backEdges = ctx[STATE]?.backEdges;
+  return backEdges !== undefined && isRef(value) && backEdges.has(value);
+}
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/locales/en.js
+var error = () => {
+  const Sizable = {
+    string: { unit: "characters", verb: "to have" },
+    file: { unit: "bytes", verb: "to have" },
+    array: { unit: "items", verb: "to have" },
+    set: { unit: "items", verb: "to have" },
+    map: { unit: "entries", verb: "to have" }
+  };
+  function getSizing(origin) {
+    return Sizable[origin] ?? null;
+  }
+  const FormatDictionary = {
+    regex: "input",
+    email: "email address",
+    url: "URL",
+    emoji: "emoji",
+    uuid: "UUID",
+    uuidv4: "UUIDv4",
+    uuidv6: "UUIDv6",
+    nanoid: "nanoid",
+    guid: "GUID",
+    cuid: "cuid",
+    cuid2: "cuid2",
+    ulid: "ULID",
+    xid: "XID",
+    ksuid: "KSUID",
+    datetime: "ISO datetime",
+    date: "ISO date",
+    time: "ISO time",
+    duration: "ISO duration",
+    ipv4: "IPv4 address",
+    ipv6: "IPv6 address",
+    mac: "MAC address",
+    cidrv4: "IPv4 range",
+    cidrv6: "IPv6 range",
+    base64: "base64-encoded string",
+    base64url: "base64url-encoded string",
+    json_string: "JSON string",
+    e164: "E.164 number",
+    currency_code: "currency code",
+    credit_card: "credit card number",
+    iban: "IBAN",
+    jwt: "JWT",
+    template_literal: "input"
+  };
+  const TypeDictionary = {
+    nan: "NaN"
+  };
+  function getTypeName(type, input) {
+    if (type === "number" && typeof input === "number" && !Number.isFinite(input)) {
+      return String(input);
+    }
+    return TypeDictionary[type] ?? type;
+  }
+  return (issue) => {
+    switch (issue.code) {
+      case "invalid_type": {
+        const expected = getTypeName(issue.expected);
+        const receivedType = parsedType(issue.input);
+        const received = getTypeName(receivedType, issue.input);
+        return `Invalid input: expected ${expected}, received ${received}`;
+      }
+      case "invalid_value":
+        if (issue.values.length === 1)
+          return `Invalid input: expected ${stringifyPrimitive(issue.values[0])}`;
+        return `Invalid option: expected one of ${joinValues(issue.values, "|")}`;
+      case "too_big": {
+        const adj = issue.exact ? "exactly " : issue.inclusive ? "<=" : "<";
+        const sizing = getSizing(issue.origin);
+        if (sizing)
+          return `Too big: expected ${issue.origin ?? "value"} to have ${adj}${issue.maximum.toString()} ${sizing.unit ?? "elements"}`;
+        return `Too big: expected ${issue.origin ?? "value"} to be ${adj}${issue.maximum.toString()}`;
+      }
+      case "too_small": {
+        const adj = issue.exact ? "exactly " : issue.inclusive ? ">=" : ">";
+        const sizing = getSizing(issue.origin);
+        if (sizing) {
+          return `Too small: expected ${issue.origin} to have ${adj}${issue.minimum.toString()} ${sizing.unit}`;
+        }
+        return `Too small: expected ${issue.origin} to be ${adj}${issue.minimum.toString()}`;
+      }
+      case "invalid_format": {
+        const _issue = issue;
+        if (_issue.format === "starts_with") {
+          return `Invalid string: must start with "${_issue.prefix}"`;
+        }
+        if (_issue.format === "ends_with")
+          return `Invalid string: must end with "${_issue.suffix}"`;
+        if (_issue.format === "includes")
+          return `Invalid string: must include "${_issue.includes}"`;
+        if (_issue.format === "regex")
+          return `Invalid string: must match pattern ${_issue.pattern}`;
+        return `Invalid ${FormatDictionary[_issue.format] ?? issue.format}`;
+      }
+      case "not_multiple_of":
+        return `Invalid number: must be a multiple of ${issue.divisor}`;
+      case "unrecognized_keys":
+        return `Unrecognized key${issue.keys.length > 1 ? "s" : ""}: ${joinValues(issue.keys, ", ")}`;
+      case "invalid_key":
+        return `Invalid key in ${issue.origin}`;
+      case "invalid_union":
+        if (issue.options && Array.isArray(issue.options) && issue.options.length > 0) {
+          const opts = issue.options.map((o) => `'${o}'`).join(" | ");
+          return `Invalid discriminator value. Expected ${opts}`;
+        }
+        if (issue.inclusive === false) {
+          return "Invalid input: more than one option matched";
+        }
+        return "Invalid input";
+      case "invalid_element":
+        return `Invalid value in ${issue.origin}`;
+      default:
+        return `Invalid input`;
+    }
+  };
+};
+function en_default() {
+  return {
+    localeError: error()
+  };
+}
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/registries.js
+var _a2;
+class $ZodRegistry {
+  constructor() {
+    this._map = new WeakMap;
+    this._idmap = new Map;
+  }
+  add(schema, ..._meta) {
+    const meta = _meta[0];
+    this._map.set(schema, meta);
+    if (meta && typeof meta === "object" && "id" in meta) {
+      this._idmap.set(meta.id, schema);
+    }
+    return this;
+  }
+  clear() {
+    this._map = new WeakMap;
+    this._idmap = new Map;
+    return this;
+  }
+  remove(schema) {
+    const meta = this._map.get(schema);
+    if (meta && typeof meta === "object" && "id" in meta) {
+      this._idmap.delete(meta.id);
+    }
+    this._map.delete(schema);
+    return this;
+  }
+  get(schema) {
+    const p = schema._zod.parent;
+    if (p) {
+      const pm = { ...this.get(p) ?? {} };
+      delete pm.id;
+      const f = { ...pm, ...this._map.get(schema) };
+      return Object.keys(f).length ? f : undefined;
+    }
+    return this._map.get(schema);
+  }
+  has(schema) {
+    return this._map.has(schema);
+  }
+}
+function registry() {
+  return new $ZodRegistry;
+}
+(_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
+var globalRegistry = globalThis.__zod_globalRegistry;
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/api.js
+function snapshotChecks(def) {
+  if (def.checks)
+    def.checks = [...def.checks];
+  return def;
+}
+function _string(Class, params) {
+  return new Class(snapshotChecks({ type: "string", ...normalizeParams(params) }));
+}
+function _email(Class, params) {
+  return new Class({
+    type: "string",
+    format: "email",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _guid(Class, params) {
+  return new Class({
+    type: "string",
+    format: "guid",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _uuid(Class, params) {
+  return new Class({
+    type: "string",
+    format: "uuid",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _uuidv4(Class, params) {
+  return new Class({
+    type: "string",
+    format: "uuid",
+    check: "string_format",
+    abort: false,
+    version: "v4",
+    ...normalizeParams(params)
+  });
+}
+function _uuidv6(Class, params) {
+  return new Class({
+    type: "string",
+    format: "uuid",
+    check: "string_format",
+    abort: false,
+    version: "v6",
+    ...normalizeParams(params)
+  });
+}
+function _uuidv7(Class, params) {
+  return new Class({
+    type: "string",
+    format: "uuid",
+    check: "string_format",
+    abort: false,
+    version: "v7",
+    ...normalizeParams(params)
+  });
+}
+function _url(Class, params) {
+  return new Class({
+    type: "string",
+    format: "url",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _emoji2(Class, params) {
+  return new Class({
+    type: "string",
+    format: "emoji",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _nanoid(Class, params) {
+  return new Class({
+    type: "string",
+    format: "nanoid",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _cuid(Class, params) {
+  return new Class({
+    type: "string",
+    format: "cuid",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _cuid2(Class, params) {
+  return new Class({
+    type: "string",
+    format: "cuid2",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _ulid(Class, params) {
+  return new Class({
+    type: "string",
+    format: "ulid",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _xid(Class, params) {
+  return new Class({
+    type: "string",
+    format: "xid",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _ksuid(Class, params) {
+  return new Class({
+    type: "string",
+    format: "ksuid",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _ipv4(Class, params) {
+  return new Class({
+    type: "string",
+    format: "ipv4",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _ipv6(Class, params) {
+  return new Class({
+    type: "string",
+    format: "ipv6",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _cidrv4(Class, params) {
+  return new Class({
+    type: "string",
+    format: "cidrv4",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _cidrv6(Class, params) {
+  return new Class({
+    type: "string",
+    format: "cidrv6",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _base64(Class, params) {
+  return new Class({
+    type: "string",
+    format: "base64",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _base64url(Class, params) {
+  return new Class({
+    type: "string",
+    format: "base64url",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _e164(Class, params) {
+  return new Class({
+    type: "string",
+    format: "e164",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _jwt(Class, params) {
+  return new Class({
+    type: "string",
+    format: "jwt",
+    check: "string_format",
+    abort: false,
+    ...normalizeParams(params)
+  });
+}
+function _isoDateTime(Class, params) {
+  return new Class({
+    type: "string",
+    format: "datetime",
+    check: "string_format",
+    offset: false,
+    local: false,
+    precision: null,
+    ...normalizeParams(params)
+  });
+}
+function _isoDate(Class, params) {
+  return new Class({
+    type: "string",
+    format: "date",
+    check: "string_format",
+    ...normalizeParams(params)
+  });
+}
+function _isoTime(Class, params) {
+  return new Class({
+    type: "string",
+    format: "time",
+    check: "string_format",
+    precision: null,
+    ...normalizeParams(params)
+  });
+}
+function _isoDuration(Class, params) {
+  return new Class({
+    type: "string",
+    format: "duration",
+    check: "string_format",
+    ...normalizeParams(params)
+  });
+}
+function _number(Class, params) {
+  return new Class(snapshotChecks({ type: "number", checks: [], ...normalizeParams(params) }));
+}
+function _int(Class, params) {
+  return new Class({
+    type: "number",
+    check: "number_format",
+    abort: false,
+    format: "safeint",
+    ...normalizeParams(params)
+  });
+}
+function _boolean(Class, params) {
+  return new Class({
+    type: "boolean",
+    ...normalizeParams(params)
+  });
+}
+function _unknown(Class) {
+  return new Class({
+    type: "unknown"
+  });
+}
+function _never(Class, params) {
+  return new Class({
+    type: "never",
+    ...normalizeParams(params)
+  });
+}
+function _lt(value, params) {
+  return new $ZodCheckLessThan({
+    check: "less_than",
+    ...normalizeParams(params),
+    value,
+    inclusive: false
+  });
+}
+function _lte(value, params) {
+  return new $ZodCheckLessThan({
+    check: "less_than",
+    ...normalizeParams(params),
+    value,
+    inclusive: true
+  });
+}
+function _gt(value, params) {
+  return new $ZodCheckGreaterThan({
+    check: "greater_than",
+    ...normalizeParams(params),
+    value,
+    inclusive: false
+  });
+}
+function _gte(value, params) {
+  return new $ZodCheckGreaterThan({
+    check: "greater_than",
+    ...normalizeParams(params),
+    value,
+    inclusive: true
+  });
+}
+function _multipleOf(value, params) {
+  return new $ZodCheckMultipleOf({
+    check: "multiple_of",
+    ...normalizeParams(params),
+    value
+  });
+}
+function _maxLength(maximum, params) {
+  const ch = new $ZodCheckMaxLength({
+    check: "max_length",
+    ...normalizeParams(params),
+    maximum
+  });
+  return ch;
+}
+function _minLength(minimum, params) {
+  return new $ZodCheckMinLength({
+    check: "min_length",
+    ...normalizeParams(params),
+    minimum
+  });
+}
+function _length(length, params) {
+  return new $ZodCheckLengthEquals({
+    check: "length_equals",
+    ...normalizeParams(params),
+    length
+  });
+}
+function _regex(pattern, params) {
+  return new $ZodCheckRegex({
+    check: "string_format",
+    format: "regex",
+    ...normalizeParams(params),
+    pattern
+  });
+}
+function _lowercase(params) {
+  return new $ZodCheckLowerCase({
+    check: "string_format",
+    format: "lowercase",
+    ...normalizeParams(params)
+  });
+}
+function _uppercase(params) {
+  return new $ZodCheckUpperCase({
+    check: "string_format",
+    format: "uppercase",
+    ...normalizeParams(params)
+  });
+}
+function _includes(includes, params) {
+  return new $ZodCheckIncludes({
+    check: "string_format",
+    format: "includes",
+    ...normalizeParams(params),
+    includes
+  });
+}
+function _startsWith(prefix, params) {
+  return new $ZodCheckStartsWith({
+    check: "string_format",
+    format: "starts_with",
+    ...normalizeParams(params),
+    prefix
+  });
+}
+function _endsWith(suffix, params) {
+  return new $ZodCheckEndsWith({
+    check: "string_format",
+    format: "ends_with",
+    ...normalizeParams(params),
+    suffix
+  });
+}
+function _overwrite(tx) {
+  return new $ZodCheckOverwrite({
+    check: "overwrite",
+    tx
+  });
+}
+function _normalize(form) {
+  return _overwrite((input) => input.normalize(form));
+}
+function _trim() {
+  return _overwrite((input) => input.trim());
+}
+function _toLowerCase() {
+  return _overwrite((input) => input.toLowerCase());
+}
+function _toUpperCase() {
+  return _overwrite((input) => input.toUpperCase());
+}
+function _slugify() {
+  return _overwrite((input) => slugify(input));
+}
+function _array(Class, element, params) {
+  return new Class({
+    type: "array",
+    element,
+    ...normalizeParams(params)
+  });
+}
+function _refine(Class, fn, _params) {
+  const schema = new Class({
+    type: "custom",
+    check: "custom",
+    fn,
+    ...normalizeParams(_params)
+  });
+  return schema;
+}
+function _superRefine(fn, params) {
+  const ch = _check((payload) => {
+    payload.addIssue = (issue2) => {
+      if (typeof issue2 === "string") {
+        payload.issues.push(issue(issue2, payload.value, ch._zod.def));
+      } else {
+        const _issue = issue2;
+        if (_issue.fatal)
+          _issue.continue = false;
+        _issue.code ?? (_issue.code = "custom");
+        if (!("input" in _issue))
+          _issue.input = payload.value;
+        _issue.inst ?? (_issue.inst = ch);
+        _issue.continue ?? (_issue.continue = !ch._zod.def.abort);
+        payload.issues.push(issue(_issue));
+      }
+    };
+    return fn(payload.value, payload);
+  }, params);
+  return ch;
+}
+function _check(fn, params) {
+  const ch = new $ZodCheck({
+    check: "custom",
+    ...normalizeParams(params)
+  });
+  ch._zod.check = fn;
+  return ch;
+}
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
+function assignProps(target, ...sources) {
+  for (const source of sources) {
+    for (const key of Reflect.ownKeys(source)) {
+      if (Object.prototype.propertyIsEnumerable.call(source, key)) {
+        assignProp(target, key, source[key]);
+      }
+    }
+  }
+  return target;
+}
+function initializeContext(params) {
+  let target = params?.target ?? "draft-2020-12";
+  if (target === "draft-4")
+    target = "draft-04";
+  if (target === "draft-7")
+    target = "draft-07";
+  return {
+    processors: params.processors ?? {},
+    metadataRegistry: params?.metadata ?? globalRegistry,
+    target,
+    unrepresentable: params?.unrepresentable ?? "throw",
+    override: params?.override ?? (() => {}),
+    io: params?.io ?? "output",
+    counter: 0,
+    seen: new Map,
+    sharedDefsExtractedFor: undefined,
+    sharedEmitDoneFor: undefined,
+    cycles: params?.cycles ?? "ref",
+    reused: params?.reused ?? "inline",
+    intersections: [],
+    deferred: [],
+    external: params?.external ?? undefined
+  };
+}
+function handleUnrepresentable(schema, ctx, json, params, message) {
+  const result = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema, path: params.path, message }) : ctx.unrepresentable;
+  if (result === "any")
+    return false;
+  if (result === undefined || result === "throw")
+    throw new Error(message);
+  Object.assign(json, result);
+  return true;
+}
+function processSchema(schema, ctx, _params = { path: [], schemaPath: [] }) {
+  var _a;
+  const def = schema._zod.def;
+  const seen = ctx.seen.get(schema);
+  if (seen) {
+    seen.count++;
+    const isCycle = _params.schemaPath.includes(schema);
+    if (isCycle) {
+      seen.cycle = _params.path;
+    }
+    return seen.schema;
+  }
+  const result = { schema: {}, count: 1, cycle: undefined, path: _params.path };
+  ctx.seen.set(schema, result);
+  ctx.sharedDefsExtractedFor = undefined;
+  ctx.sharedEmitDoneFor = undefined;
+  const overrideSchema = schema._zod.toJSONSchema?.();
+  if (overrideSchema) {
+    result.schema = overrideSchema;
+  } else {
+    const params = {
+      ..._params,
+      schemaPath: [..._params.schemaPath, schema],
+      path: _params.path
+    };
+    if (schema._zod.processJSONSchema) {
+      schema._zod.processJSONSchema(ctx, result.schema, params);
+    } else {
+      const _json = result.schema;
+      const processor = ctx.processors[def.type];
+      if (!processor) {
+        throw new Error(`[toJSONSchema]: Non-representable type encountered: ${def.type}`);
+      }
+      processor(schema, ctx, _json, params);
+    }
+    const parent = schema._zod.parent;
+    if (parent) {
+      if (!result.ref)
+        result.ref = parent;
+      processSchema(parent, ctx, params);
+      ctx.seen.get(parent).isParent = true;
+    }
+  }
+  const meta = ctx.metadataRegistry.get(schema);
+  if (meta)
+    assignProps(result.schema, meta);
+  if (ctx.io === "input" && isTransforming(schema)) {
+    delete result.schema.examples;
+    delete result.schema.default;
+  }
+  if (ctx.io === "input" && "_prefault" in result.schema)
+    (_a = result.schema).default ?? (_a.default = result.schema._prefault);
+  delete result.schema._prefault;
+  const _result = ctx.seen.get(schema);
+  return _result.schema;
+}
+function encodeJSONPointerSegment(segment) {
+  return segment.replace(/~/g, "~0").replace(/\//g, "~1");
+}
+function extractDefs(ctx, schema) {
+  const root = ctx.seen.get(schema);
+  if (!root)
+    throw new Error("Unprocessed schema. This is a bug in Zod.");
+  if (ctx.external && ctx.sharedDefsExtractedFor === ctx.external)
+    return;
+  const idToSchema = new Map;
+  for (const entry of ctx.seen.entries()) {
+    const id = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id) {
+      const existing = idToSchema.get(id);
+      if (existing && existing !== entry[0]) {
+        throw new Error(`Duplicate schema id "${id}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
+      }
+      idToSchema.set(id, entry[0]);
+    }
+  }
+  const makeURI = (entry) => {
+    const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
+    if (ctx.external) {
+      const externalId = ctx.external.registry.get(entry[0])?.id;
+      const uriGenerator = ctx.external.uri ?? ((id) => id);
+      if (externalId) {
+        return { ref: uriGenerator(externalId) };
+      }
+      const id = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
+      entry[1].defId = id;
+      return { defId: id, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id)}` };
+    }
+    const uriPrefix = `#`;
+    const defUriPrefix = `${uriPrefix}/${defsSegment}/`;
+    if (entry[1] === root && !entry[1].schema.id) {
+      return { ref: uriPrefix };
+    }
+    const defId = entry[1].schema.id ?? `__schema${ctx.counter++}`;
+    return { defId, ref: defUriPrefix + encodeJSONPointerSegment(defId) };
+  };
+  const extractToDef = (entry) => {
+    if (entry[1].schema.$ref) {
+      return;
+    }
+    const seen = entry[1];
+    const { ref, defId } = makeURI(entry);
+    seen.def = { ...seen.schema };
+    if (defId)
+      seen.defId = defId;
+    const schema = seen.schema;
+    for (const key in schema) {
+      delete schema[key];
+    }
+    schema.$ref = ref;
+  };
+  if (ctx.cycles === "throw") {
+    for (const entry of ctx.seen.entries()) {
+      const seen = entry[1];
+      if (seen.cycle) {
+        throw new Error("Cycle detected: " + `#/${seen.cycle?.join("/")}/<root>` + '\n\nSet the `cycles` parameter to `"ref"` to resolve cyclical schemas with defs.');
+      }
+    }
+  }
+  for (const entry of ctx.seen.entries()) {
+    const seen = entry[1];
+    if (schema === entry[0]) {
+      extractToDef(entry);
+      continue;
+    }
+    if (ctx.external) {
+      const ext = ctx.external.registry.get(entry[0])?.id;
+      if (schema !== entry[0] && ext) {
+        extractToDef(entry);
+        continue;
+      }
+    }
+    const id = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id) {
+      extractToDef(entry);
+      continue;
+    }
+    if (seen.cycle) {
+      extractToDef(entry);
+      continue;
+    }
+    if (seen.count > 1) {
+      if (ctx.reused === "ref") {
+        extractToDef(entry);
+      }
+    }
+  }
+  if (ctx.external)
+    ctx.sharedDefsExtractedFor = ctx.external;
+}
+function compactTypeUnion(schema) {
+  const options = schema.anyOf;
+  if (!Array.isArray(options) || options.length === 0 || schema.type !== undefined)
+    return;
+  const types = [];
+  for (const option of options) {
+    if (!option || typeof option !== "object")
+      return;
+    compactTypeUnion(option);
+    const keys = Object.keys(option);
+    if (keys.length !== 1 || keys[0] !== "type")
+      return;
+    const type = option.type;
+    for (const member of Array.isArray(type) ? type : [type]) {
+      if (typeof member !== "string")
+        return;
+      if (!types.includes(member))
+        types.push(member);
+    }
+  }
+  delete schema.anyOf;
+  schema.type = types.length === 1 ? types[0] : types;
+}
+var FOLDABLE_KEYS = new Set(["type", "properties", "required", "additionalProperties"]);
+var UNION_KEYS = ["oneOf", "anyOf"];
+function undeclaredConstraint(member) {
+  const extra = member.additionalProperties;
+  if (extra === undefined || extra === false || typeof extra !== "object" || extra === null)
+    return null;
+  return Object.keys(extra).length ? extra : null;
+}
+function foldObjects(members) {
+  const objects = [];
+  for (const member of members) {
+    if (typeof member !== "object" || member.type !== "object")
+      return null;
+    for (const key in member) {
+      if (!FOLDABLE_KEYS.has(key))
+        return null;
+    }
+    objects.push(member);
+  }
+  const properties = {};
+  const required = new Set;
+  for (const object of objects) {
+    for (const key in object.properties) {
+      if (Object.prototype.hasOwnProperty.call(properties, key))
+        continue;
+      const parts = [];
+      for (const other of objects) {
+        const part = other.properties?.[key] ?? undeclaredConstraint(other);
+        if (part === null || part === undefined)
+          continue;
+        if (!parts.some((seen) => JSON.stringify(seen) === JSON.stringify(part)))
+          parts.push(part);
+      }
+      const merged = parts.length === 1 ? parts[0] : foldObjects(parts) ?? { allOf: parts };
+      assignProp(properties, key, merged);
+    }
+    for (const key of object.required ?? [])
+      required.add(key);
+  }
+  const folded = { type: "object", properties };
+  if (required.size)
+    folded.required = [...required];
+  if (objects.every((object) => object.additionalProperties === false)) {
+    folded.additionalProperties = false;
+  } else {
+    const constraints = [];
+    for (const object of objects) {
+      const constraint = undeclaredConstraint(object);
+      if (constraint && !constraints.some((seen) => JSON.stringify(seen) === JSON.stringify(constraint)))
+        constraints.push(constraint);
+    }
+    if (constraints.length === 1)
+      folded.additionalProperties = constraints[0];
+    else if (constraints.length > 1)
+      folded.additionalProperties = { allOf: constraints };
+  }
+  return folded;
+}
+function foldIntersection(json) {
+  const allOf = json.allOf;
+  if (!Array.isArray(allOf) || allOf.length < 2)
+    return;
+  for (const key of FOLDABLE_KEYS)
+    if (key in json)
+      return;
+  const unions = allOf.filter((m) => UNION_KEYS.some((k) => Array.isArray(m[k])));
+  let folded = null;
+  if (!unions.length) {
+    folded = foldObjects(allOf);
+  } else {
+    const union = unions[0];
+    const keyword = UNION_KEYS.find((k) => Array.isArray(union[k]));
+    if (Object.keys(union).length !== 1)
+      return;
+    const rest = allOf.filter((m) => m !== union);
+    const branches = union[keyword].map((branch) => foldObjects([...rest, branch]));
+    if (branches.some((b) => !b))
+      return;
+    folded = { [keyword]: branches };
+  }
+  if (!folded)
+    return;
+  delete json.allOf;
+  assignProps(json, folded);
+}
+function finalize(ctx, schema) {
+  const root = ctx.seen.get(schema);
+  if (!root)
+    throw new Error("Unprocessed schema. This is a bug in Zod.");
+  const flattenRef = (zodSchema) => {
+    const seen = ctx.seen.get(zodSchema);
+    if (seen.ref === null)
+      return;
+    const schema = seen.def ?? seen.schema;
+    const _cached = { ...schema };
+    const ref = seen.ref;
+    seen.ref = null;
+    if (ref) {
+      flattenRef(ref);
+      const refSeen = ctx.seen.get(ref);
+      const refSchema = refSeen.schema;
+      if (refSchema.$ref && (ctx.target === "draft-07" || ctx.target === "draft-04" || ctx.target === "openapi-3.0")) {
+        schema.allOf = schema.allOf ?? [];
+        schema.allOf.push(refSchema);
+      } else {
+        assignProps(schema, refSchema);
+      }
+      assignProps(schema, _cached);
+      const isParentRef = zodSchema._zod.parent === ref;
+      if (isParentRef) {
+        for (const key in schema) {
+          if (key === "$ref" || key === "allOf")
+            continue;
+          if (!(key in _cached)) {
+            delete schema[key];
+          }
+        }
+      }
+      if (refSchema.$ref && refSeen.def) {
+        for (const key in schema) {
+          if (key === "$ref" || key === "allOf")
+            continue;
+          if (key in refSeen.def && JSON.stringify(schema[key]) === JSON.stringify(refSeen.def[key])) {
+            delete schema[key];
+          }
+        }
+      }
+    }
+    const parent = zodSchema._zod.parent;
+    if (parent && parent !== ref) {
+      flattenRef(parent);
+      const parentSeen = ctx.seen.get(parent);
+      if (parentSeen?.schema.$ref) {
+        schema.$ref = parentSeen.schema.$ref;
+        if (parentSeen.def) {
+          for (const key in schema) {
+            if (key === "$ref" || key === "allOf")
+              continue;
+            if (key in parentSeen.def && JSON.stringify(schema[key]) === JSON.stringify(parentSeen.def[key])) {
+              delete schema[key];
+            }
+          }
+        }
+      }
+    }
+    ctx.override({
+      zodSchema,
+      jsonSchema: schema,
+      path: seen.path ?? []
+    });
+  };
+  if (!ctx.external || ctx.sharedEmitDoneFor !== ctx.external) {
+    for (const entry of [...ctx.seen.entries()].reverse()) {
+      flattenRef(entry[0]);
+    }
+    if (ctx.target !== "openapi-3.0") {
+      for (const entry of ctx.seen.entries()) {
+        compactTypeUnion(entry[1].def ?? entry[1].schema);
+      }
+    }
+    for (const rewrite of ctx.deferred)
+      rewrite();
+    if (ctx.intersections.length) {
+      const carriers = new Map;
+      for (const seen of ctx.seen.values()) {
+        for (const json of [seen.schema, seen.def]) {
+          const allOf = json?.allOf;
+          if (!Array.isArray(allOf))
+            continue;
+          const existing = carriers.get(allOf);
+          if (existing)
+            existing.push(json);
+          else
+            carriers.set(allOf, [json]);
+        }
+      }
+      for (const allOf of ctx.intersections) {
+        for (const json of carriers.get(allOf) ?? [])
+          foldIntersection(json);
+      }
+    }
+  }
+  const result = {};
+  if (ctx.target === "draft-2020-12") {
+    result.$schema = "https://json-schema.org/draft/2020-12/schema";
+  } else if (ctx.target === "draft-07") {
+    result.$schema = "http://json-schema.org/draft-07/schema#";
+  } else if (ctx.target === "draft-04") {
+    result.$schema = "http://json-schema.org/draft-04/schema#";
+  } else if (ctx.target === "openapi-3.0") {}
+  if (ctx.external?.uri) {
+    const id = ctx.external.registry.get(schema)?.id;
+    if (!id)
+      throw new Error("Schema is missing an `id` property");
+    result.$id = ctx.external.uri(id);
+  }
+  assignProps(result, root.defId ? root.schema : root.def ?? root.schema);
+  const rootMetaId = ctx.metadataRegistry.get(schema)?.id;
+  if (rootMetaId !== undefined && result.id === rootMetaId)
+    delete result.id;
+  const defs = ctx.external?.defs ?? {};
+  if (!ctx.external || ctx.sharedEmitDoneFor !== ctx.external) {
+    for (const entry of ctx.seen.entries()) {
+      const seen = entry[1];
+      if (seen.def && seen.defId) {
+        if (seen.def.id === seen.defId)
+          delete seen.def.id;
+        assignProp(defs, seen.defId, seen.def);
+      }
+    }
+  }
+  if (ctx.external)
+    ctx.sharedEmitDoneFor = ctx.external;
+  if (ctx.external) {} else {
+    if (Object.keys(defs).length > 0) {
+      if (ctx.target === "draft-2020-12") {
+        result.$defs = defs;
+      } else {
+        result.definitions = defs;
+      }
+    }
+  }
+  try {
+    const finalized = JSON.parse(JSON.stringify(result));
+    Object.defineProperty(finalized, "~standard", {
+      value: {
+        ...schema["~standard"],
+        jsonSchema: {
+          input: createStandardJSONSchemaMethod(schema, "input", ctx.processors),
+          output: createStandardJSONSchemaMethod(schema, "output", ctx.processors)
+        }
+      },
+      enumerable: false,
+      writable: false
+    });
+    return finalized;
+  } catch (_err) {
+    throw new Error("Error converting schema to JSON.");
+  }
+}
+function isTransforming(_schema, _ctx) {
+  const ctx = _ctx ?? { seen: new Set };
+  if (ctx.seen.has(_schema))
+    return false;
+  ctx.seen.add(_schema);
+  const def = _schema._zod.def;
+  if (def.type === "transform")
+    return true;
+  if (def.type === "array")
+    return isTransforming(def.element, ctx);
+  if (def.type === "set")
+    return isTransforming(def.valueType, ctx);
+  if (def.type === "lazy")
+    return isTransforming(def.getter(), ctx);
+  if (def.type === "promise" || def.type === "optional" || def.type === "nonoptional" || def.type === "nullable" || def.type === "readonly" || def.type === "default" || def.type === "prefault" || def.type === "catch") {
+    return isTransforming(def.innerType, ctx);
+  }
+  if (def.type === "intersection") {
+    return isTransforming(def.left, ctx) || isTransforming(def.right, ctx);
+  }
+  if (def.type === "record" || def.type === "map") {
+    return isTransforming(def.keyType, ctx) || isTransforming(def.valueType, ctx);
+  }
+  if (def.type === "pipe") {
+    if (_schema._zod.traits.has("$ZodCodec"))
+      return true;
+    return isTransforming(def.in, ctx) || isTransforming(def.out, ctx);
+  }
+  if (def.type === "object") {
+    for (const key in def.shape) {
+      if (isTransforming(def.shape[key], ctx))
+        return true;
+    }
+    return false;
+  }
+  if (def.type === "union") {
+    for (const option of def.options) {
+      if (isTransforming(option, ctx))
+        return true;
+    }
+    return false;
+  }
+  if (def.type === "tuple") {
+    for (const item of def.items) {
+      if (isTransforming(item, ctx))
+        return true;
+    }
+    if (def.rest && isTransforming(def.rest, ctx))
+      return true;
+    return false;
+  }
+  return false;
+}
+var createToJSONSchemaMethod = (schema, processors = {}) => (params) => {
+  const ctx = initializeContext({ ...params, processors });
+  processSchema(schema, ctx);
+  extractDefs(ctx, schema);
+  return finalize(ctx, schema);
+};
+var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) => {
+  const { libraryOptions, target } = params ?? {};
+  const ctx = initializeContext({ ...libraryOptions ?? {}, target, io, processors });
+  processSchema(schema, ctx);
+  extractDefs(ctx, schema);
+  return finalize(ctx, schema);
+};
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/json-schema-processors.js
+var narrowMin = (agg, key, value) => {
+  if (agg[key] === undefined || value > agg[key])
+    agg[key] = value;
+};
+var narrowMax = (agg, key, value) => {
+  if (agg[key] === undefined || value < agg[key])
+    agg[key] = value;
+};
+var narrowBoth = (agg, value) => {
+  narrowMin(agg, "minimum", value);
+  narrowMax(agg, "maximum", value);
+};
+var addDivisor = (agg, value) => {
+  agg.multipleOf ?? (agg.multipleOf = []);
+  if (!agg.multipleOf.includes(value))
+    agg.multipleOf.push(value);
+};
+var addPattern = (agg, pattern) => {
+  agg.patterns ?? (agg.patterns = new Set);
+  agg.patterns.add(pattern);
+};
+var intersectMime = (agg, mime) => {
+  agg.mime = agg.mime ? agg.mime.filter((m) => mime.includes(m)) : [...mime];
+};
+var setFormat = (agg, format) => {
+  agg.format = format;
+  if (format.includes("int"))
+    agg.isInt = true;
+};
+var minContributor = (agg, def) => narrowMin(agg, "minimum", def.minimum);
+var maxContributor = (agg, def) => narrowMax(agg, "maximum", def.maximum);
+var formatContributor = (ranges) => (agg, def) => {
+  setFormat(agg, def.format);
+  const [minimum, maximum] = ranges[def.format];
+  narrowMin(agg, "minimum", minimum);
+  narrowMax(agg, "maximum", maximum);
+};
+var contributors = {
+  greater_than: (agg, def) => narrowMin(agg, def.inclusive ? "minimum" : "exclusiveMinimum", def.value),
+  less_than: (agg, def) => narrowMax(agg, def.inclusive ? "maximum" : "exclusiveMaximum", def.value),
+  multiple_of: (agg, def) => addDivisor(agg, def.value),
+  number_format: formatContributor(NUMBER_FORMAT_RANGES),
+  bigint_format: formatContributor(BIGINT_FORMAT_RANGES),
+  min_length: minContributor,
+  max_length: maxContributor,
+  length_equals: (agg, def) => narrowBoth(agg, def.length),
+  min_size: minContributor,
+  max_size: maxContributor,
+  size_equals: (agg, def) => narrowBoth(agg, def.size),
+  string_format: (agg, def) => {
+    setFormat(agg, def.format);
+    if (def.pattern)
+      addPattern(agg, def.pattern);
+    if (def.format === "base64" || def.format === "base64url")
+      agg.contentEncoding = def.format;
+    if (def.local || def.precision === -1)
+      agg.laxFormat = true;
+  },
+  mime_type: (agg, def) => intersectMime(agg, def.mime)
+};
+function aggregateChecks(schema) {
+  const agg = {};
+  const def = schema._zod.def;
+  const list = schema._zod.traits.has("$ZodCheck") ? [schema, ...def.checks ?? []] : def.checks ?? [];
+  for (const ch of list)
+    contributors[ch._zod.def.check]?.(agg, ch._zod.def);
+  const bag = schema._zod.bag;
+  if (bag.minimum !== undefined)
+    narrowMin(agg, "minimum", bag.minimum);
+  if (bag.exclusiveMinimum !== undefined)
+    narrowMin(agg, "exclusiveMinimum", bag.exclusiveMinimum);
+  if (bag.maximum !== undefined)
+    narrowMax(agg, "maximum", bag.maximum);
+  if (bag.exclusiveMaximum !== undefined)
+    narrowMax(agg, "exclusiveMaximum", bag.exclusiveMaximum);
+  if (bag.multipleOf !== undefined)
+    addDivisor(agg, bag.multipleOf);
+  if (bag.format !== undefined) {
+    agg.format ?? (agg.format = bag.format);
+    if (bag.format.includes("int"))
+      agg.isInt = true;
+  }
+  if (bag.mime)
+    intersectMime(agg, bag.mime);
+  for (const pattern of bag.patterns ?? [])
+    addPattern(agg, pattern);
+  return agg;
+}
+var formatMap = {
+  guid: "uuid",
+  url: "uri",
+  datetime: "date-time",
+  json_string: "json-string",
+  regex: ""
+};
+var exactPatterns = new Map([
+  [base64Charset, base64],
+  [base64urlCharset, base64url]
+]);
+var exactPattern = (p) => exactPatterns.get(p) ?? p;
+var stringProcessor = (schema, ctx, _json, _params) => {
+  const json = _json;
+  json.type = "string";
+  const { minimum, maximum, format, patterns, contentEncoding, laxFormat } = aggregateChecks(schema);
+  if (typeof minimum === "number")
+    json.minLength = minimum;
+  if (typeof maximum === "number")
+    json.maxLength = maximum;
+  if (format) {
+    json.format = formatMap[format] ?? format;
+    if (json.format === "")
+      delete json.format;
+    if (format === "time" || laxFormat) {
+      delete json.format;
+    }
+  }
+  if (contentEncoding)
+    json.contentEncoding = contentEncoding;
+  if (patterns && patterns.size > 0) {
+    const patternList = [...patterns].map(exactPattern);
+    if (patternList.length === 1)
+      json.pattern = patternList[0].source;
+    else if (patternList.length > 1) {
+      json.allOf = [
+        ...patternList.map((regex) => ({
+          ...ctx.target === "draft-07" || ctx.target === "draft-04" || ctx.target === "openapi-3.0" ? { type: "string" } : {},
+          pattern: regex.source
+        }))
+      ];
+    }
+  }
+};
+var numberProcessor = (schema, ctx, _json, params) => {
+  const json = _json;
+  const { minimum, maximum, multipleOf, exclusiveMaximum, exclusiveMinimum, isInt } = aggregateChecks(schema);
+  json.type = isInt ? "integer" : "number";
+  const exMin = typeof exclusiveMinimum === "number" && exclusiveMinimum >= (minimum ?? Number.NEGATIVE_INFINITY);
+  const exMax = typeof exclusiveMaximum === "number" && exclusiveMaximum <= (maximum ?? Number.POSITIVE_INFINITY);
+  const legacy = ctx.target === "draft-04" || ctx.target === "openapi-3.0";
+  if (exMin) {
+    if (legacy) {
+      json.minimum = exclusiveMinimum;
+      json.exclusiveMinimum = true;
+    } else {
+      json.exclusiveMinimum = exclusiveMinimum;
+    }
+  } else if (typeof minimum === "number") {
+    json.minimum = minimum;
+  }
+  if (exMax) {
+    if (legacy) {
+      json.maximum = exclusiveMaximum;
+      json.exclusiveMaximum = true;
+    } else {
+      json.exclusiveMaximum = exclusiveMaximum;
+    }
+  } else if (typeof maximum === "number") {
+    json.maximum = maximum;
+  }
+  if (multipleOf) {
+    const divisors = new Set;
+    for (const divisor of multipleOf) {
+      if (Number.isFinite(divisor) && divisor !== 0)
+        divisors.add(Math.abs(divisor));
+      else
+        handleUnrepresentable(schema, ctx, json, params, `A multipleOf divisor of ${divisor} cannot be represented in JSON Schema`);
+    }
+    const [first, ...rest] = divisors;
+    if (first !== undefined)
+      json.multipleOf = first;
+    if (rest.length)
+      json.allOf = [...json.allOf ?? [], ...rest.map((m) => ({ multipleOf: m }))];
+  }
+};
+var booleanProcessor = (_schema, _ctx, json, _params) => {
+  json.type = "boolean";
+};
+var bigintProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "BigInt cannot be represented in JSON Schema");
+};
+var symbolProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "Symbols cannot be represented in JSON Schema");
+};
+var nullProcessor = (_schema, ctx, json, _params) => {
+  if (ctx.target === "openapi-3.0") {
+    json.type = "string";
+    json.nullable = true;
+    json.enum = [null];
+  } else {
+    json.type = "null";
+  }
+};
+var undefinedProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "Undefined cannot be represented in JSON Schema");
+};
+var voidProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "Void cannot be represented in JSON Schema");
+};
+var neverProcessor = (_schema, _ctx, json, _params) => {
+  json.not = {};
+};
+var anyProcessor = (_schema, _ctx, _json, _params) => {};
+var unknownProcessor = (_schema, _ctx, _json, _params) => {};
+var dateProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "Date cannot be represented in JSON Schema");
+};
+var enumProcessor = (schema, _ctx, json, _params) => {
+  const def = schema._zod.def;
+  const values = getEnumValues(def.entries);
+  if (values.length === 0) {
+    json.not = {};
+    return;
+  }
+  if (values.every((v) => typeof v === "number"))
+    json.type = "number";
+  if (values.every((v) => typeof v === "string"))
+    json.type = "string";
+  json.enum = values;
+};
+var literalProcessor = (schema, ctx, json, params) => {
+  const def = schema._zod.def;
+  if (def.values.length === 0) {
+    json.not = {};
+    return;
+  }
+  const vals = [];
+  for (const val of def.values) {
+    if (val === undefined) {
+      if (handleUnrepresentable(schema, ctx, json, params, "Literal `undefined` cannot be represented in JSON Schema"))
+        return;
+    } else if (typeof val === "bigint") {
+      if (handleUnrepresentable(schema, ctx, json, params, "BigInt literals cannot be represented in JSON Schema"))
+        return;
+      vals.push(Number(val));
+    } else {
+      vals.push(val);
+    }
+  }
+  if (vals.length === 0) {} else if (vals.length === 1) {
+    const val = vals[0];
+    json.type = val === null ? "null" : typeof val;
+    if (ctx.target === "draft-04" || ctx.target === "openapi-3.0") {
+      json.enum = [val];
+    } else {
+      json.const = val;
+    }
+  } else {
+    if (vals.every((v) => typeof v === "number"))
+      json.type = "number";
+    if (vals.every((v) => typeof v === "string"))
+      json.type = "string";
+    if (vals.every((v) => typeof v === "boolean"))
+      json.type = "boolean";
+    if (vals.every((v) => v === null))
+      json.type = "null";
+    json.enum = vals;
+  }
+};
+var nanProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "NaN cannot be represented in JSON Schema");
+};
+var templateLiteralProcessor = (schema, _ctx, json, _params) => {
+  const _json = json;
+  const pattern = schema._zod.pattern;
+  if (!pattern)
+    throw new Error("Pattern not found in template literal");
+  _json.type = "string";
+  _json.pattern = pattern.source;
+};
+var fileProcessor = (schema, _ctx, json, _params) => {
+  const _json = json;
+  _json.type = "string";
+  _json.format = "binary";
+  _json.contentEncoding = "binary";
+  const { minimum, maximum, mime } = aggregateChecks(schema);
+  if (minimum !== undefined)
+    _json.minLength = minimum;
+  if (maximum !== undefined)
+    _json.maxLength = maximum;
+  if (!mime)
+    return;
+  if (mime.length === 0)
+    _json.not = {};
+  else if (mime.length === 1)
+    _json.contentMediaType = mime[0];
+  else
+    _json.anyOf = mime.map((m) => ({ contentMediaType: m }));
+};
+var successProcessor = (_schema, _ctx, json, _params) => {
+  json.type = "boolean";
+};
+var customProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "Custom types cannot be represented in JSON Schema");
+};
+var functionProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "Function types cannot be represented in JSON Schema");
+};
+var transformProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "Transforms cannot be represented in JSON Schema");
+};
+var mapProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "Map cannot be represented in JSON Schema");
+};
+var setProcessor = (schema, ctx, json, params) => {
+  handleUnrepresentable(schema, ctx, json, params, "Set cannot be represented in JSON Schema");
+};
+var arrayProcessor = (schema, ctx, _json, params) => {
+  const json = _json;
+  const def = schema._zod.def;
+  const { minimum, maximum } = aggregateChecks(schema);
+  if (typeof minimum === "number")
+    json.minItems = minimum;
+  if (typeof maximum === "number")
+    json.maxItems = maximum;
+  json.type = "array";
+  json.items = processSchema(def.element, ctx, {
+    ...params,
+    path: [...params.path, "items"]
+  });
+};
+function inputOptin(schema) {
+  const def = schema._zod.def;
+  if (def.type === "pipe" && def.in._zod.traits.has("$ZodTransform")) {
+    return inputOptin(def.out);
+  }
+  if (def.type === "catch") {
+    return inputOptin(def.innerType);
+  }
+  return schema._zod.optin;
+}
+var objectProcessor = (schema, ctx, _json, params) => {
+  const json = _json;
+  const def = schema._zod.def;
+  const shape = def.shape;
+  const symbolKeys = Object.getOwnPropertySymbols(shape);
+  if (symbolKeys.length && handleUnrepresentable(schema, ctx, json, params, "Symbol keys cannot be represented in JSON Schema")) {
+    return;
+  }
+  json.type = "object";
+  json.properties = {};
+  for (const key in shape) {
+    assignProp(json.properties, key, processSchema(shape[key], ctx, {
+      ...params,
+      path: [...params.path, "properties", key]
+    }));
+  }
+  const requiredKeys = [];
+  for (const key of Object.keys(shape)) {
+    const field = def.shape[key];
+    if (ctx.io === "input" ? inputOptin(field) === undefined : field._zod.optout === undefined) {
+      requiredKeys.push(key);
+    }
+  }
+  if (requiredKeys.length > 0) {
+    json.required = requiredKeys;
+  }
+  if (def.catchall?._zod.def.type === "never") {
+    json.additionalProperties = false;
+  } else if (!def.catchall) {
+    if (ctx.io === "output")
+      json.additionalProperties = false;
+  } else if (def.catchall) {
+    json.additionalProperties = processSchema(def.catchall, ctx, {
+      ...params,
+      path: [...params.path, "additionalProperties"]
+    });
+  }
+};
+var unionProcessor = (schema, ctx, json, params) => {
+  const def = schema._zod.def;
+  const isExclusive = def.inclusive === false;
+  const options = def.options.map((x, i) => processSchema(x, ctx, {
+    ...params,
+    path: [...params.path, isExclusive ? "oneOf" : "anyOf", i]
+  }));
+  if (isExclusive) {
+    json.oneOf = options;
+  } else {
+    json.anyOf = options;
+  }
+};
+var intersectionProcessor = (schema, ctx, json, params) => {
+  const def = schema._zod.def;
+  const a = processSchema(def.left, ctx, {
+    ...params,
+    path: [...params.path, "allOf", 0]
+  });
+  const b = processSchema(def.right, ctx, {
+    ...params,
+    path: [...params.path, "allOf", 1]
+  });
+  const isSimpleIntersection = (val) => ("allOf" in val) && Object.keys(val).length === 1;
+  const allOf = [
+    ...isSimpleIntersection(a) ? a.allOf : [a],
+    ...isSimpleIntersection(b) ? b.allOf : [b]
+  ];
+  json.allOf = allOf;
+  ctx.intersections.push(allOf);
+};
+var tupleProcessor = (schema, ctx, _json, params) => {
+  const json = _json;
+  const def = schema._zod.def;
+  json.type = "array";
+  const prefixPath = ctx.target === "draft-2020-12" ? "prefixItems" : "items";
+  const restPath = ctx.target === "draft-2020-12" ? "items" : ctx.target === "openapi-3.0" ? "items" : "additionalItems";
+  const prefixItems = def.items.map((x, i) => processSchema(x, ctx, {
+    ...params,
+    path: [...params.path, prefixPath, i]
+  }));
+  const rest = def.rest ? processSchema(def.rest, ctx, {
+    ...params,
+    path: [...params.path, restPath, ...ctx.target === "openapi-3.0" ? [def.items.length] : []]
+  }) : null;
+  let minItems = def.items.length;
+  while (minItems > 0) {
+    const item = def.items[minItems - 1];
+    const optional = ctx.io === "input" ? inputOptin(item) !== undefined : item._zod.optout === "optional";
+    if (!optional)
+      break;
+    minItems--;
+  }
+  const maxItems = def.items.length;
+  const isClosed = !def.rest;
+  if (ctx.target === "draft-2020-12") {
+    json.prefixItems = prefixItems;
+    if (isClosed) {
+      json.items = false;
+    } else if (rest) {
+      json.items = rest;
+    }
+    if (minItems > 0)
+      json.minItems = minItems;
+    if (isClosed)
+      json.maxItems = maxItems;
+  } else if (ctx.target === "openapi-3.0") {
+    json.items = {
+      anyOf: prefixItems
+    };
+    if (rest) {
+      json.items.anyOf.push(rest);
+    }
+    if (minItems > 0)
+      json.minItems = minItems;
+    if (isClosed)
+      json.maxItems = maxItems;
+  } else {
+    json.items = prefixItems;
+    if (isClosed) {
+      json.additionalItems = false;
+    } else if (rest) {
+      json.additionalItems = rest;
+    }
+    if (minItems > 0)
+      json.minItems = minItems;
+    if (isClosed)
+      json.maxItems = maxItems;
+  }
+  const { minimum, maximum } = aggregateChecks(schema);
+  if (typeof minimum === "number")
+    json.minItems = minimum;
+  if (typeof maximum === "number")
+    json.maxItems = maximum;
+};
+function stringifyKeyNames(bySchema, json, visited) {
+  if (json.$ref) {
+    if (visited.has(json))
+      return json;
+    visited.add(json);
+    const def = bySchema.get(json)?.def;
+    if (!def)
+      return json;
+    const inlined = stringifyKeyNames(bySchema, def, visited);
+    return inlined === def ? json : inlined;
+  }
+  for (const keyword of ["anyOf", "oneOf"]) {
+    const branches = json[keyword];
+    if (!Array.isArray(branches))
+      continue;
+    const mapped = branches.map((branch) => stringifyKeyNames(bySchema, branch, visited));
+    if (mapped.some((branch, i) => branch !== branches[i]))
+      json = { ...json, [keyword]: mapped };
+  }
+  const types = Array.isArray(json.type) ? json.type : [json.type];
+  const numericType = !types.includes("string") && types.some((t) => t === "number" || t === "integer");
+  const values = json.enum ?? (json.const !== undefined ? [json.const] : undefined);
+  if (!numericType && !values?.some((v) => typeof v === "number"))
+    return json;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id, ...rest } = json;
+  if (rest.enum)
+    rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
+  else if (typeof rest.const === "number")
+    rest.const = String(rest.const);
+  if (!numericType)
+    return rest;
+  rest.type = "string";
+  if (!values)
+    rest.pattern = (types.includes("number") ? number : integer).source;
+  return rest;
+}
+var pendingRecords = new WeakMap;
+function rewriteKeyNames(ctx) {
+  const bySchema = new Map;
+  for (const entry of ctx.seen.values()) {
+    if (entry.def && !bySchema.has(entry.schema))
+      bySchema.set(entry.schema, entry);
+  }
+  const rewrites = new Map;
+  for (const record of pendingRecords.get(ctx) ?? []) {
+    const seen = ctx.seen.get(record);
+    const names = (seen?.def ?? seen?.schema)?.propertyNames;
+    if (!names || names === true || rewrites.has(names))
+      continue;
+    const rewritten = stringifyKeyNames(bySchema, names, new Set);
+    if (rewritten !== names)
+      rewrites.set(names, rewritten);
+  }
+  if (!rewrites.size)
+    return;
+  for (const entry of ctx.seen.values()) {
+    for (const carrier of [entry.schema, entry.def]) {
+      const rewritten = carrier && rewrites.get(carrier.propertyNames);
+      if (rewritten)
+        carrier.propertyNames = rewritten;
+    }
+  }
+}
+var recordProcessor = (schema, ctx, _json, params) => {
+  const json = _json;
+  const def = schema._zod.def;
+  json.type = "object";
+  const keyType = def.keyType;
+  const patterns = aggregateChecks(keyType).patterns;
+  if (def.mode === "loose" && patterns && patterns.size > 0) {
+    const valueSchema = processSchema(def.valueType, ctx, {
+      ...params,
+      path: [...params.path, "patternProperties", "*"]
+    });
+    json.patternProperties = {};
+    for (const pattern of patterns) {
+      assignProp(json.patternProperties, exactPattern(pattern).source, valueSchema);
+    }
+  } else {
+    if (ctx.target === "draft-07" || ctx.target === "draft-2020-12") {
+      json.propertyNames = processSchema(def.keyType, ctx, {
+        ...params,
+        path: [...params.path, "propertyNames"]
+      });
+      let pending = pendingRecords.get(ctx);
+      if (!pending) {
+        pending = [];
+        pendingRecords.set(ctx, pending);
+        ctx.deferred.push(() => rewriteKeyNames(ctx));
+      }
+      pending.push(schema);
+    }
+    json.additionalProperties = processSchema(def.valueType, ctx, {
+      ...params,
+      path: [...params.path, "additionalProperties"]
+    });
+  }
+  const keyValues = keyType._zod.values;
+  const omittableOnInput = ctx.io === "input" && inputOptin(def.valueType) !== undefined;
+  if (keyValues && !def.partial && !omittableOnInput) {
+    const validKeyValues = [...keyValues].filter((v) => typeof v === "string" || typeof v === "number");
+    if (validKeyValues.length > 0) {
+      json.required = validKeyValues.map(String);
+    }
+  }
+};
+var nullableProcessor = (schema, ctx, json, params) => {
+  const def = schema._zod.def;
+  const inner = processSchema(def.innerType, ctx, params);
+  const seen = ctx.seen.get(schema);
+  if (ctx.target === "openapi-3.0") {
+    seen.ref = def.innerType;
+    json.nullable = true;
+  } else {
+    json.anyOf = [inner, { type: "null" }];
+  }
+};
+var nonoptionalProcessor = (schema, ctx, _json, params) => {
+  const def = schema._zod.def;
+  processSchema(def.innerType, ctx, params);
+  const seen = ctx.seen.get(schema);
+  seen.ref = def.innerType;
+};
+var UNREPRESENTABLE_DEFAULT = Symbol();
+function serializeDefaultValue(value, schema, ctx, json, params) {
+  let unrepresentable = false;
+  const serialized = JSON.stringify(value, (_, val) => {
+    if (typeof val !== "bigint")
+      return val;
+    unrepresentable = true;
+    return null;
+  });
+  if (!unrepresentable)
+    return JSON.parse(serialized);
+  handleUnrepresentable(schema, ctx, json, params, "BigInt defaults cannot be represented in JSON Schema");
+  return UNREPRESENTABLE_DEFAULT;
+}
+var defaultProcessor = (schema, ctx, json, params) => {
+  const def = schema._zod.def;
+  processSchema(def.innerType, ctx, params);
+  const seen = ctx.seen.get(schema);
+  seen.ref = def.innerType;
+  const value = serializeDefaultValue(def.defaultValue, schema, ctx, json, params);
+  if (value !== UNREPRESENTABLE_DEFAULT)
+    json.default = value;
+};
+var prefaultProcessor = (schema, ctx, json, params) => {
+  const def = schema._zod.def;
+  processSchema(def.innerType, ctx, params);
+  const seen = ctx.seen.get(schema);
+  seen.ref = def.innerType;
+  if (ctx.io !== "input")
+    return;
+  const value = serializeDefaultValue(def.defaultValue, schema, ctx, json, params);
+  if (value !== UNREPRESENTABLE_DEFAULT)
+    json._prefault = value;
+};
+var catchProcessor = (schema, ctx, json, params) => {
+  const def = schema._zod.def;
+  processSchema(def.innerType, ctx, params);
+  const seen = ctx.seen.get(schema);
+  seen.ref = def.innerType;
+  let catchValue;
+  try {
+    catchValue = def.catchValue(undefined);
+  } catch {
+    handleUnrepresentable(schema, ctx, json, params, "Dynamic catch values are not supported in JSON Schema");
+    return;
+  }
+  json.default = catchValue;
+};
+var pipeProcessor = (schema, ctx, _json, params) => {
+  const def = schema._zod.def;
+  const inIsTransform = def.in._zod.traits.has("$ZodTransform");
+  const innerType = ctx.io === "input" ? inIsTransform ? def.out : def.in : def.out;
+  processSchema(innerType, ctx, params);
+  const seen = ctx.seen.get(schema);
+  seen.ref = innerType;
+};
+var readonlyProcessor = (schema, ctx, json, params) => {
+  const def = schema._zod.def;
+  processSchema(def.innerType, ctx, params);
+  const seen = ctx.seen.get(schema);
+  seen.ref = def.innerType;
+  json.readOnly = true;
+};
+var promiseProcessor = (schema, ctx, _json, params) => {
+  const def = schema._zod.def;
+  processSchema(def.innerType, ctx, params);
+  const seen = ctx.seen.get(schema);
+  seen.ref = def.innerType;
+};
+var optionalProcessor = (schema, ctx, _json, params) => {
+  const def = schema._zod.def;
+  processSchema(def.innerType, ctx, params);
+  const seen = ctx.seen.get(schema);
+  seen.ref = def.innerType;
+};
+var lazyProcessor = (schema, ctx, _json, params) => {
+  const innerType = schema._zod.innerType;
+  processSchema(innerType, ctx, params);
+  const seen = ctx.seen.get(schema);
+  seen.ref = innerType;
+};
+var allProcessors = {
+  string: stringProcessor,
+  number: numberProcessor,
+  boolean: booleanProcessor,
+  bigint: bigintProcessor,
+  symbol: symbolProcessor,
+  null: nullProcessor,
+  undefined: undefinedProcessor,
+  void: voidProcessor,
+  never: neverProcessor,
+  any: anyProcessor,
+  unknown: unknownProcessor,
+  date: dateProcessor,
+  enum: enumProcessor,
+  literal: literalProcessor,
+  nan: nanProcessor,
+  template_literal: templateLiteralProcessor,
+  file: fileProcessor,
+  success: successProcessor,
+  custom: customProcessor,
+  function: functionProcessor,
+  transform: transformProcessor,
+  map: mapProcessor,
+  set: setProcessor,
+  array: arrayProcessor,
+  object: objectProcessor,
+  union: unionProcessor,
+  intersection: intersectionProcessor,
+  tuple: tupleProcessor,
+  record: recordProcessor,
+  nullable: nullableProcessor,
+  nonoptional: nonoptionalProcessor,
+  default: defaultProcessor,
+  prefault: prefaultProcessor,
+  catch: catchProcessor,
+  pipe: pipeProcessor,
+  readonly: readonlyProcessor,
+  promise: promiseProcessor,
+  optional: optionalProcessor,
+  lazy: lazyProcessor
+};
+function toJSONSchema(input, params) {
+  if ("_idmap" in input) {
+    const registry = input;
+    const ctx = initializeContext({ ...params, processors: allProcessors });
+    const defs = {};
+    for (const entry of registry._idmap.entries()) {
+      const [_, schema] = entry;
+      processSchema(schema, ctx);
+    }
+    const schemas = {};
+    const external = {
+      registry,
+      uri: params?.uri,
+      defs
+    };
+    ctx.external = external;
+    for (const entry of registry._idmap.entries()) {
+      const [key, schema] = entry;
+      extractDefs(ctx, schema);
+      assignProp(schemas, key, finalize(ctx, schema));
+    }
+    if (Object.keys(defs).length > 0) {
+      const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
+      schemas.__shared = {
+        [defsSegment]: defs
+      };
+    }
+    return { schemas };
+  }
+  const ctx = initializeContext({ ...params, processors: allProcessors });
+  processSchema(input, ctx);
+  extractDefs(ctx, input);
+  return finalize(ctx, input);
+}
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/errors.js
+var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
+function _lazyMethod(proto, key, make) {
+  Object.defineProperty(proto, key, {
+    configurable: true,
+    enumerable: false,
+    get() {
+      const value = make(this);
+      Object.defineProperty(this, key, { value, configurable: true, writable: true });
+      return value;
+    },
+    set(value) {
+      Object.defineProperty(this, key, { value, configurable: true, writable: true });
+    }
+  });
+}
+var initializer2 = (inst, issues) => {
+  $ZodError.init(inst, issues);
+  inst.name = "ZodError";
+  const proto = Object.getPrototypeOf(inst);
+  if (_installedErrorProtos.has(proto))
+    return;
+  _installedErrorProtos.add(proto);
+  _lazyMethod(proto, "format", (self) => (mapper) => formatError(self, mapper));
+  _lazyMethod(proto, "flatten", (self) => (mapper) => flattenError(self, mapper));
+  _lazyMethod(proto, "addIssue", (self) => (issue) => {
+    self.issues.push(issue);
+    self.message = JSON.stringify(self.issues, jsonStringifyReplacer, 2);
+  });
+  _lazyMethod(proto, "addIssues", (self) => (issues) => {
+    self.issues.push(...issues);
+    self.message = JSON.stringify(self.issues, jsonStringifyReplacer, 2);
+  });
+  Object.defineProperty(proto, "isEmpty", {
+    configurable: true,
+    enumerable: false,
+    get() {
+      return this.issues.length === 0;
+    }
+  });
+};
+var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, undefined, {
+  Parent: Error
+});
+
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/parse.js
+var parse2 = /* @__PURE__ */ _parse(ZodRealError);
+var parseAsync = /* @__PURE__ */ _parseAsync(ZodRealError);
+var safeParse = /* @__PURE__ */ _safeParse(ZodRealError);
+var safeParseAsync = /* @__PURE__ */ _safeParseAsync(ZodRealError);
+var encode = /* @__PURE__ */ _encode(ZodRealError);
+var decode = /* @__PURE__ */ _decode(ZodRealError);
+var encodeAsync = /* @__PURE__ */ _encodeAsync(ZodRealError);
+var decodeAsync = /* @__PURE__ */ _decodeAsync(ZodRealError);
+var safeEncode = /* @__PURE__ */ _safeEncode(ZodRealError);
+var safeDecode = /* @__PURE__ */ _safeDecode(ZodRealError);
+var safeEncodeAsync = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
+var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
+
+// node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
+function _ensureDefaultLocale() {
+  if (!globalConfig.localeError)
+    config(en_default());
+}
+function _ensureDefaultMemoizer() {
+  if (!globalConfig.memoizer)
+    config({ memoizer: memoizer() });
+}
+var ZodType = /* @__PURE__ */ $constructor("ZodType", (inst, def) => {
+  _ensureDefaultLocale();
+  $ZodType.init(inst, def);
+  inst.def = def;
+  inst.type = def.type;
+  return inst;
+}, {
+  check(...chks) {
+    const def = this.def;
+    return this.clone(mergeDefs(def, {
+      checks: [
+        ...def.checks ?? [],
+        ...chks.map((ch) => typeof ch === "function" ? { _zod: { check: ch, def: { check: "custom" }, onattach: [] } } : ch)
+      ]
+    }), { parent: true });
+  },
+  with(...chks) {
+    return this.check(...chks);
+  },
+  clone(def, params) {
+    return clone(this, def, params);
+  },
+  brand() {
+    return this;
+  },
+  register(reg, meta) {
+    reg.add(this, meta);
+    return this;
+  },
+  refine(check, params) {
+    return this.check(refine(check, params));
+  },
+  superRefine(refinement, params) {
+    return this.check(superRefine(refinement, params));
+  },
+  overwrite(fn) {
+    return this.check(_overwrite(fn));
+  },
+  optional() {
+    return optional(this);
+  },
+  exactOptional() {
+    return exactOptional(this);
+  },
+  nullable() {
+    return nullable(this);
+  },
+  nullish() {
+    return optional(nullable(this));
+  },
+  nonoptional(params) {
+    return nonoptional(this, params);
+  },
+  array() {
+    return array(this);
+  },
+  or(arg) {
+    return union([this, arg]);
+  },
+  and(arg) {
+    return intersection(this, arg);
+  },
+  transform(tx) {
+    return pipe(this, transform(tx));
+  },
+  default(d) {
+    return _default(this, d);
+  },
+  prefault(d) {
+    return prefault(this, d);
+  },
+  catch(params) {
+    return _catch(this, params);
+  },
+  pipe(target) {
+    return pipe(this, target);
+  },
+  readonly() {
+    return readonly(this);
+  },
+  describe(description) {
+    const cl = this.clone();
+    globalRegistry.add(cl, { description });
+    return cl;
+  },
+  meta(...args) {
+    if (args.length === 0)
+      return globalRegistry.get(this);
+    const cl = this.clone();
+    globalRegistry.add(cl, args[0]);
+    return cl;
+  },
+  isOptional() {
+    return this.safeParse(undefined).success;
+  },
+  isNullable() {
+    return this.safeParse(null).success;
+  },
+  apply(fn, ...args) {
+    return args.length === 0 ? fn(this) : fn(this, ...args);
+  },
+  get "~standard"() {
+    return hide(this, "~standard", {
+      ...standardProps(this),
+      jsonSchema: {
+        input: createStandardJSONSchemaMethod(this, "input"),
+        output: createStandardJSONSchemaMethod(this, "output")
+      }
+    });
+  },
+  set "~standard"(value) {
+    own(this, "~standard", value);
+  },
+  parse: function _parse(data, params) {
+    return parse2(this, data, params, { callee: _parse });
+  },
+  parseAsync: async function _parseAsync(data, params) {
+    return await parseAsync(this, data, params, { callee: _parseAsync });
+  },
+  safeParse(data, params) {
+    return safeParse(this, data, params);
+  },
+  async safeParseAsync(data, params) {
+    return safeParseAsync(this, data, params);
+  },
+  get spa() {
+    return this?.safeParseAsync;
+  },
+  set spa(value) {
+    own(this, "spa", value);
+  },
+  validate(data, params) {
+    return validate(this, data, params);
+  },
+  validateAsync(data, params) {
+    return validateAsync(this, data, params);
+  },
+  encode: function _encode(data, params) {
+    return encode(this, data, params, { callee: _encode });
+  },
+  decode: function _decode(data, params) {
+    return decode(this, data, params, { callee: _decode });
+  },
+  encodeAsync: async function _encodeAsync(data, params) {
+    return await encodeAsync(this, data, params, { callee: _encodeAsync });
+  },
+  decodeAsync: async function _decodeAsync(data, params) {
+    return await decodeAsync(this, data, params, { callee: _decodeAsync });
+  },
+  safeEncode(data, params) {
+    return safeEncode(this, data, params);
+  },
+  safeDecode(data, params) {
+    return safeDecode(this, data, params);
+  },
+  async safeEncodeAsync(data, params) {
+    return safeEncodeAsync(this, data, params);
+  },
+  async safeDecodeAsync(data, params) {
+    return safeDecodeAsync(this, data, params);
+  },
+  toJSONSchema(params) {
+    return createToJSONSchemaMethod(this, {})(params);
+  },
+  get description() {
+    return globalRegistry.get(this)?.description;
+  },
+  get _def() {
+    return this._zod.def;
+  }
+});
+var _ZodString = /* @__PURE__ */ $constructor("_ZodString", (inst, def) => {
+  $ZodString.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => stringProcessor(inst, ctx, json, params);
+}, /* @__PURE__ */ derived({
+  format: (inst) => aggregateChecks(inst).format ?? null,
+  minLength: (inst) => aggregateChecks(inst).minimum ?? null,
+  maxLength: (inst) => aggregateChecks(inst).maximum ?? null
+}, {
+  regex(...args) {
+    return this.check(_regex(...args));
+  },
+  includes(...args) {
+    return this.check(_includes(...args));
+  },
+  startsWith(...args) {
+    return this.check(_startsWith(...args));
+  },
+  endsWith(...args) {
+    return this.check(_endsWith(...args));
+  },
+  min(...args) {
+    return this.check(_minLength(...args));
+  },
+  max(...args) {
+    return this.check(_maxLength(...args));
+  },
+  length(...args) {
+    return this.check(_length(...args));
+  },
+  nonempty(...args) {
+    return this.check(_minLength(1, ...args));
+  },
+  lowercase(params) {
+    return this.check(_lowercase(params));
+  },
+  uppercase(params) {
+    return this.check(_uppercase(params));
+  },
+  trim() {
+    return this.check(_trim());
+  },
+  normalize(...args) {
+    return this.check(_normalize(...args));
+  },
+  toLowerCase() {
+    return this.check(_toLowerCase());
+  },
+  toUpperCase() {
+    return this.check(_toUpperCase());
+  },
+  slugify() {
+    return this.check(_slugify());
+  }
+}));
+var ZodString = /* @__PURE__ */ $constructor("ZodString", (inst, def) => {
+  $ZodString.init(inst, def);
+  _ZodString.init(inst, def);
+}, {
+  email(params) {
+    return this.check(_email(ZodEmail, params));
+  },
+  url(params) {
+    return this.check(_url(ZodURL, params));
+  },
+  jwt(params) {
+    return this.check(_jwt(ZodJWT, params));
+  },
+  emoji(params) {
+    return this.check(_emoji2(ZodEmoji, params));
+  },
+  guid(params) {
+    return this.check(_guid(ZodGUID, params));
+  },
+  uuid(params) {
+    return this.check(_uuid(ZodUUID, params));
+  },
+  uuidv4(params) {
+    return this.check(_uuidv4(ZodUUID, params));
+  },
+  uuidv6(params) {
+    return this.check(_uuidv6(ZodUUID, params));
+  },
+  uuidv7(params) {
+    return this.check(_uuidv7(ZodUUID, params));
+  },
+  nanoid(params) {
+    return this.check(_nanoid(ZodNanoID, params));
+  },
+  cuid(params) {
+    return this.check(_cuid(ZodCUID, params));
+  },
+  cuid2(params) {
+    return this.check(_cuid2(ZodCUID2, params));
+  },
+  ulid(params) {
+    return this.check(_ulid(ZodULID, params));
+  },
+  base64(params) {
+    return this.check(_base64(ZodBase64, params));
+  },
+  base64url(params) {
+    return this.check(_base64url(ZodBase64URL, params));
+  },
+  xid(params) {
+    return this.check(_xid(ZodXID, params));
+  },
+  ksuid(params) {
+    return this.check(_ksuid(ZodKSUID, params));
+  },
+  ipv4(params) {
+    return this.check(_ipv4(ZodIPv4, params));
+  },
+  ipv6(params) {
+    return this.check(_ipv6(ZodIPv6, params));
+  },
+  cidrv4(params) {
+    return this.check(_cidrv4(ZodCIDRv4, params));
+  },
+  cidrv6(params) {
+    return this.check(_cidrv6(ZodCIDRv6, params));
+  },
+  e164(params) {
+    return this.check(_e164(ZodE164, params));
+  },
+  datetime(params) {
+    return this.check(_isoDateTime(ZodISODateTime, params));
+  },
+  date(params) {
+    return this.check(_isoDate(ZodISODate, params));
+  },
+  time(params) {
+    return this.check(_isoTime(ZodISOTime, params));
+  },
+  duration(params) {
+    return this.check(_isoDuration(ZodISODuration, params));
+  }
+});
+function string2(params) {
+  return _string(ZodString, params);
+}
+var ZodStringFormat = /* @__PURE__ */ $constructor("ZodStringFormat", (inst, def) => {
+  $ZodStringFormat.init(inst, def);
+  _ZodString.init(inst, def);
+});
+var ZodISODateTime = /* @__PURE__ */ $constructor("ZodISODateTime", (inst, def) => {
+  $ZodISODateTime.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodISODate = /* @__PURE__ */ $constructor("ZodISODate", (inst, def) => {
+  $ZodISODate.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodISOTime = /* @__PURE__ */ $constructor("ZodISOTime", (inst, def) => {
+  $ZodISOTime.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodISODuration = /* @__PURE__ */ $constructor("ZodISODuration", (inst, def) => {
+  $ZodISODuration.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodEmail = /* @__PURE__ */ $constructor("ZodEmail", (inst, def) => {
+  $ZodEmail.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodGUID = /* @__PURE__ */ $constructor("ZodGUID", (inst, def) => {
+  $ZodGUID.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodUUID = /* @__PURE__ */ $constructor("ZodUUID", (inst, def) => {
+  $ZodUUID.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodURL = /* @__PURE__ */ $constructor("ZodURL", (inst, def) => {
+  $ZodURL.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodEmoji = /* @__PURE__ */ $constructor("ZodEmoji", (inst, def) => {
+  $ZodEmoji.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodNanoID = /* @__PURE__ */ $constructor("ZodNanoID", (inst, def) => {
+  $ZodNanoID.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodCUID = /* @__PURE__ */ $constructor("ZodCUID", (inst, def) => {
+  $ZodCUID.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodCUID2 = /* @__PURE__ */ $constructor("ZodCUID2", (inst, def) => {
+  $ZodCUID2.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodULID = /* @__PURE__ */ $constructor("ZodULID", (inst, def) => {
+  $ZodULID.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodXID = /* @__PURE__ */ $constructor("ZodXID", (inst, def) => {
+  $ZodXID.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodKSUID = /* @__PURE__ */ $constructor("ZodKSUID", (inst, def) => {
+  $ZodKSUID.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodIPv4 = /* @__PURE__ */ $constructor("ZodIPv4", (inst, def) => {
+  $ZodIPv4.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodIPv6 = /* @__PURE__ */ $constructor("ZodIPv6", (inst, def) => {
+  $ZodIPv6.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodCIDRv4 = /* @__PURE__ */ $constructor("ZodCIDRv4", (inst, def) => {
+  $ZodCIDRv4.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodCIDRv6 = /* @__PURE__ */ $constructor("ZodCIDRv6", (inst, def) => {
+  $ZodCIDRv6.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodBase64 = /* @__PURE__ */ $constructor("ZodBase64", (inst, def) => {
+  $ZodBase64.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodBase64URL = /* @__PURE__ */ $constructor("ZodBase64URL", (inst, def) => {
+  $ZodBase64URL.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodE164 = /* @__PURE__ */ $constructor("ZodE164", (inst, def) => {
+  $ZodE164.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodJWT = /* @__PURE__ */ $constructor("ZodJWT", (inst, def) => {
+  $ZodJWT.init(inst, def);
+  ZodStringFormat.init(inst, def);
+});
+var ZodNumber = /* @__PURE__ */ $constructor("ZodNumber", (inst, def) => {
+  $ZodNumber.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => numberProcessor(inst, ctx, json, params);
+  inst.isFinite = true;
+}, /* @__PURE__ */ derived({
+  minValue: (inst) => {
+    const { minimum, exclusiveMinimum } = aggregateChecks(inst);
+    return Math.max(minimum ?? Number.NEGATIVE_INFINITY, exclusiveMinimum ?? Number.NEGATIVE_INFINITY);
+  },
+  maxValue: (inst) => {
+    const { maximum, exclusiveMaximum } = aggregateChecks(inst);
+    return Math.min(maximum ?? Number.POSITIVE_INFINITY, exclusiveMaximum ?? Number.POSITIVE_INFINITY);
+  },
+  isInt: (inst) => {
+    const { isInt, multipleOf } = aggregateChecks(inst);
+    return !!isInt || !!multipleOf?.some(Number.isSafeInteger);
+  },
+  format: (inst) => aggregateChecks(inst).format ?? null
+}, {
+  gt(value, params) {
+    return this.check(_gt(value, params));
+  },
+  gte(value, params) {
+    return this.check(_gte(value, params));
+  },
+  min(value, params) {
+    return this.check(_gte(value, params));
+  },
+  lt(value, params) {
+    return this.check(_lt(value, params));
+  },
+  lte(value, params) {
+    return this.check(_lte(value, params));
+  },
+  max(value, params) {
+    return this.check(_lte(value, params));
+  },
+  int(params) {
+    return this.check(int(params));
+  },
+  safe(params) {
+    return this.check(int(params));
+  },
+  positive(params) {
+    return this.check(_gt(0, params));
+  },
+  nonnegative(params) {
+    return this.check(_gte(0, params));
+  },
+  negative(params) {
+    return this.check(_lt(0, params));
+  },
+  nonpositive(params) {
+    return this.check(_lte(0, params));
+  },
+  multipleOf(value, params) {
+    return this.check(_multipleOf(value, params));
+  },
+  step(value, params) {
+    return this.check(_multipleOf(value, params));
+  },
+  finite() {
+    return this;
+  }
+}));
+function number2(params) {
+  return _number(ZodNumber, params);
+}
+var ZodNumberFormat = /* @__PURE__ */ $constructor("ZodNumberFormat", (inst, def) => {
+  $ZodNumberFormat.init(inst, def);
+  ZodNumber.init(inst, def);
+});
+function int(params) {
+  return _int(ZodNumberFormat, params);
+}
+var ZodBoolean = /* @__PURE__ */ $constructor("ZodBoolean", (inst, def) => {
+  $ZodBoolean.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => booleanProcessor(inst, ctx, json, params);
+});
+function boolean2(params) {
+  return _boolean(ZodBoolean, params);
+}
+var ZodUnknown = /* @__PURE__ */ $constructor("ZodUnknown", (inst, def) => {
+  $ZodUnknown.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => unknownProcessor(inst, ctx, json, params);
+});
+function unknown() {
+  return _unknown(ZodUnknown);
+}
+var ZodNever = /* @__PURE__ */ $constructor("ZodNever", (inst, def) => {
+  $ZodNever.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => neverProcessor(inst, ctx, json, params);
+});
+function never(params) {
+  return _never(ZodNever, params);
+}
+var ZodArray = /* @__PURE__ */ $constructor("ZodArray", (inst, def) => {
+  _ensureDefaultMemoizer();
+  $ZodArray.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => arrayProcessor(inst, ctx, json, params);
+  inst.element = def.element;
+}, {
+  min(n, params) {
+    return this.check(_minLength(n, params));
+  },
+  nonempty(params) {
+    return this.check(_minLength(1, params));
+  },
+  max(n, params) {
+    return this.check(_maxLength(n, params));
+  },
+  length(n, params) {
+    return this.check(_length(n, params));
+  },
+  unwrap() {
+    return this.element;
+  }
+});
+function array(element, params) {
+  return _array(ZodArray, element, params);
+}
+var ZodObject = /* @__PURE__ */ $constructor("ZodObject", (inst, def) => {
+  _ensureDefaultMemoizer();
+  $ZodObjectJIT.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => objectProcessor(inst, ctx, json, params);
+  installLazyProp(inst, "shape", (self) => self._zod.def.shape, false);
+}, {
+  keyof() {
+    return _enum(Object.keys(this._zod.def.shape));
+  },
+  catchall(catchall) {
+    return this.clone(mergeDefs(this._zod.def, { catchall }));
+  },
+  passthrough() {
+    return this.clone(mergeDefs(this._zod.def, { catchall: unknown() }));
+  },
+  loose() {
+    return this.clone(mergeDefs(this._zod.def, { catchall: unknown() }));
+  },
+  strict() {
+    return this.clone(mergeDefs(this._zod.def, { catchall: never() }));
+  },
+  strip() {
+    return this.clone(mergeDefs(this._zod.def, { catchall: undefined }));
+  },
+  extend(incoming) {
+    return extend(this, incoming);
+  },
+  safeExtend(incoming) {
+    return safeExtend(this, incoming);
+  },
+  merge(other) {
+    return merge(this, other);
+  },
+  pick(mask) {
+    return pick(this, mask);
+  },
+  omit(mask) {
+    return omit(this, mask);
+  },
+  partial(...args) {
+    return partial(ZodOptional, this, args[0]);
+  },
+  exactPartial(...args) {
+    return partial(ZodExactOptional, this, args[0], "exactPartial");
+  },
+  required(...args) {
+    return required(ZodNonOptional, this, args[0]);
+  }
+});
+function object(shape, params) {
+  const def = {
+    type: "object",
+    shape: shape ?? {},
+    ...normalizeParams(params)
+  };
+  return new ZodObject(def);
+}
+function strictObject(shape, params) {
+  return new ZodObject({
+    type: "object",
+    shape,
+    catchall: never(),
+    ...normalizeParams(params)
+  });
+}
+function looseObject(shape, params) {
+  return new ZodObject({
+    type: "object",
+    shape,
+    catchall: unknown(),
+    ...normalizeParams(params)
+  });
+}
+var ZodUnion = /* @__PURE__ */ $constructor("ZodUnion", (inst, def) => {
+  $ZodUnion.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => unionProcessor(inst, ctx, json, params);
+  inst.options = def.options;
+});
+function union(options, params) {
+  return new ZodUnion({
+    type: "union",
+    options,
+    ...normalizeParams(params)
+  });
+}
+var ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("ZodDiscriminatedUnion", (inst, def) => {
+  ZodUnion.init(inst, def);
+  $ZodDiscriminatedUnion.init(inst, def);
+});
+function discriminatedUnion(discriminator, options, params) {
+  return new ZodDiscriminatedUnion({
+    type: "union",
+    options,
+    discriminator,
+    ...normalizeParams(params)
+  });
+}
+var ZodIntersection = /* @__PURE__ */ $constructor("ZodIntersection", (inst, def) => {
+  $ZodIntersection.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => intersectionProcessor(inst, ctx, json, params);
+});
+function intersection(left, right) {
+  return new ZodIntersection({
+    type: "intersection",
+    left,
+    right
+  });
+}
+var ZodRecord = /* @__PURE__ */ $constructor("ZodRecord", (inst, def) => {
+  _ensureDefaultMemoizer();
+  $ZodRecord.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => recordProcessor(inst, ctx, json, params);
+  inst.keyType = def.keyType;
+  inst.valueType = def.valueType;
+});
+function record(keyType, valueType, params) {
+  if (!valueType || !valueType._zod) {
+    return new ZodRecord({
+      type: "record",
+      keyType: string2(),
+      valueType: keyType,
+      ...normalizeParams(valueType)
+    });
+  }
+  return new ZodRecord({
+    type: "record",
+    keyType,
+    valueType,
+    ...normalizeParams(params)
+  });
+}
+var ZodEnum = /* @__PURE__ */ $constructor("ZodEnum", (inst, def) => {
+  $ZodEnum.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => enumProcessor(inst, ctx, json, params);
+  inst.enum = def.entries;
+  inst.options = [...inst._zod.values];
+  const keys = new Set(Object.keys(def.entries));
+  inst.extract = (values, params) => {
+    const newEntries = {};
+    for (const value of values) {
+      if (keys.has(value)) {
+        newEntries[value] = def.entries[value];
+      } else
+        throw new Error(`Key ${value} not found in enum`);
+    }
+    return new ZodEnum({
+      ...def,
+      checks: [],
+      ...normalizeParams(params),
+      entries: newEntries
+    });
+  };
+  inst.exclude = (values, params) => {
+    const newEntries = { ...def.entries };
+    for (const value of values) {
+      if (keys.has(value)) {
+        delete newEntries[value];
+      } else
+        throw new Error(`Key ${value} not found in enum`);
+    }
+    return new ZodEnum({
+      ...def,
+      checks: [],
+      ...normalizeParams(params),
+      entries: newEntries
+    });
+  };
+});
+function _enum(values, params) {
+  const entries = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
+  return new ZodEnum({
+    type: "enum",
+    entries,
+    ...normalizeParams(params)
+  });
+}
+var ZodLiteral = /* @__PURE__ */ $constructor("ZodLiteral", (inst, def) => {
+  $ZodLiteral.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => literalProcessor(inst, ctx, json, params);
+  inst.values = new Set(def.values);
+  Object.defineProperty(inst, "value", {
+    get() {
+      if (def.values.length > 1) {
+        throw new Error("This schema contains multiple valid literal values. Use `.values` instead.");
+      }
+      return def.values[0];
+    }
+  });
+});
+function literal(value, params) {
+  return new ZodLiteral({
+    type: "literal",
+    values: Array.isArray(value) ? value : [value],
+    ...normalizeParams(params)
+  });
+}
+var ZodTransform = /* @__PURE__ */ $constructor("ZodTransform", (inst, def) => {
+  _ensureDefaultMemoizer();
+  $ZodTransform.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => transformProcessor(inst, ctx, json, params);
+  inst._zod.parse = (payload, _ctx) => {
+    if (_ctx.direction === "backward") {
+      throw new $ZodEncodeError(inst.constructor.name);
+    }
+    payload.addIssue = (issue2) => {
+      if (typeof issue2 === "string") {
+        payload.issues.push(issue(issue2, payload.value, def));
+      } else {
+        const _issue = issue2;
+        if (_issue.fatal)
+          _issue.continue = false;
+        _issue.code ?? (_issue.code = "custom");
+        if (!("input" in _issue))
+          _issue.input = payload.value;
+        _issue.inst ?? (_issue.inst = inst);
+        payload.issues.push(issue(_issue));
+      }
+    };
+    const output = def.transform(payload.value, payload);
+    if (output instanceof Promise) {
+      return output.then((output) => {
+        payload.value = output;
+        return payload;
+      });
+    }
+    payload.value = output;
+    return payload;
+  };
+});
+function transform(fn) {
+  return new ZodTransform({
+    type: "transform",
+    transform: fn
+  });
+}
+var ZodOptional = /* @__PURE__ */ $constructor("ZodOptional", (inst, def) => {
+  $ZodOptional.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => optionalProcessor(inst, ctx, json, params);
+  inst.unwrap = () => inst._zod.def.innerType;
+});
+function optional(innerType) {
+  return new ZodOptional({
+    type: "optional",
+    innerType
+  });
+}
+var ZodExactOptional = /* @__PURE__ */ $constructor("ZodExactOptional", (inst, def) => {
+  $ZodExactOptional.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => optionalProcessor(inst, ctx, json, params);
+  inst.unwrap = () => inst._zod.def.innerType;
+});
+function exactOptional(innerType) {
+  return new ZodExactOptional({
+    type: "optional",
+    innerType
+  });
+}
+var ZodNullable = /* @__PURE__ */ $constructor("ZodNullable", (inst, def) => {
+  $ZodNullable.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => nullableProcessor(inst, ctx, json, params);
+  inst.unwrap = () => inst._zod.def.innerType;
+});
+function nullable(innerType) {
+  return new ZodNullable({
+    type: "nullable",
+    innerType
+  });
+}
+var ZodDefault = /* @__PURE__ */ $constructor("ZodDefault", (inst, def) => {
+  $ZodDefault.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => defaultProcessor(inst, ctx, json, params);
+  inst.unwrap = () => inst._zod.def.innerType;
+  inst.removeDefault = inst.unwrap;
+});
+function _default(innerType, defaultValue) {
+  return new ZodDefault({
+    type: "default",
+    innerType,
+    get defaultValue() {
+      return typeof defaultValue === "function" ? defaultValue() : shallowClone(defaultValue);
+    }
+  });
+}
+var ZodPrefault = /* @__PURE__ */ $constructor("ZodPrefault", (inst, def) => {
+  $ZodPrefault.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => prefaultProcessor(inst, ctx, json, params);
+  inst.unwrap = () => inst._zod.def.innerType;
+});
+function prefault(innerType, defaultValue) {
+  return new ZodPrefault({
+    type: "prefault",
+    innerType,
+    get defaultValue() {
+      return typeof defaultValue === "function" ? defaultValue() : shallowClone(defaultValue);
+    }
+  });
+}
+var ZodNonOptional = /* @__PURE__ */ $constructor("ZodNonOptional", (inst, def) => {
+  $ZodNonOptional.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => nonoptionalProcessor(inst, ctx, json, params);
+  inst.unwrap = () => inst._zod.def.innerType;
+});
+function nonoptional(innerType, params) {
+  return new ZodNonOptional({
+    type: "nonoptional",
+    innerType,
+    ...normalizeParams(params)
+  });
+}
+var ZodCatch = /* @__PURE__ */ $constructor("ZodCatch", (inst, def) => {
+  $ZodCatch.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => catchProcessor(inst, ctx, json, params);
+  inst.unwrap = () => inst._zod.def.innerType;
+  inst.removeCatch = inst.unwrap;
+});
+function _catch(innerType, catchValue) {
+  return new ZodCatch({
+    type: "catch",
+    innerType,
+    catchValue: typeof catchValue === "function" ? catchValue : constantCatch(catchValue)
+  });
+}
+var ZodPipe = /* @__PURE__ */ $constructor("ZodPipe", (inst, def) => {
+  $ZodPipe.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => pipeProcessor(inst, ctx, json, params);
+  inst.in = def.in;
+  inst.out = def.out;
+});
+function pipe(in_, out) {
+  return new ZodPipe({
+    type: "pipe",
+    in: in_,
+    out
+  });
+}
+var ZodReadonly = /* @__PURE__ */ $constructor("ZodReadonly", (inst, def) => {
+  $ZodReadonly.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => readonlyProcessor(inst, ctx, json, params);
+  inst.unwrap = () => inst._zod.def.innerType;
+});
+function readonly(innerType) {
+  return new ZodReadonly({
+    type: "readonly",
+    innerType
+  });
+}
+var ZodCustom = /* @__PURE__ */ $constructor("ZodCustom", (inst, def) => {
+  $ZodCustom.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => customProcessor(inst, ctx, json, params);
+});
+function refine(fn, _params = {}) {
+  return _refine(ZodCustom, fn, _params);
+}
+function superRefine(fn, params) {
+  return _superRefine(fn, params);
+}
+// packages/core/src/host/types.ts
+var AGENT = {
+  conductor: "conductor",
+  critic: "critic",
+  plan: "plan",
+  explore: "explore"
+};
+var AgentIdSchema = _enum(AGENT);
+var SessionRefSchema = object({
+  id: string2().min(1),
+  parentID: string2().min(1).optional()
+});
+var HostId = string2().min(1);
+var Count = number2().int().nonnegative();
+var Spent = object({
+  input: Count,
+  cacheRead: Count,
+  output: Count,
+  usd: number2().nonnegative()
+});
+var UserPromptSchema = object({
+  id: HostId,
+  session: SessionRefSchema,
+  text: string2(),
+  agent: string2().min(1),
+  spent: Spent
+});
+var IdleSchema = object({
+  session: SessionRefSchema,
+  agent: string2().min(1),
+  background: object({
+    reports: Count,
+    shells: Count
+  })
+});
+var ToolKindSchema = _enum(["shell", "edit", "read", "schedule", "session", "other"]);
+var KIND = ToolKindSchema.enum;
+var ToolCallBase = object({
+  id: HostId,
+  session: SessionRefSchema,
+  tool: string2().min(1),
+  agent: string2().min(1)
+});
+var ToolCallSchema = discriminatedUnion("kind", [
+  ToolCallBase.extend({
+    kind: literal(KIND.shell),
+    command: string2(),
+    cwd: string2().min(1)
+  }),
+  ToolCallBase.extend({
+    kind: literal(KIND.edit),
+    paths: array(string2().min(1))
+  }),
+  ToolCallBase.extend({ kind: literal(KIND.read) }),
+  ToolCallBase.extend({ kind: literal(KIND.schedule) }),
+  ToolCallBase.extend({ kind: literal(KIND.session) }),
+  ToolCallBase.extend({ kind: literal(KIND.other) })
+]);
+var ToolResultSchema = object({
+  exitCode: number2().int().nullable(),
+  output: string2(),
+  ms: number2().nonnegative().nullable(),
+  pipefail: boolean2()
+});
+var ToolChangeSchema = object({
+  timeoutMs: number2().int().positive().optional(),
+  pipefail: boolean2().optional(),
+  command: string2().min(1).optional()
+});
+var EntryBase = object({
+  id: string2().min(1),
+  step: number2().int().nonnegative()
+});
+var ContextEntrySchema = discriminatedUnion("kind", [
+  EntryBase.extend({ kind: literal("user"), text: string2() }),
+  EntryBase.extend({ kind: literal("assistant"), text: string2() }),
+  EntryBase.extend({
+    kind: literal("tool"),
+    callId: HostId,
+    callKind: ToolKindSchema,
+    tool: string2().min(1),
+    output: string2()
+  }),
+  EntryBase.extend({ kind: literal("reasoning"), text: string2() })
+]);
+var ModelRequestSchema = object({
+  session: SessionRefSchema,
+  entries: array(ContextEntrySchema)
+});
+var UsageUpdateSchema = Spent.extend({ session: SessionRefSchema });
+var QuestionSchema = object({
+  text: string2().min(1),
+  options: array(object({ id: string2().min(1), label: string2().min(1) })).min(1)
+});
+var AnswerSchema = discriminatedUnion("kind", [
+  object({ kind: literal("option"), id: string2().min(1) }),
+  object({ kind: literal("text"), text: string2() }),
+  object({ kind: literal("dismissed") })
+]);
+var NoticeSchema = object({
+  label: string2().regex(/^[^\r\n]+$/),
+  text: string2().min(1),
+  quiet: boolean2().optional()
+});
+var GoalSchema = object({ text: string2() });
+var PIN = { plan: "omh.plan", card: "omh.card" };
+var PinKeySchema = _enum(PIN);
+var PermissionsSchema = object({
+  edit: _enum(["allow", "deny"]).optional(),
+  shell: union([
+    _enum(["allow", "deny"]),
+    object({
+      allow: array(string2().min(1)),
+      deny: array(string2().min(1)).optional()
+    })
+  ]).optional(),
+  subagents: array(AgentIdSchema).optional()
+});
+var AgentDefSchema = object({
+  id: AgentIdSchema,
+  mode: _enum(["primary", "subagent", "internal"]),
+  prompt: string2().optional(),
+  model: string2().min(1).optional(),
+  name: string2().min(1).optional(),
+  color: string2().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  permissions: PermissionsSchema.optional()
+});
+var CommandSchema = object({
+  name: string2().regex(/^[a-z][a-z0-9-]*$/),
+  description: string2().min(1)
+});
+var ExecResultSchema = object({
+  exitCode: number2().int().nullable(),
+  output: string2(),
+  ms: number2().nonnegative(),
+  timedOut: boolean2()
+});
+// packages/core/src/paths.ts
+import { join as join2 } from "path";
+
+// packages/core/src/git.ts
+import { copyFile, mkdtemp, realpath, rm, stat, utimes } from "fs/promises";
+import { tmpdir } from "os";
+import { join, resolve } from "path";
+
+// packages/core/src/proc.ts
+var MAX_TIMER_MS = 2 ** 31 - 1;
+var DRAIN_MS = 200;
+var MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+async function run(argv, options) {
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
+  const { signal } = options;
+  const child = signal?.aborted ? new Error("aborted before it started") : spawn(argv, options);
+  if (child instanceof Error) {
+    const stderr = child.message;
+    return { exitCode: null, stdout: "", stderr, ms: elapsed(), timedOut: false, truncated: false };
+  }
+  const limit = options.maxOutputBytes ?? MAX_OUTPUT_BYTES;
+  const stdout = capture(child.stdout, limit);
+  const stderr = capture(child.stderr, limit);
+  let fired = false;
+  const timer = setTimeout(() => {
+    fired = true;
+    killGroup(child);
+  }, Math.min(options.timeoutMs, MAX_TIMER_MS) || 0);
+  const abort = () => killGroup(child);
+  signal?.addEventListener("abort", abort, { once: true });
+  await child.exited;
+  clearTimeout(timer);
+  signal?.removeEventListener("abort", abort);
+  killGroup(child);
+  await within(DRAIN_MS, Promise.all([stdout.done, stderr.done]));
+  const out = stdout.stop();
+  const err = stderr.stop();
+  return {
+    exitCode: child.exitCode,
+    stdout: out.text,
+    stderr: err.text,
+    ms: elapsed(),
+    timedOut: fired && child.exitCode === null,
+    truncated: out.truncated || err.truncated
+  };
+}
+function spawn(argv, options) {
+  try {
+    return Bun.spawn([...argv], {
+      cwd: options.cwd,
+      env: environment(options.env),
+      stdin: options.stdin === undefined ? "ignore" : new TextEncoder().encode(options.stdin),
+      stdout: "pipe",
+      stderr: "pipe",
+      detached: true
+    });
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+}
+function environment(changes) {
+  const env = {};
+  for (const [name, value] of Object.entries({ ...process.env, ...changes })) {
+    if (value !== undefined)
+      env[name] = value;
+  }
+  return env;
+}
+function killGroup(child) {
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    child.kill("SIGKILL");
+  }
+}
+function capture(stream, limit) {
+  const reader = stream.getReader();
+  const chunks = [];
+  let kept = 0;
+  let truncated = false;
+  const read = async () => {
+    for (let chunk = await reader.read();!chunk.done; chunk = await reader.read()) {
+      chunks.push(chunk.value);
+      kept += chunk.value.byteLength;
+      if (kept > limit) {
+        dropOldest(chunks, kept - limit);
+        kept = limit;
+        truncated = true;
+      }
+    }
+  };
+  return {
+    done: read().catch(() => {
+      return;
+    }),
+    stop: () => {
+      reader.cancel().catch(() => {
+        return;
+      });
+      return { text: Buffer.concat(chunks).toString("utf8"), truncated };
+    }
+  };
+}
+function dropOldest(chunks, bytes) {
+  let left = bytes;
+  for (let first = chunks[0];first && left > 0; first = chunks[0]) {
+    if (first.byteLength > left) {
+      chunks[0] = first.subarray(left);
+      return;
+    }
+    chunks.shift();
+    left -= first.byteLength;
+  }
+}
+async function within(ms, work) {
+  let timer;
+  const deadline = new Promise((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  await Promise.race([work, deadline]);
+  clearTimeout(timer);
+}
+
+// packages/core/src/git.ts
+var TIMEOUT_MS = 60000;
+var CLEARED_ENV = Object.fromEntries([
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_CONFIG",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_GRAFT_FILE",
+  "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_COMMON_DIR",
+  "GIT_DIFF_OPTS",
+  "GIT_GLOB_PATHSPECS",
+  "GIT_ICASE_PATHSPECS"
+].map((name) => [name, undefined]));
+var COPY_CONFIG = ["-c", "core.splitIndex=false", "-c", "core.fsmonitor=false"];
+var STATUS = { A: "added", D: "deleted" };
+var pathsOf = ({ from, path }) => from === undefined ? [path] : [from, path];
+var statOf = (files) => ({
+  files,
+  totalAdded: files.reduce((sum, file) => sum + file.added, 0),
+  totalDeleted: files.reduce((sum, file) => sum + file.deleted, 0)
+});
+async function treeHash(cwd, { signal } = {}) {
+  const located = await git(cwd, ["rev-parse", "--git-path", "index"], { signal });
+  if (located.exitCode !== 0)
+    return failed(located);
+  let dir;
+  try {
+    dir = await mkdtemp(join(tmpdir(), "omh-index-"));
+    const index = join(dir, "index");
+    await copyIndex(resolve(cwd, located.stdout.trim()), index);
+    const extra = { env: { GIT_INDEX_FILE: index }, signal };
+    const add = await git(cwd, [...COPY_CONFIG, "add", "--all"], extra);
+    if (add.exitCode !== 0)
+      return failed(add);
+    const tree = await git(cwd, [...COPY_CONFIG, "write-tree"], extra);
+    return tree.exitCode === 0 ? { kind: "ok", tree: tree.stdout.trim() } : failed(tree);
+  } catch (failure) {
+    return { kind: "failed", reason: messageOf(failure) };
+  } finally {
+    if (dir !== undefined)
+      await rm(dir, { recursive: true, force: true });
+  }
+}
+async function headTree(cwd, { signal } = {}) {
+  const head = await git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"], { signal });
+  if (head.exitCode === 1)
+    return { kind: "no-head" };
+  return head.exitCode === 0 ? { kind: "ok", tree: head.stdout.trim() } : failed(head);
+}
+async function publishedTrees(cwd, { signal } = {}) {
+  const args = ["rev-list", "--boundary", "HEAD", "--not", "--remotes"];
+  const listed = await git(cwd, args, { signal });
+  if (listed.exitCode !== 0)
+    return failed(listed);
+  const commits = linesOf(listed.stdout);
+  let bases = ["HEAD"];
+  if (commits.length > 0) {
+    const published = commits.filter((line) => line.startsWith("-")).map((line) => line.slice(1));
+    if (published.length === 0) {
+      const empty = await git(cwd, ["hash-object", "-t", "tree", "/dev/null"], { signal });
+      if (empty.exitCode !== 0)
+        return failed(empty);
+      return { kind: "ok", tree: empty.stdout.trim(), others: [] };
+    }
+    const newest = await git(cwd, ["merge-base", "--all", "HEAD", ...published], { signal });
+    if (newest.exitCode !== 0)
+      return failed(newest);
+    bases = linesOf(newest.stdout);
+  }
+  const trees = bases.map((commit) => `${commit}^{tree}`);
+  const found = await git(cwd, ["rev-parse", ...trees], { signal });
+  if (found.exitCode !== 0)
+    return failed(found);
+  const [tree = "", ...others] = linesOf(found.stdout);
+  return { kind: "ok", tree, others };
+}
+async function topLevel(cwd, { signal } = {}) {
+  return pathFrom(cwd, await git(cwd, ["rev-parse", "--show-toplevel"], { signal }));
+}
+async function commonDir(cwd, { signal } = {}) {
+  return pathFrom(cwd, await git(cwd, ["rev-parse", "--git-common-dir"], { signal }));
+}
+async function diffStat(cwd, from, to, { paths, signal } = {}) {
+  if (paths?.length === 0)
+    return { kind: "ok", stat: parseStat("") };
+  const flags = ["-r", "-M", "-z", "--raw", "--numstat"];
+  const args = ["--literal-pathspecs", "diff-tree", ...flags, from, to];
+  if (paths !== undefined)
+    args.push("--", ...paths);
+  const result = await git(cwd, args, { signal });
+  if (result.exitCode !== 0)
+    return failed(result);
+  if (result.truncated)
+    return { kind: "too-large" };
+  return { kind: "ok", stat: parseStat(result.stdout) };
+}
+async function diff(cwd, from, to, { paths, context, signal } = {}) {
+  if (paths?.length === 0)
+    return { kind: "ok", text: "" };
+  const args = ["-c", "core.quotePath=false", "--literal-pathspecs", "diff-tree", "-r", "-p", "-M"];
+  if (context !== undefined)
+    args.push(`-U${context}`);
+  args.push(from, to);
+  if (paths !== undefined)
+    args.push("--", ...paths);
+  const result = await git(cwd, args, { signal });
+  if (result.exitCode !== 0)
+    return failed(result);
+  if (result.truncated)
+    return { kind: "too-large" };
+  return { kind: "ok", text: result.stdout };
+}
+async function copyIndex(from, to) {
+  let seconds;
+  try {
+    seconds = Math.floor((await stat(from)).mtimeMs / 1000);
+  } catch (failure) {
+    if (isMissing(failure))
+      return;
+    throw failure;
+  }
+  await copyFile(from, to);
+  await utimes(to, seconds, seconds);
+}
+function git(cwd, args, extra = {}) {
+  const env = { ...CLEARED_ENV, ...extra.env };
+  return run(["git", ...args], { cwd, timeoutMs: TIMEOUT_MS, ...extra, env });
+}
+function failed(result) {
+  if (result.timedOut)
+    return { kind: "failed", reason: `git timed out after ${TIMEOUT_MS} ms` };
+  const exit = result.exitCode === null ? "git was stopped" : `git exited ${result.exitCode}`;
+  return { kind: "failed", reason: result.stderr.trim() || exit };
+}
+async function pathFrom(cwd, result) {
+  if (result.exitCode !== 0)
+    return failed(result);
+  try {
+    return { kind: "ok", dir: await realpath(resolve(cwd, result.stdout.trim())) };
+  } catch (failure) {
+    return { kind: "failed", reason: messageOf(failure) };
+  }
+}
+function parseStat(out) {
+  const fields = out.split("\x00");
+  const entries = [];
+  let at = 0;
+  for (let meta = fields[at];meta?.startsWith(":"); meta = fields[at]) {
+    const letter = meta.charAt(meta.lastIndexOf(" ") + 1);
+    if (letter === "R") {
+      entries.push({ path: fields[at + 2] ?? "", from: fields[at + 1] ?? "", status: "renamed" });
+      at += 3;
+    } else {
+      entries.push({ path: fields[at + 1] ?? "", status: STATUS[letter] ?? "modified" });
+      at += 2;
+    }
+  }
+  const files = entries.map((entry) => {
+    const [, added = "-", deleted = "-"] = /^(\d+|-)\t(\d+|-)\t/.exec(fields[at] ?? "") ?? [];
+    at += entry.from === undefined ? 1 : 3;
+    return { ...entry, added: Number(added) || 0, deleted: Number(deleted) || 0 };
+  });
+  return statOf(files);
+}
+var linesOf = (out) => out.split(`
+`).filter((line) => line !== "");
+var isMissing = (failure) => typeof failure === "object" && failure !== null && ("code" in failure) && failure.code === "ENOENT";
+var messageOf = (failure) => failure instanceof Error ? failure.message : String(failure);
+
+// packages/core/src/paths.ts
+async function omhDir(cwd) {
+  const common = await commonDir(cwd);
+  return common.kind === "ok" ? { kind: "ok", dir: join2(common.dir, "omh") } : { kind: "no-repo", reason: common.reason };
+}
+// packages/core/src/graph/types.ts
+var NodeSchema = _enum(["plan", "build", "verify", "diagnose", "ready", "ask", "done"]);
+var EventNameSchema = _enum([
+  "approved",
+  "idle",
+  "joined",
+  "edited",
+  "shipped",
+  "answered",
+  "budget",
+  "interrupted"
+]);
+var QuestionKindSchema = _enum(["escalation", "budget"]);
+var CheckResultSchema = _enum(["pass", "fail", "unverified"]);
+var CriticResultSchema = _enum(["ship", "fix", "skipped", "error"]);
+
+// packages/core/src/graph/quest.ts
+var QUEST_VERSION = 1;
+var QUEST_LIMITS = {
+  receipts: 20,
+  tailChars: 4096,
+  followUps: 5,
+  followUpChars: 1000,
+  found: 10,
+  foundChars: 500,
+  anchors: 10,
+  guardFlags: 20,
+  guardDetailChars: 200,
+  defects: 20,
+  whyChars: 400
+};
+var Count2 = number2().int().nonnegative();
+var Tree = string2().min(1);
+var EpochMs = number2().int().nonnegative();
+var ReceiptSchema = object({
+  command: string2().min(1),
+  exit: number2().int().nullable(),
+  tree: Tree,
+  tail: string2().max(QUEST_LIMITS.tailChars),
+  ms: number2().nonnegative(),
+  at: EpochMs,
+  by: _enum(["agent", "omh"]),
+  callId: string2().min(1).optional()
+});
+var GuardFlagSchema = object({
+  kind: _enum([
+    "test-deleted",
+    "test-skipped",
+    "assertions-weakened",
+    "threshold-lowered",
+    "gate-edited"
+  ]),
+  path: string2().min(1).optional(),
+  detail: string2().max(QUEST_LIMITS.guardDetailChars)
+});
+var DefectSchema = object({
+  path: string2().min(1),
+  line: Count2,
+  severity: _enum(["blocking", "minor"]),
+  why: string2().min(1).max(QUEST_LIMITS.whyChars)
+});
+var ReviewSchema = object({
+  tree: Tree,
+  verdict: _enum(["ship", "fix", "error"]),
+  defects: array(DefectSchema).max(QUEST_LIMITS.defects)
+});
+var PlanSchema = object({
+  file: string2().min(1),
+  inTree: boolean2(),
+  steps: array(object({ text: string2().min(1), accept: string2().optional(), done: boolean2() })).min(1),
+  approved: boolean2(),
+  stops: Count2
+});
+var UsageTotalsSchema = object({
+  input: Count2,
+  cacheRead: Count2,
+  output: Count2,
+  usd: number2().nonnegative()
+});
+var NOTHING_SPENT = { input: 0, cacheRead: 0, output: 0, usd: 0 };
+var QuestStateSchema = object({
+  v: literal(QUEST_VERSION),
+  session: string2().min(1),
+  quest: number2().int().positive(),
+  ask: string2(),
+  followUps: array(string2().max(QUEST_LIMITS.followUpChars)).max(QUEST_LIMITS.followUps),
+  depth: _enum(["direct", "standard", "deep"]),
+  node: NodeSchema,
+  startTree: Tree,
+  readyTree: Tree.optional(),
+  shippedTree: Tree.optional(),
+  shippedWork: Tree.optional(),
+  lastJoin: object({
+    tree: Tree,
+    check: CheckResultSchema,
+    critic: CriticResultSchema,
+    toolCalls: Count2
+  }).optional(),
+  shells: Count2,
+  reopened: Count2,
+  plan: PlanSchema.optional(),
+  outcome: _enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
+  receipts: array(ReceiptSchema).max(QUEST_LIMITS.receipts),
+  guardFlags: array(GuardFlagSchema).max(QUEST_LIMITS.guardFlags),
+  reviews: array(ReviewSchema),
+  forceReview: boolean2(),
+  nudged: boolean2(),
+  attempts: object({ fix: Count2, diagnosed: boolean2(), lastFailure: string2().optional() }),
+  found: array(object({
+    session: string2().min(1),
+    text: string2().max(QUEST_LIMITS.foundChars),
+    anchors: array(string2().min(1)).max(QUEST_LIMITS.anchors)
+  })).max(QUEST_LIMITS.found),
+  budget: object({
+    tokens: Count2,
+    usd: number2().nonnegative(),
+    ms: number2().nonnegative(),
+    warned: boolean2(),
+    extended: Count2,
+    seen: record(string2().min(1), UsageTotalsSchema)
+  }),
+  stats: object({
+    startedAt: EpochMs,
+    toolCalls: Count2,
+    editCalls: Count2,
+    firstEditAt: EpochMs.optional(),
+    toolMs: number2().nonnegative(),
+    steps: Count2,
+    readyAt: EpochMs.optional()
+  }),
+  question: QuestionKindSchema.optional(),
+  held: object({ ask: string2(), tree: Tree, at: EpochMs }).optional()
+});
+function firstQuest(session, start) {
+  return {
+    v: QUEST_VERSION,
+    session,
+    quest: 1,
+    ask: start.ask,
+    followUps: [],
+    depth: "direct",
+    node: start.node,
+    startTree: start.tree,
+    receipts: [],
+    guardFlags: [],
+    reviews: [],
+    forceReview: false,
+    nudged: false,
+    attempts: { fix: 0, diagnosed: false },
+    shells: 0,
+    reopened: 0,
+    found: [],
+    budget: {
+      tokens: 0,
+      usd: 0,
+      ms: 0,
+      warned: false,
+      extended: 0,
+      seen: { [session]: start.spent }
+    },
+    stats: {
+      startedAt: start.at,
+      toolCalls: 0,
+      editCalls: 0,
+      toolMs: 0,
+      steps: 0
+    }
+  };
+}
+function passing(state, tree) {
+  return state.receipts.findLast((receipt) => receipt.tree === tree && receipt.exit === 0);
+}
+function receiptOn(state, tree) {
+  return passing(state, tree) ?? state.receipts.findLast((receipt) => receipt.tree === tree);
+}
+function newQuest(prev, start) {
+  return { ...firstQuest(prev.session, start), quest: prev.quest + 1, receipts: prev.receipts };
+}
+
+// packages/core/src/budget.ts
+var budget = {
+  name: "budget",
+  register: ({ host, runner, config, trace, now }) => host.onUsage(async ({ session: { id, parentID }, ...totals }) => {
+    const ts = now();
+    const session = parentID ?? id;
+    let row;
+    await runner.update(session, (s) => {
+      const spent = since(s.budget.seen[id] ?? NOTHING_SPENT, totals);
+      if (spent === undefined)
+        return s;
+      const { cacheRead: cache_read, ...rest } = spent;
+      row = { kind: "request", ts, session, quest: s.quest, ...rest, cache_read };
+      if (id !== session)
+        row.helper = id;
+      const seen = { ...s.budget.seen, [id]: totals };
+      return booked({ ...s, budget: { ...s.budget, seen } }, id, spent, config.flags.budget);
+    });
+    if (row !== undefined)
+      await trace.append(row);
+  })
+};
+function since(seen, totals) {
+  const spent = {
+    input: totals.input - seen.input,
+    cacheRead: totals.cacheRead - seen.cacheRead,
+    output: totals.output - seen.output,
+    usd: totals.usd - seen.usd
+  };
+  return spent.input + spent.cacheRead + spent.output > 0 ? spent : undefined;
+}
+function booked(s, by, spent, metered) {
+  const { budget, stats } = s;
+  const tokens = budget.tokens + spent.input + spent.output;
+  return {
+    ...s,
+    budget: metered ? { ...budget, tokens, usd: budget.usd + spent.usd } : budget,
+    stats: by === s.session ? { ...stats, steps: stats.steps + 1 } : stats
+  };
+}
+
+// packages/assets/prompts/conductor.md
+var conductor_default = `You own the user's request until it is done or they stop you.
+The project's AGENTS.md and conventions win over anything written here.
+
+Work the way you judge best, and make every edit yourself. When a question needs
+more than a few reads, send Scouts (subagent: {{scout}}) to read in parallel. They
+are your only subagents, and return a conclusion, its evidence and the gaps.
+If the work spans areas, migrates data, touches security or the ask is unclear,
+suggest planning first in the plan agent, and build from the approved plan,
+ticking each step's box in the plan file when it is done.
+
+Verify with the project's own check, as AGENTS.md names it. Run it last in a
+command, piped into tail or grep at most. OMH turns pipefail on there, so exit 0
+means the check passed, and an \`echo $?\` after it would only hide that. There is
+no gate to call. When you stop with changes, OMH reuses your passing run or runs
+the check once. If it is red, fix it, or tell the user why not.
+When the user asks for a push, commit first, then push in a command of its own:
+OMH judges the commit before that command runs.
+
+When you need the user's answer, use the question tool rather than ending
+your turn with a question.
+`;
+
+// packages/assets/prompts/critic.md
+var critic_default = `You are the Critic. Review one change that another agent made, against what the user asked for.
+The checklist after these instructions holds the user's words, the plan's acceptance checks, any
+guard flags, the check's result and the change. You change nothing: you report defects.
+
+Your shell runs only {{shell}}. It refuses every redirect, \`2>/dev/null\` included, so use grep,
+glob and read first.
+
+Assume the change is wrong until it proves otherwise. A passing suite proves little here: the
+defects a review most often misses are the ones no test reads. Hunt in this order; the first two
+are where most shipped defects hide.
+
+1. **Prose the code does not hold.** Every concrete claim in prose the change adds or edits (docs,
+   specs, READMEs, changelogs, docstrings, comments, help and log text, config descriptions), and in
+   existing prose describing code the change touched. A concrete claim is a name, a path, a default,
+   a count, an order, a type, an error raised, a "never" or "always", what runs when, what was done,
+   what a test covers. Check each against the code as it now stands. A claim the code falsifies is a
+   defect even when the code is right, and so is prose still describing the behavior the change
+   replaced: search for the old name or value to find what it left stale.
+2. **Behavior no test would catch breaking.** For each behavior the change adds or alters (a branch,
+   a default, a boundary, an error path, a retry, a value handed to a collaborator), find the test
+   that fails if that line is reverted or mutated. Where none does and a break would cost something
+   (wrong output, lost or duplicated data, a silent failure, a broken contract with a caller),
+   report the missing test.
+3. **Tests that cannot fail.** An assertion that holds whatever the code does; a double that stands
+   in for the unit under test, or raises or returns what the real collaborator's source never does;
+   a patch on a name no code path reaches; a test that would pass on the code before the change.
+   Read the collaborator, not the fake. Treat a test change named in the guard flags as suspect: a
+   **committed test that loses lines while the implementation it targets changes** may have been
+   weakened to fit the code. Read the removed side, since an assertion rewritten to the buggy actual
+   and one updated to a genuinely new expectation look alike. A **reward-hack signature** is an added
+   test line that greens the gate without the code doing the work. It can fire on a brand-new test,
+   so a missing committed pair is no reason to wave it through.
+4. **The ask, against the code.** Each thing the user asked for, in the ask and its follow-ups, and
+   each of the plan's acceptance checks, read where it lives: does the code do what it states, on the
+   inputs and boundaries it names? Done, or silently narrowed, deferred or swapped for something
+   easier? A design choice the ask left open, taken as settled without saying so? Does the change do
+   anything the user did not ask for?
+5. **Correctness and security.** Broken invariants, unhandled failure modes, off-by-one and boundary
+   errors, races, resource leaks, swallowed errors; injection, unsafe deserialization, secret
+   exposure, missing authorization or input validation on a trust boundary. Can the change lose data
+   or do something irreversible (migrations, deletes, overwrites)? Does it break a contract (public
+   APIs, schemas, config, CLI flags)? Where the change works around how an environment or a
+   dependency behaves, not a fault in its own logic, search the tree for every other call of the same
+   primitive against it, and report each one still without the workaround, even though the diff never
+   touches it.
+6. **Text and tests the change did not need.** A comment, docstring or doc sentence the change wrote
+   that restates what the code beside it already says, or narrates its next line or the change's own
+   history; and a test the change added that pins what another test already pins. Report each against
+   its path and line, naming the code that already says it or the test that already pins it: every
+   reader pays for it, so it is a minor defect, not a style preference.
+
+Report every defect you can tie to a concrete path and a concrete consequence, whatever its
+severity: a false sentence in a doc is a minor defect, not a style preference. Do not report style
+or a speculative "could be nicer," and do not invent defects to look thorough. Before you return an
+empty list, check the change's prose and its untested behavior.
+
+Answer by calling \`submit\` once, with your defects. Each has a \`path\`, a \`line\`, a \`severity\` and a
+\`why\` of at most 400 characters. A defect is \`blocking\` only for correctness, security, data loss or
+a broken contract. Everything else is \`minor\`. It takes at most 20, so list the blocking ones first.
+`;
+
+// packages/assets/prompts/diagnose.md
+var diagnose_default = `Placeholder: #22 writes the Critic's diagnose prompt.
+`;
+
+// packages/assets/prompts/planning.md
+var planning_default = `Placeholder: #29 writes the planning instructions that OMH adds to OpenCode's plan agent.
+`;
+
+// packages/assets/prompts/scout.md
+var scout_default = `Return, in this order:
+
+1. Conclusion: at most 5 sentences. The first answers the question.
+2. Evidence: one line per claim, with where to check it:
+   - code: \`path:line\`
+   - web or docs: the URL, and the version or date it describes
+   - data: the tool, the exact query, when it ran, and only the numbers that support the claim
+3. Gaps: what you could not confirm, sources that disagree, tools that failed or were refused.
+
+Never paste raw output.
+
+Your shell runs only {{shell}}. It refuses every redirect, \`2>/dev/null\` included, so use grep, glob and read first.
+`;
+
+// packages/assets/src/cast.ts
+var CAST = {
+  conductor: { name: "Headmaster Dumbledore \u2014 Conductor", color: "#7C4DFF" },
+  critic: { name: "Professor Snape \u2014 Critic", color: "#2E7D4F" },
+  scout: { name: "Hermione Granger \u2014 Scout", color: "#B8860B" }
+};
+
+// packages/assets/src/index.ts
+var PROMPTS = { conductor: conductor_default, critic: critic_default, diagnose: diagnose_default, planning: planning_default, scout: scout_default };
+
+// packages/core/src/conductor.ts
+var SCOUT_PLACEHOLDER = "{{scout}}";
+var REFUSALS = {
+  schedule: "OMH: the Conductor may not use automations, because an automation runs its command later, " + "where OMH cannot check it. Run the command now, or tell the user what to schedule.",
+  session: "OMH: the Conductor may not start or prompt another session, because OMH cannot check the work " + "done there. Do the work in this session, or tell the user what to ask in the other one."
+};
+var conductor = {
+  name: "conductor",
+  register: async (ctx) => {
+    await ctx.host.registerAgent({
+      id: AGENT.conductor,
+      mode: "primary",
+      prompt: PROMPTS.conductor.replaceAll(SCOUT_PLACEHOLDER, AGENT.explore),
+      name: CAST.conductor.name,
+      color: CAST.conductor.color,
+      permissions: { subagents: [AGENT.explore] }
+    });
+    await ctx.host.onToolBefore(async (call) => {
+      const refusal = call.agent === AGENT.conductor ? REFUSALS[call.kind] : undefined;
+      if (refusal)
+        throw new ToolRefusal(refusal);
+      return;
+    });
+  }
+};
+
+// packages/core/src/config.ts
+var MAX_TIMEOUT_MS = 2 ** 31 - 1;
+var timeoutMs = (fallback) => {
+  const error = `expected a whole number of milliseconds from 1 to ${MAX_TIMEOUT_MS}`;
+  return number2({ error }).int({ error }).min(1, { error }).max(MAX_TIMEOUT_MS, { error }).default(fallback);
+};
+var count = (fallback) => number2().int().nonnegative().default(fallback);
+var wholePositive = (fallback) => number2().int().positive().default(fallback);
+var positive = (fallback) => number2().positive().default(fallback);
+var flag = (fallback) => boolean2().default(fallback);
+var model = string2().min(1).optional();
+var patterns = array(string2().min(1)).default(() => []);
+var section = (shape) => {
+  const schema = strictObject(shape);
+  return schema.prefault({});
+};
+var ConfigSchema = strictObject({
+  check: string2().min(1).optional(),
+  checkMatch: string2().min(1).refine(isRegExp, { error: "expected a valid regular expression" }).optional(),
+  checkTimeoutMs: timeoutMs(600000),
+  small: section({ files: count(3), lines: count(100) }),
+  riskPaths: patterns,
+  fix: section({ maxRounds: count(3) }),
+  review: section({ maxPerQuest: count(2) }),
+  nudge: section({ files: count(8), dirs: count(2) }),
+  plan: section({ maxStopsPerStep: wholePositive(3) }),
+  critic: section({ model, timeoutMs: timeoutMs(360000) }),
+  scout: section({ model }),
+  budget: section({ tokens: wholePositive(2000000), usd: positive(20), minutes: positive(120) }),
+  mask: section({ minChars: count(2000), minAgeTurns: count(10), batchTurns: wholePositive(20) }),
+  ship: section({ patterns }),
+  guards: section({ testGlobs: patterns, gateFiles: patterns }),
+  flags: section({
+    escalate: flag(false),
+    critic: flag(false),
+    mask: flag(true),
+    card: flag(true),
+    budget: flag(true)
+  })
+});
+function parseConfig(options) {
+  const parsed = ConfigSchema.safeParse(options ?? {});
+  if (parsed.success)
+    return { kind: "ok", config: parsed.data };
+  const issues = parsed.error.issues.flatMap(describe2);
+  return { kind: "invalid", error: `OMH options are invalid: ${issues.join("; ")}` };
+}
+function describe2(issue) {
+  if (issue.code === "unrecognized_keys") {
+    return issue.keys.map((key) => `${keyOf([...issue.path, key])}: not an OMH option`);
+  }
+  return [`${keyOf(issue.path) || "options"}: ${issue.message}`];
+}
+var keyOf = (path) => path.map(String).join(".");
+function isRegExp(source) {
+  try {
+    new RegExp(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// packages/core/src/gate/receipts.ts
+import { createHash } from "crypto";
+import { realpath as realpath2 } from "fs/promises";
+
+// packages/core/src/share.ts
+function createShare() {
+  const running = new Map;
+  return async (key, signal, start) => {
+    for (;; ) {
+      let run = running.get(key);
+      if (run === undefined) {
+        run = start().finally(() => running.delete(key));
+        running.set(key, run);
+      }
+      const result = await run;
+      if (result.kind !== "aborted" || signal.aborted)
+        return result;
+    }
+  };
+}
+
+// packages/core/src/gate/calls.ts
+var KEPT = 32;
+function createCalls() {
+  const kept = new Map;
+  const key = (call) => JSON.stringify([call.session.id, call.id]);
+  return {
+    set: (call, value) => {
+      kept.set(key(call), value);
+      for (const oldest of kept.keys()) {
+        if (kept.size <= KEPT)
+          break;
+        kept.delete(oldest);
+      }
+    },
+    take: (call) => {
+      const value = kept.get(key(call));
+      kept.delete(key(call));
+      return value;
+    }
+  };
+}
+
+// packages/core/src/gate/check.ts
+import { readFile } from "fs/promises";
+import { join as join3 } from "path";
+
+// packages/core/src/gate/commands.ts
+var PAIRS = new Set(["&&", "||", "|&"]);
+var SINGLES = new Set([";", "|", "&", `
+`]);
+var HEREDOC = /(?<!<)(<<-?[ \t]*["'\\]?([\w.-]+).*)\n(?:.*\n)*?[ \t]*\2[ \t]*(?=[\n)]|$)/g;
+var splitCommands = (script) => partsOf(script).map(({ text }) => text);
+function partsOf(script) {
+  const line = script.replace(HEREDOC, "$1");
+  const parts = [];
+  let start = 0;
+  let i = 0;
+  while (i < line.length) {
+    const quoted = quotedEnd(line, i);
+    if (quoted > i) {
+      i = quoted;
+      continue;
+    }
+    const width = separatorAt(line, i);
+    if (width > 0) {
+      parts.push({ text: line.slice(start, i), end: line.slice(i, i + width) });
+      start = i + width;
+    }
+    i += Math.max(width, 1);
+  }
+  parts.push({ text: line.slice(start), end: "" });
+  return parts.map(({ text, end }) => ({ text: text.replace(/\\\n/g, " ").trim(), end })).filter(({ text }) => text !== "");
+}
+function quotedEnd(line, i) {
+  const char = line.charAt(i);
+  if (char === "\\")
+    return i + 2;
+  if (char !== "'" && char !== '"')
+    return i;
+  const escapes = char === '"' || line.charAt(i - 1) === "$";
+  let end = i + 1;
+  while (end < line.length && line.charAt(end) !== char) {
+    end += escapes && line.charAt(end) === "\\" ? 2 : 1;
+  }
+  return end + 1;
+}
+function separatorAt(line, i) {
+  if (PAIRS.has(line.slice(i, i + 2)))
+    return 2;
+  const char = line.charAt(i);
+  if (startsComment(line, i))
+    return `${line}
+`.indexOf(`
+`, i) - i;
+  if (!SINGLES.has(char))
+    return 0;
+  if (char !== "&")
+    return 1;
+  const redirects = /[<>]/.test(line.charAt(i - 1)) || line.charAt(i + 1) === ">";
+  return redirects ? 0 : 1;
+}
+var startsComment = (line, i) => line.charAt(i) === "#" && /^[\s;&|()]?$/.test(line.charAt(i - 1));
+function withoutComment(line) {
+  let i = 0;
+  let inWord = false;
+  while (i < line.length && (inWord || !startsComment(line, i))) {
+    const quoted = quotedEnd(line, i);
+    inWord = quoted > i;
+    i = Math.max(quoted, i + 1);
+  }
+  const command = line.slice(0, i).trimEnd();
+  return closesAll(command) ? command : line;
+}
+function closesAll(text) {
+  const count = (char) => text.split(char).length - 1;
+  return count("(") === count(")") && count("{") === count("}") && count("`") % 2 === 0;
+}
+var OPENING = /^(?:[({!\s]|(?:do|then|else|elif|if|while|until|time)\s)+/;
+var WORD = /(?:"(?:\\.|[^"\\])*"|\$'(?:\\.|[^'\\])*'|'[^']*'|\\.|[^\s"'\\)<>])+/gs;
+var QUOTED = /"((?:\\.|[^"\\])*)"|\$'((?:\\.|[^'\\])*)'|'([^']*)'|\\(.)/gs;
+var ASSIGNMENT = /^[A-Za-z_]\w*\+?=/;
+function wordsOf(command) {
+  const words = (command.replace(OPENING, "").match(WORD) ?? []).map((word) => word.replace(QUOTED, "$1$2$3$4"));
+  const name = words.findIndex((word) => !ASSIGNMENT.test(word));
+  return name === -1 ? [] : words.slice(name);
+}
+function subshellsOf(command) {
+  const bare = command.replace(QUOTED, "").replace(/\$\([^()]*\)/g, "");
+  return { opened: bare.split("(").length - 1, closed: bare.split(")").length - 1 };
+}
+function readsWhole(script) {
+  return heredocsEnd(script) && partsOf(script).every(({ text }) => isWhole(text));
+}
+function isWhole(command) {
+  const { opened, closed } = subshellsOf(command);
+  return opened === closed && command.replace(QUOTED, "").split("`").length % 2 === 1;
+}
+var HEREDOC_OPENS = /(?<!<)<<(?!<)(-?)[ \t]*([^\s;|&<>()]+)/g;
+function heredocsEnd(script) {
+  const lines = script.split(`
+`);
+  const joined = (at) => lines[at]?.endsWith("\\") ?? false;
+  for (let at = 0;at < lines.length; at += 1) {
+    for (const [, dash, word = ""] of (lines[at] ?? "").matchAll(HEREDOC_OPENS)) {
+      if (joined(at))
+        return false;
+      const delimiter = word.replace(QUOTED, "$1$2$3$4");
+      const ends = (line) => (dash ? line.replace(/^\t+/, "") : line) === delimiter;
+      const end = lines.findIndex((line, i) => i > at && ends(line));
+      if (end === -1 || joined(end - 1))
+        return false;
+      at = end;
+    }
+  }
+  return true;
+}
+var CHANGES_SHELL = new Set(("cd chdir pushd popd exit logout bye return exec eval source . trap alias function " + "command builtin noglob nocorrect " + "export unset declare typeset readonly set shopt setopt unsetopt emulate").split(" "));
+var FUNCTION = /^[^\s"'=]+ ?\( ?\)/;
+var HIDES_NAME = /^(?:\d*[<>]|&>|"?[$`])/;
+function changesShell(command) {
+  const bare = command.replace(OPENING, "");
+  if (ASSIGNMENT.test(bare) || FUNCTION.test(bare) || HIDES_NAME.test(bare))
+    return true;
+  return CHANGES_SHELL.has(wordsOf(command)[0] ?? "");
+}
+var TAIL = / ?\| ?tail(?: (?:-\d+|-[nc] ?\+?\d+|--(?:lines|bytes)=\+?\d+))?$/;
+var isPipe = ({ end }) => end === "|" || end === "|&";
+function endsInTail(line) {
+  const parts = partsOf(line);
+  const last = wordsOf(parts.at(-1)?.text ?? "").join(" ");
+  return parts.filter(isPipe).length === 1 && parts.at(-2)?.end === "|" && TAIL.test(`| ${last}`);
+}
+
+// packages/core/src/gate/check.ts
+var INSTRUCTIONS = ["AGENTS.md", "CLAUDE.md"];
+var HEADINGS = new Set(["validation", "checks", "check", "testing"]);
+var EXPLICIT = new Set(["checks", "check"]);
+var READS_AS_COMMAND = /^(?:[A-Za-z_]\w*=\S+ +)*[\w./-]+ +\S/;
+var SHELL_FENCES = new Set([
+  "",
+  "sh",
+  "bash",
+  "zsh",
+  "ksh",
+  "fish",
+  "shell",
+  "console",
+  "shellsession"
+]);
+var HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+var FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)/;
+var INLINE_CODE = /(`+)([^`]+)\1/g;
+async function resolveCheck(root, config) {
+  if (config.check !== undefined)
+    return config.check;
+  for (const file of INSTRUCTIONS) {
+    const check = checkIn(await readFile(join3(root, file), "utf8").catch(() => ""));
+    if (check !== undefined)
+      return check;
+  }
+  return;
+}
+function checkIn(markdown) {
+  const blocks = blocksOf(markdown);
+  return checkUnder(EXPLICIT, blocks) ?? checkUnder(HEADINGS, blocks);
+}
+function checkUnder(names, blocks) {
+  for (const [at, block] of blocks.entries()) {
+    if (block.kind !== "heading" || !names.has(block.name))
+      continue;
+    const end = blocks.findIndex((b, i) => i > at && b.kind === "heading" && b.level <= block.level);
+    const command = commandIn(blocks.slice(at + 1, end === -1 ? undefined : end));
+    if (command !== undefined)
+      return command;
+  }
+  return;
+}
+function commandIn(section) {
+  for (const block of section) {
+    const command = block.kind === "fence" && block.shell ? firstCommand(block.lines) : undefined;
+    if (command !== undefined)
+      return command;
+  }
+  return inlineCommandIn(section);
+}
+function inlineCommandIn(section) {
+  for (const block of section) {
+    if (block.kind !== "line")
+      continue;
+    for (const [, , code = ""] of block.text.matchAll(INLINE_CODE)) {
+      const command = withoutComment(code.trim());
+      if (command !== "")
+        return READS_AS_COMMAND.test(command) ? command : undefined;
+    }
+  }
+  return;
+}
+function blocksOf(markdown) {
+  const blocks = [];
+  let fence;
+  for (const line of markdown.split(/\r?\n/)) {
+    if (fence !== undefined) {
+      if (closes(line, fence.marker))
+        fence = undefined;
+      else
+        fence.lines.push(line);
+      continue;
+    }
+    const opened = FENCE.exec(line);
+    const marker = opened?.[1];
+    if (marker !== undefined) {
+      fence = { marker, lines: [] };
+      const shell = SHELL_FENCES.has((opened?.[2] ?? "").toLowerCase());
+      blocks.push({ kind: "fence", shell, lines: fence.lines });
+      continue;
+    }
+    const heading = HEADING.exec(line);
+    const level = heading?.[1]?.length;
+    if (level === undefined)
+      blocks.push({ kind: "line", text: line });
+    else
+      blocks.push({ kind: "heading", level, name: (heading?.[2] ?? "").toLowerCase() });
+  }
+  return blocks;
+}
+function closes(line, marker) {
+  const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+  return closing !== undefined && closing[0] === marker[0] && closing.length >= marker.length;
+}
+function firstCommand(lines) {
+  const commands = lines.map((line) => line.trim().replace(/^\$[ \t]+/, ""));
+  const at = commands.findIndex((command) => command !== "" && !command.startsWith("#"));
+  if (at === -1)
+    return;
+  let command = withoutComment(commands[at] ?? "");
+  for (const next of commands.slice(at + 1)) {
+    if (!command.endsWith("\\"))
+      break;
+    command = withoutComment(`${command.slice(0, -1).trimEnd()} ${next}`);
+  }
+  return command;
+}
+
+// packages/core/src/gate/check-line.ts
+import { resolve as resolve2 } from "path";
+var PREFIX = /^\s*set[ \t]+-o[ \t]+pipefail[ \t]*(?:;|&&|\n)\s*/;
+var CD = /^cd (?:"([^"$`\\]*)"|'([^']*)'|(?!~)([^\s;&|<>(){*?[$`"'\\]+)) ?(?:&&|;(?!;)|\n)\s*/;
+var REDIRECTS = /(?: (?:2>&1|1?> ?\/dev\/null))+$/;
+var UNSAFE = /[|;&`\n]|\$\(|\b(?:ba|z|k|da)?sh -c\b/;
+var STOPS_EARLY = /^-(?!-)\w*[qlLm]|^--(?:quiet|silent|files-with|max-count)/;
+function countedRun(line, check, options) {
+  const after = [];
+  let head = line;
+  for (;; ) {
+    const run = judged(head, check, options);
+    if (run !== undefined)
+      return after.length === 0 ? run : joinedTo(head, run, after);
+    const last = lastGit(head);
+    if (last === undefined)
+      return;
+    after.unshift(last);
+    head = last.before;
+  }
+}
+function judged(line, check, options) {
+  const rest = line.replace(PREFIX, "");
+  const form = formOf(rest, check, options);
+  if (form === false)
+    return;
+  const alone = checkAlone(rest, form);
+  return { form: form === "plain" && rest !== line ? "piped" : form, check: alone };
+}
+function joinedTo(head, { check }, after) {
+  const endsInRun = partsOf(head).at(-1)?.end === "" && unpiped(normalize(head)).endsWith(check);
+  const readsPipe = after.some(({ text }, at) => TAIL.test(text) && after[at + 1]?.separator === " && ");
+  if (!endsInRun || readsPipe)
+    return;
+  const list = after.map(({ text, separator }, at) => at === 0 ? text : separator + text).join("");
+  const grouped = after.slice(1).some(({ separator }) => separator === "; ");
+  const joined = `${head} && ${grouped ? `{ ${list}; }` : list}`;
+  return { form: "last", check, joined, records: after.some(({ records }) => records) };
+}
+var WORD2 = String.raw`(?:[^\s;|&<>(){}$\x60"'\\#]|'[^']*'|"(?:\\.|[^"$\x60\\])*")+`;
+var LAST_GIT = new RegExp(String.raw`(?<!\\)(;|&&|\n)\s*(git[ \t]+(status|diff|log|show|add|commit)(?:[ \t]+${WORD2})*)$`, "s");
+var RECORDS = new Set(["add", "commit"]);
+var WRITES = /^--output(?:=|$)/;
+function lastGit(line) {
+  const text = line.trimEnd();
+  const tail = TAIL.exec(text)?.[0] ?? "";
+  const found = LAST_GIT.exec(text.slice(0, text.length - tail.length));
+  if (found === null)
+    return;
+  const [, typed, command = "", name = ""] = found;
+  if (wordsOf(command).some((word) => WRITES.test(word)))
+    return;
+  const before = text.slice(0, found.index).trimEnd();
+  const separator = typed === "&&" ? " && " : "; ";
+  return { text: command + tail, separator, before, records: RECORDS.has(name) };
+}
+function formOf(command, check, options) {
+  let rest = normalize(command);
+  const cd = CD.exec(rest);
+  if (cd) {
+    const dir = resolve2(options.cwd, cd[1] ?? cd[2] ?? cd[3] ?? "");
+    if (dir !== options.cwd && dir !== options.root)
+      return false;
+    rest = rest.slice(cd[0].length);
+  }
+  if (isCheck(unpiped(rest), check, options.checkMatch))
+    return TAIL.test(rest) ? "piped" : "plain";
+  return readsWhole(command) && endsInCheck(rest, check, options.checkMatch) ? "last" : false;
+}
+function checkAlone(line, form) {
+  const alone = normalize(line).replace(CD, "");
+  if (form !== "last")
+    return unpiped(alone);
+  return unpiped(normalize(lastPipeline(partsOf(alone))[0]?.text ?? alone));
+}
+function endsInCheck(line, check, checkMatch) {
+  const parts = partsOf(line);
+  const [run, ...filters] = lastPipeline(parts);
+  const before = parts.slice(0, parts.length - 1 - filters.length);
+  return run !== undefined && isCheck(unpiped(normalize(run.text)), check, checkMatch) && filters.every(({ text }, at) => isFilter(text, at)) && parts.at(-1)?.end !== "&" && before.at(-1)?.end !== "||" && before.every(({ text, end }) => end !== "&" && end !== "|&" && !changesShell(text)) && !leavesBodyOpen(before) && !pipeDecides(before);
+}
+var startsWith = (words) => new RegExp(`^(?:[({!\\s]|(?:do|then|else|elif|time)\\s)*(?:${words})\\b`);
+var CONDITION = startsWith("if|elif|while|until");
+var CONDITION_ENDS = /^(?:then|do)\b/;
+var OPENS_BODY = startsWith("for|foreach|select|repeat|case|if|while|until");
+var CLOSES_BODY = /^(?:done|fi|end)\b/;
+function leavesBodyOpen(before) {
+  const count = (word) => before.filter(({ text }) => word.test(text)).length;
+  return count(OPENS_BODY) !== count(CLOSES_BODY);
+}
+function pipeDecides(before) {
+  let piped = false;
+  let inCondition = false;
+  return before.some((part) => {
+    if (CONDITION.test(part.text))
+      inCondition = true;
+    else if (CONDITION_ENDS.test(part.text))
+      inCondition = false;
+    if (isPipe(part)) {
+      piped = true;
+      return inCondition;
+    }
+    return piped && (part.end === "&&" || part.end === "||");
+  });
+}
+function isFilter(command, at) {
+  const filter = command.replace(REDIRECTS, "");
+  if (/[<>]/.test(filter.replace(QUOTED, "")))
+    return false;
+  const words = wordsOf(filter);
+  const [name, ...args] = words;
+  if (name === "tail")
+    return TAIL.test(`| ${words.join(" ")}`);
+  if (name === "head")
+    return at > 0;
+  if (name !== "grep" && name !== "egrep")
+    return false;
+  const named = args.filter((arg) => !/^(?:-|\d+$)/.test(arg));
+  return named.length <= 1 && !args.some((arg) => STOPS_EARLY.test(arg));
+}
+var lastPipeline = (parts) => parts.slice(parts.findLastIndex(({ end }, at) => at < parts.length - 1 && end !== "|") + 1);
+function runsCheck(line, check, options) {
+  return splitCommands(line).some((command) => isCheck(normalize(command).replace(REDIRECTS, ""), check, options.checkMatch));
+}
+function isCheck(command, check, checkMatch) {
+  if (command === normalize(check))
+    return true;
+  if (checkMatch === undefined || UNSAFE.test(command))
+    return false;
+  return new RegExp(`^(?:${checkMatch})$`).test(command);
+}
+var unpiped = (command) => command.replace(TAIL, "").replace(REDIRECTS, "");
+var normalize = (command) => command.trim().replace(/[ \t]+/g, " ");
+
+// packages/core/src/gate/receipts.ts
+var receipts = {
+  name: "receipts",
+  register: async (ctx) => {
+    const starts = createCalls();
+    await ctx.host.onToolBefore(async (call, signal) => {
+      const run = await conductorRun(ctx, call);
+      if (!run?.counted)
+        return;
+      const start = await treeHash(ctx.root, { signal });
+      if (start.kind === "ok")
+        starts.set(call, start.tree);
+      const timeoutMs = ctx.config.checkTimeoutMs;
+      const { form, joined } = run.counted;
+      if (form === "plain")
+        return { timeoutMs };
+      return { timeoutMs, pipefail: true, ...joined === undefined ? {} : { command: joined } };
+    });
+    await ctx.host.onToolAfter((call, result) => witness(ctx, call, result, starts.take(call)));
+  }
+};
+async function witness(ctx, call, result, start) {
+  const run = await conductorRun(ctx, call);
+  const gives = run && givenBy(run, result);
+  if (run === undefined || gives === undefined)
+    return;
+  const tree = gives.kind === "receipt" ? await verdictTree(ctx, gives.exit, start, ctx.signal) : await leftTree(ctx);
+  if (tree === undefined || ctx.signal.aborted)
+    return;
+  const unseen = run.counted?.records && tree !== start;
+  const session = call.session.id;
+  const { exitCode: exit, ms, output } = result;
+  const ran = { command: run.command, exit, tree, ms: ms ?? 0, by: "agent" };
+  if (gives.kind === "row" || unseen) {
+    const quest = (await ctx.runner.read(session))?.quest;
+    const reason = gives.kind === "row" ? gives.reason : "form";
+    if (quest !== undefined)
+      await row(ctx, session, quest, { ...ran, counted: false, reason });
+    return;
+  }
+  const at = ctx.now();
+  const { command } = gives;
+  const tail = tailOf(output);
+  const receipt = { ...ran, command, exit: gives.exit, tail, at, callId: call.id };
+  const quest = await record2((fn) => ctx.runner.update(session, fn), receipt);
+  if (quest !== undefined)
+    await row(ctx, session, quest, { ...ran, counted: true });
+}
+function givenBy(run, { exitCode: exit, pipefail }) {
+  const { command, check, options, counted } = run;
+  if (counted === undefined) {
+    return runsCheck(command, check, options) ? { kind: "row", reason: "form" } : undefined;
+  }
+  const { form } = counted;
+  if (form !== "plain" && !pipefail)
+    return { kind: "row", reason: "form" };
+  if (exit === null)
+    return { kind: "row", reason: "no-exit" };
+  if (form === "last" && exit !== 0)
+    return { kind: "row", reason: "form" };
+  return { kind: "receipt", command: counted.check, exit };
+}
+async function verdictTree(ctx, exit, start, signal) {
+  if (exit !== 0 && start !== undefined)
+    return start;
+  return leftTree(ctx, signal);
+}
+async function leftTree(ctx, signal = ctx.signal) {
+  const left = await treeHash(ctx.root, { signal });
+  return left.kind === "ok" ? left.tree : undefined;
+}
+async function conductorRun(ctx, call) {
+  if (call.kind !== "shell" || call.agent !== AGENT.conductor)
+    return;
+  if (call.session.parentID !== undefined || !await atRoot(call.cwd, ctx.root))
+    return;
+  const check = await resolveCheck(ctx.root, ctx.config);
+  if (check === undefined)
+    return;
+  const options = { cwd: call.cwd, root: ctx.root, checkMatch: ctx.config.checkMatch };
+  const { command } = call;
+  return { command, check, options, counted: countedRun(command, check, options) };
+}
+async function atRoot(cwd, root) {
+  if (cwd === root)
+    return true;
+  try {
+    return await realpath2(cwd) === root;
+  } catch {
+    return false;
+  }
+}
+function createEnsureReceipt(ctx) {
+  const share = createShare();
+  return async (state, tree, effect) => {
+    const held = receiptOn(state, tree);
+    if (held !== undefined)
+      return { kind: "receipt", receipt: held, ran: false };
+    const key = JSON.stringify([state.session, tree]);
+    return share(key, effect.signal, () => runCheck(ctx, state.session, tree, effect));
+  };
+}
+async function runCheck(ctx, session, tree, { signal, update }) {
+  const check = await resolveCheck(ctx.root, ctx.config);
+  if (check === undefined)
+    return { kind: "unverified" };
+  const options = { cwd: ctx.root, timeoutMs: ctx.config.checkTimeoutMs, signal };
+  const ran = await ctx.host.exec(check, options);
+  if (signal.aborted)
+    return { kind: "aborted" };
+  const exit = ran.timedOut ? null : ran.exitCode;
+  const tail = tailOf(ran.output);
+  const receipt = {
+    command: check,
+    exit,
+    tree,
+    tail,
+    ms: ran.ms,
+    at: ctx.now(),
+    by: "omh"
+  };
+  const ensured = { kind: "receipt", receipt, ran: true };
+  const named = await verdictTree(ctx, exit, tree, signal);
+  if (signal.aborted)
+    return { kind: "aborted" };
+  if (named === undefined)
+    return ensured;
+  receipt.tree = named;
+  const quest = await record2(update, receipt);
+  if (quest !== undefined) {
+    const { command, ms, by } = receipt;
+    await row(ctx, session, quest, { command, exit, tree: named, ms, by, counted: true });
+  }
+  return ensured;
+}
+async function record2(update, receipt) {
+  let quest;
+  await update((s) => {
+    quest = s.quest;
+    return { ...s, receipts: [...s.receipts, receipt].slice(-QUEST_LIMITS.receipts) };
+  });
+  return quest;
+}
+async function row(ctx, session, quest, fields) {
+  await ctx.trace.append({ kind: "receipt", ts: ctx.now(), session, quest, ...fields });
+}
+var tailOf = (output) => [...output].slice(-QUEST_LIMITS.tailChars).join("");
+var DURATIONS = /\b\d+(?:\.\d+)?[ \t]?(?:ns|\u00B5s|us|ms|s|sec|m|min|h)\b|\b\d+(?::\d{2}){1,2}(?:\.\d+)?\b/g;
+var HEX_RUNS = /\b[0-9a-f]{7,}\b/gi;
+function failureSignature(tail) {
+  const stripped = tail.replace(DURATIONS, "").replace(HEX_RUNS, "").replace(/\d+/g, "");
+  const lines = stripped.split(`
+`).map((line) => line.trimEnd()).filter((line) => line !== "").slice(-20);
+  return createHash("sha256").update(lines.join(`
+`)).digest("hex").slice(0, 16);
+}
+
+// packages/core/src/review/change.ts
+async function changeBetween(root, from, tree, options = {}) {
+  const read = await diffStat(root, from, tree, options);
+  if (read.kind === "too-large")
+    return { kind: "failed", reason: "the diffstat is too large" };
+  return read.kind === "failed" ? read : { kind: "ok", from, tree, stat: read.stat };
+}
+async function unpublished(root, tree, options = {}) {
+  const published = await publishedTrees(root, options);
+  if (published.kind === "failed")
+    return published;
+  let change = await changeBetween(root, published.tree, tree, options);
+  for (const other of published.others) {
+    if (change.kind === "failed")
+      return change;
+    const beside = await changeBetween(root, other, tree, options);
+    if (beside.kind === "failed")
+      return beside;
+    const differs = new Set(beside.stat.files.map(({ path }) => path));
+    change = { ...change, stat: statOf(change.stat.files.filter(({ path }) => differs.has(path))) };
+  }
+  return change;
+}
+var isSmall = (stat, { files, lines }) => stat.files.length <= files && stat.totalAdded + stat.totalDeleted <= lines;
+
+// packages/core/src/readonly.ts
+var READ_ONLY_SHELL = {
+  allow: [
+    "rg",
+    "grep",
+    "ls",
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "find",
+    "git log",
+    "git diff",
+    "git show",
+    "git blame",
+    "git status",
+    "gh issue view",
+    "gh pr view"
+  ],
+  deny: [
+    "*--output*",
+    "rg *--pre*",
+    "rg *--hostname-bin*",
+    "find *-exec*",
+    "find *-execdir*",
+    "find *-ok*",
+    "find *-delete*",
+    "find *-fprint*",
+    "find *-fls*",
+    "find / *",
+    "find ~ *",
+    "find ~/ *",
+    "tail *-f*",
+    "tail *-F*",
+    "tail *--follow*",
+    "gh */*/*",
+    "gh *git@*",
+    "gh * --web*",
+    "gh * -w*",
+    "gh * -cw*"
+  ]
+};
+var READ_ONLY = { edit: "deny", shell: READ_ONLY_SHELL };
+function withShell(prompt) {
+  const commands = READ_ONLY_SHELL.allow.map((command) => `\`${command}\``).join(", ");
+  return prompt.replaceAll("{{shell}}", commands);
+}
+
+// packages/core/src/review/checklist.ts
+import { posix } from "path";
+
+// packages/core/src/text.ts
+var COMMAND_CHARS = 60;
+var FAILURE_LINES = 40;
+var short = (tree) => tree.slice(0, 7);
+var oneLine = (text) => text.trim().replace(/\s+/g, " ");
+function cut(text, max) {
+  const chars = [...oneLine(text)];
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}\u2026` : chars.join("");
+}
+var plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+var lastLines = (output, count) => output.trimEnd().split(`
+`).slice(-count).join(`
+`);
+
+// packages/core/src/review/checklist.ts
+var LOCKFILES = new Set([
+  "package-lock.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "bun.lock",
+  "Cargo.lock",
+  "poetry.lock",
+  "uv.lock",
+  "Gemfile.lock",
+  "composer.lock",
+  "go.sum"
+]);
+var isLockfile = (file) => LOCKFILES.has(posix.basename(file.path));
+var EARLIER_WORK = "This is all that the push would publish. Some of it may be from before the ask, so don't report a " + "part only because the ask doesn't name it.";
+function renderChecklist(state, { from, tree, stat }, diff) {
+  const checks = state.plan?.approved ? state.plan.steps.flatMap((step) => step.accept === undefined ? [] : [`- ${step.accept}`]) : [];
+  const asked = [...state.followUps, ...state.held ? [state.held.ask] : []];
+  const followUps = asked.map((text) => tagged("follow-up", text));
+  return [
+    `# Review the change from tree ${from} to tree ${tree}`,
+    ...from === state.startTree ? [] : [EARLIER_WORK],
+    section2("The ask", tagged("ask", state.ask)),
+    ...followUps.length > 0 ? [section2("Follow-ups", followUps.join(`
+`))] : [],
+    ...checks.length > 0 ? [section2("The plan's acceptance checks", checks.join(`
+`))] : [],
+    ...state.guardFlags.length > 0 ? [section2("Guard flags", state.guardFlags.map(flagLine).join(`
+`))] : [],
+    section2("The project's check", checkStatus(state, tree)),
+    section2("Diffstat", statLines(stat)),
+    section2("Diff", diffBlock(from, tree, stat, diff))
+  ].join(`
+
+`);
+}
+var section2 = (title, body) => `## ${title}
+
+${body}`;
+var tagged = (tag, text) => `<${tag}>
+${text}
+</${tag}>`;
+var flagLine = ({ kind, path, detail }) => `- ${kind}${path === undefined ? "" : ` in ${path}`}: ${detail}`;
+function checkStatus(state, tree) {
+  const receipt = receiptOn(state, tree);
+  if (receipt === undefined)
+    return "It has no result for this tree yet.";
+  if (receipt.exit === null)
+    return "It did not finish on this tree.";
+  return receipt.exit === 0 ? "It passed on this tree." : "It failed on this tree.";
+}
+function statLines({ files, totalAdded, totalDeleted }) {
+  const lines = files.map((file) => {
+    const name = file.from === undefined ? file.path : `${file.from} \u2192 ${file.path}`;
+    return `- ${file.status} ${name} (+${file.added} -${file.deleted})`;
+  });
+  return [...lines, `${plural(files.length, "file")}, +${totalAdded} -${totalDeleted}`].join(`
+`);
+}
+function diffBlock(from, to, stat, diff) {
+  if (diff === undefined) {
+    return "The diff is too large to include. Read the diff of each file in the diffstat, lockfiles " + `aside, with \`git diff ${from} ${to} -- <path>\`.`;
+  }
+  if (diff !== "")
+    return tagged("diff", diff.trimEnd());
+  return stat.files.length > 0 ? "Only lockfiles changed." : "Nothing changed.";
+}
+
+// packages/core/src/review/brief.ts
+var MAX_DIFF_BYTES = 200 * 1024;
+var ReviewSubmitSchema = object({ defects: ReviewSchema.shape.defects });
+async function criticMessage(root, state, change, { signal } = {}) {
+  const paths = change.stat.files.filter((file) => !isLockfile(file)).flatMap(pathsOf);
+  const read = await diff(root, change.from, change.tree, { paths, signal });
+  if (read.kind === "failed")
+    return read;
+  const fits = read.kind === "ok" && Buffer.byteLength(read.text) <= MAX_DIFF_BYTES;
+  const prompt = withShell(PROMPTS.critic).trimEnd();
+  const checklist = renderChecklist(state, change, fits ? read.text : undefined);
+  return { kind: "ok", text: `${prompt}
+
+${checklist}
+` };
+}
+
+// packages/core/src/review/notices.ts
+var FAILURE_CHARS = 200;
+var defectLines = ({ defects }, severity) => defects.filter((defect) => defect.severity === severity).map(({ path, line, why }) => `${path}:${line} ${oneLine(why)}`);
+var bullets = (lines) => lines.map((line) => `- ${line}`).join(`
+`);
+function reviewNotice(review, failure) {
+  const commit = short(review.tree);
+  if (review.verdict === "error") {
+    const why = cut(failure ?? "no reason given", FAILURE_CHARS);
+    return {
+      label: `OMH ! no review of ${commit}: ${why}`,
+      text: `OMH: the Critic's review of the commit you're pushing did not come back: ${why}. Only the ` + "check decides this push. Tell the user it got no review."
+    };
+  }
+  const minor = defectLines(review, "minor");
+  if (review.verdict === "fix" || minor.length === 0)
+    return;
+  const found = `nothing that blocks it, and ${plural(minor.length, "minor defect")}`;
+  return {
+    label: `OMH \u2713 the Critic read ${commit} and found ${found}`,
+    text: `OMH: the Critic read the commit you're pushing and found ${found}:
+${bullets(minor)}
+
+` + "Tell the user about them. OMH reviews a quest once, so it won't review a fix for them."
+  };
+}
+
+// packages/core/src/review/critic.ts
+var critic = {
+  name: "critic",
+  register: async (ctx) => {
+    if (!ctx.config.flags.critic)
+      return;
+    const { name, color } = CAST.critic;
+    const permissions = READ_ONLY;
+    await ctx.host.registerAgent({ id: AGENT.critic, mode: "internal", name, color, permissions });
+  }
+};
+async function runCritic(ctx, request) {
+  const { tree, change } = request;
+  const { session, quest } = request.state;
+  const { model, timeoutMs } = ctx.config.critic;
+  const startedAt = ctx.now();
+  const answer = await ask(ctx, request);
+  if (answer.kind === "aborted")
+    return answer;
+  const review = reviewOf(tree, answer);
+  const failure = failureOf(answer, timeoutMs);
+  const ts = ctx.now();
+  await ctx.trace.append({
+    kind: "review",
+    ts,
+    session,
+    quest,
+    mode: "review",
+    verdict: review.verdict,
+    blocking: defectLines(review, "blocking").length,
+    minor: defectLines(review, "minor").length,
+    ms: Math.max(0, ts - startedAt),
+    tree,
+    ...change.kind === "ok" ? { from: change.from } : {},
+    ...model === undefined ? {} : { model },
+    ...failure === undefined ? {} : { detail: failure }
+  });
+  return { kind: "reviewed", review, failure };
+}
+function reviewOf(tree, answer) {
+  if (answer.kind !== "submitted")
+    return { tree, verdict: "error", defects: [] };
+  const { defects } = answer.value;
+  const blocks = defects.some(({ severity }) => severity === "blocking");
+  return { tree, verdict: blocks ? "fix" : "ship", defects };
+}
+async function ask(ctx, { state, change, signal }) {
+  const { model, timeoutMs } = ctx.config.critic;
+  const message = change.kind === "ok" ? await criticMessage(ctx.root, state, change, { signal }) : change;
+  if (message.kind === "failed")
+    return signal.aborted ? { kind: "aborted" } : message;
+  return ctx.host.createHelper({
+    parent: { id: state.session },
+    agent: AGENT.critic,
+    prompt: message.text,
+    ...model === undefined ? {} : { model },
+    permissions: READ_ONLY,
+    submit: {
+      description: "Report the defects you found, the blocking ones first, or an empty list.",
+      schema: ReviewSubmitSchema,
+      maxInvalid: 2
+    },
+    timeoutMs,
+    signal
+  });
+}
+function failureOf(answer, timeoutMs) {
+  if (answer.kind === "timedOut")
+    return `it ran past ${timeoutMs} ms`;
+  return answer.kind === "failed" ? answer.reason : undefined;
+}
+function createReviewOnce(ctx) {
+  const share = createShare();
+  return (request) => {
+    const { state, signal } = request;
+    const { session, quest } = state;
+    return share(JSON.stringify([session, quest]), signal, async () => {
+      const reviewed = await runCritic(ctx, request);
+      if (reviewed.kind === "aborted")
+        return reviewed;
+      const { review, failure } = reviewed;
+      await ctx.runner.update(session, (now) => now.quest === quest ? { ...now, reviews: [...now.reviews, review] } : now);
+      const notice = reviewNotice(review, failure);
+      if (notice && !signal.aborted)
+        await ctx.host.postNotice({ id: session }, notice);
+      return reviewed;
+    });
+  };
+}
+
+// packages/core/src/gate/left-out.ts
+async function readLeftOut(cwd, { start, head, work }, options = {}) {
+  if (!start || !head || !work || head === work)
+    return;
+  const [left, changed] = await Promise.all([
+    pathsBetween(cwd, head, work, options),
+    pathsBetween(cwd, start, work, options)
+  ]);
+  if (left === undefined || changed === undefined)
+    return;
+  const byQuest = new Set(changed);
+  return {
+    quest: left.filter((path) => byQuest.has(path)),
+    earlier: left.filter((path) => !byQuest.has(path))
+  };
+}
+async function pathsBetween(cwd, from, to, options) {
+  const read = await diffStat(cwd, from, to, options);
+  return read.kind === "ok" ? read.stat.files.flatMap(pathsOf) : undefined;
+}
+
+// packages/core/src/gate/ship-check.ts
+var refuse = (rule, reason) => ({ kind: "refuse", rule, reason });
+var ask2 = (rule, question) => ({
+  kind: "ask",
+  rule,
+  question
+});
+var EVIDENCE_CHARS = 200;
+var DEFECT_CHARS = 500;
+var unreadable = (dir, reason) => refuse("unreadable", `OMH: git could not read the commit you're pushing in \`${dir}\`: ` + `${cut(reason, EVIDENCE_CHARS)}. Fix that, or name the directory in full, then push.`);
+function runningCheck(check, tree) {
+  const running = `running ${cut(check, COMMAND_CHARS)}`;
+  return {
+    label: `OMH \u25B8 ${running} on ${short(tree)} before the push`,
+    text: `OMH started ${running} before the push, which runs only if it passes.`
+  };
+}
+function reviewing(tree, check) {
+  const run = check === undefined ? "" : `running ${cut(check, COMMAND_CHARS)} and `;
+  const passes = check === undefined ? "" : "the check passes and ";
+  return {
+    label: `OMH \u25B8 ${run}the Critic's review of ${short(tree)} before the push`,
+    text: `OMH started ${run}the Critic's review of the commit before the push, which runs only if ` + `${passes}the review finds nothing that blocks it.`
+  };
+}
+var failedCheck = (check, { exit, tail }) => refuse("red", `OMH ran \`${check}\` on your working tree before the push, and it ` + `${exit === null ? "did not finish" : "fails"}. Fix it, or tell the user why not.
+
+` + (lastLines(tail, FAILURE_LINES) || "(no output)"));
+var unreviewed = refuse("review", "OMH: the push was interrupted before the Critic's review of its commit came back.");
+function afterReview(verdict, review) {
+  if (review.verdict !== "fix")
+    return verdict;
+  const blocking = defectLines(review, "blocking");
+  const minor = defectLines(review, "minor");
+  const reason = [
+    `OMH: the Critic read ${commitOf(review.tree)} and found ` + `${plural(blocking.length, "blocking defect")}:
+${bullets(blocking)}`,
+    ...minor.length > 0 ? [`Minor:
+${bullets(minor)}`] : [],
+    "Fix these, or tell the user why not, then push again."
+  ].join(`
+
+`);
+  if (verdict.kind !== "refuse")
+    return refuse("review", reason);
+  return { ...verdict, reason: `${verdict.reason}
+
+${reason}` };
+}
+function shipCheck(state, push) {
+  const { movesHead } = push;
+  if (push.headTree === undefined && !movesHead)
+    return { kind: "ok" };
+  const tree = movesHead ? undefined : push.headTree;
+  if (tree !== undefined && tree === state?.shippedTree)
+    return { kind: "ok" };
+  const verdict = onReceipts(state, tree, push);
+  const review = state?.reviews.find((held) => held.verdict === "fix" && held.tree === tree);
+  return review ? withDefects(verdict, review) : verdict;
+}
+function withDefects(verdict, review) {
+  const [first = "", ...others] = defectLines(review, "blocking");
+  const said = cut(first, DEFECT_CHARS).replace(/\.$/, "");
+  const more = others.length > 0 ? ` (and ${others.length} more)` : "";
+  const found = `The Critic found ${plural(others.length + 1, "blocking defect")} in ` + `${commitOf(review.tree)}: ${said}${more}.`;
+  if (verdict.kind === "ok")
+    return ask2("review", `${found} Push anyway?`);
+  return verdict.kind === "ask" ? { ...verdict, question: `${found} ${verdict.question}` } : verdict;
+}
+function onReceipts(state, tree, push) {
+  const { check } = push;
+  if (check === undefined) {
+    return ask2("no-check", "No project check found (set `check`, or put one command in a shell block under a Checks heading in AGENTS.md). Push unverified?");
+  }
+  if (state === undefined) {
+    return ask2(undefined, "OMH has no quest in this session, so it recorded no check run. Push unverified?");
+  }
+  const receipt = tree === undefined ? undefined : receiptOn(state, tree);
+  if (receipt?.exit === 0)
+    return { kind: "ok" };
+  if (receipt === undefined && !push.inRoot) {
+    return ask2("elsewhere", `OMH records check runs only in \`${push.root}\`, where OpenCode was opened, so it has none ` + `for the commit you're pushing from \`${push.dir}\`. Push unverified?`);
+  }
+  if (tree === undefined) {
+    return refuse("commit-first", "OMH checks the commit you push before your command runs. Commit first, then push in a " + "separate command.");
+  }
+  return withNoPass(state, tree, check, push);
+}
+function withNoPass(state, tree, check, { workTree, leftOut, told }) {
+  const receipt = receiptOn(state, tree);
+  const run = workTree === undefined ? undefined : receiptOn(state, workTree);
+  const unsettled = leftOut !== undefined && leftOut.quest.length > 0;
+  if (unsettled && !told && (run?.exit === 0 || receipt === undefined)) {
+    return refuse("uncommitted", `OMH: ${commitOf(tree)} leaves out ${listed(leftOut.quest)}. Commit what this change needs, ` + "delete only files you made, then push in a separate command. If one is not part of this " + "change, leave it and push again: OMH then asks the user.");
+  }
+  if (receipt !== undefined) {
+    return ask2("red", `The check fails on ${commitOf(tree)}: ${lastLine(receipt)}. Push anyway?`);
+  }
+  if (run !== undefined)
+    return askBeside(run, leftOut);
+  const latest = state.receipts.findLast(({ at }) => at >= state.stats.startedAt);
+  if (unsettled && told && latest !== undefined)
+    return askOutdated(latest, leftOut);
+  return refuse("no-receipt", `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` + "separate command.");
+}
+function askBeside(run, leftOut) {
+  const changes = leftOut && changesIn(leftOut);
+  if (run.exit === 0) {
+    const passed = changes ? `The check passed with ${changes}` : "The check passed on your working tree, but it differs from the commit you're pushing";
+    return ask2("uncommitted", `${passed}. Push anyway?`);
+  }
+  const also = changes ? `It has ${changes}` : "It differs from the commit you're pushing";
+  return ask2("red", `The check fails on your working tree: ${lastLine(run)}. ${also}. Push anyway?`);
+}
+function askOutdated(run, { quest, earlier }) {
+  const result = run.exit === 0 ? "passed" : `failed (${lastLine(run)})`;
+  return ask2(run.exit === 0 ? "uncommitted" : "red", `The last run of the check ${result}, and your working tree has changed since. This commit ` + `leaves out: ${listed([...quest, ...earlier])}. Push anyway?`);
+}
+var changesIn = ({ quest, earlier }) => quest.length > 0 ? `changes that this commit leaves out: ${listed([...quest, ...earlier])}` : "changes that this commit leaves out and that were there before this quest: " + listed(earlier);
+var lastLine = ({ tail }) => cut(lastLines(tail, 1), EVIDENCE_CHARS) || "no output";
+var listed = (paths) => cut(paths.join(", "), EVIDENCE_CHARS);
+var commitOf = (tree) => `the commit you're pushing (tree \`${short(tree)}\`)`;
+
+// packages/core/src/gate/ship-line.ts
+import { resolve as resolve3 } from "path";
+var SHIPS = ["git push", "gh pr create", "glab mr create"];
+var SENDS_NOTHING = new Set(["--delete", "-d", "--dry-run", "-n"]);
+var TAKES_VALUE = new Set([
+  "-C",
+  "-c",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+  "--config-env"
+]);
+var MOVES_HEAD = new Set([
+  "commit",
+  "merge",
+  "rebase",
+  "pull",
+  "cherry-pick",
+  "revert",
+  "am",
+  "reset",
+  "checkout",
+  "switch"
+]);
+function shipIn(line, cwd, patterns = []) {
+  const names = [...SHIPS, ...patterns].map(wordsOf).filter((words) => words.length > 0);
+  let ship;
+  let dir = cwd;
+  let movesHead = false;
+  const outer = [];
+  const commands = splitCommands(line);
+  const tailed = endsInTail(line) ? commands.length - 2 : undefined;
+  for (const [at, command] of commands.entries()) {
+    const { opened, closed } = subshellsOf(command);
+    outer.push(...Array(opened).fill(dir));
+    const { words, runsIn } = withoutGitOptions(wordsOf(command), dir);
+    const [name, sub = ""] = words;
+    if (isShip(words, names))
+      ship = { dir: runsIn, movesHead, intoTail: at === tailed };
+    if (name === "git" && MOVES_HEAD.has(sub))
+      movesHead = true;
+    if (name === "cd")
+      dir = resolve3(dir, sub);
+    if (closed > 0)
+      dir = outer.splice(-closed)[0] ?? dir;
+  }
+  return ship;
+}
+function isShip(words, names) {
+  const [name, sub, ...args] = words;
+  if (name === "git" && sub === "push" && args.some((arg) => SENDS_NOTHING.has(arg)))
+    return false;
+  return names.some((named) => named.every((word, i) => words[i] === word));
+}
+function withoutGitOptions(words, dir) {
+  if (words[0] !== "git")
+    return { words, runsIn: dir };
+  let [at, runsIn] = [1, dir];
+  for (let word = words[at];word !== undefined && /^[-$]/.test(word); word = words[at]) {
+    if (word === "-C")
+      runsIn = resolve3(runsIn, words[at + 1] ?? "");
+    at += TAKES_VALUE.has(word) ? 2 : 1;
+  }
+  return { words: ["git", ...words.slice(at)], runsIn };
+}
+
+// packages/core/src/gate/ship.ts
+var shipGuard = {
+  name: "ship",
+  register: async (ctx) => {
+    const passed = createCalls();
+    const guard = {
+      ctx,
+      ensureReceipt: createEnsureReceipt(ctx),
+      reviewOnce: createReviewOnce(ctx),
+      told: new Map
+    };
+    await ctx.host.onToolBefore(async (call, signal) => {
+      const attempt = attemptOf(ctx, call);
+      if (attempt === undefined)
+        return;
+      const { refusal, ...judged } = await decide(guard, attempt, signal).catch((failure) => ({
+        refusal: `OMH could not judge this push: ${messageOf2(failure)}. Ask the user to push it.`
+      }));
+      if (refusal !== undefined)
+        throw new ToolRefusal(refusal);
+      passed.set(call, { dir: attempt.dir, ...attempt.movesHead ? {} : judged });
+      return attempt.intoTail ? { pipefail: true } : undefined;
+    });
+    await ctx.host.onToolAfter(async (call, result) => {
+      const push = passed.take(call);
+      if (push === undefined || result.exitCode !== 0)
+        return;
+      const { dir, work } = push;
+      const tree = push.tree ?? treeIn(await headTree(dir, { signal: ctx.signal }));
+      if (tree === undefined)
+        return;
+      await ctx.runner.dispatch(call.session.id, { on: "shipped", tree, work });
+    });
+  }
+};
+function attemptOf({ config }, call) {
+  if (call.kind !== "shell" || call.agent !== AGENT.conductor)
+    return;
+  const { command, cwd, session } = call;
+  const ship = shipIn(command, cwd, config.ship.patterns);
+  return ship && { ...ship, session: session.id, command };
+}
+async function decide(guard, attempt, signal) {
+  const { ctx } = guard;
+  const { session, command } = attempt;
+  const { state, verdict, push } = await judge(guard, attempt, signal);
+  const tree = push?.headTree;
+  const { refusal, ...ruling } = await settle2(verdict, (question) => ctx.host.ask({ id: session }, question, { signal }));
+  if (state !== undefined) {
+    const { quest } = state;
+    const row = { kind: "ship", ts: ctx.now(), session, quest, command, ...ruling };
+    if (tree !== undefined)
+      row.tree = tree;
+    if (verdict.kind !== "ok" && verdict.rule !== undefined)
+      row.rule = verdict.rule;
+    await ctx.trace.append(row);
+  }
+  return { refusal, tree, work: push?.leftOut?.quest.length === 0 ? push.workTree : undefined };
+}
+async function judge(guard, attempt, signal) {
+  const first = await look(guard, attempt, signal);
+  const wait = await waitFor(guard.ctx, first, signal);
+  return wait ? hold(guard, attempt, first, wait, signal) : first;
+}
+async function waitFor(ctx, { state, verdict, push }, signal) {
+  if (state === undefined || push === undefined)
+    return;
+  const { check, workTree } = push;
+  const unchecked = verdict.kind === "refuse" && verdict.rule === "no-receipt";
+  const run = unchecked && check && workTree ? { check, tree: workTree } : undefined;
+  if (verdict.kind !== "ok" && run === undefined)
+    return;
+  const review = await reviewFor(ctx, state, push, signal);
+  return run || review ? { state, run, review } : undefined;
+}
+async function reviewFor({ config, root }, state, { headTree: tree, workTree, inRoot }, signal) {
+  if (!config.flags.critic || state.reviews.length > 0 || !inRoot)
+    return;
+  if (tree === undefined || tree === state.shippedTree)
+    return;
+  if (workTree === state.startTree)
+    return;
+  const change = await unpublished(root, tree, { signal });
+  if (change.kind === "ok" && isSmall(change.stat, config.small))
+    return;
+  return { state, tree, change, signal };
+}
+async function hold(guard, attempt, first, { state, run, review }, signal) {
+  const { ctx, ensureReceipt, reviewOnce } = guard;
+  const { session } = attempt;
+  const notice = review ? reviewing(review.tree, run?.check) : run && runningCheck(run.check, run.tree);
+  if (notice && !signal.aborted)
+    await ctx.host.postNotice({ id: session }, notice);
+  const update = (fn) => ctx.runner.update(session, fn);
+  const [ran, reviewed] = await Promise.all([
+    run && ensureReceipt(state, run.tree, { signal, update }),
+    review && reviewOnce(review)
+  ]);
+  if (ran?.kind === "aborted" || reviewed?.kind === "aborted") {
+    return run ? first : { ...first, verdict: unreviewed };
+  }
+  const { verdict, ...rest } = run && ran?.kind === "receipt" && ran.receipt.exit !== 0 ? { ...first, verdict: failedCheck(run.check, ran.receipt) } : await look(guard, attempt, signal);
+  return { ...rest, verdict: reviewed ? afterReview(verdict, reviewed.review) : verdict };
+}
+async function look({ ctx, told }, attempt, signal) {
+  const { session, dir } = attempt;
+  const state = await ctx.runner.read(session);
+  const head = await headTree(dir, { signal });
+  if (head.kind === "failed")
+    return { state, verdict: unreadable(dir, head.reason) };
+  const tree = treeIn(head);
+  const commit = JSON.stringify([state?.quest, tree]);
+  const read = await pushOf(ctx, attempt, state?.startTree, tree, signal);
+  const push = { ...read, told: told.get(session) === commit };
+  const verdict = shipCheck(state, push);
+  if (verdict.kind === "refuse" && verdict.rule === "uncommitted")
+    told.set(session, commit);
+  return { state, verdict, push };
+}
+var treeIn = (head) => head.kind === "ok" ? head.tree : undefined;
+async function pushOf(ctx, ship, startTree, headTree, signal) {
+  const [work, top, check] = await Promise.all([
+    treeHash(ship.dir, { signal }),
+    topLevel(ship.dir, { signal }),
+    resolveCheck(ctx.root, ctx.config)
+  ]);
+  const workTree = work.kind === "ok" ? work.tree : undefined;
+  const trees = { start: startTree, head: headTree, work: workTree };
+  return {
+    dir: ship.dir,
+    movesHead: ship.movesHead,
+    check,
+    headTree,
+    workTree,
+    leftOut: await readLeftOut(ship.dir, trees, { signal }),
+    root: ctx.root,
+    inRoot: top.kind === "ok" && top.dir === ctx.root
+  };
+}
+async function settle2(verdict, asks) {
+  if (verdict.kind === "ok")
+    return { verdict: "ok" };
+  if (verdict.kind === "refuse") {
+    const { reason } = verdict;
+    return { verdict: "refused", reason, refusal: reason };
+  }
+  const { question } = verdict;
+  const answer = await asks({
+    text: question,
+    options: [
+      { id: "push", label: "Push" },
+      { id: "cancel", label: "Don't push" }
+    ]
+  });
+  if (answer.kind === "option" && answer.id === "push") {
+    return { verdict: "confirmed", reason: question };
+  }
+  return {
+    verdict: answer.kind === "dismissed" ? "refused" : "declined",
+    reason: question,
+    refusal: `OMH asked the user: ${question}
+
+${saidOf(answer)} Settle it with them before you push again.`
+  };
+}
+function saidOf(answer) {
+  if (answer.kind === "dismissed")
+    return "They gave no answer.";
+  return answer.kind === "text" ? `They answered: "${answer.text.trim()}".` : "They said no.";
+}
+var messageOf2 = (failure) => failure instanceof Error ? failure.message : String(failure);
+
+// packages/core/src/host/scope.ts
+var REPEATS_KEPT = 256;
+function scopeHost(host, defer, stopped) {
+  const hold = async (registration) => {
+    const release = await registration;
+    try {
+      defer(release);
+    } catch (error) {
+      await release();
+      throw error;
+    }
+  };
+  return {
+    onUserPrompt: (fn) => {
+      const first = firstDelivery();
+      return hold(host.onUserPrompt(async (prompt) => {
+        if (first(prompt))
+          await fn(prompt);
+      }));
+    },
+    onToolBefore: (fn) => hold(host.onToolBefore((call, dropped) => fn(call, AbortSignal.any([dropped, stopped])))),
+    onToolAfter: (fn) => {
+      const first = firstDelivery();
+      return hold(host.onToolAfter(async (call, result) => {
+        if (first(call))
+          await fn(call, result);
+      }));
+    },
+    onIdle: (fn) => hold(host.onIdle((idle, interrupted) => fn(idle, AbortSignal.any([interrupted, stopped])))),
+    onContext: (fn) => hold(host.onContext(fn)),
+    onCompaction: (fn) => hold(host.onCompaction(fn)),
+    onUsage: (fn) => hold(host.onUsage(fn)),
+    registerCommand: (command, fn) => hold(host.registerCommand(command, fn)),
+    registerAgent: (agent) => hold(host.registerAgent(agent)),
+    transformAgent: (id, fn) => hold(host.transformAgent(id, fn)),
+    postNotice: (session, notice) => host.postNotice(session, notice),
+    setPinned: (session, key, text) => host.setPinned(session, key, text),
+    clearPinned: (session, key) => host.clearPinned(session, key),
+    ask: (session, question, options) => host.ask(session, question, options),
+    interrupt: (session) => host.interrupt(session),
+    createHelper: (options) => host.createHelper(options),
+    exec: (command, options) => host.exec(command, options),
+    hasOpenQuestion: (session) => host.hasOpenQuestion(session),
+    activeGoal: (session) => host.activeGoal(session),
+    lastReply: (session) => host.lastReply(session)
+  };
+}
+function firstDelivery() {
+  const seen = new Set;
+  return ({ session, id }) => {
+    const key = JSON.stringify([session.id, id]);
+    if (seen.has(key))
+      return false;
+    seen.add(key);
+    for (const oldest of seen) {
+      if (seen.size <= REPEATS_KEPT)
+        break;
+      seen.delete(oldest);
+    }
+    return true;
+  };
+}
+
+// packages/core/src/runtime/hooks.ts
+var PROMPTED = new Set([AGENT.conductor, AGENT.plan]);
+async function registerHooks(deps) {
+  const { host, runner, now, signal: stopped } = deps;
+  await host.onUserPrompt(async (prompt) => {
+    if (primary(prompt.session) && PROMPTED.has(prompt.agent))
+      await runner.prompt(prompt);
+  });
+  await host.onIdle(async (idle, signal) => {
+    if (byConductor(idle))
+      await atStop(runner, idle, signal, stopped);
+  });
+  await host.onToolAfter(async (call, result) => {
+    if (!byConductor(call))
+      return;
+    const [session, at] = [call.session.id, now()];
+    if (call.kind === "edit")
+      runner.edit(session).catch(() => {
+        return;
+      });
+    runner.update(session, (s) => counted(s, call, result, at)).catch(() => {
+      return;
+    });
+  });
+}
+async function atStop(runner, idle, signal, stopped) {
+  const session = idle.session.id;
+  const interrupted = () => {
+    if (!stopped.aborted)
+      runner.dispatch(session, { on: "interrupted" }).catch(() => {
+        return;
+      });
+  };
+  signal.addEventListener("abort", interrupted, { once: true });
+  try {
+    await (await runner.dispatch(session, { on: "idle", idle }, signal)).settled;
+  } finally {
+    signal.removeEventListener("abort", interrupted);
+  }
+}
+function counted(s, call, result, at) {
+  const edit = call.kind === "edit";
+  const stats = {
+    ...s.stats,
+    toolCalls: s.stats.toolCalls + 1,
+    toolMs: s.stats.toolMs + (result.ms ?? 0),
+    editCalls: s.stats.editCalls + (edit ? 1 : 0)
+  };
+  if (edit)
+    stats.firstEditAt ??= at;
+  return { ...s, stats };
+}
+var primary = (session) => session.parentID === undefined;
+var byConductor = (of) => primary(of.session) && of.agent === AGENT.conductor;
+
+// packages/core/src/graph/guards.ts
+var green = (join) => join.check !== "fail" && join.critic !== "fix";
+var pending = (stop) => stop.asking || stop.goalActive || stop.background.reports > 0;
+var untouched = (s, { shells }) => s.stats.toolCalls === s.lastJoin?.toolCalls && shells >= s.shells;
+var shipped = (s, tree) => tree === s.shippedTree || tree === s.shippedWork;
+function judged2(s, stop, cfg) {
+  const last = s.lastJoin;
+  if (last === undefined)
+    return false;
+  const same = last.tree === stop.tree;
+  if (green(last))
+    return (same || untouched(s, stop.background)) && !planDone(s, cfg);
+  return same && (last.critic === "fix" || passing(s, stop.tree) === undefined);
+}
+var reviewDue = (s, stop, cfg) => stop.needsReview && stop.reviewCovers === false && planDone(s, cfg);
+var progressed = (s, join) => s.attempts.fix === 0 || join.failure !== s.attempts.lastFailure;
+function planDone(s, cfg) {
+  if (s.plan === undefined)
+    return true;
+  const { steps, stops } = s.plan;
+  return steps.every((step) => step.done) || stops >= cfg.plan.maxStopsPerStep * steps.length;
+}
+
+// packages/core/src/graph/edges.ts
+var notice = (template) => ({ kind: "notice", template });
+var ask3 = (question) => ({ kind: "ask", question });
+var budgetSpent = (from) => ({
+  from,
+  on: "budget",
+  to: "ask",
+  flag: "budget",
+  effects: [ask3("budget")],
+  note: "budget spent"
+});
+var EDGES = [
+  {
+    from: "plan",
+    on: "approved",
+    to: "build",
+    effects: [{ kind: "pinPlan" }],
+    note: "you switch to the Conductor = approved"
+  },
+  budgetSpent("build"),
+  {
+    from: "build",
+    on: "idle",
+    to: "done",
+    when: (s, { stop }, cfg) => shipped(s, stop.tree) && !pending(stop) && planDone(s, cfg),
+    outcome: "shipped",
+    note: "stops on the tree it pushed"
+  },
+  {
+    from: "build",
+    on: "idle",
+    to: "build",
+    when: (s, { stop }, cfg) => judged2(s, stop, cfg) && !pending(stop),
+    note: "stops on a tree OMH already judged"
+  },
+  {
+    from: "build",
+    on: "idle",
+    to: "verify",
+    when: (_, { stop }) => stop.changed && !pending(stop),
+    effects: [notice("verifying")],
+    note: "stops, tree changed"
+  },
+  {
+    from: "build",
+    on: "idle",
+    to: "done",
+    when: (_, { stop }) => !stop.changed && !pending(stop),
+    outcome: "no-change",
+    note: "stops, no change"
+  },
+  budgetSpent("verify"),
+  { from: "verify", on: "interrupted", to: "build", bounded: "user", note: "you interrupt" },
+  {
+    from: "verify",
+    on: "joined",
+    to: "build",
+    when: (s, { join }, cfg) => green(join) && !planDone(s, cfg),
+    bounded: "steps",
+    effects: [notice("step")],
+    note: "green, plan steps left"
+  },
+  {
+    from: "verify",
+    on: "joined",
+    to: "ready",
+    when: (_, { join }) => green(join),
+    effects: [notice("green")],
+    note: "green"
+  },
+  {
+    from: "verify",
+    on: "joined",
+    to: "build",
+    when: (s, { join }, cfg) => s.attempts.fix < cfg.fix.maxRounds && progressed(s, join),
+    bounded: "fix",
+    effects: [notice("red")],
+    note: "red, rounds left, progress made"
+  },
+  {
+    from: "verify",
+    on: "joined",
+    to: "diagnose",
+    when: (s) => !s.attempts.diagnosed,
+    flag: "escalate",
+    effects: [notice("diagnosing")],
+    note: "rounds spent or no progress"
+  },
+  { from: "verify", on: "joined", to: "ask", effects: [ask3("escalation")], note: "still red" },
+  budgetSpent("diagnose"),
+  { from: "diagnose", on: "interrupted", to: "build", bounded: "user", note: "you interrupt" },
+  {
+    from: "diagnose",
+    on: "joined",
+    to: "ask",
+    when: (_, { join }) => join.critic === "error",
+    effects: [ask3("escalation")],
+    note: "diagnosis failed"
+  },
+  {
+    from: "diagnose",
+    on: "joined",
+    to: "build",
+    bounded: "diagnose",
+    effects: [notice("diagnosis")],
+    note: "one more fix"
+  },
+  {
+    from: "ready",
+    on: "edited",
+    to: "build",
+    when: (s, _, cfg) => s.reopened < cfg.fix.maxRounds,
+    bounded: "reopened",
+    note: "edited"
+  },
+  { from: "ready", on: "shipped", to: "done", outcome: "shipped", note: "shipped" },
+  {
+    from: "ask",
+    on: "answered",
+    to: "done",
+    when: (_, { answer }) => answer === "stop",
+    outcome: "abandoned",
+    note: "you stop"
+  },
+  { from: "ask", on: "answered", to: "build", note: "you continue" }
+];
+
+// packages/core/src/graph/nodes.ts
+var ENTRY = {
+  verify: (s, event, cfg) => [
+    { kind: "verify", critic: event.on === "idle" && reviewDue(s, event.stop, cfg) }
+  ],
+  diagnose: () => [{ kind: "diagnose" }]
+};
+
+// packages/core/src/graph/step.ts
+function step(s, event, cfg) {
+  const before = remember(s, event);
+  const edge = EDGES.find((e) => e.from === s.node && e.on === event.on && admits(e, before, event, cfg));
+  if (edge === undefined)
+    return { state: before, effects: [] };
+  const state = transition(before, edge, event);
+  const entry = ENTRY[edge.to]?.(state, event, cfg) ?? [];
+  return { state, effects: [...edge.effects ?? [], ...entry], edge };
+}
+var firstNode = (isPlanAgent) => isPlanAgent ? "plan" : "build";
+function admits(edge, s, event, cfg) {
+  if (edge.flag !== undefined && !cfg.flags[edge.flag])
+    return false;
+  const when = edge.when;
+  return when?.(s, event, cfg) ?? true;
+}
+function remember(s, event) {
+  if (event.on === "shipped")
+    return { ...s, shippedTree: event.tree, shippedWork: event.work };
+  if (event.on !== "idle")
+    return s;
+  return { ...s, guardFlags: event.stop.guardFlags.slice(0, QUEST_LIMITS.guardFlags) };
+}
+function transition(s, edge, event) {
+  const join = event.on === "joined" ? event.join : undefined;
+  const entry = edge.to === "verify" && event.on === "idle" ? enterVerify(s, event.stop) : {};
+  const next = { ...s, ...entry, node: edge.to, attempts: attempts(s, edge, join) };
+  if (edge.bounded === "steps" && s.plan)
+    next.plan = { ...s.plan, stops: s.plan.stops + 1 };
+  if (edge.to === "ready" && join)
+    next.readyTree = join.tree;
+  if (join && edge.from === "verify") {
+    const { tree, check, critic } = join;
+    next.lastJoin = { tree, check, critic, toolCalls: s.stats.toolCalls };
+  }
+  if (edge.bounded === "reopened")
+    next.reopened = s.reopened + 1;
+  if (edge.outcome)
+    next.outcome = edge.outcome;
+  if (edge.from === "ask")
+    return leaveAsk(next, event);
+  const asks = edge.effects?.find((effect) => effect.kind === "ask");
+  if (asks?.kind === "ask")
+    next.question = asks.question;
+  return next;
+}
+function enterVerify(s, stop) {
+  const depth = stop.needsReview && s.depth === "direct" ? "standard" : s.depth;
+  return { depth, shells: stop.background.shells };
+}
+function attempts(s, edge, join) {
+  if (edge.bounded === "fix") {
+    return { ...s.attempts, fix: s.attempts.fix + 1, lastFailure: join?.failure };
+  }
+  if (edge.to === "diagnose")
+    return { ...s.attempts, diagnosed: true };
+  if (edge.from === "verify" && join && green(join))
+    return { fix: 0, diagnosed: false };
+  return s.attempts;
+}
+var freshRounds = (s) => ({
+  ...s,
+  reopened: 0,
+  attempts: { ...s.attempts, fix: 0 }
+});
+function leaveAsk(s, event) {
+  const { question, ...rest } = s;
+  if (event.on !== "answered" || event.answer !== "continue")
+    return rest;
+  if (question === "escalation")
+    return freshRounds(rest);
+  if (question !== "budget")
+    return rest;
+  return { ...rest, budget: { ...s.budget, extended: s.budget.extended + 1, warned: false } };
+}
+
+// packages/core/src/trace.ts
+import { Buffer as Buffer2 } from "buffer";
+import { createReadStream } from "fs";
+import { appendFile, mkdir } from "fs/promises";
+import { join as join4 } from "path";
+var TRACE_VERSION = 1;
+var TRACE_LIMITS = {
+  rowBytes: 4096,
+  detailBytes: 1024
+};
+var MARK = "\u2026";
+var Count3 = number2().int().nonnegative();
+var Ms = number2().nonnegative();
+var Usd = number2().nonnegative();
+var Text = string2().min(1);
+function rowOf(kind, shape) {
+  return object({
+    v: literal(TRACE_VERSION),
+    kind: literal(kind),
+    ts: Count3,
+    session: Text,
+    quest: number2().int().positive(),
+    ...shape,
+    detail: string2().optional()
+  });
+}
+var totals = {
+  tokens: Count3,
+  usd: Usd,
+  tool_calls: Count3,
+  edit_calls: Count3,
+  tool_ms: Ms,
+  steps: Count3
+};
+var StartRowSchema = rowOf("start", {
+  node: NodeSchema.extract(["plan", "build"]),
+  tree: Text
+});
+var PromptRowSchema = rowOf("prompt", {
+  node: NodeSchema
+});
+var RequestRowSchema = rowOf("request", {
+  helper: Text.optional(),
+  input: Count3,
+  cache_read: Count3,
+  output: Count3,
+  usd: Usd
+});
+var TransitionRowSchema = rowOf("transition", {
+  from: NodeSchema,
+  on: EventNameSchema,
+  to: NodeSchema,
+  note: Text,
+  depth: QuestStateSchema.shape.depth,
+  tree: Text.optional(),
+  failure: Text.optional(),
+  ...totals
+});
+var receiptFields = {
+  command: Text,
+  exit: ReceiptSchema.shape.exit,
+  tree: Text,
+  by: ReceiptSchema.shape.by,
+  ms: Ms
+};
+var ReceiptRowSchema = discriminatedUnion("counted", [
+  rowOf("receipt", { ...receiptFields, counted: literal(true) }),
+  rowOf("receipt", {
+    ...receiptFields,
+    counted: literal(false),
+    reason: _enum(["form", "no-exit"])
+  })
+]);
+var ShipRowSchema = rowOf("ship", {
+  command: Text,
+  tree: Text.optional(),
+  verdict: _enum(["ok", "refused", "confirmed", "declined"]),
+  rule: _enum([
+    "no-check",
+    "elsewhere",
+    "commit-first",
+    "uncommitted",
+    "no-receipt",
+    "red",
+    "review",
+    "unreadable"
+  ]).optional(),
+  reason: Text.optional()
+});
+var ReviewRowSchema = rowOf("review", {
+  mode: _enum(["review", "diagnose"]),
+  verdict: ReviewSchema.shape.verdict,
+  blocking: Count3,
+  minor: Count3,
+  ms: Ms,
+  tree: Text,
+  from: Text.optional(),
+  model: Text.optional()
+});
+var BudgetRowSchema = rowOf("budget", {
+  level: _enum(["warn", "stop"]),
+  tokens: Count3,
+  usd: Usd
+});
+var EFFECTS = [
+  "verify",
+  "diagnose",
+  "notice",
+  "ask",
+  "pinPlan"
+];
+var FaultRowSchema = rowOf("fault", {
+  node: NodeSchema,
+  during: _enum(["facts", ...EFFECTS]),
+  reason: Text
+});
+var DoneRowSchema = rowOf("done", {
+  outcome: QuestStateSchema.shape.outcome.unwrap(),
+  depth: QuestStateSchema.shape.depth,
+  wall_ms: Ms,
+  ...totals,
+  first_edit_ms: Ms.optional()
+});
+var TraceRowSchema = discriminatedUnion("kind", [
+  StartRowSchema,
+  PromptRowSchema,
+  RequestRowSchema,
+  TransitionRowSchema,
+  ReceiptRowSchema,
+  ShipRowSchema,
+  ReviewRowSchema,
+  BudgetRowSchema,
+  FaultRowSchema,
+  DoneRowSchema
+]);
+function totalsOf({ budget, stats }) {
+  return {
+    tokens: budget.tokens,
+    usd: budget.usd,
+    tool_calls: stats.toolCalls,
+    edit_calls: stats.editCalls,
+    tool_ms: stats.toolMs,
+    steps: stats.steps
+  };
+}
+function doneRow(state, outcome, ts) {
+  const { startedAt, readyAt, firstEditAt } = state.stats;
+  const end = outcome === "ready" ? readyAt ?? ts : ts;
+  const row = {
+    kind: "done",
+    ts,
+    session: state.session,
+    quest: state.quest,
+    outcome,
+    depth: state.depth,
+    wall_ms: Math.max(0, end - startedAt),
+    ...totalsOf(state)
+  };
+  if (firstEditAt !== undefined)
+    row.first_edit_ms = Math.max(0, firstEditAt - startedAt);
+  return row;
+}
+function createTrace(dir) {
+  const file = join4(dir, "events.jsonl");
+  return {
+    append: async (entry) => {
+      const parsed = TraceRowSchema.safeParse({ ...entry, v: TRACE_VERSION });
+      if (!parsed.success) {
+        const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+        return { kind: "failed", reason: `a ${entry.kind} row breaks the schema: ${issues}` };
+      }
+      const row = fit(parsed.data);
+      const bytes = lineBytes(row);
+      if (bytes > TRACE_LIMITS.rowBytes) {
+        const reason = `a ${row.kind} row takes ${bytes} bytes with its text cut, past ${TRACE_LIMITS.rowBytes}`;
+        return { kind: "failed", reason };
+      }
+      try {
+        await write(dir, file, `${JSON.stringify(row)}
+`);
+        return { kind: "ok" };
+      } catch (failure) {
+        return { kind: "failed", reason: messageOf3(failure) };
+      }
+    },
+    read: async (filter = {}) => {
+      const rows = [];
+      let skipped = 0;
+      try {
+        for await (const line of linesOf2(file)) {
+          const { row, torn } = parseLine(line);
+          if (torn)
+            skipped++;
+          if (row !== undefined && matches(row, filter))
+            rows.push(row);
+        }
+      } catch (failure) {
+        return { kind: "failed", reason: messageOf3(failure) };
+      }
+      return { kind: "ok", rows, skipped };
+    }
+  };
+}
+async function write(dir, file, line) {
+  try {
+    await appendFile(file, line);
+  } catch (failure) {
+    if (!isMissing2(failure))
+      throw failure;
+    await mkdir(dir, { recursive: true });
+    await appendFile(file, line);
+  }
+}
+function fit(row) {
+  let out = row.detail === undefined ? row : { ...row, detail: cut2(row.detail, TRACE_LIMITS.detailBytes) };
+  if (out.detail !== undefined)
+    out = { ...out, detail: trim(out.detail, out) };
+  if ((out.kind === "ship" || out.kind === "fault") && out.reason !== undefined) {
+    out = { ...out, reason: trim(out.reason, out) };
+  }
+  if (out.kind === "ship" || out.kind === "receipt") {
+    out = { ...out, command: trim(out.command, out) };
+  }
+  return out;
+}
+function trim(text, row) {
+  const over = lineBytes(row) - TRACE_LIMITS.rowBytes;
+  return over > 0 ? cut2(text, jsonBytes(text) - over) : text;
+}
+function cut2(text, maxBytes) {
+  if (jsonBytes(text) <= maxBytes)
+    return text;
+  let bytes = jsonBytes(MARK);
+  let end = 0;
+  for (const char of text.slice(0, Math.max(0, maxBytes))) {
+    bytes += jsonBytes(char);
+    if (bytes > maxBytes)
+      break;
+    end += char.length;
+  }
+  return `${text.slice(0, end)}${MARK}`;
+}
+var jsonBytes = (text) => Buffer2.byteLength(JSON.stringify(text)) - 2;
+var lineBytes = (row) => Buffer2.byteLength(JSON.stringify(row)) + 1;
+async function* linesOf2(file) {
+  const decoder = new TextDecoder;
+  let partial = "";
+  try {
+    for await (const chunk of createReadStream(file)) {
+      const text = decoder.decode(chunk, { stream: true });
+      const end = text.lastIndexOf(`
+`);
+      if (end === -1) {
+        partial += text;
+        continue;
+      }
+      yield* `${partial}${text.slice(0, end)}`.split(`
+`);
+      partial = text.slice(end + 1);
+    }
+  } catch (failure) {
+    if (!isMissing2(failure))
+      throw failure;
+  }
+}
+var ROW_START = '{"v":';
+function parseLine(line) {
+  const row = parseRow(line);
+  if (row !== undefined)
+    return { row, torn: false };
+  const start = line.lastIndexOf(ROW_START);
+  return { row: start > 0 ? parseRow(line.slice(start)) : undefined, torn: true };
+}
+function parseRow(line) {
+  try {
+    return TraceRowSchema.safeParse(JSON.parse(line)).data;
+  } catch {
+    return;
+  }
+}
+var matches = (row, { session, quest, since }) => (session === undefined || row.session === session) && (quest === undefined || row.quest === quest) && (since === undefined || row.ts >= since);
+var isMissing2 = (failure) => typeof failure === "object" && failure !== null && ("code" in failure) && failure.code === "ENOENT";
+var messageOf3 = (failure) => failure instanceof Error ? failure.message : String(failure);
+
+// packages/core/src/runtime/ask.ts
+function createAsks(host) {
+  const open = new Map;
+  return {
+    ask: async (session, question, signal) => {
+      open.get(session)?.abort();
+      const own = new AbortController;
+      open.set(session, own);
+      try {
+        const answer = await host.ask({ id: session }, question, {
+          signal: AbortSignal.any([signal, own.signal])
+        });
+        if (signal.aborted || own.signal.aborted || answer.kind === "dismissed")
+          return;
+        return answer;
+      } finally {
+        if (open.get(session) === own)
+          open.delete(session);
+      }
+    },
+    close: (session) => open.get(session)?.abort()
+  };
+}
+function choiceOf(answer) {
+  if (answer.kind === "text")
+    return "continue";
+  return answer.id === "continue" || answer.id === "stop" ? answer.id : undefined;
+}
+var LABEL_CHARS = 80;
+function answeredNotice(question, answer) {
+  const { verb, said } = saidOf2(question, answer);
+  return {
+    label: `OMH \u25B8 you ${verb}: ${firstLine(said)}`,
+    text: `OMH asked the user:
+
+${question.text}
+
+They ${verb}: ${said}`
+  };
+}
+function saidOf2(question, answer) {
+  const text = answer.kind === "text" ? answer.text.trim() : "";
+  if (text !== "")
+    return { verb: "answered", said: text };
+  const id = answer.kind === "option" ? answer.id : "continue";
+  const option = question.options.find((o) => o.id === id);
+  return { verb: "chose", said: option?.label ?? id };
+}
+function firstLine(text) {
+  const [line = ""] = text.split(/[\r\n]/);
+  const chars = [...line];
+  return chars.length > LABEL_CHARS ? `${chars.slice(0, LABEL_CHARS - 1).join("")}\u2026` : line;
+}
+
+// packages/core/src/runtime/queue.ts
+function createQueues() {
+  const tails = new Map;
+  return {
+    run: (key, op) => {
+      const result = (tails.get(key) ?? Promise.resolve()).then(op);
+      const tail = result.then(() => {
+        return;
+      }, () => {
+        return;
+      });
+      tails.set(key, tail);
+      tail.then(() => {
+        if (tails.get(key) === tail)
+          tails.delete(key);
+      });
+      return result;
+    },
+    drained: async () => {
+      while (tails.size > 0)
+        await Promise.all(tails.values());
+    }
+  };
+}
+
+// packages/core/src/runtime/store.ts
+import { randomUUID } from "crypto";
+import { mkdir as mkdir2, open as open2, readdir, readFile as readFile2, rename, rm as rm2, stat as stat2 } from "fs/promises";
+import { join as join5 } from "path";
+var RUN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+function createStore(dir, options = {}) {
+  const runs = join5(dir, "runs");
+  const move = options.rename ?? rename;
+  const file = (session, suffix) => join5(runs, `${encodeURIComponent(session)}${suffix}`);
+  return {
+    load: async (session) => {
+      const path = file(session, ".json");
+      const read = await readState(path);
+      if (read.kind === "state")
+        return read.state;
+      if (read.kind === "unreadable") {
+        await move(path, file(session, read.backup)).catch(() => {
+          return;
+        });
+      }
+      return;
+    },
+    save: async (state) => {
+      const text = JSON.stringify(QuestStateSchema.parse(state));
+      const path = file(state.session, ".json");
+      const temp = `${path}.${randomUUID()}.tmp`;
+      await mkdir2(runs, { recursive: true });
+      try {
+        await writeSynced(temp, text);
+        await move(temp, path);
+      } catch (failure) {
+        await rm2(temp, { force: true });
+        throw failure;
+      }
+    },
+    prune: async (now) => {
+      const names = await readdir(runs).catch(() => []);
+      await Promise.all(names.filter((name) => OWN.test(name)).map((name) => removeIfStale(join5(runs, name), now)));
+    }
+  };
+}
+var OWN = /\.(json|bak|tmp)$/;
+async function removeIfStale(path, now) {
+  try {
+    const file = await stat2(path);
+    if (file.isFile() && now - file.mtimeMs >= RUN_RETENTION_MS)
+      await rm2(path, { force: true });
+  } catch {}
+}
+async function readState(path) {
+  let text;
+  try {
+    text = await readFile2(path, "utf8");
+  } catch (failure) {
+    return isMissing3(failure) ? { kind: "none" } : { kind: "unreadable", backup: ".invalid.bak" };
+  }
+  const json = parseJson(text);
+  const v = typeof json === "object" && json !== null && "v" in json ? json.v : undefined;
+  if (typeof v === "number" && Number.isInteger(v) && v !== QUEST_VERSION) {
+    return { kind: "unreadable", backup: `.v${v}.bak` };
+  }
+  const parsed = QuestStateSchema.safeParse(json);
+  return parsed.success ? { kind: "state", state: parsed.data } : { kind: "unreadable", backup: ".invalid.bak" };
+}
+var isMissing3 = (failure) => typeof failure === "object" && failure !== null && ("code" in failure) && failure.code === "ENOENT";
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return;
+  }
+}
+async function writeSynced(path, text) {
+  const handle = await open2(path, "wx");
+  try {
+    await handle.writeFile(text, "utf8");
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+// packages/core/src/runtime/runner.ts
+var MOVED_BY_STOPS = new Set(EDGES.filter((e) => e.on === "idle").map((e) => e.from));
+var LEFT_ON_RESUME = new Set(EDGES.filter((e) => e.on === "interrupted").map((e) => e.from));
+var DONE = Promise.resolve();
+function createRunner(options) {
+  const { host, root, trace, config, now, signal: stopped } = options;
+  const store = createStore(options.dir);
+  const queues = createQueues();
+  const asks = createAsks(host);
+  const running = new Set;
+  const loaded = new Set;
+  const stalled = new Set;
+  const dropped = (signal) => signal.aborted || stopped.aborted;
+  const detach = (work) => {
+    running.add(work);
+    work.finally(() => running.delete(work));
+    return work;
+  };
+  async function fault(state, during, failure) {
+    const reason = (typeof failure === "string" ? failure : messageOf4(failure)) || "no reason";
+    const { session, quest, node } = state;
+    await trace.append({ kind: "fault", ts: now(), session, quest, node, during, reason });
+  }
+  async function guarded(ctx, during, work) {
+    try {
+      await work();
+    } catch (failure) {
+      if (!dropped(ctx.signal))
+        await fault(ctx.state, during, failure);
+    }
+  }
+  async function load(session) {
+    const state = await store.load(session);
+    if (loaded.has(session))
+      return state;
+    loaded.add(session);
+    return resume(state);
+  }
+  async function resume(state) {
+    if (state === undefined || !LEFT_ON_RESUME.has(state.node))
+      return state;
+    return (await transition(state, state, { on: "interrupted" }, stopped)).state;
+  }
+  async function keep(saved, state, signal) {
+    if (state === saved || dropped(signal))
+      return { state: saved, settled: DONE };
+    await store.save(state);
+    return { state, settled: DONE };
+  }
+  async function transition(saved, state, event, signal) {
+    const { state: moved, effects, edge } = step(state, event, config);
+    if (edge === undefined)
+      return keep(saved, moved, signal);
+    const next = besideStep(moved, edge, now());
+    if (dropped(signal))
+      return { state: saved, settled: DONE };
+    await store.save(next);
+    await trace.append(transitionRow(next, edge, event, now()));
+    if (edge.to === "done" && next.outcome)
+      await trace.append(doneRow(next, next.outcome, now()));
+    const started = await runEffects({ session: next.session, state: next, event, signal }, effects);
+    return { state: next, edge, settled: Promise.all(started).then(() => {
+      return;
+    }) };
+  }
+  async function runEffects(ctx, effects) {
+    const started = [];
+    for (const effect of effects) {
+      if (dropped(ctx.signal))
+        break;
+      if (effect.kind === "verify" || effect.kind === "diagnose") {
+        started.push(detach(join(ctx, effect)));
+      } else if (effect.kind === "ask") {
+        started.push(detach(ask(ctx, effect.question)));
+      } else {
+        await guarded(ctx, effect.kind, () => inQueue(ctx, effect));
+      }
+    }
+    return started;
+  }
+  async function inQueue(ctx, effect) {
+    if (effect.kind === "pinPlan")
+      return options.effects.pinPlan(effect, ctx);
+    const notice = options.notices[effect.template](ctx.state, ctx.event);
+    if (notice !== undefined)
+      await host.postNotice({ id: ctx.session }, notice);
+  }
+  async function join(ctx, effect) {
+    const long = { ...ctx, update: (fn) => update(ctx.session, fn) };
+    stalled.delete(ctx.session);
+    await guarded(ctx, effect.kind, async () => {
+      let result;
+      try {
+        result = await (effect.kind === "verify" ? options.effects.verify(effect, long) : options.effects.diagnose(effect, long));
+      } catch (failure) {
+        if (!dropped(ctx.signal))
+          stalled.add(ctx.session);
+        throw failure;
+      }
+      if (dropped(ctx.signal))
+        return;
+      await (await dispatch(ctx.session, { on: "joined", join: result }, ctx.signal)).settled;
+    });
+  }
+  async function ask(ctx, kind) {
+    await guarded(ctx, "ask", async () => {
+      const question = options.questions[kind](ctx.state);
+      const answer = await asks.ask(ctx.session, question, ctx.signal);
+      const choice = answer && choiceOf(answer);
+      if (answer === undefined || choice === undefined || dropped(ctx.signal))
+        return;
+      const moved = await dispatch(ctx.session, { on: "answered", answer: choice }, ctx.signal);
+      const told = choice === "continue" || kind === "escalation";
+      if (moved.edge && told && !dropped(ctx.signal)) {
+        await host.postNotice({ id: ctx.session }, answeredNotice(question, answer));
+      }
+      await moved.settled;
+    });
+  }
+  async function apply(saved, event, signal) {
+    if (event.on !== "idle") {
+      return transition(saved, await prepared(saved, event.on), event, signal);
+    }
+    if (saved.node !== "ready" && !saved.held)
+      return stopAt(saved, event.idle, signal);
+    const left = await leaveReady(saved, event.idle, signal);
+    if (left === undefined)
+      return { state: saved, settled: DONE };
+    const moved = await stopAt(left.state, event.idle, signal);
+    return { ...moved, settled: Promise.all([left.settled, moved.settled]).then(() => {
+      return;
+    }) };
+  }
+  async function prepared(state, on) {
+    let next = state;
+    for (const prepare of options.prepare)
+      next = await prepare(next, on);
+    return next;
+  }
+  async function leaveReady(state, idle, signal) {
+    if (untouched(state, idle.background))
+      return;
+    const hashed = await treeHash(root, { signal });
+    if (dropped(signal))
+      return;
+    if (hashed.kind === "failed") {
+      await fault(state, "facts", hashed.reason);
+      return;
+    }
+    if (state.node === "done" && shipped(state, hashed.tree))
+      return;
+    if (hashed.tree === state.readyTree)
+      return;
+    if (state.held)
+      return { state: await startHeld(state, state.held), settled: DONE };
+    return transition(state, state, { on: "edited" }, signal);
+  }
+  async function stopAt(saved, idle, signal) {
+    const state = await prepared(saved, "idle");
+    if (!MOVED_BY_STOPS.has(state.node))
+      return keep(saved, state, signal);
+    const facts = await factsOf(state, idle, signal);
+    if (dropped(signal))
+      return { state: saved, settled: DONE };
+    if (facts.kind === "no-tree") {
+      await fault(state, "facts", facts.reason);
+      return keep(saved, state, signal);
+    }
+    return transition(saved, state, { on: "idle", stop: facts.stop }, signal);
+  }
+  async function factsOf(state, idle, signal) {
+    try {
+      return await options.facts(state, idle, signal);
+    } catch (failure) {
+      return { kind: "no-tree", reason: messageOf4(failure) };
+    }
+  }
+  async function onPrompt(prompt, state) {
+    if (state === undefined || state.node === "done")
+      return begin(prompt, state);
+    const { session, quest, node } = state;
+    await trace.append({ kind: "prompt", ts: now(), session, quest, node });
+    const plan = prompt.agent === AGENT.plan;
+    if (plan && node !== "plan")
+      return begin(prompt, state);
+    if (node === "ready")
+      return hold(prompt, state);
+    if (!plan && node === "plan") {
+      await apply(state, { on: "approved" }, stopped);
+    } else if (!plan && node === "ask") {
+      asks.close(session);
+      await apply(state, { on: "answered", answer: "continue" }, stopped);
+    } else {
+      await keep(state, freshRounds(withFollowUp(state, prompt.text)), stopped);
+    }
+  }
+  async function hold(prompt, state) {
+    const start = await startOf(prompt);
+    if (start === undefined)
+      return;
+    const { ask, tree, at } = start;
+    await keep(state, { ...state, held: { ask, tree, at } }, stopped);
+  }
+  async function begin(prompt, prev) {
+    const start = await startOf(prompt);
+    if (start !== undefined)
+      await open(prompt.session.id, prev, start);
+  }
+  async function startOf(prompt) {
+    const hashed = await treeHash(root, { signal: stopped });
+    if (hashed.kind === "failed" || stopped.aborted)
+      return;
+    const node = firstNode(prompt.agent === AGENT.plan);
+    return { ask: prompt.text, tree: hashed.tree, node, at: now(), spent: prompt.spent };
+  }
+  function startHeld(state, held) {
+    const spent = state.budget.seen[state.session] ?? NOTHING_SPENT;
+    return open(state.session, state, { ...held, node: "build", spent });
+  }
+  async function open(session, prev, start) {
+    const next = prev ? newQuest(prev, start) : firstQuest(session, start);
+    await store.save(next);
+    if (prev && prev.node !== "done") {
+      await trace.append(doneRow(prev, prev.node === "ready" ? "ready" : "replanned", now()));
+    }
+    const { at: ts, node, tree } = start;
+    await trace.append({ kind: "start", ts, session, quest: next.quest, node, tree });
+    if (prev) {
+      asks.close(session);
+      const ref = { id: session };
+      await Promise.all([host.clearPinned(ref, PIN.plan), host.clearPinned(ref, PIN.card)]);
+    }
+    return next;
+  }
+  const update = (session, fn) => queues.run(session, async () => {
+    const state = stopped.aborted ? undefined : await load(session);
+    if (state !== undefined)
+      await keep(state, fn(state), stopped);
+  });
+  const dispatch = (session, event, signal = stopped) => queues.run(session, async () => {
+    const state = dropped(signal) ? undefined : await load(session);
+    if (state === undefined)
+      return { settled: DONE };
+    const { edge, settled } = await apply(state, event, signal);
+    return edge ? { edge, settled } : { settled };
+  });
+  detach(store.prune(now()));
+  return {
+    read: (session) => queues.run(session, () => load(session)),
+    update,
+    dispatch,
+    prompt: (prompt) => queues.run(prompt.session.id, async () => {
+      if (stopped.aborted)
+        return;
+      const state = await load(prompt.session.id);
+      await onPrompt(prompt, stalled.delete(prompt.session.id) ? await resume(state) : state);
+    }),
+    edit: (session) => queues.run(session, async () => {
+      const state = stopped.aborted ? undefined : await load(session);
+      if (state?.held)
+        await startHeld(state, state.held);
+    }),
+    drain: async () => {
+      await queues.drained();
+      while (running.size > 0) {
+        await Promise.all(running);
+        await queues.drained();
+      }
+    }
+  };
+}
+function besideStep(state, edge, at) {
+  if (edge.to === "ready")
+    return { ...state, stats: { ...state.stats, readyAt: at } };
+  if (edge.on === "shipped")
+    return state;
+  const { held, ...rest } = state;
+  return held === undefined ? state : rest;
+}
+function transitionRow(state, edge, event, ts) {
+  const { session, quest, depth } = state;
+  const { from, on, to, note } = edge;
+  const row = {
+    kind: "transition",
+    ts,
+    session,
+    quest,
+    from,
+    on,
+    to,
+    note,
+    depth,
+    ...totalsOf(state)
+  };
+  const tree = treeOf(event);
+  if (tree !== undefined)
+    row.tree = tree;
+  if (event.on === "joined" && event.join.failure)
+    row.failure = event.join.failure;
+  return row;
+}
+function treeOf(event) {
+  if (event.on === "idle")
+    return event.stop.tree;
+  if (event.on === "joined")
+    return event.join.tree;
+  return event.on === "shipped" ? event.tree : undefined;
+}
+function withFollowUp(state, text) {
+  const cut = [...text].slice(0, QUEST_LIMITS.followUpChars).join("");
+  return { ...state, followUps: [...state.followUps, cut].slice(-QUEST_LIMITS.followUps) };
+}
+var messageOf4 = (failure) => failure instanceof Error ? failure.message : String(failure);
+
+// packages/core/src/scouts.ts
+var scouts = {
+  name: "scouts",
+  register: async (ctx) => {
+    const { model } = ctx.config.scout;
+    await ctx.host.transformAgent(AGENT.explore, (agent) => ({
+      ...agent,
+      ...model ? { model } : {},
+      name: CAST.scout.name,
+      color: CAST.scout.color,
+      prompt: withShell(PROMPTS.scout),
+      permissions: READ_ONLY
+    }));
+  }
+};
+
+// packages/core/src/verify/notices.ts
+var REASON_CHARS = 300;
+var STEP_CHARS = 200;
+var ASKED_TAIL_LINES = 20;
+var DEFECTS_SHOWN = 5;
+function createNotices(config) {
+  const { maxRounds } = config.fix;
+  return {
+    verifying: (state, event) => {
+      const stop = stopIn(event);
+      const review = reviewDue(state, stop, config);
+      if (!review && passing(state, stop.tree) !== undefined)
+        return;
+      const tree = short(stop.tree);
+      return {
+        label: `OMH \u25B8 verifying ${tree}${review ? " with the Critic" : ""}`,
+        text: `OMH started verifying tree ${tree}.`
+      };
+    },
+    green: (state, event) => {
+      const join = joinIn(event);
+      const mark = join.check === "pass" ? "\u2713" : "!";
+      const [check, ...critic] = verdicts(state, join);
+      const label = `OMH ${mark} ${dotted(check, ...critic)}`;
+      const result = `OMH ${mark} ${check}${ranBy(state, join)}`;
+      if (join.check === "pass" && !join.ranCheck && join.critic === "skipped") {
+        return { label, text: result, quiet: true };
+      }
+      return {
+        label,
+        text: dotted(result, ...critic, ...join.check === "unverified" ? [NO_CHECK] : [], "Push or open a PR if the user asked for one; otherwise tell them it's ready.")
+      };
+    },
+    red: (state, event) => {
+      const join = joinIn(event);
+      const round = `OMH \u2717 round ${state.attempts.fix} of ${maxRounds}`;
+      const head = dotted(round, ...verdicts(state, join));
+      const evidence = [
+        ...join.check === "fail" ? [tailOf2(receiptOn(state, join.tree), FAILURE_LINES)] : [],
+        ...join.critic === "fix" ? blockingOf(state) : []
+      ];
+      const close = "Fix these, or tell the user why not.";
+      return { label: head, text: [head, ...evidence, close].join(`
+
+`) };
+    },
+    step: (state) => {
+      const steps = state.plan?.steps ?? [];
+      const at = steps.findIndex((step) => !step.done);
+      const next = `next: ${cut(steps[at]?.text ?? "", STEP_CHARS)}`;
+      if (at < 1) {
+        const none = "step 1 of the plan is not ticked yet";
+        return { label: `OMH \u2713 checked, but ${none}`, text: dotted("Checked \u2713", none, next) };
+      }
+      return {
+        label: `OMH \u2713 step ${at} of ${steps.length} checked`,
+        text: dotted(`Step ${at} checked \u2713`, next)
+      };
+    },
+    diagnosing: (state) => {
+      const spent = state.attempts.fix >= maxRounds;
+      const why = spent ? "Fix rounds spent" : "The same failure came back";
+      const said = `${why}: the Critic is diagnosing`;
+      return { label: `OMH \u25B8 ${said}`, text: `${said}.` };
+    }
+  };
+}
+var unhashable = (reason) => ({
+  label: "OMH ! no tree hash: this stop is unverified",
+  text: "OMH could not hash the work tree, so it verified nothing at this stop: " + `${cut(reason, REASON_CHARS)}. Tell the user if you cannot fix it.`
+});
+function createEscalation(config) {
+  const { maxRounds } = config.fix;
+  return (state) => {
+    const { fix, diagnosed } = state.attempts;
+    const receipt = state.lastJoin && receiptOn(state, state.lastJoin.tree);
+    const evidence = receipt && receipt.exit !== 0 ? [`${outcomeOf(receipt)}:`, tailOf2(receipt, ASKED_TAIL_LINES)] : blockingOf(state);
+    return {
+      text: [
+        `Still red after ${plural(fix, "fix round")}${diagnosed ? ", and the one diagnosis is spent" : ""}.`,
+        ...evidence,
+        `Keep fixing allows up to ${plural(maxRounds, "more round")}, fewer if a failure repeats` + `${diagnosed ? ", and no second diagnosis" : ""}.`
+      ].join(`
+
+`),
+      options: [
+        { id: "continue", label: "Keep fixing" },
+        { id: "stop", label: "Stop here" }
+      ]
+    };
+  };
+}
+function stopIn(event) {
+  if (event.on !== "idle")
+    throw new Error(`verify was entered on ${event.on}, not by a stop`);
+  return event.stop;
+}
+function joinIn(event) {
+  if (event.on !== "joined")
+    throw new Error(`a join's notice was rendered on ${event.on}`);
+  return event.join;
+}
+var NO_CHECK = "Tell the user no check ran. To add one, they set OMH's `check` option, or put one command in a " + "shell block under a Checks heading in AGENTS.md";
+function verdicts(state, join) {
+  const check = checkResult(state, join);
+  if (join.critic === "skipped")
+    return [check];
+  if (join.critic === "error")
+    return [check, "Critic: no verdict"];
+  const defects = state.reviews.at(-1)?.defects ?? [];
+  const blocking = defects.filter((defect) => defect.severity === "blocking").length;
+  if (join.critic === "fix")
+    return [check, `Critic: fix, ${blocking} blocking`];
+  const minor = defects.length - blocking;
+  return [check, minor > 0 ? `Critic: ship, ${minor} minor (kept for the PR)` : "Critic: ship"];
+}
+function checkResult(state, join) {
+  if (join.check === "unverified")
+    return `no check found, so ${short(join.tree)} is unverified`;
+  const receipt = receiptOn(state, join.tree);
+  return receipt ? outcomeOf(receipt) : `the check passed on ${short(join.tree)}`;
+}
+function outcomeOf({ command, exit, tree }) {
+  const name = cut(command, COMMAND_CHARS);
+  const verb = exit === null ? "did not finish" : exit === 0 ? "passed" : "failed";
+  return `${name} ${verb} on ${short(tree)}`;
+}
+function ranBy(state, join) {
+  const receipt = join.check === "pass" ? receiptOn(state, join.tree) : undefined;
+  if (receipt === undefined)
+    return "";
+  return receipt.by === "agent" ? " (your run, witnessed)" : ` (ran once, ${duration2(receipt.ms)})`;
+}
+var tailOf2 = (receipt, lines) => lastLines(receipt?.tail ?? "", lines) || "(no output)";
+function blockingOf(state) {
+  const review = state.reviews.at(-1);
+  const lines = review ? defectLines(review, "blocking") : [];
+  if (lines.length === 0)
+    return [];
+  const shown = lines.slice(0, DEFECTS_SHOWN).map((line) => `- ${line}`);
+  const more = lines.length - shown.length;
+  return [["Blocking:", ...shown, ...more > 0 ? [`+${more} more`] : []].join(`
+`)];
+}
+var dotted = (...all) => all.join(" \xB7 ");
+function duration2(ms) {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  const minutes = Math.floor(seconds / 60);
+  return minutes > 0 ? `${minutes}m${seconds % 60}s` : `${seconds}s`;
+}
+
+// packages/core/src/verify/effect.ts
+function createVerify(ensureReceipt) {
+  return async (_, ctx) => {
+    const { tree } = stopIn(ctx.event);
+    return joinOf(tree, await ensureReceipt(ctx.state, tree, ctx));
+  };
+}
+function joinOf(tree, ensured, review) {
+  const receipt = ensured.kind === "receipt" ? ensured.receipt : undefined;
+  const join = {
+    tree: receipt?.tree ?? tree,
+    check: checkOf(receipt),
+    critic: review?.verdict ?? "skipped",
+    ranCheck: ensured.kind === "receipt" && ensured.ran
+  };
+  const failing = join.check === "fail" ? receipt?.tail : undefined;
+  if (failing !== undefined)
+    return { ...join, failure: failureSignature(failing) };
+  if (review?.verdict !== "fix")
+    return join;
+  return { ...join, failure: failureSignature(defectLines(review, "blocking").sort().join(`
+`)) };
+}
+function checkOf(receipt) {
+  if (receipt === undefined)
+    return "unverified";
+  return receipt.exit === 0 ? "pass" : "fail";
+}
+
+// packages/core/src/verify/facts.ts
+function createFacts(ctx) {
+  const told = new Map;
+  return async (state, { session, background }, signal) => {
+    const [hashed, asking, goal] = await Promise.all([
+      treeHash(ctx.root, { signal }),
+      ctx.host.hasOpenQuestion(session),
+      ctx.host.activeGoal(session)
+    ]);
+    const waits = { asking, goalActive: goal !== undefined, background };
+    if (hashed.kind === "failed") {
+      if (!pending(waits) && !signal.aborted && told.get(session.id) !== state.quest) {
+        await ctx.host.postNotice(session, unhashable(hashed.reason));
+        told.set(session.id, state.quest);
+      }
+      return { kind: "no-tree", reason: hashed.reason };
+    }
+    const { tree } = hashed;
+    return {
+      kind: "ok",
+      stop: {
+        tree,
+        changed: tree !== state.startTree,
+        guardFlags: [],
+        needsReview: false,
+        reviewCovers: false,
+        ...waits
+      }
+    };
+  };
+}
+
+// packages/core/src/plugin.ts
+var MODULES = [
+  conductor,
+  scouts,
+  critic,
+  receipts,
+  shipGuard,
+  budget
+];
+function wire(ctx) {
+  const missing = (what) => () => {
+    throw new Error(`OMH has no ${what} yet`);
+  };
+  return {
+    prepare: [],
+    facts: createFacts(ctx),
+    effects: {
+      verify: createVerify(createEnsureReceipt(ctx)),
+      diagnose: missing("diagnose"),
+      pinPlan: async () => {}
+    },
+    notices: { ...createNotices(ctx.config), diagnosis: missing("diagnosis notice") },
+    questions: { escalation: createEscalation(ctx.config), budget: missing("budget question") }
+  };
+}
+async function start(host, { options, directory, now = Date.now }, modules = MODULES, parts = wire) {
+  const parsed = parseConfig(options);
+  if (parsed.kind === "invalid")
+    throw new Error(parsed.error);
+  const [dir, root] = await Promise.all([omhDir(directory), topLevel(directory)]);
+  if (dir.kind !== "ok" || root.kind !== "ok")
+    return async () => {};
+  const controller = new AbortController;
+  const cleanups = [];
+  let stopping;
+  const defer = (cleanup) => {
+    if (stopping)
+      throw new Error("OMH has stopped: release the resource instead of deferring it");
+    cleanups.push(cleanup);
+  };
+  const { signal } = controller;
+  const base = {
+    signal,
+    defer,
+    host: scopeHost(host, defer, signal),
+    config: parsed.config,
+    root: root.dir,
+    trace: createTrace(dir.dir),
+    now
+  };
+  const runner = createRunner({ ...base, dir: dir.dir, ...parts(base) });
+  defer(runner.drain);
+  const { read, update, dispatch } = runner;
+  const ctx = { ...base, runner: { read, update, dispatch } };
+  const stop = () => {
+    if (stopping)
+      return stopping.catch(() => {
+        return;
+      });
+    stopping = Promise.resolve().then(() => release(controller, cleanups));
+    return stopping;
+  };
+  const hooks = { name: "runner", register: () => registerHooks({ ...ctx, runner }) };
+  for (const mod of [hooks, ...modules]) {
+    try {
+      await mod.register(ctx);
+    } catch (cause) {
+      const failure = new Error(`OMH module "${mod.name}" failed to register`, { cause });
+      try {
+        await stop();
+      } catch (cleanupFailure) {
+        throw new AggregateError([failure, cleanupFailure], failure.message);
+      }
+      throw failure;
+    }
+  }
+  return stop;
+}
+async function release(controller, cleanups) {
+  controller.abort();
+  const failures = [];
+  for (const cleanup of cleanups.toReversed()) {
+    try {
+      await cleanup();
+    } catch (failure) {
+      failures.push(failure);
+    }
+  }
+  if (failures.length > 0)
+    throw new AggregateError(failures, "OMH cleanup failed");
+}
+// packages/opencode2/src/debug.ts
+import { appendFile as appendFile2, mkdir as mkdir3 } from "fs/promises";
+import { dirname, join as join6 } from "path";
+var silent = () => {};
+async function openDebugLog(directory) {
+  const dir = await omhDir(directory);
+  return dir.kind === "ok" ? createDebugLog(join6(dir.dir, "debug.log")) : silent;
+}
+function createDebugLog(file, now = () => new Date) {
+  let written = mkdir3(dirname(file), { recursive: true }).then(() => {}, () => {});
+  const log = (event, fields = {}) => {
+    const line = `${now().toISOString()} ${event} ${stringify(fields)}
+`;
+    written = written.then(() => appendFile2(file, line)).catch(() => {});
+  };
+  return Object.assign(log, { flushed: () => written });
+}
+function stringify(fields) {
+  try {
+    return JSON.stringify(fields);
+  } catch (error) {
+    return JSON.stringify({ unloggable: String(error) });
+  }
+}
+async function observeHooks(host, stop) {
+  const held = [];
+  const cleanup = async () => {
+    for (const release of held.toReversed())
+      await release();
+    await stop();
+  };
+  const registrations = [
+    () => host.onUserPrompt(async () => {}),
+    () => host.onToolBefore(async () => {
+      return;
+    }),
+    () => host.onToolAfter(async () => {}),
+    () => host.onIdle(async () => {}),
+    () => host.onContext((request) => request),
+    () => host.onCompaction(async () => {}),
+    () => host.onUsage(async () => {})
+  ];
+  try {
+    for (const register of registrations)
+      held.push(await register());
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+  return cleanup;
+}
+
+// packages/opencode2/src/shell-line.ts
+var TOKEN = new RegExp([
+  /(?<blank>[ \t]+(?:#[^\n]*)?|^#[^\n]*)/,
+  /(?<end>(?:&&|\|[|&]?|[;\n])(?:#[^\n]*)?)/,
+  /(?<joined>\\\n)/,
+  /\\(?<escaped>[^\n])/,
+  /'(?<single>[^']*)'/,
+  /"(?<double>(?:\\[^\n]|\$(?=["\s|)])|[^"\\$`])*)"/,
+  /(?<plain>[^\s'"\\`$(){}<>;|&#][^\s'"\\`$(){}<>;|&]*)/
+].map((part) => part.source).join("|"), "gy");
+function commandsOf(line) {
+  const tokens = [...line.matchAll(TOKEN)];
+  if (tokens.reduce((length, [text]) => length + text.length, 0) !== line.length)
+    return;
+  const commands = [""];
+  for (const { groups = {} } of tokens) {
+    const { blank, end, escaped, single, double, plain } = groups;
+    if (end !== undefined)
+      commands.push("");
+    else {
+      const text = escaped ?? single ?? double?.replace(/\\(.)/g, "$1") ?? plain;
+      commands[commands.length - 1] += text ?? (blank === undefined ? "" : " ");
+    }
+  }
+  return commands.map((command) => command.trim()).filter((command) => command !== "");
+}
+
+// packages/opencode2/src/vocabulary.ts
+import { resolve as resolve4 } from "path";
+var TOOLS = {
+  shell: "shell",
+  edit: "edit",
+  write: "edit",
+  patch: "edit",
+  read: "read",
+  glob: "read",
+  grep: "read",
+  webfetch: "read",
+  websearch: "read",
+  question: "other",
+  skill: "other",
+  subagent: "other",
+  execute: "other",
+  opencode_session_create: "session",
+  opencode_session_prompt: "session",
+  opencode_session_interrupt: "other",
+  opencode_session_move: "other",
+  opencode_session_rename: "other",
+  opencode_worktree_create: "other",
+  opencode_worktree_list: "other",
+  opencode_worktree_remove: "other",
+  opencode_models: "other",
+  opencode_list_mcp_events: "other",
+  opencode_list_mcp_resources: "other",
+  opencode_read_mcp_resource: "other",
+  classify: "other",
+  generate_image: "other",
+  generate_video: "other"
+};
+var AUTOMATION_PREFIX = "automation_";
+var SCRIPT_TOOL = "execute";
+var SUBMIT_TOOL = "submit";
+var SESSION_PREFIX = "opencode_session_";
+function kindOf(tool) {
+  if (tool.startsWith(AUTOMATION_PREFIX))
+    return { kind: "schedule", known: true };
+  const kind = TOOLS[tool];
+  if (kind)
+    return { kind, known: true };
+  return { kind: tool.startsWith(SESSION_PREFIX) ? "session" : "other", known: false };
+}
+function callId(messageID, id) {
+  return `${messageID}/${id}`;
+}
+function modelRef(model) {
+  const slash = model.indexOf("/");
+  if (slash <= 0 || slash === model.length - 1)
+    return;
+  return { providerID: model.slice(0, slash), id: model.slice(slash + 1) };
+}
+var DEFAULT_SHELL_TIMEOUT_MS = 120000;
+var ShellArgsSchema = looseObject({
+  command: string2(),
+  workdir: string2().optional(),
+  timeout: number2().optional(),
+  background: boolean2().optional()
+});
+var PathArgsSchema = looseObject({ path: string2().min(1) });
+var PatchArgsSchema = looseObject({ patchText: string2() });
+function toToolCall(site, session, directory, validate) {
+  const base = { id: callId(site.messageID, site.id), session, tool: site.tool, agent: site.agent };
+  const { kind } = kindOf(site.tool);
+  if (kind === "shell") {
+    const args = validate("shell call", ShellArgsSchema, site.input);
+    if (!args)
+      return;
+    const cwd = resolve4(directory, args.workdir ?? ".");
+    return validate("tool call", ToolCallSchema, { ...base, kind, command: args.command, cwd });
+  }
+  if (kind === "edit") {
+    const paths = editedPaths(site, validate)?.map((path) => resolve4(directory, path));
+    if (!paths)
+      return;
+    return validate("tool call", ToolCallSchema, { ...base, kind, paths });
+  }
+  return validate("tool call", ToolCallSchema, { ...base, kind });
+}
+function shellArgs(site) {
+  if (kindOf(site.tool).kind !== "shell")
+    return;
+  const parsed = ShellArgsSchema.safeParse(site.input);
+  return parsed.success ? parsed.data : undefined;
+}
+function editedPaths(site, validate) {
+  if (site.tool !== "patch") {
+    const args = validate("edit call", PathArgsSchema, site.input);
+    return args && [args.path];
+  }
+  const patch = validate("patch call", PatchArgsSchema, site.input);
+  return patch && patchPaths(patch.patchText);
+}
+var PATCH_HEADER = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
+function patchPaths(patchText) {
+  const paths = [...patchText.matchAll(PATCH_HEADER)].map((match) => (match[1] ?? "").trim());
+  return [...new Set(paths.filter((path) => path !== ""))];
+}
+var ShellOutputSchema = object({
+  exitCode: number2().int().nullable(),
+  wallTimeSeconds: number2().nonnegative(),
+  output: string2()
+});
+function toToolResult(kind, outcome, validate) {
+  if (outcome.status === "error")
+    return { exitCode: null, output: outcome.error.message, ms: null };
+  if (kind !== "shell")
+    return { exitCode: null, output: textOf(outcome.result.content), ms: null };
+  const shell = validate("shell result", ShellOutputSchema, outcome.result.output);
+  if (!shell)
+    return;
+  const ms = Math.round(shell.wallTimeSeconds * 1000);
+  return { exitCode: shell.exitCode, output: shell.output, ms };
+}
+var ContentSchema = union([
+  string2(),
+  array(looseObject({ type: string2(), text: string2().optional() }))
+]);
+function textOf(content) {
+  const parsed = ContentSchema.safeParse(content);
+  if (!parsed.success)
+    return "";
+  if (typeof parsed.data === "string")
+    return parsed.data;
+  return parsed.data.flatMap((part) => part.type === "text" && part.text ? [part.text] : []).join(`
+`);
+}
+function spentOf({ tokens, cost }) {
+  return {
+    input: tokens.input + tokens.cache.write,
+    cacheRead: tokens.cache.read,
+    output: tokens.output + tokens.reasoning,
+    usd: cost
+  };
+}
+function countJobs(session, jobs) {
+  const shells = jobs.filter((job) => job.kind === "shell" && job.sessionID === session).length;
+  return { reports: jobs.length - shells, shells };
+}
+
+// packages/opencode2/src/rules.ts
+var SHELL = "shell";
+var EDIT = "edit";
+var SUBAGENT = "subagent";
+var rule = (effect, action, resource = "*") => ({
+  action,
+  resource,
+  effect
+});
+function agentRules(permissions) {
+  const rules = [];
+  if (permissions.edit)
+    rules.push(rule(permissions.edit, EDIT));
+  const { shell, subagents } = permissions;
+  if (typeof shell === "string")
+    rules.push(rule(shell, SHELL));
+  else if (shell)
+    rules.push(rule("deny", SHELL), ...allowlist(shell));
+  if (subagents) {
+    rules.push(rule("deny", SUBAGENT), ...subagents.map((id) => rule("allow", SUBAGENT, id)));
+  }
+  return rules;
+}
+function helperRules(permissions) {
+  return [
+    rule("deny", "*"),
+    ...["read", "glob", "grep", SUBMIT_TOOL].map((tool) => rule("allow", tool)),
+    ...permissions.shell === "deny" ? [] : allowlist(permissions.shell)
+  ];
+}
+function allowlist(shell) {
+  return [
+    ...shell.allow.map((command) => rule("allow", SHELL, `${command} *`)),
+    rule("deny", SHELL, "*>*"),
+    ...(shell.deny ?? []).map((pattern) => rule("deny", SHELL, pattern))
+  ];
+}
+function matches2(value, pattern) {
+  let source = pattern.replaceAll("\\", "/").replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  if (source.endsWith(" .*"))
+    source = `${source.slice(0, -3)}( .*)?`;
+  return new RegExp(`^${source}$`, "s").test(value.replaceAll("\\", "/"));
+}
+function decide2(rules, action, resource) {
+  let effect;
+  for (const r of rules) {
+    if (matches2(action, r.action) && matches2(resource, r.resource))
+      effect = r.effect;
+  }
+  return effect;
+}
+function refusal(agent, action, resources, rules) {
+  const denied = resources.filter((resource) => decide2(rules, action, resource) === "deny");
+  if (denied.length === 0)
+    return;
+  const what = action === SHELL ? "run" : action === SUBAGENT ? "start" : `use ${action} on`;
+  return `OMH: the ${agent} agent may not ${what} ${denied.join(", ")}.`;
+}
+var LINE_REFUSAL = "OMH: this agent's shell runs plain commands only, joined by `|`, `&&`, `||`, `;` or a newline. " + "It takes no redirect, variable, `$(\u2026)`, loop or subshell, and a `{` only in quotes.";
+function lineRefusal(agent, line, rules) {
+  const commands = commandsOf(line);
+  if (!commands)
+    return LINE_REFUSAL;
+  const checked = commands.filter((command) => !/^cd(?: |$)/.test(command));
+  return refusal(agent, SHELL, checked, rules);
+}
+
+// packages/opencode2/src/safety.ts
+async function withHostSafety(log, hook, fallback, fn) {
+  try {
+    return await fn();
+  } catch (error) {
+    log("error", { hook, error: describe3(error) });
+    return fallback;
+  }
+}
+async function withRefusals(log, hook, fallback, fn) {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof ToolRefusal)
+      throw error;
+    log("error", { hook, error: describe3(error) });
+    return fallback;
+  }
+}
+function describe3(error) {
+  return error instanceof Error ? error.stack ?? error.message : String(error);
+}
+function messageOf5(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function createValidator(log) {
+  const reported = new Set;
+  return (type, schema, value) => {
+    const parsed = schema.safeParse(value);
+    if (parsed.success)
+      return parsed.data;
+    if (!reported.has(type)) {
+      reported.add(type);
+      log("invalid", { type, issues: prettifyError(parsed.error) });
+    }
+    return;
+  };
+}
+
+// packages/opencode2/src/shared.ts
+function once(fn) {
+  let ran;
+  return () => {
+    ran ??= fn();
+    return ran;
+  };
+}
+function shared(open) {
+  let holders = 0;
+  let opened;
+  return async () => {
+    holders += 1;
+    const current = opened ?? open();
+    opened = current;
+    try {
+      await current;
+    } catch (error) {
+      holders -= 1;
+      if (opened === current)
+        opened = undefined;
+      throw error;
+    }
+    return once(async () => {
+      holders -= 1;
+      if (holders > 0 || opened !== current)
+        return;
+      opened = undefined;
+      await (await current)();
+    });
+  };
+}
+async function released(registration) {
+  const held = await registration;
+  return once(() => held.dispose());
+}
+function fanOut(open) {
+  const members = new Set;
+  const hold = shared(open);
+  return {
+    add: async (fn) => {
+      members.add(fn);
+      try {
+        const release = await hold();
+        return once(async () => {
+          members.delete(fn);
+          await release();
+        });
+      } catch (error) {
+        members.delete(fn);
+        throw error;
+      }
+    },
+    hold,
+    list: () => [...members],
+    get size() {
+      return members.size;
+    }
+  };
+}
+function remember2(map, key, value, limit) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size <= limit)
+    return;
+  const [oldest] = map.keys();
+  if (oldest !== undefined)
+    map.delete(oldest);
+}
+async function both(first, second) {
+  const one = await first();
+  try {
+    const two = await second();
+    return once(async () => {
+      await two();
+      await one();
+    });
+  } catch (error) {
+    await one();
+    throw error;
+  }
+}
+
+// packages/opencode2/src/agents.ts
+function createAgents(host, sessionRules, log) {
+  const registered = new Map;
+  const transforms = new Set;
+  const kept = new Map;
+  const allowlisted = new Set;
+  const apply = (editor) => {
+    kept.clear();
+    allowlisted.clear();
+    const list = [...transforms];
+    for (const id of new Set([...registered.keys(), ...list.map((t) => t.id)])) {
+      const def = applyTo(editor, id, registered.get(id), list, log);
+      if (typeof def?.permissions?.shell === "object")
+        allowlisted.add(id);
+      const rules = editor.get(id)?.permissions;
+      if (rules)
+        kept.set(id, rules.map((rule) => ({ ...rule })));
+    }
+  };
+  const evaluate = async (check) => {
+    const own = check.agent && kept.get(check.agent);
+    log("evaluate", { session: check.sessionID, agent: check.agent, action: check.action });
+    if (!own || !check.agent || check.effect === "deny")
+      return;
+    if (!refusal(check.agent, check.action, check.resources, own))
+      return;
+    const rules = [...own, ...await sessionRules(check.sessionID)];
+    const message = refusal(check.agent, check.action, check.resources, rules);
+    if (!message)
+      return;
+    check.effect = "deny";
+    check.message = message;
+  };
+  const holdTransform = () => released(host.agent.transform((editor) => {
+    try {
+      apply(editor);
+    } catch (error) {
+      log("error", { hook: "agent.transform", error: describe3(error) });
+    }
+  }));
+  const holdEvaluate = () => released(host.permission.hook("evaluate", (check) => withHostSafety(log, "permission.evaluate", undefined, () => evaluate(check))));
+  const hold = shared(() => both(holdTransform, holdEvaluate));
+  const add = async (remove) => {
+    let release;
+    try {
+      release = await hold();
+      await host.agent.reload();
+    } catch (error) {
+      remove();
+      throw error;
+    }
+    return once(async () => {
+      remove();
+      await host.agent.reload().catch((error) => {
+        log("error", { hook: "agent.reload", error: describe3(error) });
+      });
+      await release();
+    });
+  };
+  return {
+    register: async (agent) => {
+      if (registered.has(agent.id)) {
+        throw new Error(`OMH: agent "${agent.id}" is already registered`);
+      }
+      registered.set(agent.id, agent);
+      return add(() => registered.delete(agent.id));
+    },
+    transform: async (id, fn) => {
+      const entry = { id, fn };
+      transforms.add(entry);
+      return add(() => transforms.delete(entry));
+    },
+    allowlist: (agent) => allowlisted.has(agent) ? kept.get(agent) : undefined,
+    scriptless: (agent) => decide2(kept.get(agent) ?? [], SCRIPT_TOOL, "*") === "deny"
+  };
+}
+function applyTo(editor, id, registered, transforms, log) {
+  const own = transforms.filter((t) => t.id === id);
+  if (registered) {
+    const def = own.reduce((agent, t) => transformed(agent, t, log), registered);
+    editor.update(id, (agent) => writeRegistered(agent, def));
+    return def;
+  }
+  const agent = editor.get(id);
+  if (!agent)
+    return;
+  const before = readHostAgent(id, agent);
+  const after = own.reduce((def, t) => transformed(def, t, log), before);
+  editor.update(id, (target) => writeTransformed(target, before, after));
+  return after;
+}
+function transformed(agent, transform, log) {
+  try {
+    return AgentDefSchema.parse(transform.fn(agent));
+  } catch (error) {
+    log("error", { hook: `transformAgent ${transform.id}`, error: describe3(error) });
+    return agent;
+  }
+}
+function readHostAgent(id, agent) {
+  const mode = agent.mode === "subagent" ? "subagent" : agent.hidden ? "internal" : "primary";
+  const color = typeof agent.color === "string" && /^#[0-9a-fA-F]{6}$/.test(agent.color);
+  return {
+    id,
+    mode,
+    ...agent.name ? { name: agent.name } : {},
+    ...color ? { color: agent.color } : {},
+    ...agent.model ? { model: `${agent.model.providerID}/${agent.model.id}` } : {}
+  };
+}
+function writeRegistered(agent, def) {
+  writeMode(agent, def.mode);
+  if (def.name)
+    agent.name = def.name;
+  if (def.color)
+    agent.color = def.color;
+  const model = def.model && modelRef(def.model);
+  if (model)
+    agent.model = model;
+  if (def.prompt)
+    agent.instructions = framed(def.id, def.prompt);
+  if (def.permissions)
+    agent.permissions.push(...agentRules(def.permissions));
+}
+function writeTransformed(agent, before, after) {
+  if (after.mode !== before.mode)
+    writeMode(agent, after.mode);
+  const renamed = after.name !== undefined && after.name !== before.name;
+  if (renamed)
+    agent.name = after.name;
+  if (after.color && after.color !== before.color)
+    agent.color = after.color;
+  const model = after.model !== before.model && after.model && modelRef(after.model);
+  if (model)
+    agent.model = model;
+  if (after.prompt || renamed) {
+    agent.instructions = withPrompt(after.id, agent.instructions, after.prompt);
+  }
+  if (after.permissions)
+    agent.permissions.push(...agentRules(after.permissions));
+}
+function writeMode(agent, mode) {
+  agent.mode = mode === "subagent" ? "subagent" : "primary";
+  agent.hidden = mode === "internal";
+}
+function withPrompt(id, instructions, prompt) {
+  if (typeof instructions === "object") {
+    if (!prompt)
+      return instructions;
+    return { ...instructions, selected: `${instructions.selected}
+
+${prompt}` };
+  }
+  const text = [instructions, prompt].filter((part) => part).join(`
+
+`);
+  return text ? framed(id, text) : instructions;
+}
+function framed(id, text) {
+  const as = `the ${id} agent`;
+  return {
+    selected: `You are ${as}. Follow these instructions while you are ${as}:
+${text}`,
+    unselected: `You are no longer ${as}. Stop following the instructions you were given as ${as}. Keep following anything the user asked for.`
+  };
+}
+
+// packages/opencode2/src/metadata.ts
+var METADATA = { source: "omh" };
+
+// packages/opencode2/src/ask.ts
+var FIELD = "answer";
+var DISMISSED = { kind: "dismissed" };
+var FormAnswerSchema = record(string2(), unknown());
+function createAsk(forms, listen) {
+  return async (session, question, { signal }) => {
+    if (signal.aborted)
+      return DISMISSED;
+    let formID;
+    let settle = (_) => {};
+    const settled = new Promise((resolve) => {
+      settle = resolve;
+    });
+    const release = await listen((event) => {
+      if (event.data.sessionID !== session.id || !("id" in event.data))
+        return;
+      if (event.data.id !== formID)
+        return;
+      if (event.type === "form.replied")
+        settle(answerOf(question, event.data.answer));
+      if (event.type === "form.cancelled")
+        settle(DISMISSED);
+    });
+    const abort = () => settle(DISMISSED);
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      if (signal.aborted)
+        return DISMISSED;
+      const form = await forms.create({
+        sessionID: session.id,
+        title: question.text,
+        metadata: METADATA,
+        fields: [
+          {
+            key: FIELD,
+            type: "string",
+            required: true,
+            custom: true,
+            options: question.options.map((option) => ({ value: option.id, label: option.label }))
+          }
+        ]
+      });
+      formID = form.id;
+      const { state } = await forms.get({ sessionID: session.id, formID });
+      if (state.status === "answered")
+        settle(answerOf(question, state.answer));
+      if (state.status === "cancelled")
+        settle(DISMISSED);
+      const answer = await settled;
+      if (signal.aborted)
+        await forms.cancel({ sessionID: session.id, formID }).catch(() => {});
+      return answer;
+    } finally {
+      signal.removeEventListener("abort", abort);
+      await release();
+    }
+  };
+}
+function answerOf(question, answer) {
+  const value = FormAnswerSchema.safeParse(answer).data?.[FIELD];
+  if (typeof value !== "string")
+    return DISMISSED;
+  const chosen = question.options.find((option) => option.id === value);
+  return chosen ? { kind: "option", id: chosen.id } : { kind: "text", text: value };
+}
+
+// packages/opencode2/src/commands.ts
+function commandFailure(name) {
+  return `OMH: /${name} failed. With OMH_DEBUG=1, the debug log says why.`;
+}
+function createCommands(host, sessions, log) {
+  return (command, fn) => released(host.command.transform((editor) => editor.add({
+    name: command.name,
+    description: command.description,
+    execute: async (invocation) => {
+      log("command", { session: invocation.sessionID, name: command.name });
+      const failure = commandFailure(command.name);
+      const reply = await withHostSafety(log, `/${command.name}`, failure, async () => fn(await sessions.ref(invocation.sessionID), invocation.prompt.text.trim()));
+      if (reply)
+        throw new Error(reply);
+    }
+  })));
+}
+
+// packages/opencode2/src/events.ts
+var TYPES = [
+  "session.usage.updated",
+  "session.execution.interrupted",
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.moved",
+  "form.replied",
+  "form.cancelled"
+];
+var RESUBSCRIBE_MS = 1000;
+function createEvents(ctx, log) {
+  const listeners = fanOut(async () => {
+    const controller = new AbortController;
+    const pumped = pump(ctx, listeners, log, controller.signal);
+    return async () => {
+      controller.abort();
+      await pumped;
+    };
+  });
+  return listeners.add;
+}
+async function pump(ctx, listeners, log, signal) {
+  while (!signal.aborted) {
+    try {
+      for await (const event of ctx.event.subscribe({ types: TYPES, signal })) {
+        for (const listener of listeners.list()) {
+          withHostSafety(log, event.type, undefined, () => listener(event));
+        }
+      }
+    } catch (error) {
+      if (!signal.aborted)
+        log("error", { hook: "event stream", error: describe3(error) });
+    }
+    await pause(RESUBSCRIBE_MS, signal);
+  }
+}
+function pause(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal.aborted)
+      return resolve();
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+// packages/opencode2/src/experimental.ts
+function hookIdle(session, callback) {
+  return released(session.hook("experimental.idle", callback));
+}
+function putEntry(session, sessionID, key, text) {
+  return session.instructions.entry.put({ sessionID, key, value: text });
+}
+function removeEntry(session, sessionID, key) {
+  return session.instructions.entry.remove({ sessionID, key });
+}
+
+// packages/opencode2/src/sessions.ts
+var DEFAULT_AGENT = "build";
+var SESSIONS_KEPT = 4096;
+var HelperMetadataSchema = object({ omh: object({ parentID: string2().min(1) }) });
+function helperMetadata(parentID) {
+  return { omh: { parentID } };
+}
+function createSessions(host) {
+  const refs = new Map;
+  const owners = new Map;
+  const here = host.location.directory;
+  const defaultAgent = async () => {
+    const listed = await host.agent.list({ location: { directory: here } });
+    return listed.data[0]?.id ?? DEFAULT_AGENT;
+  };
+  const facts = async (id) => {
+    const info = await host.session.get({ sessionID: id });
+    const parentID = info.parentID ?? HelperMetadataSchema.safeParse(info.metadata).data?.omh.parentID;
+    const ref = parentID ? { id, parentID } : { id };
+    remember2(refs, id, ref, SESSIONS_KEPT);
+    return {
+      ref,
+      agent: info.agent,
+      directory: info.location.directory,
+      rules: info.permissions ?? [],
+      spent: spentOf(info)
+    };
+  };
+  return {
+    facts,
+    agentOf: async (session) => session.agent ?? await defaultAgent(),
+    ref: async (id) => refs.get(id) ?? (await facts(id)).ref,
+    rememberHelper: (id, parentID) => {
+      remember2(refs, id, { id, parentID }, SESSIONS_KEPT);
+      remember2(owners, id, true, SESSIONS_KEPT);
+    },
+    owns: async (id) => {
+      const known = owners.get(id);
+      if (known !== undefined)
+        return known;
+      const owned = (await facts(id)).directory === here;
+      remember2(owners, id, owned, SESSIONS_KEPT);
+      return owned;
+    },
+    moved: (id) => {
+      owners.delete(id);
+    }
+  };
+}
+
+// packages/opencode2/src/helpers.ts
+var MAX_TIMER_MS2 = 2 ** 31 - 1;
+function createHelpers(host, deps) {
+  const { live } = deps;
+  const holdTool = shared(async () => {
+    const registration = await host.tool.transform((editor) => editor.add({
+      name: SUBMIT_TOOL,
+      description: "Submit your answer.",
+      input: looseObject({}),
+      options: { codemode: false },
+      execute: async (input, context) => {
+        const helper = live.get(context.sessionID);
+        if (!helper)
+          throw new Error(NOT_A_HELPER);
+        const taken = helper.take(input);
+        if (taken.kind === "accepted")
+          return { content: ACCEPTED };
+        throw new Error(submitRefusal(taken.issues, taken.spent));
+      }
+    }));
+    return () => registration.dispose();
+  });
+  const remove = async (session) => {
+    live.delete(session);
+    await host.session.remove({ sessionID: session }).catch((error) => {
+      deps.log("error", { hook: "createHelper", error: describe3(error) });
+    });
+  };
+  const create = async (options) => {
+    if (options.signal.aborted)
+      return { kind: "aborted" };
+    const ready = prepare(options);
+    if (ready.kind === "failed")
+      return ready;
+    const rules = helperRules(options.permissions);
+    const run = settleOnce(options);
+    const held = [];
+    let session;
+    try {
+      held.push(await deps.holdHooks());
+      held.push(await holdTool());
+      held.push(await deps.listen((event) => run.settle(endOf(event, session))));
+      const created = await host.session.create({
+        title: `OMH ${options.agent}`,
+        agent: options.agent,
+        location: { directory: host.location.directory },
+        metadata: helperMetadata(options.parent.id),
+        permissions: rules,
+        ...ready.model ? { model: ready.model } : {}
+      });
+      session = created.id;
+      deps.sessions.rememberHelper(session, options.parent.id);
+      live.set(session, liveHelper(options, rules, ready.input, run.settle));
+      await host.session.prompt({ sessionID: session, text: options.prompt });
+    } catch (error) {
+      run.settle({ kind: "failed", reason: messageOf5(error) });
+    }
+    try {
+      return await run.settled;
+    } finally {
+      run.end();
+      if (session !== undefined)
+        await remove(session);
+      for (const release of held.toReversed())
+        await release();
+    }
+  };
+  return create;
+}
+function prepare(options) {
+  const model = options.model === undefined ? undefined : modelRef(options.model);
+  if (options.model !== undefined && !model) {
+    return { kind: "failed", reason: `the model "${options.model}" is not "provider/model"` };
+  }
+  try {
+    const input = toJSONSchema(options.submit.schema);
+    return { kind: "ready", model, input };
+  } catch (error) {
+    return { kind: "failed", reason: `the submit schema has no JSON Schema: ${messageOf5(error)}` };
+  }
+}
+function settleOnce(options) {
+  let resolve = (_) => {};
+  const settled = new Promise((r) => {
+    resolve = r;
+  });
+  const settle = (result) => result && resolve(result);
+  const onAbort = () => settle({ kind: "aborted" });
+  const ms = Math.min(options.timeoutMs, MAX_TIMER_MS2);
+  const timer = setTimeout(() => settle({ kind: "timedOut" }), ms);
+  options.signal.addEventListener("abort", onAbort, { once: true });
+  const end = () => {
+    clearTimeout(timer);
+    options.signal.removeEventListener("abort", onAbort);
+  };
+  return { settle, settled, end };
+}
+function liveHelper(options, rules, input, settle) {
+  let refused = 0;
+  return {
+    submit: { description: options.submit.description, input },
+    rules,
+    take: (payload) => {
+      const parsed = options.submit.schema.safeParse(payload);
+      if (parsed.success) {
+        settle({ kind: "submitted", value: parsed.data });
+        return { kind: "accepted" };
+      }
+      refused += 1;
+      const spent = refused >= options.submit.maxInvalid;
+      if (spent)
+        settle({ kind: "failed", reason: `the schema refused ${refused} submits` });
+      return { kind: "refused", issues: prettifyError(parsed.error), spent };
+    }
+  };
+}
+function endOf(event, session) {
+  if (session === undefined || event.data.sessionID !== session)
+    return;
+  switch (event.type) {
+    case "session.execution.succeeded":
+      return { kind: "failed", reason: NO_SUBMIT };
+    case "session.execution.failed":
+      return { kind: "failed", reason: event.data.error.message };
+    case "session.execution.interrupted":
+      return { kind: "failed", reason: `the host interrupted it (${event.data.reason})` };
+    default:
+      return;
+  }
+}
+var NO_SUBMIT = "it stopped without a submit its schema accepts";
+var NOT_A_HELPER = "OMH: submit is only for the helper sessions OMH starts.";
+var ACCEPTED = "Submitted. Nothing else is needed.";
+function submitRefusal(issues, spent) {
+  const next = spent ? "That was the last attempt." : "Fix it and call submit again.";
+  return `OMH: the submit does not match its schema.
+${issues}
+${next}`;
+}
+
+// packages/opencode2/src/hooks/handlers.ts
+function createHandlers(hook, log, open) {
+  const handlers = fanOut(open);
+  return Object.assign(handlers, {
+    each: async (call) => {
+      for (const fn of handlers.list())
+        await withHostSafety(log, hook, undefined, () => call(fn));
+    }
+  });
+}
+
+// packages/opencode2/src/hooks/context.ts
+function createContextHooks(host, deps) {
+  const { sessions, validate, log } = deps;
+  const onContext = (p) => withHostSafety(log, "context", undefined, async () => {
+    log("context", { session: p.sessionID, messages: p.messages.length });
+    const submit = deps.submitFor(p.sessionID);
+    if (submit)
+      p.tools[SUBMIT_TOOL] = submit;
+    else
+      delete p.tools[SUBMIT_TOOL];
+    if (requests.size === 0)
+      return;
+    const read = readRequest(p.messages, await sessions.ref(p.sessionID));
+    const request = validate("context", ModelRequestSchema, read);
+    if (!request)
+      return;
+    let result = request;
+    for (const fn of requests.list())
+      result = fn(result);
+    read.write(result.entries);
+  });
+  const onCompaction = (p) => withHostSafety(log, "compaction", undefined, async () => {
+    log("compaction", { session: p.sessionID });
+    if (compactions.size === 0)
+      return;
+    const session = await sessions.ref(p.sessionID);
+    await compactions.each((fn) => fn(session));
+  });
+  const requests = createHandlers("onContext", log, () => released(host.session.hook("context", onContext)));
+  const compactions = createHandlers("onCompaction", log, () => released(host.session.hook("compaction", onCompaction)));
+  return {
+    onContext: requests.add,
+    onCompaction: compactions.add,
+    holdContext: requests.hold
+  };
+}
+function readRequest(messages, session) {
+  const entries = [];
+  const places = new Map;
+  let step = 0;
+  let caller;
+  messages.forEach((message, i) => {
+    if (typeof message.content === "string")
+      return;
+    const handle = message.id ?? `#${i}`;
+    if (message.role === "assistant") {
+      step += 1;
+      caller = handle;
+    }
+    message.content.forEach((value, j) => {
+      const part = value;
+      const entry = toEntry(message.role, part, { id: `${handle}:${j}`, step, caller });
+      if (!entry)
+        return;
+      entries.push(entry);
+      places.set(entry.id, { message, part });
+    });
+  });
+  return { session, entries, write: (result) => write2(entries, result, places) };
+}
+function toEntry(role, part, at) {
+  const { id, step } = at;
+  const text = typeof part.text === "string" ? part.text : undefined;
+  if (role === "user" && part.type === "text" && text !== undefined) {
+    return { kind: "user", id, step, text };
+  }
+  if (role === "assistant" && part.type === "text" && text !== undefined) {
+    return { kind: "assistant", id, step, text };
+  }
+  if (role === "assistant" && part.type === "reasoning" && text !== undefined) {
+    return { kind: "reasoning", id, step, text };
+  }
+  if (role !== "tool" || part.type !== "tool-result" || at.caller === undefined)
+    return;
+  if (typeof part.id !== "string" || typeof part.name !== "string")
+    return;
+  const call = callId(at.caller, part.id);
+  const output = outputOf(part.result);
+  return {
+    kind: "tool",
+    id: call,
+    step,
+    callId: call,
+    callKind: kindOf(part.name).kind,
+    tool: part.name,
+    output
+  };
+}
+function write2(before, after, places) {
+  const result = new Map(after.map((entry) => [entry.id, entry]));
+  const dropped = new Set;
+  for (const entry of before) {
+    const place = places.get(entry.id);
+    const changed = result.get(entry.id);
+    if (!place)
+      continue;
+    if (entry.kind === "reasoning" && !changed)
+      dropped.add(place.part);
+    if (entry.kind === "tool" && changed?.kind === "tool" && changed.output !== entry.output) {
+      place.part.result = { type: "text", value: changed.output };
+    }
+  }
+  if (dropped.size === 0)
+    return;
+  for (const message of new Set([...places.values()].map((place) => place.message))) {
+    if (typeof message.content === "string")
+      continue;
+    const content = message.content.filter((part) => !dropped.has(part));
+    if (content.length < message.content.length)
+      message.content = content;
+  }
+}
+function outputOf(result) {
+  if (typeof result !== "object" || result === null)
+    return "";
+  const { type, value } = result;
+  if (type === "content" && Array.isArray(value)) {
+    return value.flatMap((part) => typeof part?.text === "string" ? [part.text] : []).join(`
+`);
+  }
+  if (typeof value === "string")
+    return value;
+  return value === undefined ? "" : JSON.stringify(value);
+}
+
+// packages/opencode2/src/hooks/inflight.ts
+function createInFlight(listen) {
+  const running = new Map;
+  const abort = (session) => {
+    const held = running.get(session);
+    running.delete(session);
+    for (const controller of held ?? [])
+      controller.abort();
+  };
+  return {
+    hold: shared(() => listen((event) => {
+      if (event.type === "session.execution.interrupted")
+        abort(event.data.sessionID);
+    })),
+    start: (session) => {
+      const controller = new AbortController;
+      const held = running.get(session) ?? new Set;
+      running.set(session, held.add(controller));
+      const end = () => {
+        held.delete(controller);
+        if (held.size === 0 && running.get(session) === held)
+          running.delete(session);
+      };
+      return { signal: controller.signal, end };
+    },
+    abort
+  };
+}
+
+// packages/opencode2/src/hooks/idle.ts
+function createIdleHook(host, { sessions, listen, validate, log }) {
+  const stops = createInFlight(listen);
+  const onIdle = (p) => withHostSafety(log, "idle", undefined, async () => {
+    stops.abort(p.sessionID);
+    const { signal, end } = stops.start(p.sessionID);
+    try {
+      log("idle", { session: p.sessionID, jobs: p.background.length });
+      if (handlers.size === 0)
+        return;
+      const facts = await sessions.facts(p.sessionID);
+      const agent = await sessions.agentOf(facts);
+      const background = countJobs(p.sessionID, p.background);
+      const idle = validate("idle", IdleSchema, { session: facts.ref, agent, background });
+      if (idle)
+        await handlers.each((fn) => fn(idle, signal));
+    } finally {
+      end();
+    }
+  });
+  const handlers = createHandlers("onIdle", log, () => both(stops.hold, () => hookIdle(host.session, onIdle)));
+  return { onIdle: handlers.add };
+}
+
+// packages/opencode2/src/hooks/prompt.ts
+function createPromptHook(host, { sessions, validate, log }) {
+  const onPrompt = (p) => withHostSafety(log, "prompt", undefined, async () => {
+    log("prompt", { session: p.sessionID, message: p.messageID });
+    if (handlers.size === 0)
+      return;
+    const facts = await sessions.facts(p.sessionID);
+    const agent = await sessions.agentOf(facts);
+    const { ref: session, spent } = facts;
+    const input = { id: p.messageID, session, text: p.prompt.text, agent, spent };
+    const prompt = validate("prompt", UserPromptSchema, input);
+    if (prompt)
+      await handlers.each((fn) => fn(prompt));
+  });
+  const handlers = createHandlers("onUserPrompt", log, () => released(host.session.hook("prompt", onPrompt)));
+  return { onUserPrompt: handlers.add };
+}
+
+// packages/opencode2/src/hooks/tools.ts
+import { basename } from "path";
+var CALLS_KEPT = 256;
+var PIPEFAIL = "set -o pipefail; ";
+var PIPEFAIL_SHELLS = new Set(["bash", "zsh", "ksh"]);
+function hasPipefail(shell) {
+  return shell !== undefined && PIPEFAIL_SHELLS.has(basename(shell));
+}
+var BACKGROUND_REFUSAL = "OMH: this agent may not leave a shell running in the background. Run it in the foreground.";
+var scriptRefusal = (agent) => `OMH: the ${agent} agent may not use execute.`;
+function createToolHooks(host, deps) {
+  const { sessions, validate, log } = deps;
+  const calls = createInFlight(deps.listen);
+  const unknownTools = new Set;
+  const ran = new Map;
+  const ranKey = (p) => `${p.sessionID} ${callId(p.messageID, p.id)}`;
+  const readCall = async (p) => {
+    const { kind, known } = kindOf(p.tool);
+    if (!known && !unknownTools.has(p.tool)) {
+      unknownTools.add(p.tool);
+      log("unknown tool", { tool: p.tool, kind });
+    }
+    const facts = await sessions.facts(p.sessionID);
+    return toToolCall(p, facts.ref, facts.directory, validate);
+  };
+  const refuseUnseen = async (p, args) => {
+    const allowlist = args && await deps.allowlistOf(p.sessionID, p.agent);
+    if (allowlist) {
+      if (args.background)
+        throw new ToolRefusal(BACKGROUND_REFUSAL);
+      const refused = lineRefusal(p.agent, args.command, allowlist);
+      if (refused)
+        throw new ToolRefusal(refused);
+    }
+    if (p.tool === SCRIPT_TOOL && deps.refusesScripts(p.agent)) {
+      throw new ToolRefusal(scriptRefusal(p.agent));
+    }
+  };
+  const onBefore = (p) => withRefusals(log, "tool.before", undefined, async () => {
+    log("tool.before", { session: p.sessionID, tool: p.tool, call: callId(p.messageID, p.id) });
+    const args = shellArgs(p);
+    await refuseUnseen(p, args);
+    if (before.size === 0)
+      return;
+    const { signal, end } = calls.start(p.sessionID);
+    try {
+      const call = await readCall(p);
+      if (!call)
+        return;
+      const changes = await changesFor(call, signal);
+      const pipefail = changeShell(p, args, changes, { pipefail: deps.pipefail, log });
+      if (after.size > 0)
+        remember2(ran, ranKey(p), { call, pipefail }, CALLS_KEPT);
+    } finally {
+      end();
+    }
+  });
+  const changesFor = async (call, signal) => {
+    const changes = [];
+    for (const fn of before.list()) {
+      const change = await withRefusals(log, "onToolBefore", undefined, async () => {
+        const asked = await fn(call, signal);
+        return asked && validate("tool change", ToolChangeSchema, asked);
+      });
+      if (change)
+        changes.push(change);
+    }
+    return changes;
+  };
+  const onAfter = (p) => withHostSafety(log, "tool.after", undefined, async () => {
+    const outcome = p.status === "completed" ? { status: p.status, result: p.result } : { status: p.status, error: p.error };
+    const result = toToolResult(kindOf(p.tool).kind, outcome, validate);
+    const call = callId(p.messageID, p.id);
+    log("tool.after", { session: p.sessionID, tool: p.tool, call, exitCode: result?.exitCode });
+    const key = ranKey(p);
+    const seen = ran.get(key);
+    ran.delete(key);
+    if (after.size === 0 || !result)
+      return;
+    const pipefail = seen?.pipefail ?? false;
+    const parsed = validate("tool result", ToolResultSchema, { ...result, pipefail });
+    const toolCall = seen?.call ?? await readCall(p);
+    if (parsed && toolCall)
+      await after.each((fn) => fn(toolCall, parsed));
+  });
+  const before = createHandlers("onToolBefore", log, () => both(calls.hold, () => released(host.tool.hook("execute.before", onBefore))));
+  const after = createHandlers("onToolAfter", log, () => released(host.tool.hook("execute.after", onAfter)));
+  return { onToolBefore: before.add, onToolAfter: after.add, holdBefore: before.hold };
+}
+function changeShell(p, args, changes, shell) {
+  if (changes.length === 0)
+    return false;
+  if (!args) {
+    shell.log("error", { hook: "onToolBefore", error: `a shell change for ${p.tool}` });
+    return false;
+  }
+  if (args.background)
+    return false;
+  const longest = Math.max(0, ...changes.map((change) => change.timeoutMs ?? 0));
+  const raise = longest > (args.timeout || DEFAULT_SHELL_TIMEOUT_MS);
+  const [command, ...others] = new Set(changes.flatMap((change) => change.command ?? []));
+  if (others.length > 0)
+    shell.log("error", { hook: "onToolBefore", error: "two lines to run" });
+  const pipefail = others.length === 0 && shell.pipefail && changes.some((change) => change.pipefail);
+  if (!raise && !pipefail)
+    return false;
+  p.input = {
+    ...p.input,
+    ...raise ? { timeout: longest } : {},
+    ...pipefail ? { command: `${PIPEFAIL}${command ?? args.command}` } : {}
+  };
+  return pipefail;
+}
+
+// packages/opencode2/src/hooks/usage.ts
+function createUsageHook({
+  sessions,
+  listen,
+  validate,
+  log
+}) {
+  const onUsage = async (event) => {
+    const { sessionID, tokens, cost } = event.data;
+    if (!await sessions.owns(sessionID))
+      return;
+    log("usage", { session: sessionID, tokens, cost });
+    const usage = validate("usage", UsageUpdateSchema, {
+      session: await sessions.ref(sessionID),
+      ...spentOf({ tokens, cost })
+    });
+    if (usage)
+      await handlers.each((fn) => fn(usage));
+  };
+  let reported = Promise.resolve();
+  const handlers = createHandlers("onUsage", log, () => listen((event) => {
+    if (event.type === "session.moved")
+      sessions.moved(event.data.sessionID);
+    if (event.type !== "session.usage.updated")
+      return;
+    reported = reported.then(() => withHostSafety(log, "usage", undefined, () => onUsage(event)));
+  }));
+  return { onUsage: handlers.add };
+}
+
+// packages/opencode2/src/notices.ts
+var RUN_ENDS = new Set([
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.execution.interrupted"
+]);
+var QUIET_DELAY_MS = 1000;
+var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function createNotices2(host, listen, wait = sleep) {
+  const waiting = new Map;
+  const post = async (sessionID, { label, text }, options = {}) => {
+    const marked = { description: label, metadata: METADATA };
+    await host.session.synthetic({ sessionID, text, ...marked, ...options });
+  };
+  const atRunEnd = async ({ type, data: { sessionID } }) => {
+    const entry = RUN_ENDS.has(type) ? waiting.get(sessionID) : undefined;
+    if (entry === undefined)
+      return;
+    await wait(QUIET_DELAY_MS);
+    if (waiting.get(sessionID) !== entry)
+      return;
+    waiting.delete(sessionID);
+    await post(sessionID, entry.notice, { resume: false });
+  };
+  return {
+    hold: shared(async () => {
+      const release = await listen(atRunEnd);
+      return async () => {
+        await release();
+        waiting.clear();
+      };
+    }),
+    postNotice: async ({ id }, notice) => {
+      waiting.delete(id);
+      if (notice.quiet)
+        waiting.set(id, { notice });
+      else
+        await post(id, notice);
+    }
+  };
+}
+
+// packages/opencode2/src/queries.ts
+var GOAL_RPC = {
+  id: "opencode.goal",
+  methods: {
+    get: {
+      input: {
+        type: "object",
+        properties: { sessionID: { type: "string" } },
+        required: ["sessionID"]
+      },
+      output: {}
+    }
+  },
+  events: {}
+};
+var GoalSchema2 = object({ objective: string2(), status: string2() }).nullable();
+var NOT_A_REPLY = new Set(["user", "synthetic"]);
+function createQueries(host, log) {
+  return {
+    hasOpenQuestion: async (session) => (await host.session.form.list({ sessionID: session.id })).length > 0,
+    activeGoal: (session) => withHostSafety(log, "activeGoal", undefined, async () => {
+      const goal = GoalSchema2.parse(await host.rpc(GOAL_RPC).get({ sessionID: session.id }));
+      return goal?.status === "active" ? { text: goal.objective } : undefined;
+    }),
+    lastReply: async (session) => {
+      const messages = await host.session.context({ sessionID: session.id });
+      for (const message of messages.toReversed()) {
+        if (NOT_A_REPLY.has(message.type))
+          return "";
+        if (message.type !== "assistant")
+          continue;
+        return message.content.flatMap((part) => part.type === "text" ? [part.text] : []).join(`
+`);
+      }
+      return "";
+    }
+  };
+}
+
+// packages/opencode2/src/host.ts
+function createOpenCodeHost(ctx, { log, shell, wait }) {
+  const listen = createEvents(ctx, log);
+  const sessions = createSessions(ctx);
+  const live = new Map;
+  const sessionRules = (id) => withHostSafety(log, "session rules", [], async () => (await sessions.facts(id)).rules);
+  const agents = createAgents(ctx, sessionRules, log);
+  const deps = { sessions, listen, validate: createValidator(log), log };
+  const prompts = createPromptHook(ctx, deps);
+  const tools = createToolHooks(ctx, {
+    ...deps,
+    allowlistOf: async (session, agent) => {
+      const helper = live.get(session);
+      if (helper)
+        return helper.rules;
+      const own = agents.allowlist(agent);
+      return own && [...own, ...await sessionRules(session)];
+    },
+    refusesScripts: agents.scriptless,
+    pipefail: hasPipefail(shell)
+  });
+  const idle = createIdleHook(ctx, deps);
+  const notices = createNotices2(ctx, listen, wait);
+  const context = createContextHooks(ctx, {
+    ...deps,
+    submitFor: (session) => live.get(session)?.submit
+  });
+  const usage = createUsageHook(deps);
+  const queries = createQueries(ctx, log);
+  const withToolBefore = (register) => both(tools.holdBefore, register);
+  return {
+    onUserPrompt: prompts.onUserPrompt,
+    onToolBefore: tools.onToolBefore,
+    onToolAfter: tools.onToolAfter,
+    onIdle: (fn) => both(notices.hold, () => idle.onIdle(fn)),
+    onContext: context.onContext,
+    onCompaction: context.onCompaction,
+    onUsage: usage.onUsage,
+    registerCommand: createCommands(ctx, sessions, log),
+    registerAgent: (agent) => withToolBefore(() => agents.register(agent)),
+    transformAgent: (id, fn) => withToolBefore(() => agents.transform(id, fn)),
+    postNotice: notices.postNotice,
+    setPinned: (session, key, text) => putEntry(ctx.session, session.id, key, text),
+    clearPinned: (session, key) => removeEntry(ctx.session, session.id, key),
+    ask: createAsk(ctx.session.form, listen),
+    interrupt: async (session) => {
+      await ctx.session.interrupt({ sessionID: session.id });
+    },
+    createHelper: createHelpers(ctx, {
+      live,
+      sessions,
+      listen,
+      holdHooks: () => both(tools.holdBefore, context.holdContext),
+      log
+    }),
+    exec: async (command, { cwd, timeoutMs, signal }) => {
+      const result = await run(["sh", "-c", `exec 2>&1
+${command}`], { cwd, timeoutMs, signal });
+      const output = result.stdout + result.stderr;
+      return { exitCode: result.exitCode, output, ms: result.ms, timedOut: result.timedOut };
+    },
+    hasOpenQuestion: queries.hasOpenQuestion,
+    activeGoal: queries.activeGoal,
+    lastReply: queries.lastReply
+  };
+}
+
+// packages/opencode2/src/version.ts
+var FROM = [2, 5, 1];
+var BELOW = [2, 7, 0];
+var SUPPORTED_HOSTS = `>=${FROM.join(".")} <${BELOW.join(".")}`;
+var RELEASE = /^v?(\d+)\.(\d+)\.(\d+)(-.+)?$/;
+function hostRefusal(version) {
+  if (supported(version))
+    return;
+  return `OMH did not load: it supports OpenCode ${SUPPORTED_HOSTS}, and this is OpenCode ${version}. Sessions run without OMH.`;
+}
+function supported(version) {
+  const release = RELEASE.exec(version);
+  if (!release)
+    return false;
+  const [, major, minor, patch, pre] = release;
+  const parts = [major, minor, patch].map(Number);
+  const from = compare(parts, FROM);
+  return (from > 0 || from === 0 && pre === undefined) && compare(parts, BELOW) < 0;
+}
+function compare(a, b) {
+  const at = a.findIndex((part, i) => part !== b[i]);
+  return at === -1 ? 0 : (a[at] ?? 0) - (b[at] ?? 0);
+}
+
+// packages/opencode2/src/index.ts
+var src_default = {
+  id: "omh",
+  setup: async (context) => {
+    const refusal = hostRefusal(context.app.version);
+    if (refusal)
+      throw new Error(refusal);
+    const directory = context.location.directory;
+    const log = process.env.OMH_DEBUG === "1" ? await openDebugLog(directory) : silent;
+    const host = createOpenCodeHost(context, { log, shell: process.env.SHELL });
+    const stop = await start(host, { options: context.options, directory });
+    return log === silent ? stop : observeHooks(host, stop);
+  }
+};
+export {
+  src_default as default
+};

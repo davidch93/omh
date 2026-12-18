@@ -1,23 +1,15 @@
 {
-  "name": "omh",
-  "private": true,
+  "name": "opencode-omh",
+  "version": "0.1.3",
+  "description": "Pushes from your OpenCode agent go out only with a passing check, or your yes.",
+  "repository": "github:davidch93/omh",
+  "license": "MIT",
   "type": "module",
-  "packageManager": "bun@1.4.5",
-  "workspaces": [
-    "packages/*"
-  ],
-  "scripts": {
-    "check": "biome check --error-on-warnings . && tsc --noEmit && bun test",
-    "fix": "biome check --write .",
-    "host-check": "bun packages/opencode2/host-check/run.ts",
-    "pack": "bun install --frozen-lockfile && bun packages/opencode2/scripts/pack.ts",
-    "bench": "bun test ./packages/core/bench/tree-hash.bench.ts",
-    "critic-brief": "bun packages/core/scripts/critic-brief.ts",
-    "omh:report": "bun packages/core/scripts/report.ts"
+  "exports": {
+    ".": "./index.js",
+    "./tui": "./tui.js"
   },
-  "devDependencies": {
-    "@biomejs/biome": "2.6.11",
-    "@types/bun": "1.4.5",
-    "typescript": "^6.0.3"
+  "engines": {
+    "opencode": ">=2.5.1 <2.7.0"
   }
 }
