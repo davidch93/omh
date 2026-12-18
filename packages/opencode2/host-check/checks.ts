@@ -790,7 +790,8 @@ export const CHECKS: readonly Check[] = [
         ...["sh *", "tail *", "git status *", "set -o pipefail"].map(allow),
       ]);
       const check = (exit: number) => `sh -c 'echo ${PROBE.joinMarker}; exit ${exit}' | tail -1`;
-      const typed = [`${check(0)}; git status --short -b`, `${check(3)}\ngit status --short -b`];
+      const gits = "git status nope --bad; git status --short -b";
+      const typed = [`${check(0)}; ${gits}`, `${check(3)}\n${gits}`];
       const { session, since } = await prompt(
         env,
         "check:join",
@@ -815,8 +816,8 @@ export const CHECKS: readonly Check[] = [
       expect(failed?.output.includes("## ") === !joins, "git ran after a check that failed");
       const requests = env.model.requests("check:join");
       const sent = JSON.stringify(requests.map((r) => r.messages));
-      expect(sent.includes("; git status --short -b"), "no request carried the agent's line");
-      expect(!sent.includes("&& git status"), "the model read the handler's line back");
+      expect(sent.includes(`; ${gits}`), "no request carried the agent's line");
+      expect(!sent.includes("{ git status"), "the model read the handler's line back");
       expect(
         toolOutputs(requests).some((o) => /permission|denied|may not/i.test(o)),
         "the rules refused no other command, so they allowed more than they name"
