@@ -891,8 +891,11 @@ describe("the Critic's review before a push", () => {
     expect(helpers(omh)[0]?.prompt).toContain("\n5 files, +5 -0\n");
   });
 
-  test("comes for no quest that changed nothing, though the remote lacks the user's commits", async () => {
-    await using omh = await changed();
+  test.each([
+    ["", {}],
+    [", beside a file of theirs", { "notes.md": "mine\n" }],
+  ])("comes for no quest that only pushed the user's commits%s", async (_, uncommitted) => {
+    await using omh = await changed(undefined, uncommitted);
     await omh.driver.emitUserPrompt(userPrompt("Push my branch", { agent: AGENT.plan }));
 
     expect(await push(omh)).toEqual(allowed);

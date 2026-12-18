@@ -178,12 +178,12 @@ async function waitFor(
 async function reviewFor(
   { config, root }: ModuleContext,
   state: QuestState,
-  { headTree: tree, inRoot }: Push,
+  { headTree: tree, workTree, inRoot }: Push,
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
   if (!config.flags.critic || state.reviews.length > 0 || !inRoot) return undefined;
-  if (tree === undefined || tree === state.startTree || tree === state.shippedTree)
-    return undefined;
+  if (tree === undefined || tree === state.shippedTree) return undefined;
+  if (workTree === state.startTree) return undefined;
   const change = await unpublished(root, tree, { signal });
   // A change that git cannot show may not be small. Its review fails too, and says why.
   if (change.kind === "ok" && isSmall(change.stat, config.small)) return undefined;
