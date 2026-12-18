@@ -130,6 +130,7 @@ describe("a line under an allowlist", () => {
     "git diff HEAD~1 -- src/a/b.ts | head -50",
     "cd src && git log --oneline; ls",
     "cat a/b/c",
+    "find /opt/lib -name a",
     "git diff HEAD -- a/b/c",
     `rg "foo$" src # where it ends`,
     "gh issue view 3",
@@ -179,6 +180,13 @@ describe("a line under an allowlist", () => {
   ])("%j does more than read, and is refused", (line) => {
     expect(refused(line)).toStartWith("OMH: the critic agent may not run gh ");
   });
+
+  test.each(["find / -name a", "find ~ -name a", "find ~/ -name a | head -5"])(
+    "%j searches the whole disk, and is refused",
+    (line) => {
+      expect(refused(line)).toStartWith("OMH: the critic agent may not run find ");
+    }
+  );
 
   test("a line OMH can't read is refused, and the agent reads which lines run", () => {
     expect(refused("cat $(export GIT_EXTERNAL_DIFF=evil; git diff)")).toBe(LINE_REFUSAL);
