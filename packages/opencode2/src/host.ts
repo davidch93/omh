@@ -17,7 +17,7 @@ import { createToolHooks, hasPipefail } from "./hooks/tools";
 import { createUsageHook } from "./hooks/usage";
 import { createNotices, type Wait } from "./notices";
 import { createQueries } from "./queries";
-import { createValidator } from "./safety";
+import { createValidator, withHostSafety } from "./safety";
 import { createSessions } from "./sessions";
 import { both } from "./shared";
 
@@ -39,15 +39,19 @@ export function createOpenCodeHost(
   const listen = createEvents(ctx, log);
   const sessions = createSessions(ctx);
   const live: LiveHelpers = new Map();
-  const agents = createAgents(ctx, async (id) => (await sessions.facts(id)).rules, log);
+  /** They come last, so they can only lift a deny of OMH's: a read that fails must lift none. */
+  const sessionRules = (id: string) =>
+    withHostSafety(log, "session rules", [], async () => (await sessions.facts(id)).rules);
+  const agents = createAgents(ctx, sessionRules, log);
   const deps = { sessions, listen, validate: createValidator(log), log };
   const prompts = createPromptHook(ctx, deps);
   const tools = createToolHooks(ctx, {
     ...deps,
     allowlistOf: async (session, agent) => {
-      // A live helper's rules sit on its session, and open with a deny of everything.
-      const own = live.has(session) ? [] : agents.allowlist(agent);
-      return own && [...own, ...(await sessions.facts(session)).rules];
+      const helper = live.get(session);
+      if (helper) return helper.rules;
+      const own = agents.allowlist(agent);
+      return own && [...own, ...(await sessionRules(session))];
     },
     refusesScripts: agents.scriptless,
     pipefail: hasPipefail(shell),

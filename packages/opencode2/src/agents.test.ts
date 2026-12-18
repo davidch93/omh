@@ -276,6 +276,18 @@ describe("rules over the project's", () => {
     await run(AGENT.explore, status, "ses_lenient");
   });
 
+  test("a session the host can't read lifts no deny", async () => {
+    const { stub, evaluate } = await evaluating();
+    const sessionID = "ses_gone";
+    const run = (input: Record<string, unknown>) =>
+      stub.fire("tool:execute.before", toolBefore(input, { agent: AGENT.explore, sessionID }));
+    const check = await evaluate({ sessionID, action: "shell", resources: ["git push"] });
+    expect(check.effect).toBe("deny");
+    await expect(run({ command: "git log", background: true })).rejects.toThrow(BACKGROUND_REFUSAL);
+    await expect(run({ command: "PAGER=evil; git log" })).rejects.toThrow("may not run PAGER=evil");
+    await run({ command: "git log" });
+  });
+
   test("an agent whose own rules deny Code Mode may not run a script; one they allow, or OMH does not name, may", async () => {
     const all = { action: "*", resource: "*" };
     const scout = hostAgent("explore", {

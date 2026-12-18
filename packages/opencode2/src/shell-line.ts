@@ -1,5 +1,6 @@
 // A shell line as plain commands, for an agent whose shell is an allowlist. It reads strictly: what
-// it doesn't know makes the whole line unreadable, so nothing in one can hide.
+// it doesn't know makes the whole line unreadable, so nothing in one can hide. Core's
+// `gate/commands.ts` reads loosely instead, to find a check or a push in a line of any shape.
 
 /**
  * One token, from where the last one ended. A `#` starts a comment after a blank or a separator, is

@@ -5,7 +5,7 @@ import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import type { Log } from "./debug";
 import type { HostEvent, Listen } from "./events";
-import { helperRules } from "./rules";
+import { helperRules, type Rule } from "./rules";
 import { describe, messageOf } from "./safety";
 import { helperMetadata, type Sessions } from "./sessions";
 import { shared } from "./shared";
@@ -21,13 +21,15 @@ export interface SubmitTool {
 
 export interface Live {
   submit: SubmitTool;
+  /** Its session's rules, kept here so that holding a line to them needs no host call. */
+  rules: readonly Rule[];
   /** Parses a submit: accepted, or the issues to show the helper and whether that was its last. */
   take(input: unknown): { kind: "accepted" } | { kind: "refused"; issues: string; spent: boolean };
 }
 
 /**
  * The helpers alive now, by session. `createHelpers` adds and removes them; the hooks read them, to
- * show `submit` and to refuse a background shell.
+ * show `submit` and to hold each shell call to the helper's rules.
  */
 export type LiveHelpers = Map<string, Live>;
 
@@ -81,6 +83,7 @@ export function createHelpers(
     if (options.signal.aborted) return { kind: "aborted" };
     const ready = prepare(options);
     if (ready.kind === "failed") return ready;
+    const rules = helperRules(options.permissions);
     const run = settleOnce(options);
     const held: Release[] = [];
     let session: string | undefined;
@@ -94,12 +97,12 @@ export function createHelpers(
         agent: options.agent,
         location: { directory: host.location.directory },
         metadata: helperMetadata(options.parent.id),
-        permissions: helperRules(options.permissions),
+        permissions: rules,
         ...(ready.model ? { model: ready.model } : {}),
       });
       session = created.id;
       deps.sessions.rememberHelper(session, options.parent.id);
-      live.set(session, liveHelper(options, ready.input, run.settle));
+      live.set(session, liveHelper(options, rules, ready.input, run.settle));
       await host.session.prompt({ sessionID: session, text: options.prompt });
     } catch (error) {
       run.settle({ kind: "failed", reason: messageOf(error) });
@@ -154,12 +157,14 @@ function settleOnce<T>(options: HelperOptions<T>) {
 
 function liveHelper<T>(
   options: HelperOptions<T>,
+  rules: readonly Rule[],
   input: Record<string, unknown>,
   settle: (result: HelperResult<T>) => void
 ): Live {
   let refused = 0;
   return {
     submit: { description: options.submit.description, input },
+    rules,
     take: (payload) => {
       const parsed = options.submit.schema.safeParse(payload);
       if (parsed.success) {
