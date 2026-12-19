@@ -96,7 +96,7 @@ describe("a push by the Conductor", () => {
     for (const line of [
       "git commit -am x && git push",
       "git pull --rebase && git push",
-      "env A=b git commit -am x && git push",
+      "uv run git commit -am x && git push",
     ]) {
       expect(await ran(omh, shell(omh, line))).toMatchObject({
         kind: "refused",
