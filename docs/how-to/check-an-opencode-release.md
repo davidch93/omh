@@ -2,7 +2,7 @@
 
 This guide runs the host check: one command that loads the adapter into a real OpenCode and checks each host behaviour OMH relies on. Run it after a change to `packages/opencode2`, and before you widen the range of releases the adapter accepts.
 
-CI runs it too (`.github/workflows/host-check.yml`), on the oldest release OMH supports and on npm's `latest`: on each PR that changes `packages/opencode2`, and every day. **A daily run that fails on `latest` means that new users can't use OMH, or that a guard doesn't hold for them**, so it comes before other work. Its run's files are gone with the runner, so run the check on that release yourself, then read the failure in step 2. The runner is Linux, and some failures show only there (#88): if it passes on your Mac, run it in a Linux container. GitHub stops a daily run after 60 days with no activity in the repo.
+CI runs it too (`.github/workflows/host-check.yml`), on the oldest release OMH supports and on npm's `latest`: on each PR that changes `packages/opencode2`, and every day. **A daily run that fails on `latest` means that new users can't use OMH, or that a guard doesn't hold for them**, so it comes before other work. Its run's files are gone with the runner, so run the check on that release yourself, then read the failure in step 2. The runner is Linux, and some failures show only there: if it passes on your Mac, run it in a Linux container, as step 1 shows. GitHub stops a daily run after 60 days with no activity in the repo.
 
 `bun run check` cannot do this job. Its tests use the fake host and a stub of the plugin context, so they prove the adapter against what the spikes measured, not against the host as it is now. Several hooks OMH needs are experimental, and a change there still compiles. A payload that stops parsing is dropped, and a guard stops holding without a word.
 
@@ -18,6 +18,17 @@ It runs the `opencode` on your `PATH`. To check another binary, such as a new re
 
 ```sh
 bun run host-check /path/to/opencode
+```
+
+To run it on Linux, as CI does, use a container. This checks your last commit on npm's `latest`; for another release, change the version:
+
+```sh
+git archive HEAD | docker run --rm -i -e SHELL=/bin/bash "oven/bun:$(bun --version)" bash -ec '
+  mkdir /omh && cd /omh && tar -x
+  apt-get update && apt-get install -y git procps
+  bun install --frozen-lockfile
+  bun add -g --trust @opencode/cli@latest
+  bun run host-check'
 ```
 
 To see what is coming, install `@opencode/cli@dev` in a temporary folder and pass its path. The plugin entry's check always fails there, since a dev build has no release number in the range.
