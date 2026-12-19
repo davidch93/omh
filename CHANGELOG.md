@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## 0.1.5
+
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.4. No option changed. To upgrade, change the version in the `plugins` entry of your OpenCode config.
+
+- **A push behind another command is held like any other.** Earlier versions read only a command's first words, so `env -u VAR git push` or `timeout 60 git push` went out with no check, no review and no question. That happened once in a real task, right after OMH had refused the push. `gh pr create`, `glab mr create` and a `ship.patterns` entry of two words or more are now found the same way.
+- **So is a commit.** In `uv run git commit … && git push`, earlier versions judged the commit before the new one, and the new one could go out unchecked. Now the Conductor is told to commit first and push in a separate command.
+- **`echo git push` now counts as a push.** OMH can refuse it, and once it runs, the task can end as shipped with nothing pushed.
+- **Some pushes still can't be seen**, such as `bash -c 'git push'` or one inside a script. [The known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits) list them.
+
 ## 0.1.4
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.3. No option changed. To upgrade, change the version in the `plugins` entry of your OpenCode config.
