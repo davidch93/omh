@@ -62,6 +62,22 @@ const openQuestion = (omh: Started) => omh.ctx.host.hasOpenQuestion({ id: "s1" }
 const answers = (answer: Answer): StartOptions => ({ script: { ask: () => answer } });
 const allowed = { kind: "allowed" } as const;
 
+/**
+ * Resolves once two calls wait for the check or the Critic: each posts its notice just before. An
+ * answer given sooner could be over before a slow second call waits, which then starts its own run.
+ */
+function bothWaiting({ ctx: { host } }: Started): Promise<void> {
+  const both = Promise.withResolvers<void>();
+  const post = host.postNotice.bind(host);
+  let waiting = 0;
+  host.postNotice = async (session, notice) => {
+    await post(session, notice);
+    waiting += 1;
+    if (waiting === 2) both.resolve();
+  };
+  return both.promise;
+}
+
 describe("a push by the Conductor", () => {
   test("runs once the Conductor's own run of the check has passed on the commit", async () => {
     await using omh = await questing({ now: () => 7_000 });
@@ -451,7 +467,9 @@ describe("a push that nothing has run the check for", () => {
   });
 
   test("shares the run with a PR command sent beside it", async () => {
-    await using omh = await unchecked(() => PASSES);
+    await using omh = await questing();
+    const waiting = bothWaiting(omh);
+    omh.driver.script.exec = () => waiting.then(() => PASSES);
 
     const both = [shell(omh, "git push"), shell(omh, "gh pr create --fill")];
     const outcomes = await Promise.all(both.map((call) => omh.driver.emitToolBefore(call)));
@@ -1065,7 +1083,10 @@ describe("the Critic's review before a push", () => {
   });
 
   test("is shared with a PR command sent beside the push, and refuses both", async () => {
-    await using omh = await changed(found(blocking));
+    await using omh = await changed();
+    const waiting = bothWaiting(omh);
+    omh.driver.script.createHelper = () =>
+      waiting.then(() => ({ submits: [{ defects: [blocking] }] }));
 
     const both = [shell(omh, "git push"), shell(omh, "gh pr create --fill")];
     const outcomes = await Promise.all(both.map((call) => omh.driver.emitToolBefore(call)));
