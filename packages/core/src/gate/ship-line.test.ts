@@ -18,6 +18,17 @@ describe("shipIn", () => {
     "# Let's ship it\ngit push",
     "gh pr create --fill",
     "glab mr create",
+    "env -u A -u B git push -u origin x 2>&1 | tail -5",
+    "env A=b git push",
+    "timeout -k 5 60 git push",
+    "command git -C repo push",
+    "env A=b timeout 60 gh pr create --fill",
+    "nohup git push &",
+    "nice -n 5 git push",
+    "exec git push",
+    "sudo git push",
+    "echo main | xargs git push origin",
+    "env A=b git push origin git",
   ])("%j ships", (line) => {
     expect(shipIn(line, "/repo")).toBeDefined();
   });
@@ -31,6 +42,10 @@ describe("shipIn", () => {
     "cat > release.md <<'EOF'\ngit push\nEOF",
     "git push origin --delete old-branch",
     "git push --dry-run",
+    "env",
+    "command -v git",
+    "timeout 60 bun test",
+    "timeout 60 git push --dry-run",
   ])("%j does not", (line) => {
     expect(shipIn(line, "/repo")).toBeUndefined();
   });
@@ -41,6 +56,7 @@ describe("shipIn", () => {
     ["cd sub; cd deeper; git push", "/repo/sub/deeper"],
     ["git -C ../a -C b push", "/a/b"],
     ["git -C ../other status && git push", "/repo"],
+    ["cd sub && env A=b git -C ../other push", "/repo/other"],
     ["(cd ../other && git push)", "/other"],
     ["(cd ../other && bun install) && git push", "/repo"],
     ["(cd ../other); git push", "/repo"],
@@ -63,6 +79,7 @@ describe("shipIn", () => {
     ["git -c user.name=x commit -m y; git push", true],
     ["git switch -c x && gh pr create --fill", true],
     ["git push && git commit -am x && git push", true],
+    ["env A=b git commit -m x && git push", true],
     ["git push && git status", false],
     ["git push && git checkout main", false],
     ["git fetch && git add -A && git push", false],
@@ -89,6 +106,10 @@ describe("shipIn", () => {
       "/repo/pkg"
     );
     expect(shipIn("git push", "/repo", patterns)).toBeDefined();
+    expect(shipIn("env CI=1 npm publish", "/repo", patterns)).toBeDefined();
+    for (const line of ["sudo deploy", "sudo git push"]) {
+      expect(shipIn(line, "/repo", ["sudo deploy"])).toBeDefined();
+    }
     expect(shipIn("npm pack", "/repo", patterns)).toBeUndefined();
     expect(shipIn("npm publish", "/repo")).toBeUndefined();
   });
@@ -99,6 +120,7 @@ test.each([
   ["git -C ../other commit -qam x", true],
   ["bun test 2>&1 | tail -5; git add -A && git commit -m x && git log -1", true],
   ["git push && git checkout main", true],
+  ["env A=b git commit -m x", true],
   ["git add -A && git status", false],
   ["echo git commit", false],
   ["git log --grep commit", false],
