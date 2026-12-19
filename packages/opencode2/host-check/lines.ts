@@ -13,14 +13,14 @@ export function wholeLines(text: string): string[] {
 
 /**
  * One JSON value a line. A whole line that isn't JSON is a bug in the writer, so it throws, and
- * quotes the line: on CI the file is gone with the runner.
+ * quotes all of it: on CI the file is gone with the runner.
  */
 export function jsonLines<T>(text: string): T[] {
   return wholeLines(text).map((line) => {
     try {
       return JSON.parse(line) as T;
     } catch (cause) {
-      throw new Error(`a line is not JSON: ${line.slice(0, 300)}`, { cause });
+      throw new Error(`a line is not JSON: ${line}`, { cause });
     }
   });
 }
