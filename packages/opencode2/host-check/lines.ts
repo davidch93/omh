@@ -1,4 +1,4 @@
-// Reads the files the host check shares with a process still writing to them.
+// Splits text the host check read from a file that a process may still be appending to.
 
 /**
  * The whole lines of `text`: whatever follows the last newline is a row still being appended, and
