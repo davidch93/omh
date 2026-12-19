@@ -9,8 +9,8 @@ test("the same file, once the row is complete, gives that row too", () => {
   expect(jsonLines('{"a":1}\n{"a":2}\n{"a":3}\n')).toEqual([{ a: 1 }, { a: 2 }, { a: 3 }]);
 });
 
-test("a whole line that is not JSON still throws", () => {
-  expect(() => jsonLines('{"a":1}\nnot json\n')).toThrow();
+test("a whole line that is not JSON throws, and the error quotes it", () => {
+  expect(() => jsonLines('{"a":1}\n{"a":\n')).toThrow('a line is not JSON: {"a":');
 });
 
 test("an empty file gives no rows", () => {
