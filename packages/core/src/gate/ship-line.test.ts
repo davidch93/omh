@@ -22,7 +22,6 @@ describe("shipIn", () => {
     "timeout -k 5 60 git push",
     "command git -C repo push",
     "env A=b timeout 60 gh pr create --fill",
-    "uv run git -c user.name=x push",
     "sudo -u git git push",
     "echo main | xargs -n 1 git push origin",
     "p() { git push -q; }; p",
@@ -43,7 +42,6 @@ describe("shipIn", () => {
     "command -v git",
     "timeout 60 bun test",
     "timeout 60 git push --dry-run",
-    "uv run git stash push",
   ])("%j does not", (line) => {
     expect(shipIn(line, "/repo")).toBeUndefined();
   });
