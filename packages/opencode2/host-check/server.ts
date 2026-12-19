@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OpenCode } from "@opencode/client/promise";
+import { jsonLines, wholeLines } from "./lines";
 import { type Model, startModel } from "./model";
 import type { Row } from "./probe";
 
@@ -119,9 +120,8 @@ export async function startEnv(opencode: string): Promise<Env> {
       baseUrl: url,
       headers: { authorization: `Basic ${btoa(`opencode:${PASSWORD}`)}` },
     });
-    const linesOf = (file: string) => readFileSync(file, "utf8").split("\n").filter(Boolean);
-    const rows = (): Row[] => linesOf(out).map((line) => JSON.parse(line) as Row);
-    const ghRuns = () => linesOf(ghLog);
+    const rows = (): Row[] => jsonLines<Row>(readFileSync(out, "utf8"));
+    const ghRuns = () => wholeLines(readFileSync(ghLog, "utf8"));
     const waitFor = async (match: (row: Row) => boolean, since: number, timeoutMs = 20_000) => {
       const deadline = Date.now() + timeoutMs;
       for (;;) {
