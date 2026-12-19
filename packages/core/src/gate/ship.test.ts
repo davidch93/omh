@@ -63,8 +63,8 @@ const answers = (answer: Answer): StartOptions => ({ script: { ask: () => answer
 const allowed = { kind: "allowed" } as const;
 
 /**
- * Resolves once two calls wait for the check or the Critic: each posts its notice just before. An
- * answer given sooner could be over before a slow second call waits, which then starts its own run.
+ * Resolves once two calls have posted the notice that comes right before a call waits for the check
+ * or the Critic. A scripted run that ends sooner can be over before a slow second call joins it.
  */
 function bothWaiting({ ctx: { host } }: Started): Promise<void> {
   const both = Promise.withResolvers<void>();
