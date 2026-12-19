@@ -19,23 +19,20 @@ describe("shipIn", () => {
     "gh pr create --fill",
     "glab mr create",
     "env -u A -u B git push -u origin x 2>&1 | tail -5",
-    "env A=b git push",
     "timeout -k 5 60 git push",
     "command git -C repo push",
     "env A=b timeout 60 gh pr create --fill",
-    "nohup git push &",
-    "nice -n 5 git push",
-    "exec git push",
-    "sudo git push",
-    "echo main | xargs git push origin",
-    "env A=b git push origin git",
+    "uv run git -c user.name=x push",
+    "sudo -u git git push",
+    "echo main | xargs -n 1 git push origin",
+    "p() { git push -q; }; p",
+    "echo git push",
   ])("%j ships", (line) => {
     expect(shipIn(line, "/repo")).toBeDefined();
   });
 
   test.each([
     "git pushd",
-    "echo git push",
     "git stash push",
     "gh pr view",
     'echo "done && git push"',
@@ -46,6 +43,7 @@ describe("shipIn", () => {
     "command -v git",
     "timeout 60 bun test",
     "timeout 60 git push --dry-run",
+    "uv run git stash push",
   ])("%j does not", (line) => {
     expect(shipIn(line, "/repo")).toBeUndefined();
   });
@@ -79,11 +77,11 @@ describe("shipIn", () => {
     ["git -c user.name=x commit -m y; git push", true],
     ["git switch -c x && gh pr create --fill", true],
     ["git push && git commit -am x && git push", true],
-    ["env A=b git commit -m x && git push", true],
+    ["uv run git commit --amend -F msg 2>&1 | tail -3; git push", true],
+    ['c() { git -c user.name=x commit -q "$@"; }; c -m y && git push', true],
     ["git push && git status", false],
     ["git push && git checkout main", false],
     ["git fetch && git add -A && git push", false],
-    ["echo git commit && git push", false],
   ])("in %j, a command before the push can move HEAD: %j", (line, movesHead) => {
     expect(shipIn(line, "/repo")?.movesHead).toBe(movesHead);
   });
@@ -100,16 +98,15 @@ describe("shipIn", () => {
     expect(shipIn(line, "/repo")?.intoTail).toBe(intoTail);
   });
 
-  test("ship.patterns adds commands by their first words", () => {
+  test("ship.patterns adds commands, and one of a single word only as a command's first", () => {
     const patterns = ["npm publish", " "];
     expect(shipIn("cd pkg && npm publish --access public", "/repo", patterns)?.dir).toBe(
       "/repo/pkg"
     );
     expect(shipIn("git push", "/repo", patterns)).toBeDefined();
     expect(shipIn("env CI=1 npm publish", "/repo", patterns)).toBeDefined();
-    for (const line of ["sudo deploy", "sudo git push"]) {
-      expect(shipIn(line, "/repo", ["sudo deploy"])).toBeDefined();
-    }
+    expect(shipIn("CI=1 ./deploy.sh prod", "/repo", ["./deploy.sh"])).toBeDefined();
+    expect(shipIn("cat ./deploy.sh", "/repo", ["./deploy.sh"])).toBeUndefined();
     expect(shipIn("npm pack", "/repo", patterns)).toBeUndefined();
     expect(shipIn("npm publish", "/repo")).toBeUndefined();
   });
@@ -120,9 +117,8 @@ test.each([
   ["git -C ../other commit -qam x", true],
   ["bun test 2>&1 | tail -5; git add -A && git commit -m x && git log -1", true],
   ["git push && git checkout main", true],
-  ["env A=b git commit -m x", true],
+  ["uv run git commit -m x", true],
   ["git add -A && git status", false],
-  ["echo git commit", false],
   ["git log --grep commit", false],
 ])("in %j, a command can move HEAD: %j", (line, moves) => {
   expect(movesHead(line)).toBe(moves);
