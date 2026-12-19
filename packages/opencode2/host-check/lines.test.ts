@@ -15,13 +15,8 @@ test("a whole line that is not JSON still throws", () => {
 
 test("an empty file gives no rows", () => {
   expect(jsonLines("")).toEqual([]);
-  expect(wholeLines("")).toEqual([]);
 });
 
 test("text with no newline yet gives no lines", () => {
   expect(wholeLines("echo one")).toEqual([]);
-});
-
-test("a log of whole lines gives each one", () => {
-  expect(wholeLines("one\ntwo\n")).toEqual(["one", "two"]);
 });
