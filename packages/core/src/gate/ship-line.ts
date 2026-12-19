@@ -83,9 +83,8 @@ interface Run {
 }
 
 /**
- * What a command may run: itself, and what starts at each later word, as in `env -u A git push` or
- * `uv run git commit`. Any program can run another, so none is listed. `echo git push` then counts
- * too, and is held for nothing. That is the cheaper mistake: a push missed goes out unchecked.
+ * What a command may run: itself, and what starts at each later word, as in `env -u A git push`. Any
+ * program can run another, so none is listed, and `echo git push` counts too.
  */
 const runsOf = (words: string[], dir: string): Run[] =>
   words.map((_, i) => withoutGitOptions(words.slice(i), dir));

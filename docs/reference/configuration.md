@@ -155,7 +155,7 @@ The Critic can be wrong, and it can miss things: a push that it let through is c
 ## Known limits
 
 - **Only the Conductor is gated.** Work by another agent, such as `build`, passes no check and no guard.
-- **The guard reads the command, not what it starts.** It can't see a push inside a shell script, a variable, a `$(…)` or quotes, as in `bash -c 'git push'`. Behind another command, as in `timeout 60 git push`, it does. It doesn't read that command's own options, so it judges `env -C DIR git push` in the line's folder.
+- **The guard reads the command, not what it starts.** It can't see a push inside a shell script, a variable, a `$(…)` or quotes, as in `bash -c 'git push'`, or one by git's full path, as in `/usr/bin/git push`. It judges `env -C DIR git push` in the line's folder, not in `DIR`. And it takes `echo git push` for a push.
 - **A push can still outrun a commit.** OpenCode runs the commands that the agent sends together side by side. OMH refuses a push sent after a commit that still runs, but not one sent just before it. And it refuses only once for a commit left running in the background. The new commit can then go out unchecked.
 - **Outside a git repo OMH does nothing.**
 - **One work tree per session.** OMH watches the one OpenCode was opened in. In another it counts no check run, and each push is a question, so open OpenCode in the worktree you want checked.
