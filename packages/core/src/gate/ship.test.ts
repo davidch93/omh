@@ -93,13 +93,17 @@ describe("a push by the Conductor", () => {
     await using omh = await questing();
     await ran(omh, shell(omh, CHECK));
 
-    for (const line of ["git commit -am x && git push", "git pull --rebase && git push"]) {
+    for (const line of [
+      "git commit -am x && git push",
+      "git pull --rebase && git push",
+      "env A=b git commit -am x && git push",
+    ]) {
       expect(await ran(omh, shell(omh, line))).toMatchObject({
         kind: "refused",
         reason: expect.stringContaining("Commit first, then push in a separate command"),
       });
     }
-    expect(await rules(omh)).toEqual(["commit-first", "commit-first"]);
+    expect(await rules(omh)).toEqual(["commit-first", "commit-first", "commit-first"]);
     expect(await ran(omh, shell(omh, "git push && git status"))).toEqual(allowed);
   });
 
@@ -339,6 +343,18 @@ describe("a push that nothing has run the check for", () => {
         rule: "red",
         reason: expect.stringContaining("1 fail. Push anyway?"),
       },
+    ]);
+  });
+
+  test("is judged as the same push when it comes back behind env", async () => {
+    await using omh = await unchecked(() => ({ exitCode: 1, output: "1 fail\n" }));
+
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
+    expect(await ran(omh, shell(omh, "env -u A git push"))).toEqual(allowed);
+
+    expect(await shipRows(omh)).toMatchObject([
+      { verdict: "refused", rule: "red" },
+      { verdict: "confirmed", reason: expect.stringContaining("1 fail. Push anyway?") },
     ]);
   });
 
