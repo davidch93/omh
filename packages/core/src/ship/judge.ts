@@ -71,8 +71,8 @@ export function createJudge(ctx: ModuleContext): Judge {
 
 /**
  * When a run of the check is the next step, OMH makes it, instead of sending the Conductor to. Any
- * other refusal comes before a review. A question comes after it (#99): the user's yes would send the
- * commit out unread.
+ * other refusal comes before a review. A question comes after it (#99), or the user's yes would send
+ * the commit out unread.
  */
 async function waitFor(
   ctx: ModuleContext,

@@ -535,7 +535,7 @@ test.each([
   expect(formatReport(found)).toMatch(/no passing check .*\| 1 .*\| 0 without a yes ✗/);
 });
 
-test("a PR for a commit made on the line that got the yes asks for no pass", () => {
+test("in an older trace, a PR for a commit made on the line that got the yes asks for no pass", () => {
   const q = questOf("s");
   const yes = q.ship(20, "confirmed", { tree: "t0", rule: "no-check" });
 
