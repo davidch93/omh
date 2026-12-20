@@ -22,10 +22,10 @@ const LOCKFILES: ReadonlySet<string> = new Set([
 
 export const isLockfile = (file: FileStat): boolean => LOCKFILES.has(posix.basename(file.path));
 
-/** The ask often names the push, and the Critic checks each thing that the ask names. */
+/** An ask often names the push and what follows it, and the Critic checks each thing it names. */
 const PUSH_COMES_AFTER =
-  "This review runs before the push, which waits for it. Don't report that the change isn't pushed " +
-  "yet, or that a PR isn't open yet.";
+  "This review runs before the push, which waits for it. Don't report that the push, or a step that " +
+  "comes after it, such as a PR or a reply on one, is still to do.";
 
 /** Work from before the ask would read as unasked. */
 const EARLIER_WORK =
