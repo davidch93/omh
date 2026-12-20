@@ -58,7 +58,7 @@ The last check fails on any `invalid` or `error` line in the debug log, even whe
 
 Once the check passes on a new release:
 
-1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. 2.6.0 let subagents start subagents, gave scripts the shell and turned on two tools that reach other sessions, and the checks of the day passed all the same. For each, ask what a Scout can do with it too.
+1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. 2.6.0 let subagents start subagents, gave scripts the shell and turned on two tools that reach other sessions, and the checks of the day passed all the same. For each, ask what a Scout can do with it too. Look at the new `experimental` settings as well, since a project's config can turn one on: 2.6.0 already had full Code Mode, which opens scripts to a Scout, behind `experimental.full_codemode`.
 2. In `packages/opencode2/src/version.ts`, move `BELOW` past the release's minor.
 3. Set `engines.opencode` in `packages/opencode2/package.json` to the same range. A test keeps the two in step.
 4. Pin `@opencode/plugin` and `@opencode/client` in the same file to the release, and run `bun install`. `tsc` then reports any type the release changed.
