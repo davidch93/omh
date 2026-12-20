@@ -448,6 +448,7 @@ describe("a push that sends more than the checked-out commit", () => {
   const ref = (name: string, dir = "/repo"): Sent => ({ kind: "ref", ref: name, dir });
   const others: Sent[] = [
     ref("other"),
+    ref("main", "/api"),
     ref("HEAD", "/wt"),
     { kind: "every", of: "tag" },
     ref("other"),
@@ -459,7 +460,7 @@ describe("a push that sends more than the checked-out commit", () => {
     expect(refusal).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
-        "reason": "OMH checks only the commit that is checked out, and this push can go beyond it: \`other\`, the commit in \`/wt\`, every tag. Check out each branch or tag, then push it by its name in a separate command, or tell the user why you can't.",
+        "reason": "OMH checks only the commit that is checked out, and this push can go beyond it: \`other\`, \`main\` in \`/api\`, the commit in \`/wt\`, every tag. Check out each branch or tag, then push it by its name in a separate command, or tell the user why you can't.",
         "rule": "other-commit",
       }
     `);

@@ -130,8 +130,8 @@ export function afterReview(verdict: ShipVerdict, review: Review): ShipVerdict {
 export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdict {
   const { movesHead, others, unread } = push;
   // Before the commit's own verdict, even that of one that went out: none of them speaks for another.
-  if (others.length > 0 && !movesHead) return otherCommit(others);
-  if (unread.length > 0 && !movesHead) return unreadName(unread);
+  if (others.length > 0 && !movesHead) return otherCommit(push);
+  if (unread.length > 0 && !movesHead) return unreadName(push);
   if (push.headTree === undefined && !movesHead) return { kind: "ok" };
   // The guard reads `HEAD` before the line runs, so a commit the line makes has no tree yet.
   const tree = movesHead ? undefined : push.headTree;
@@ -143,27 +143,29 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
 }
 
 /** A receipt, a review and the user's yes are for the checked-out commit alone. */
-const otherCommit = (others: Sent[]): ShipVerdict =>
+const otherCommit = ({ others, dir }: Push): ShipVerdict =>
   refuse(
     "other-commit",
     `OMH checks only the commit that is checked out, and this push can go beyond it: ` +
-      `${sentAs(others)}. Check out each branch or tag, then push it by its name in a separate ` +
+      `${sentAs(others, dir)}. Check out each branch or tag, then push it by its name in a separate ` +
       "command, or tell the user why you can't."
   );
 
 /** For a name that the line itself makes, as in `git tag v1 && git push origin v1`, a `$BRANCH` or a typo. */
-const unreadName = (unread: Sent[]): ShipVerdict =>
+const unreadName = ({ unread, dir }: Push): ShipVerdict =>
   refuse(
     "unreadable",
-    `OMH judges a push before your command runs, and git can't read ${sentAs(unread)} at that ` +
-      "point. Once the branch or tag exists, push it by its written-out name in a separate " +
+    `OMH judges a push before your command runs, and git can't read ${sentAs(unread, dir)} at ` +
+      "that point. Once the branch or tag exists, push it by its written-out name in a separate " +
       "command, or tell the user why you can't."
   );
 
-function sentAs(sent: Sent[]): string {
+/** Each once. A name from another directory than `dir` says which, as both may have a `main`. */
+function sentAs(sent: Sent[], dir: string): string {
   const words = sent.map((one) => {
     if (one.kind === "every") return `every ${one.of}`;
-    return one.ref === "HEAD" ? `the commit in \`${one.dir}\`` : `\`${one.ref}\``;
+    const name = one.ref === "HEAD" ? "the commit" : `\`${one.ref}\``;
+    return one.dir === dir ? name : `${name} in \`${one.dir}\``;
   });
   return listed([...new Set(words)]);
 }
