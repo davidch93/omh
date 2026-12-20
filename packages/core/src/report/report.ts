@@ -1,8 +1,7 @@
 // The metrics report (#28): what the trace says of v0's targets (#1), as `bun run omh:report` prints
 // it. Pure: `scripts/report.ts` reads the rows, and `format.ts` words the result.
-import type { TraceRow } from "../trace/rows";
+import type { RowOf, TraceRow } from "../trace/rows";
 
-type RowOf<K extends TraceRow["kind"]> = Extract<TraceRow, { kind: K }>;
 type Rule = NonNullable<RowOf<"ship">["rule"]>;
 
 /** A quest: the rows of one that has a `start` row. */

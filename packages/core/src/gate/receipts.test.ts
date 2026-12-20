@@ -17,7 +17,7 @@ import {
   startOnFake,
   userPrompt,
 } from "../testing";
-import type { TraceRow } from "../trace/rows";
+import type { RowOf } from "../trace/rows";
 import { createEnsureReceipt, receipts } from "./receipts";
 
 const CHECK = "bun run check";
@@ -42,7 +42,7 @@ async function treeOf(omh: Started): Promise<string> {
 }
 
 const receiptRows = async (omh: Started) =>
-  (await omh.rows()).filter((row): row is Extract<TraceRow, { kind: "receipt" }> => {
+  (await omh.rows()).filter((row): row is RowOf<"receipt"> => {
     return row.kind === "receipt";
   });
 

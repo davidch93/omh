@@ -4,7 +4,7 @@ import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/
 import type { Notice } from "../host/types";
 import { bullets, defectLines } from "../review/notices";
 import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
-import type { TraceEntry } from "../trace/rows";
+import type { EntryOf } from "../trace/rows";
 import type { LeftOut } from "./left-out";
 import type { Ship } from "./line";
 
@@ -26,7 +26,7 @@ export interface Push extends Omit<Ship, "intoTail"> {
   inRoot: boolean;
 }
 
-type Rule = NonNullable<Extract<TraceEntry, { kind: "ship" }>["rule"]>;
+type Rule = NonNullable<EntryOf<"ship">["rule"]>;
 
 export type ShipVerdict =
   | { kind: "ok" }

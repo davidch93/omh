@@ -6,11 +6,9 @@ import { EDGES } from "../graph/edges";
 import { wire } from "../plugin";
 import { conductorIdle, ran, shell, startOnFake, userPrompt } from "../testing";
 import { createTrace } from "../trace/file";
-import type { TraceRow } from "../trace/rows";
+import type { RowOf, TraceRow } from "../trace/rows";
 import { formatReport } from "./format";
 import { type Report, report } from "./report";
-
-type RowOf<K extends TraceRow["kind"]> = Extract<TraceRow, { kind: K }>;
 
 /** The hand run's first three quests (#64, #20 and #66), their commands and sessions replaced. */
 async function handRun(): Promise<TraceRow[]> {

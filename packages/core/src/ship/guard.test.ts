@@ -16,7 +16,7 @@ import {
   tempDir,
   userPrompt,
 } from "../testing";
-import type { TraceRow } from "../trace/rows";
+import type { RowOf } from "../trace/rows";
 import { shipGuard } from "./guard";
 import { reviewing, runningCheck } from "./verdict";
 
@@ -49,10 +49,8 @@ async function commit(omh: Started, file: string): Promise<void> {
 
 const headOf = async (omh: Started) => (await omh.repo.git("rev-parse", "HEAD^{tree}")).trim();
 
-type ShipRow = Extract<TraceRow, { kind: "ship" }>;
-
 const shipRows = async (omh: Started) =>
-  (await omh.rows()).filter((row): row is ShipRow => row.kind === "ship");
+  (await omh.rows()).filter((row): row is RowOf<"ship"> => row.kind === "ship");
 
 const rules = async (omh: Started) => (await shipRows(omh)).map((row) => row.rule);
 const verdicts = async (omh: Started) => (await shipRows(omh)).map((row) => row.verdict);
@@ -1041,7 +1039,11 @@ describe("the Critic's review before a push", () => {
 
   test("comes after every other refusal and question", async () => {
     await using omh = await changed({ ask: () => ({ kind: "option", id: "cancel" }) });
-    const refused = async (line: string, rule: ShipRow["rule"], step: string = randomUUID()) => {
+    const refused = async (
+      line: string,
+      rule: RowOf<"ship">["rule"],
+      step: string = randomUUID()
+    ) => {
       await ran(omh, shell(omh, line, { step }));
       expect((await rules(omh)).at(-1)).toBe(rule);
       expect(helpers(omh)).toEqual([]);
