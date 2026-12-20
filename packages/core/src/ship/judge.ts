@@ -2,7 +2,7 @@
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
 import { resolveCheck } from "../gate/check";
 import { createEnsureReceipt, type EnsureReceipt } from "../gate/receipts";
-import { headTree, topLevel, treeHash, treeIn } from "../git";
+import { commitTree, headTree, topLevel, treeHash, treeIn } from "../git";
 import type { QuestState } from "../graph/quest";
 import { isSmall, unpublished } from "../review/change";
 import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
@@ -168,16 +168,18 @@ async function pushOf(
   headTree: string | undefined,
   signal: AbortSignal
 ): Promise<Omit<Push, "told">> {
-  const [work, top, check] = await Promise.all([
+  const [work, top, check, others] = await Promise.all([
     treeHash(ship.dir, { signal }),
     topLevel(ship.dir, { signal }),
     resolveCheck(ctx.root, ctx.config),
+    othersOf(ship, headTree, signal),
   ]);
   const workTree = treeIn(work);
   const trees = { start: startTree, head: headTree, work: workTree };
   return {
     dir: ship.dir,
     movesHead: ship.movesHead,
+    others,
     check,
     headTree,
     workTree,
@@ -185,4 +187,23 @@ async function pushOf(
     root: ctx.root,
     inRoot: top.kind === "ok" && top.dir === ctx.root,
   };
+}
+
+/** What the line sends that is not the commit with `headTree`, in words. A name git can't read counts. */
+async function othersOf(
+  { dir, sends }: Ship,
+  headTree: string | undefined,
+  signal: AbortSignal
+): Promise<string[]> {
+  const others = await Promise.all(
+    sends.map(async (sent) => {
+      if (sent.kind === "every") return [sent.what];
+      const isHead = sent.ref === "HEAD";
+      if (isHead && sent.dir === dir) return [];
+      const tree = treeIn(await commitTree(sent.dir, sent.ref, { signal }));
+      if (tree !== undefined && tree === headTree) return [];
+      return [isHead ? `the commit in \`${sent.dir}\`` : `\`${sent.ref}\``];
+    })
+  );
+  return [...new Set(others.flat())];
 }

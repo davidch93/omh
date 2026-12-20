@@ -216,6 +216,105 @@ describe("a push by the Conductor", () => {
   });
 });
 
+describe("a push that names another branch or tag", () => {
+  /**
+   * A quest on `main`, whose commit has passed. `other` holds a commit that nothing checked, and the
+   * tag `v1` names it. The tag `v0` names the commit of `main`.
+   */
+  async function branched(): Promise<Started> {
+    const omh = await questing({
+      options: { check: CHECK, flags: { critic: true }, small: { files: 0, lines: 0 } },
+      script: {
+        exec: () => ({ exitCode: 0 }),
+        createHelper: () => ({ submits: [{ defects: [] }] }),
+      },
+    });
+    await omh.repo.git("branch", "-M", "main");
+    await omh.repo.git("tag", "v0");
+    await omh.repo.git("switch", "-qc", "other");
+    await commit(omh, "other.ts");
+    await omh.repo.git("tag", "v1");
+    await omh.repo.git("switch", "-q", "main");
+    await ran(omh, shell(omh, CHECK));
+    return omh;
+  }
+
+  test("is refused, with no check run, no review and no question", async () => {
+    await using omh = await branched();
+    for (const [line, named] of [
+      ["git push origin other", "`other`"],
+      ["git push origin main other", "`other`"],
+      ["git push --force-with-lease=main origin main other 2>&1 | tail -5", "`other`"],
+      ["git push origin other:release", "`other`"],
+      ["git push origin v1", "`v1`"],
+      ["git push origin tag v1", "`v1`"],
+      ["git push origin no-such-branch", "`no-such-branch`"],
+      ["git push --tags", "every tag"],
+      ["git push --all origin", "every branch"],
+      ["git push --mirror origin", "every branch and tag"],
+      ["git push origin other && git push origin main", "`other`"],
+      ["git push origin other; gh pr create --head other", "`other`"],
+    ] as const) {
+      expect([line, await ran(omh, shell(omh, line))]).toEqual([
+        line,
+        { kind: "refused", reason: expect.stringContaining(`go beyond it: ${named}. Check out`) },
+      ]);
+    }
+    expect(new Set(await rules(omh))).toEqual(new Set(["other-commit"]));
+    expect(omh.driver.calls).toEqual([]);
+  });
+
+  test("is judged as any other when the names are of the checked-out commit", async () => {
+    await using omh = await branched();
+    for (const line of [
+      "git push",
+      "git push origin main",
+      "git push -u origin main 2>&1 | tail -5",
+      "git push origin HEAD:release",
+      "git push origin :old",
+      "git push origin v0",
+      "git push origin main tag v0",
+    ]) {
+      // Each fails, since a commit that went out needs no pass.
+      expect([line, await ran(omh, shell(omh, line), { exitCode: 1 })]).toMatchObject([
+        line,
+        allowed,
+      ]);
+    }
+    expect(new Set(await verdicts(omh))).toEqual(new Set(["ok"]));
+  });
+
+  test("is refused after the checked-out commit went out, and goes out on its own check", async () => {
+    await using omh = await branched();
+    expect(await ran(omh, shell(omh, "git push origin main"))).toEqual(allowed);
+    expect(await ran(omh, shell(omh, "git push origin main other"))).toMatchObject({
+      kind: "refused",
+    });
+    expect(execs(omh)).toEqual([]);
+
+    await omh.repo.git("switch", "-q", "other");
+    expect(await ran(omh, shell(omh, "git push origin other"))).toEqual(allowed);
+
+    expect(execs(omh)).toHaveLength(1);
+    expect((await shipRows(omh)).at(-1)).toMatchObject({ verdict: "ok", tree: await headOf(omh) });
+    expect(await rules(omh)).toEqual([undefined, "other-commit", undefined]);
+  });
+
+  test("beside a push from another worktree is refused over that worktree's commit", async () => {
+    await using omh = await branched();
+    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
+    await omh.repo.git("worktree", "add", "-q", other, "other");
+    try {
+      expect(await ran(omh, shell(omh, `git -C ${other} push && git push`))).toMatchObject({
+        kind: "refused",
+        reason: expect.stringContaining(`go beyond it: the commit in \`${other}\`.`),
+      });
+    } finally {
+      await omh.repo.git("worktree", "remove", "--force", other);
+    }
+  });
+});
+
 describe("a push sent beside a command that can move HEAD", () => {
   /** A call of step `m1`, which the host runs beside every other one of that step. */
   const beside = (omh: Started, line: string, overrides: Partial<ToolCall> = {}) =>

@@ -96,6 +96,44 @@ describe("shipIn", () => {
     expect(shipIn(line, "/repo")?.intoTail).toBe(intoTail);
   });
 
+  test.each([
+    ["git push", ["HEAD"]],
+    ["git push -u origin", ["HEAD"]],
+    ["git push origin main", ["main"]],
+    ["git push -q -u origin x 2>&1 | tail -3", ["x"]],
+    ["git push origin x >/dev/null 2>&1", ["x"]],
+    ["git push origin x &>log", ["x"]],
+    ['git push origin x 2> "my log"', ["x"]],
+    ["(cd sub && git push origin x)2>&1", ["x"]],
+    ["env A=b timeout 60 git push origin x", ["x"]],
+    ["git push origin main other", ["main", "other"]],
+    ["git push --force-with-lease=main origin +main +other:release", ["main", "other"]],
+    ["git push -o ci.skip origin HEAD:refs/heads/x", ["HEAD"]],
+    ["git push --push-option ci.skip --repo up origin x", ["x"]],
+    ["git push origin tag v1", ["v1"]],
+    ["git push origin 'refs/heads/*:refs/heads/*' ^refs/heads/wip", ["refs/heads/*"]],
+    ['git push origin "$BRANCH"', ["$BRANCH"]],
+    ["git push origin :old", []],
+    ["git push --all origin", ["every branch"]],
+    ["git push --branches", ["every branch"]],
+    ["git push origin :", ["every branch"]],
+    ["git push origin main --tags", ["main", "every tag"]],
+    ["git push --mirror origin", ["every branch and tag"]],
+    ["gh pr create --head other --fill", ["HEAD"]],
+    ["git push -u origin other; gh pr create --head other", ["other", "HEAD"]],
+    ["git push origin main && git push origin other", ["main", "other"]],
+  ])("%j sends %j", (line, sent) => {
+    const sends = shipIn(line, "/repo")?.sends ?? [];
+    expect(sends.map((one) => (one.kind === "ref" ? one.ref : one.what))).toEqual(sent);
+  });
+
+  test("each name is read where its own push runs", () => {
+    expect(shipIn("git -C ../other push && git push origin x", "/repo")?.sends).toEqual([
+      { kind: "ref", ref: "HEAD", dir: "/other" },
+      { kind: "ref", ref: "x", dir: "/repo" },
+    ]);
+  });
+
   test("ship.patterns adds commands, and one of a single word only as a command's first", () => {
     const patterns = ["npm publish", " "];
     expect(shipIn("cd pkg && npm publish --access public", "/repo", patterns)?.dir).toBe(

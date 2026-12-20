@@ -147,13 +147,15 @@ const ShipRowSchema = rowOf("ship", {
   verdict: z.enum(["ok", "refused", "confirmed", "declined"]),
   /**
    * The guard's rule that refused or asked, for a reader to count. `elsewhere` is another worktree
-   * or repo, `review` the Critic's blocking defects, and `unreadable` a commit git could not read.
+   * or repo, `other-commit` a push that names another commit than the checked-out one, `review` the
+   * Critic's blocking defects, and `unreadable` a commit git could not read.
    * Absent on `ok`.
    */
   rule: z
     .enum([
       "no-check",
       "elsewhere",
+      "other-commit",
       "commit-first",
       "uncommitted",
       "no-receipt",
