@@ -7,7 +7,8 @@ import { z } from "zod";
 import { omhDir } from "../src/paths";
 import { formatReport } from "../src/report/format";
 import { report } from "../src/report/report";
-import { createTrace, type TraceRow } from "../src/trace";
+import { createTrace } from "../src/trace/file";
+import type { TraceRow } from "../src/trace/rows";
 
 const USAGE = "usage: bun run omh:report [--since <yyyy-mm-dd>] [<directory>…]";
 

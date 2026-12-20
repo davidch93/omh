@@ -13,7 +13,7 @@ import {
   stubParts,
   userPrompt,
 } from "../testing";
-import type { TraceRow } from "../trace";
+import type { TraceRow } from "../trace/rows";
 import type { RunnerParts } from "./runner";
 
 const s1 = { id: "s1" };

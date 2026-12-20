@@ -12,7 +12,7 @@ import { registerHooks } from "./runtime/hooks";
 import type { Cleanup, FeatureContext, ModuleContext, OmhModule } from "./runtime/module";
 import { createRunner, type RunnerParts } from "./runtime/runner";
 import { scouts } from "./scouts";
-import { createTrace } from "./trace";
+import { createTrace } from "./trace/file";
 import { createVerify } from "./verify/effect";
 import { createFacts } from "./verify/facts";
 import { createEscalation, createNotices } from "./verify/notices";

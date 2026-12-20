@@ -15,7 +15,7 @@ import {
   tempDir,
   userPrompt,
 } from "../testing";
-import type { TraceRow } from "../trace";
+import type { TraceRow } from "../trace/rows";
 import { receipts } from "./receipts";
 import { shipGuard } from "./ship";
 import { reviewing, runningCheck } from "./ship-check";

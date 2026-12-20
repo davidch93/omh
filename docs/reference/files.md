@@ -31,7 +31,7 @@ Each row has `v` (the format's version), `kind`, `ts` (in milliseconds), `sessio
 jq -c 'select(.kind == "ship") | {command, verdict, rule}' "$(git rev-parse --git-common-dir)/omh/events.jsonl"
 ```
 
-`verdict` is `ok`, `refused`, or your answer: `confirmed` or `declined`. [`trace.ts`](../../packages/core/src/trace.ts) defines every row.
+`verdict` is `ok`, `refused`, or your answer: `confirmed` or `declined`. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
 
 ## Measuring the trace
 
