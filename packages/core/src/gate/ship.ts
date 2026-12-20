@@ -12,7 +12,7 @@ import { AGENT, type Answer, type Question, type ToolCall } from "../host/types"
 import { isSmall, unpublished } from "../review/change";
 import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
 import type { ModuleContext, OmhModule } from "../runtime/module";
-import type { TraceEntry } from "../trace";
+import type { TraceEntry } from "../trace/rows";
 import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
 import { createHeadMoves, type HeadMoves } from "./head-moves";

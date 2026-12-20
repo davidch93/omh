@@ -3,7 +3,7 @@
 // stop are #26's.
 import { NOTHING_SPENT, type QuestState, type UsageTotals } from "./graph/quest";
 import type { OmhModule } from "./runtime/module";
-import type { TraceEntry } from "./trace";
+import type { TraceEntry } from "./trace/rows";
 
 export const budget: OmhModule = {
   name: "budget",

@@ -3,7 +3,8 @@ import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { run } from "../src/proc";
 import { gitRepo, tempDir } from "../src/testing";
-import { createTrace, type TraceEntry } from "../src/trace";
+import { createTrace } from "../src/trace/file";
+import type { TraceEntry } from "../src/trace/rows";
 
 const ROOT = join(import.meta.dir, "..", "..", "..");
 const SCRIPT = join(import.meta.dir, "report.ts");

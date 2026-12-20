@@ -1,6 +1,6 @@
 import type { Config } from "../config";
 import type { ScopedHost } from "../host/scope";
-import type { Trace } from "../trace";
+import type { Trace } from "../trace/file";
 import type { Runner } from "./runner";
 
 export type Cleanup = () => void | Promise<void>;

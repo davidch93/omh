@@ -28,7 +28,8 @@ import type {
 } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
 import { AGENT, type Idle, type Notice, PIN, type UserPrompt } from "../host/types";
-import { doneRow, type Trace, type TraceEntry, totalsOf } from "../trace";
+import type { Trace } from "../trace/file";
+import { doneRow, type TraceEntry, transitionRow } from "../trace/rows";
 import { answeredNotice, type ChoiceQuestion, choiceOf, createAsks } from "./ask";
 import { createQueues } from "./queue";
 import { createStore } from "./store";
@@ -475,33 +476,6 @@ function besideStep(state: QuestState, edge: Edge, at: number): QuestState {
   if (edge.on === "shipped") return state;
   const { held, ...rest } = state;
   return held === undefined ? state : rest;
-}
-
-function transitionRow(state: QuestState, edge: Edge, event: Event, ts: number): TraceEntry {
-  const { session, quest, depth } = state;
-  const { from, on, to, note } = edge;
-  const row: Extract<TraceEntry, { kind: "transition" }> = {
-    kind: "transition",
-    ts,
-    session,
-    quest,
-    from,
-    on,
-    to,
-    note,
-    depth,
-    ...totalsOf(state),
-  };
-  const tree = treeOf(event);
-  if (tree !== undefined) row.tree = tree;
-  if (event.on === "joined" && event.join.failure) row.failure = event.join.failure;
-  return row;
-}
-
-function treeOf(event: Event): string | undefined {
-  if (event.on === "idle") return event.stop.tree;
-  if (event.on === "joined") return event.join.tree;
-  return event.on === "shipped" ? event.tree : undefined;
 }
 
 /** Keeps the latest follow-ups, each cut between characters, so the state stays within its caps. */

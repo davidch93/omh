@@ -17,7 +17,7 @@ import {
   startOnFake,
   userPrompt,
 } from "../testing";
-import type { TraceRow } from "../trace";
+import type { TraceRow } from "../trace/rows";
 import { createEnsureReceipt, failureSignature, receipts } from "./receipts";
 
 const CHECK = "bun run check";

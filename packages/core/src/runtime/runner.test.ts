@@ -20,7 +20,8 @@ import {
   tempDir,
   userPrompt,
 } from "../testing";
-import { createTrace, totalsOf } from "../trace";
+import { createTrace } from "../trace/file";
+import { totalsOf } from "../trace/rows";
 import type { FeatureContext, ModuleContext } from "./module";
 import { createRunner, type Facts, type Runner, type RunnerParts } from "./runner";
 

@@ -4,7 +4,7 @@ import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/
 import type { Notice } from "../host/types";
 import { bullets, defectLines } from "../review/notices";
 import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
-import type { TraceEntry } from "../trace";
+import type { TraceEntry } from "../trace/rows";
 import type { LeftOut } from "./left-out";
 import type { Ship } from "./ship-line";
 

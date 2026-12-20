@@ -5,7 +5,8 @@ import { receipts } from "../gate/receipts";
 import { EDGES } from "../graph/edges";
 import { wire } from "../plugin";
 import { conductorIdle, ran, shell, startOnFake, userPrompt } from "../testing";
-import { createTrace, type TraceRow } from "../trace";
+import { createTrace } from "../trace/file";
+import type { TraceRow } from "../trace/rows";
 import { formatReport } from "./format";
 import { type Report, report } from "./report";
 
