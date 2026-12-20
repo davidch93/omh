@@ -4,6 +4,7 @@
 // with `flags.critic` on, the Critic reviews what a quest's first push would publish (#20). The guard
 // guides the Conductor and is no security boundary: a line can hide a push from it, and the user can
 // always push from their own terminal.
+import { messageOf } from "../errors";
 import { headTree, topLevel, treeHash } from "../git";
 import type { QuestState } from "../graph/quest";
 import { ToolRefusal } from "../host/port";
@@ -335,6 +336,3 @@ function saidOf(answer: Answer): string {
   if (answer.kind === "dismissed") return "They gave no answer.";
   return answer.kind === "text" ? `They answered: "${answer.text.trim()}".` : "They said no.";
 }
-
-const messageOf = (failure: unknown) =>
-  failure instanceof Error ? failure.message : String(failure);

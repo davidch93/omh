@@ -1,6 +1,7 @@
 import { copyFile, mkdtemp, realpath, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isMissing, messageOf } from "./errors";
 import { type RunResult, run } from "./proc";
 
 /**
@@ -327,9 +328,3 @@ function parseStat(out: string): DiffStat {
 }
 
 const linesOf = (out: string) => out.split("\n").filter((line) => line !== "");
-
-const isMissing = (failure: unknown) =>
-  typeof failure === "object" && failure !== null && "code" in failure && failure.code === "ENOENT";
-
-const messageOf = (failure: unknown) =>
-  failure instanceof Error ? failure.message : String(failure);

@@ -20,7 +20,10 @@ const CORE_SRC = "packages/core/src/";
  */
 const LAYERS = [
   { name: "kernel", modules: ["config", "graph"] },
-  { name: "infrastructure", modules: ["host", "proc", "git", "paths", "trace", "text", "share"] },
+  {
+    name: "infrastructure",
+    modules: ["host", "proc", "git", "paths", "trace", "text", "share", "errors"],
+  },
   { name: "runtime", modules: ["runtime"] },
   {
     name: "features",

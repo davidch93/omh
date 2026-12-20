@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { isMissing } from "../errors";
 import { QUEST_VERSION, type QuestState, QuestStateSchema } from "../graph/quest";
 
 /** How long `prune` keeps a file of `runs/` that nothing has written. */
@@ -105,9 +106,6 @@ async function readState(path: string): Promise<Read> {
     ? { kind: "state", state: parsed.data }
     : { kind: "unreadable", backup: ".invalid.bak" };
 }
-
-const isMissing = (failure: unknown) =>
-  typeof failure === "object" && failure !== null && "code" in failure && failure.code === "ENOENT";
 
 function parseJson(text: string): unknown {
   try {
