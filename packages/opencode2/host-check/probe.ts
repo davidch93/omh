@@ -5,6 +5,8 @@ export const PROBE = {
   conductorColor: "#7C4DFF",
   conductorPrompt: "probe-conductor-prompt",
   scoutName: "Probe — Scout",
+  readTool: "probe_symbols",
+  readOutput: "probe-symbols-read",
   commandReply: "OMH host check replied:",
   refuseMarker: "probe-refuse-me",
   refusal: "OMH host check: refused by onToolBefore.",

@@ -292,7 +292,8 @@ describe("rules over the project's", () => {
     await run(AGENT.explore, { command: "git log" }, "ses_lenient");
   });
 
-  test("a call to a tool an agent's own rules close is refused, a script and each call in it alike", async () => {
+  /** `explore` may only read, and `plan` may edit only its plan file. */
+  async function calling() {
     const all = { action: "*", resource: "*" };
     const scout = hostAgent("explore", {
       mode: "subagent",
@@ -303,24 +304,48 @@ describe("rules over the project's", () => {
         { action: "read", resource: "*", effect: "allow" },
       ],
     });
-    const { stub, host } = stubHost({ agents: [scout, hostAgent("build")], sessions });
+    const plan = hostAgent("plan", { permissions: projectRules });
+    const { stub, host } = stubHost({ agents: [scout, plan, hostAgent("build")], sessions });
     await host.transformAgent(AGENT.explore, (agent) => ({ ...agent, permissions: {} }));
+    await host.transformAgent(AGENT.plan, (agent) => agent);
     await host.registerAgent({
       id: AGENT.conductor,
       mode: "primary",
       permissions: { subagents: [AGENT.explore] },
     });
     stub.agents();
-    const run = (agent: string, tool: string, sessionID = "ses_1") =>
-      stub.fire("tool:execute.before", toolBefore({}, { tool, agent, sessionID }));
-    const beyondReading = ["execute", "opencode_worktree_create", "automation_create", "write"];
-    for (const tool of beyondReading) {
+    return (agent: string, tool: string, overrides: Record<string, unknown> = {}) =>
+      stub.fire("tool:execute.before", toolBefore({}, { tool, agent, ...overrides }));
+  }
+
+  test("a call to a tool an agent's own rules close is refused, a script and each call in it alike", async () => {
+    const run = await calling();
+    for (const tool of ["execute", "opencode_worktree_create", "automation_create"]) {
       const refused = new ToolRefusal(toolRefusal(AGENT.explore, tool));
       await expect(run(AGENT.explore, tool)).rejects.toThrow(refused);
-      await expect(run(AGENT.explore, tool, "ses_lenient")).rejects.toThrow(refused);
+      const lenient = run(AGENT.explore, tool, { sessionID: "ses_lenient" });
+      await expect(lenient).rejects.toThrow(refused);
       await run(AGENT.conductor, tool);
       await run("build", tool);
     }
     await run(AGENT.explore, "read");
+  });
+
+  test("a tool is judged by the action its registration names, as the host judges it", async () => {
+    const run = await calling();
+    const as = (permission: string) => ({ info: { options: { permission } } });
+    await run(AGENT.explore, "symbol_search", as("read"));
+    for (const tool of ["edit", "write", "patch"]) {
+      const refused = new ToolRefusal(toolRefusal(AGENT.explore, tool));
+      await expect(run(AGENT.explore, tool, as("edit"))).rejects.toThrow(refused);
+      await run(AGENT.plan, tool, as("edit"));
+    }
+  });
+
+  test("a tool the host never offered is refused as one the agent does not have", async () => {
+    const run = await calling();
+    await expect(run(AGENT.explore, "Read", { info: undefined })).rejects.toThrow(
+      new ToolRefusal(toolRefusal(AGENT.explore, "Read", false))
+    );
   });
 });

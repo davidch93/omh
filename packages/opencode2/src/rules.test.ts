@@ -76,7 +76,7 @@ describe("an agent's rules", () => {
   });
 });
 
-describe("a tool the rules close", () => {
+describe("an action the rules close", () => {
   const all = { action: "*", resource: "*" };
   /** The order the host gives a Scout's: its defaults, the agent's own, what it may use, OMH's. */
   const scout = [
@@ -91,27 +91,28 @@ describe("a tool the rules close", () => {
   test.each([
     "execute",
     "edit",
-    "write",
-    "patch",
     "subagent",
     "docs_lookup",
     "automation_create",
     "opencode_worktree_create",
-  ])("%s has no resource left for a Scout", (tool) => {
-    expect(closes(scout, tool)).toBe(true);
+  ])("%s has no resource left for a Scout", (action) => {
+    expect(closes(scout, action)).toBe(true);
   });
 
   // The permission check judges what they open, such as `git log` and not `git push`.
-  test.each(["read", "shell"])("%s is open to a Scout", (tool) => {
-    expect(closes(scout, tool)).toBe(false);
+  test.each(["read", "shell"])("%s is open to a Scout", (action) => {
+    expect(closes(scout, action)).toBe(false);
   });
 
-  test.each(["edit", "write", "patch"])("%s follows the rules on `edit`", (tool) => {
-    const denied = agentRules({ edit: "deny" });
-    expect(closes(denied, tool)).toBe(true);
-    const planFile = { action: "edit", resource: ".opencode/plan/*", effect: "allow" as const };
-    expect(closes([...denied, planFile], tool)).toBe(false);
-  });
+  test.each(["allow", "ask"] as const)(
+    "one path under `%s` after a deny of all opens it",
+    (effect) => {
+      const denied = agentRules({ edit: "deny" });
+      expect(closes(denied, "edit")).toBe(true);
+      const planFile = { action: "edit", resource: ".opencode/plan/*", effect };
+      expect(closes([...denied, planFile], "edit")).toBe(false);
+    }
+  );
 
   test("a deny of some resources closes nothing, and neither do no rules", () => {
     expect(closes([{ action: "shell", resource: "*>*", effect: "deny" }], "shell")).toBe(false);

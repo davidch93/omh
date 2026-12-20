@@ -344,4 +344,7 @@ test("the wording when an agent's rules close a tool", () => {
   expect(toolRefusal("explore", "docs_lookup")).toMatchInlineSnapshot(
     `"OMH: the explore agent may not use docs_lookup."`
   );
+  expect(toolRefusal("explore", "Read", false)).toMatchInlineSnapshot(
+    `"OMH: the explore agent has no tool named Read. Use one from its tool list."`
+  );
 });

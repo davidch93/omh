@@ -58,15 +58,20 @@ export function hasPipefail(shell: string | undefined): boolean {
 export const BACKGROUND_REFUSAL =
   "OMH: this agent may not leave a shell running in the background. Run it in the foreground.";
 
-/** What an agent reads when the rules on it close a tool. */
-export const toolRefusal = (agent: string, tool: string) =>
-  `OMH: the ${agent} agent may not use ${tool}.`;
+/**
+ * What an agent reads when the rules on it close a tool. One the host never offered it may be a slip,
+ * such as `Read`, and "may not use Read" would tell a Scout that it may not read.
+ */
+export const toolRefusal = (agent: string, tool: string, offered = true) =>
+  offered
+    ? `OMH: the ${agent} agent may not use ${tool}.`
+    : `OMH: the ${agent} agent has no tool named ${tool}. Use one from its tool list.`;
 
 export interface ToolHookDeps extends HookDeps {
   /**
    * The rules that hold the call. No permission sees a Code Mode script, nor some of the tools only
-   * it can call, such as one that starts a session on any agent. The hook sees each by its own name,
-   * so it refuses every call to a tool the rules close (#55).
+   * it can call, such as one that starts a session on any agent. The hook sees each, so it refuses
+   * every call to a tool the rules close (#55).
    */
   rulesOn(session: string, agent: string): readonly Rule[];
   /**
@@ -108,10 +113,16 @@ export function createToolHooks(
     return toToolCall(p, facts.ref, facts.directory, validate);
   };
 
-  /** Refuses what the rules on the call deny and no permission check sees. */
+  /**
+   * Refuses what the rules on the call deny and no permission check sees. The host judges a tool by the
+   * permission its registration names, such as `edit` for `write`, or else by its own name. It sends no
+   * registration, `info`, for a tool it did not offer the agent.
+   */
   const refuseUnseen = (p: Before, args: ShellArgs | undefined) => {
     const rules = deps.rulesOn(p.sessionID, p.agent);
-    if (closes(rules, p.tool)) throw new ToolRefusal(toolRefusal(p.agent, p.tool));
+    if (closes(rules, p.info?.options?.permission ?? p.tool)) {
+      throw new ToolRefusal(toolRefusal(p.agent, p.tool, p.info !== undefined));
+    }
     if (!args || !deps.allowlisted(p.sessionID, p.agent)) return;
     if (args.background) throw new ToolRefusal(BACKGROUND_REFUSAL);
     const refused = lineRefusal(p.agent, args.command, rules);
