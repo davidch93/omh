@@ -2,7 +2,6 @@ import { budget } from "./budget";
 import { conductor } from "./conductor";
 import { parseConfig } from "./config";
 import { createEnsureReceipt, receipts } from "./gate/receipts";
-import { shipGuard } from "./gate/ship/guard";
 import { topLevel } from "./git";
 import type { HostPort } from "./host/port";
 import { scopeHost } from "./host/scope";
@@ -18,6 +17,7 @@ import type {
 } from "./runtime/module";
 import { createRunner } from "./runtime/runner";
 import { scouts } from "./scouts";
+import { shipGuard } from "./ship/guard";
 import { createTrace } from "./trace/file";
 import { createVerify } from "./verify/effect";
 import { createFacts } from "./verify/facts";

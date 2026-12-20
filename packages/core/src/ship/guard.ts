@@ -4,13 +4,13 @@
 // with `flags.critic` on, the Critic reviews what a quest's first push would publish (#20). The guard
 // guides the Conductor and is no security boundary: a line can hide a push from it, and the user can
 // always push from their own terminal.
-import { messageOf } from "../../errors";
-import { headTree } from "../../git";
-import { ToolRefusal } from "../../host/port";
-import { AGENT, type Answer, type Question, type ToolCall } from "../../host/types";
-import type { ModuleContext, OmhModule } from "../../runtime/module";
-import type { TraceEntry } from "../../trace/rows";
-import { createCalls } from "../calls";
+import { messageOf } from "../errors";
+import { createCalls } from "../gate/calls";
+import { headTree } from "../git";
+import { ToolRefusal } from "../host/port";
+import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
+import type { ModuleContext, OmhModule } from "../runtime/module";
+import type { TraceEntry } from "../trace/rows";
 import { createHeadMoves, type HeadMoves } from "./head-moves";
 import { type Attempt, createJudge, type Judge, treeIn } from "./judge";
 import { movesHead, shipIn } from "./line";

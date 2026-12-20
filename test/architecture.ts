@@ -29,6 +29,7 @@ const LAYERS = [
     name: "features",
     modules: [
       "gate",
+      "ship",
       "review",
       "verify",
       "context",

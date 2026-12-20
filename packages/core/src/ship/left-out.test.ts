@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { treeHash } from "../../git";
-import { type GitRepo, gitRepo } from "../../testing";
+import { treeHash } from "../git";
+import { type GitRepo, gitRepo } from "../testing";
 import { readLeftOut } from "./left-out";
 
 const write = (repo: GitRepo, file: string, text: string) => writeFile(join(repo.path, file), text);

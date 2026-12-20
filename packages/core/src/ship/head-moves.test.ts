@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ToolCall, ToolResult } from "../../host/types";
+import type { ToolCall, ToolResult } from "../host/types";
 import { createHeadMoves } from "./head-moves";
 
 const call = (id: string, step: string, session = "s1") =>
