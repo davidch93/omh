@@ -165,6 +165,12 @@ function otherLines({ commits, guard, reviews, requests }: Report): Line[] {
   const inherited = over.filter(({ began }) => began >= TARGETS.requestTokens).length;
   return [
     {
+      metric: "Commits sent out on OMH's pass",
+      n: sent,
+      of: "commit",
+      value: String(sent - allowed - unexplained),
+    },
+    {
       metric: "Commits sent out with no passing check",
       n: sent,
       of: "commit",

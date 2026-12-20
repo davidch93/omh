@@ -11,7 +11,10 @@ export interface QuestFigures {
    * given up before that, or still open.
    */
   outcome: RowOf<"done">["outcome"] | "unfinished";
-  /** A transition names a tree other than the one it started on. */
+  /**
+   * A stop, or a push that went out, had a tree other than the one it started on. A quest that works
+   * in another worktree, or goes back to its first branch, stops on the tree it started on.
+   */
   changed: boolean;
   /** It changed something or pushed. In any other, such as a question, OMH had nothing to check. */
   guarded: boolean;
@@ -128,7 +131,9 @@ function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
   const last = transitions.at(-1);
   const totals = done ?? last;
   const waits = waitsIn(rows);
-  const changed = transitions.some((r) => r.tree !== undefined && r.tree !== start.tree);
+  const changed = [...transitions, ...only(rows, "ship").filter(wentOut)].some(
+    (r) => r.tree !== undefined && r.tree !== start.tree
+  );
   const figures: QuestFigures = {
     outcome: done?.outcome ?? (last?.to === "ready" ? "ready" : "unfinished"),
     changed,
@@ -153,6 +158,8 @@ function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
   if (done?.first_edit_ms !== undefined) figures.firstEditMs = done.first_edit_ms;
   return figures;
 }
+
+const wentOut = ({ verdict }: RowOf<"ship">) => verdict === "ok" || verdict === "confirmed";
 
 /** Each review ran in a helper of its own. */
 const helpersIn = (rows: readonly TraceRow[]) =>
@@ -300,7 +307,7 @@ function commitsIn(quests: readonly Quest[], passed: Passed): Report["commits"] 
     for (const ship of only(rows, "ship")) {
       const yes = ship.verdict === "confirmed";
       saidYes ||= yes;
-      if ((!yes && ship.verdict !== "ok") || !ship.tree || trees.has(ship.tree)) continue;
+      if (!wentOut(ship) || !ship.tree || trees.has(ship.tree)) continue;
       trees.add(ship.tree);
       commits.sent++;
       if (yes) commits.allowed++;

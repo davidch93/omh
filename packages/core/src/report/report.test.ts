@@ -1,10 +1,19 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { receipts } from "../gate/receipts";
 import { EDGES } from "../graph/edges";
 import { wire } from "../plugin";
-import { conductorIdle, ran, shell, startOnFake, userPrompt } from "../testing";
+import { shipGuard } from "../ship/guard";
+import {
+  conductorIdle,
+  ran,
+  type Started,
+  shell,
+  startOnFake,
+  tempDir,
+  userPrompt,
+} from "../testing";
 import { createTrace } from "../trace/file";
 import type { RowOf, TraceRow } from "../trace/rows";
 import { formatReport } from "./format";
@@ -103,6 +112,7 @@ test("the hand run's quests leave out the waits, and cost OMH's second run of th
     | Check runs by the Conductor, mean time               | 23 s a run     |                   | 6 runs                |
     | Check runs by OMH, mean time                         | 29 s a run     |                   | 2 runs                |
     | Check runs by OMH that repeated the Conductor's      | 2, 58 s in all | 0 ✗               | 2 runs                |
+    | Commits sent out on OMH's pass                       | 3              |                   | 3 commits             |
     | Commits sent out with no passing check               | 0              | 0 without a yes ✓ | 3 commits             |
     | What the ship guard refused or asked, by rule        | none           |                   | 5 push or PR commands |
     | Reviews by the Critic before a push, mean time       | n/a (no rows)  |                   | 0                     |
@@ -189,6 +199,7 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     | Check runs by the Conductor, mean time               | 19 s a run                                        |                   | 9 runs                |
     | Check runs by OMH, mean time                         | 18 s a run                                        |                   | 5 runs                |
     | Check runs by OMH that repeated the Conductor's      | 3, 1.1 min in all                                 | 0 ✗               | 5 runs                |
+    | Commits sent out on OMH's pass                       | 4                                                 |                   | 5 commits             |
     | Commits sent out with no passing check               | 1, 1 on the user's yes                            | 0 without a yes ✓ | 5 commits             |
     | What the ship guard refused or asked, by rule        | red: 0 refused, 1 asked                           |                   | 8 push or PR commands |
     | Reviews by the Critic before a push, mean time       | n/a (no rows)                                     |                   | 0                     |
@@ -197,6 +208,65 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
 
     The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the user interrupts the Conductor or closes OpenCode: all count as work, and a long one shows as a stretch with no row. A check in \`AGENTS.md\` other than OMH's leaves no row, whether it ran or not. Two check runs that overlap, as when OpenCode moved the first to the background, read as one after the other."
   `);
+});
+
+describe("a quest that stops on the tree it started on", () => {
+  /** Commits a new file in `cwd`, and pushes it from there. */
+  async function ship(omh: Started, cwd: string): Promise<void> {
+    await writeFile(join(cwd, "b.ts"), "export const b = 1;\n");
+    await omh.repo.git("-C", cwd, "add", "-A");
+    await omh.repo.git("-C", cwd, "commit", "-qm", "b");
+    await ran(omh, shell(omh, "check", { cwd }));
+    expect(await ran(omh, shell(omh, "git push", { cwd }))).toEqual({ kind: "allowed" });
+  }
+
+  test.each<[string, (omh: Started) => Promise<void>]>([
+    [
+      "worked in another worktree",
+      async (omh) => {
+        await using other = await tempDir();
+        const path = join(other.path, "other");
+        await omh.repo.git("worktree", "add", "-q", "-b", "other", path);
+        await ship(omh, path);
+      },
+    ],
+    [
+      "went back to its first branch",
+      async (omh) => {
+        await omh.repo.git("checkout", "-qb", "other");
+        await ship(omh, omh.repo.path);
+        await omh.repo.git("checkout", "-q", "-");
+      },
+    ],
+  ])("changed something when it %s after a push", async (_, work) => {
+    await using omh = await startOnFake({
+      options: { check: "check" },
+      modules: [shipGuard, receipts],
+      parts: wire,
+      script: { ask: () => ({ kind: "option", id: "push" }) },
+    });
+    await omh.repo.git("commit", "-q", "--allow-empty", "-m", "a");
+    await omh.driver.emitUserPrompt(userPrompt("Add b.ts on a branch of its own, and push it"));
+    await work(omh);
+    await omh.driver.emitIdle(conductorIdle());
+
+    const [quest] = report(await omh.rows()).quests;
+    expect(quest).toMatchObject({ outcome: "no-change", changed: true });
+  });
+
+  test.each([
+    ["went out on a pass", "ok", "t1", true],
+    ["went out on a yes", "confirmed", "t1", true],
+    ["was refused", "refused", "t1", false],
+    ["was declined", "declined", "t1", false],
+    ["sent only what was there before it", "ok", "t0", false],
+  ] as const)("and whose push %s", (_, verdict, tree, changed) => {
+    const q = questOf("s");
+    const stop = q.move(30, { from: "build", on: "idle", to: "done", tree: "t0" });
+    const found = report([q.start(), q.ship(20, verdict, { tree }), stop, q.done(30, "no-change")]);
+
+    expect(found.quests.map((quest) => quest.changed)).toEqual([changed]);
+  });
 });
 
 test("with no rows, no metric has a value", () => {
@@ -333,6 +403,7 @@ test("a session that only read meets no target of the work OMH checks", () => {
     | Check runs by the Conductor, mean time               | n/a (no rows)                    |                 | 0          |
     | Check runs by OMH, mean time                         | n/a (no rows)                    |                 | 0          |
     | Check runs by OMH that repeated the Conductor's      | n/a (no rows)                    | 0               | 0          |
+    | Commits sent out on OMH's pass                       | n/a (no rows)                    |                 | 0          |
     | Commits sent out with no passing check               | n/a (no rows)                    | 0 without a yes | 0          |
     | What the ship guard refused or asked, by rule        | n/a (no rows)                    |                 | 0          |
     | Reviews by the Critic before a push, mean time       | n/a (no rows)                    |                 | 0          |
@@ -533,6 +604,7 @@ test.each([
 
   expect(found.commits).toEqual({ sent: 1, allowed: 0, unexplained: 1 });
   expect(formatReport(found)).toMatch(/no passing check .*\| 1 .*\| 0 without a yes ✗/);
+  expect(formatReport(found)).toMatch(/on OMH's pass +\| 0 /);
 });
 
 test("in an older trace, a PR for a commit made on the line that got the yes asks for no pass", () => {
