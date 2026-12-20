@@ -11,6 +11,7 @@ import {
   AnswerSchema,
   CommandSchema,
   type ContextEntry,
+  deliveryKey,
   type ExecOptions,
   type ExecResult,
   type Goal,
@@ -168,7 +169,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     if (others.length > 0 || !pipefailSupported || !changes.some((change) => change.pipefail)) {
       return runs;
     }
-    piped.add(callKey(call));
+    piped.add(deliveryKey(call));
     return { ...runs, pipefail: true, ...(command === undefined ? {} : { command }) };
   };
 
@@ -298,7 +299,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     },
     emitToolAfter: async (call, result) => {
       const c = ToolCallSchema.parse(call);
-      const r = ToolResultSchema.parse({ ...result, pipefail: piped.delete(callKey(c)) });
+      const r = ToolResultSchema.parse({ ...result, pipefail: piped.delete(deliveryKey(c)) });
       for (const [fn] of [...live.onToolAfter]) await fn(c, r);
     },
     emitIdle: async (idle, signal = new AbortController().signal) => {
@@ -364,8 +365,6 @@ function shellChange(call: ToolCall, change: ToolChange): ToolChange {
   }
   return ToolChangeSchema.parse(change);
 }
-
-const callKey = (call: ToolCall) => JSON.stringify([call.session.id, call.id]);
 
 /** The adapter writes back by entry id: a tool entry's new output, or reasoning dropped oldest first. */
 function writtenBack(before: ModelRequest, after: ModelRequest): ModelRequest {

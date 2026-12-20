@@ -2,11 +2,11 @@
 // queue, so the dispatch waits for them. The check, the Critic and a question take long, so they run
 // beside it, and each sends its result back as an event.
 import type { QuestState } from "../graph/quest";
-import type { Effect, EventOf, Join, QuestionKind } from "../graph/types";
+import type { Effect, EffectOf, EventOf, Join, QuestionKind } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
 import type { EntryOf } from "../trace/rows";
 import { answeredNotice, choiceOf, createAsks } from "./ask";
-import type { EffectContext, EffectOf, Moved, Runner, RunnerParts } from "./module";
+import type { EffectContext, Moved, Runner, RunnerParts } from "./module";
 
 export type FaultDuring = EntryOf<"fault">["during"];
 

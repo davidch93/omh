@@ -90,6 +90,7 @@ export type Effect =
   | { kind: "ask"; question: QuestionKind }
   /** Does nothing without a plan (#30). */
   | { kind: "pinPlan" };
+export type EffectOf<K extends Effect["kind"]> = Extract<Effect, { kind: K }>;
 
 /** An edge guard. It gets the event its edge is on, so it reads only what that event carries. */
 export type Guard<E extends Event> = (s: QuestState, event: E, cfg: Config) => boolean;

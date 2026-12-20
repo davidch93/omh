@@ -6,7 +6,7 @@ import { reviewDue } from "../graph/guards";
 import { passing, type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
-import { defectLines } from "../review/notices";
+import { bullets, defectLines } from "../review/notices";
 import type { RunnerParts } from "../runtime/module";
 import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
 
@@ -185,9 +185,9 @@ function blockingOf(state: QuestState): string[] {
   const review = state.reviews.at(-1);
   const lines = review ? defectLines(review, "blocking") : [];
   if (lines.length === 0) return [];
-  const shown = lines.slice(0, DEFECTS_SHOWN).map((line) => `- ${line}`);
-  const more = lines.length - shown.length;
-  return [["Blocking:", ...shown, ...(more > 0 ? [`+${more} more`] : [])].join("\n")];
+  const more = lines.length - DEFECTS_SHOWN;
+  const shown = `Blocking:\n${bullets(lines.slice(0, DEFECTS_SHOWN))}`;
+  return [more > 0 ? `${shown}\n+${more} more` : shown];
 }
 
 const dotted = (...all: string[]) => all.join(" · ");

@@ -1,5 +1,5 @@
 import type { HostPort } from "./port";
-import type { Release, SessionRef } from "./types";
+import { deliveryKey, type Release, type SessionRef } from "./types";
 
 /** How many deliveries each registration remembers, to drop a repeat of one of them. */
 export const REPEATS_KEPT = 256;
@@ -80,8 +80,8 @@ export function scopeHost(
 /** True the first time a session's `id` arrives, among the latest `REPEATS_KEPT` deliveries. */
 function firstDelivery(): (delivery: { session: SessionRef; id: string }) => boolean {
   const seen = new Set<string>();
-  return ({ session, id }) => {
-    const key = JSON.stringify([session.id, id]);
+  return (delivery) => {
+    const key = deliveryKey(delivery);
     if (seen.has(key)) return false;
     seen.add(key);
     // A set iterates in insertion order, so the first key is the oldest.
