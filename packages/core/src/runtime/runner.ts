@@ -2,6 +2,7 @@
 // dispatches, takes the edge `step` picks, saves, writes the trace and runs the edge's effects.
 // Features reach it as `ctx.runner`, and hand it their pieces through `RunnerParts` in `plugin.ts`.
 import type { Config } from "../config";
+import { messageOf } from "../errors";
 import { treeHash } from "../git";
 import { EDGES } from "../graph/edges";
 import { shipped, untouched } from "../graph/guards";
@@ -508,6 +509,3 @@ function withFollowUp(state: QuestState, text: string): QuestState {
   const cut = [...text].slice(0, QUEST_LIMITS.followUpChars).join("");
   return { ...state, followUps: [...state.followUps, cut].slice(-QUEST_LIMITS.followUps) };
 }
-
-const messageOf = (failure: unknown) =>
-  failure instanceof Error ? failure.message : String(failure);

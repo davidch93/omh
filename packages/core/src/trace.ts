@@ -5,6 +5,7 @@ import { createReadStream } from "node:fs";
 import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { isMissing, messageOf } from "./errors";
 import { type QuestState, QuestStateSchema, ReceiptSchema, ReviewSchema } from "./graph/quest";
 import { type Effect, EventNameSchema, NodeSchema } from "./graph/types";
 
@@ -467,9 +468,3 @@ const matches = (row: TraceRow, { session, quest, since }: TraceFilter) =>
   (session === undefined || row.session === session) &&
   (quest === undefined || row.quest === quest) &&
   (since === undefined || row.ts >= since);
-
-const isMissing = (failure: unknown) =>
-  typeof failure === "object" && failure !== null && "code" in failure && failure.code === "ENOENT";
-
-const messageOf = (failure: unknown) =>
-  failure instanceof Error ? failure.message : String(failure);
