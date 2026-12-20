@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AGENT, type AgentDef, ToolRefusal } from "@omh/core";
-import { BACKGROUND_REFUSAL, scriptRefusal } from "./hooks/tools";
+import { BACKGROUND_REFUSAL, toolRefusal } from "./hooks/tools";
 import { hostAgent, logged, stubHost, stubSession, toolBefore } from "./testing";
 
 const projectRules = [
@@ -288,7 +288,7 @@ describe("rules over the project's", () => {
     await run({ command: "git log" });
   });
 
-  test("an agent whose own rules deny Code Mode may not run a script; one they allow, or OMH does not name, may", async () => {
+  test("a call to a tool an agent's own rules close is refused, a script and each call in it alike", async () => {
     const all = { action: "*", resource: "*" };
     const scout = hostAgent("explore", {
       mode: "subagent",
@@ -299,7 +299,11 @@ describe("rules over the project's", () => {
         { action: "read", resource: "*", effect: "allow" },
       ],
     });
-    const { stub, host } = stubHost({ agents: [scout, hostAgent("build")], sessions });
+    const lenient = stubSession("ses_allows_all", { permissions: [{ ...all, effect: "allow" }] });
+    const { stub, host } = stubHost({
+      agents: [scout, hostAgent("build")],
+      sessions: [...sessions, lenient],
+    });
     await host.transformAgent(AGENT.explore, (agent) => ({ ...agent, permissions: {} }));
     await host.registerAgent({
       id: AGENT.conductor,
@@ -307,14 +311,17 @@ describe("rules over the project's", () => {
       permissions: { subagents: [AGENT.explore] },
     });
     stub.agents();
-    const run = (agent: string, tool = "execute") =>
-      stub.fire(
-        "tool:execute.before",
-        toolBefore({ code: "return 1;" }, { tool, agent, sessionID: "ses_1" })
-      );
-    await expect(run(AGENT.explore)).rejects.toThrow(new ToolRefusal(scriptRefusal(AGENT.explore)));
+    const run = (agent: string, tool: string, sessionID = "ses_1") =>
+      stub.fire("tool:execute.before", toolBefore({}, { tool, agent, sessionID }));
+    const beyondReading = ["execute", "opencode_worktree_create", "automation_create", "write"];
+    for (const tool of beyondReading) {
+      const refused = new ToolRefusal(toolRefusal(AGENT.explore, tool));
+      await expect(run(AGENT.explore, tool)).rejects.toThrow(refused);
+      // A Scout only reads, whatever its session allows.
+      await expect(run(AGENT.explore, tool, lenient.id)).rejects.toThrow(refused);
+      await run(AGENT.conductor, tool);
+      await run("build", tool);
+    }
     await run(AGENT.explore, "read");
-    await run(AGENT.conductor);
-    await run("build");
   });
 });

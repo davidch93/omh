@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { READ_ONLY } from "@omh/core/testing";
 import {
   agentRules,
+  closes,
   decide,
   helperRules,
   LINE_REFUSAL,
@@ -72,6 +73,49 @@ describe("an agent's rules", () => {
     expect(agentRules({ shell: "allow" })).toEqual([
       { action: "shell", resource: "*", effect: "allow" },
     ]);
+  });
+});
+
+describe("a tool the rules close", () => {
+  const all = { action: "*", resource: "*" };
+  /** The order the host gives a Scout's: its defaults, the agent's own, what it may use, OMH's. */
+  const scout = [
+    { ...all, effect: "allow" as const },
+    { ...all, effect: "deny" as const },
+    { action: "shell", resource: "*", effect: "allow" as const },
+    { action: "read", resource: "*", effect: "allow" as const },
+    { action: "read", resource: "*.env", effect: "ask" as const },
+    ...agentRules({ ...READ_ONLY, subagents: [] }),
+  ];
+
+  test.each([
+    "execute",
+    "edit",
+    "write",
+    "patch",
+    "subagent",
+    "docs_lookup",
+    "automation_create",
+    "opencode_worktree_create",
+  ])("%s has no resource left for a Scout", (tool) => {
+    expect(closes(scout, tool)).toBe(true);
+  });
+
+  // The permission check judges what they open, such as `git log` and not `git push`.
+  test.each(["read", "shell"])("%s is open to a Scout", (tool) => {
+    expect(closes(scout, tool)).toBe(false);
+  });
+
+  test.each(["edit", "write", "patch"])("%s follows the rules on `edit`", (tool) => {
+    const denied = agentRules({ edit: "deny" });
+    expect(closes(denied, tool)).toBe(true);
+    const planFile = { action: "edit", resource: ".opencode/plan/*", effect: "allow" as const };
+    expect(closes([...denied, planFile], tool)).toBe(false);
+  });
+
+  test("a deny of some resources closes nothing, and neither do no rules", () => {
+    expect(closes([{ action: "shell", resource: "*>*", effect: "deny" }], "shell")).toBe(false);
+    expect(closes([], "execute")).toBe(false);
   });
 });
 

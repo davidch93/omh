@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { AGENT, type HelperOptions, type Idle, ToolRefusal, type UsageUpdate } from "@omh/core";
 import { z } from "zod";
-import { BACKGROUND_REFUSAL } from "./hooks/tools";
+import { BACKGROUND_REFUSAL, toolRefusal } from "./hooks/tools";
 import { createOpenCodeHost } from "./host";
-import { createStub, type Stub, stubHost, stubSession, toolBefore } from "./testing";
+import { createStub, hostAgent, type Stub, stubHost, stubSession, toolBefore } from "./testing";
 
 const Verdict = z.object({ verdict: z.enum(["pass", "fail"]), notes: z.string() });
 type Verdict = z.infer<typeof Verdict>;
@@ -108,6 +108,31 @@ describe("a helper's session", () => {
     });
     await stub.settle();
     expect(usage[0]?.session).toEqual({ id: helperID, parentID: "ses_parent" });
+  });
+
+  test("is held to its own rules, not its agent's: it may submit, and run no script", async () => {
+    const closed = { action: "*", resource: "*", effect: "deny" as const };
+    const explore = hostAgent("explore", { mode: "subagent", permissions: [closed] });
+    const { stub, host } = stubHost({ agents: [explore] });
+    await host.transformAgent(AGENT.explore, (agent) => agent);
+    stub.agents();
+    const call = (tool: string) =>
+      stub
+        .fire(
+          "tool:execute.before",
+          toolBefore({}, { tool, sessionID: helperID, agent: AGENT.explore })
+        )
+        .then(
+          () => "ran",
+          (error: Error) => error.message
+        );
+    const read: string[] = [];
+    stub.onPrompt = async () => {
+      read.push(await call("submit"), await call("execute"));
+      await submit(stub, { verdict: "pass", notes: "" });
+    };
+    await host.createHelper(options({ agent: AGENT.explore }));
+    expect(read).toEqual(["ran", toolRefusal(AGENT.explore, "execute")]);
   });
 
   test("runs a plain line, and none in the background or that sets a variable", async () => {

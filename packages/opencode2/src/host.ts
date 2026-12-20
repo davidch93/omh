@@ -17,6 +17,7 @@ import { createToolHooks, hasPipefail } from "./hooks/tools";
 import { createUsageHook } from "./hooks/usage";
 import { createNotices, type Wait } from "./notices";
 import { createQueries } from "./queries";
+import { closes } from "./rules";
 import { createValidator, withHostSafety } from "./safety";
 import { createSessions } from "./sessions";
 import { both } from "./shared";
@@ -53,7 +54,8 @@ export function createOpenCodeHost(
       const own = agents.allowlist(agent);
       return own && [...own, ...(await sessionRules(session))];
     },
-    refusesScripts: agents.scriptless,
+    // A helper is held to its session's rules, which open `submit` whatever its agent's say.
+    closed: (session, agent, tool) => closes(live.get(session)?.rules ?? agents.rules(agent), tool),
     pipefail: hasPipefail(shell),
   });
   const idle = createIdleHook(ctx, deps);
