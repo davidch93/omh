@@ -2,7 +2,7 @@ import { budget } from "./budget";
 import { conductor } from "./conductor";
 import { parseConfig } from "./config";
 import { createEnsureReceipt, receipts } from "./gate/receipts";
-import { shipGuard } from "./gate/ship";
+import { shipGuard } from "./gate/ship/guard";
 import { topLevel } from "./git";
 import type { HostPort } from "./host/port";
 import { scopeHost } from "./host/scope";

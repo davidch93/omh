@@ -1,7 +1,7 @@
 // Prior Incantato (#16): the Conductor's own run of the check is the receipt, recorded from the exit
 // code the host reports for the tree the run speaks for (`verdictTree`). OMH runs the check itself
 // (`createEnsureReceipt`) only when no receipt matches the tree that a stop (`verify/effect.ts`) or a
-// push (`ship.ts`) asks about.
+// push (`ship/judge.ts`) asks about.
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { treeHash } from "../git";

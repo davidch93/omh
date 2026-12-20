@@ -1,6 +1,6 @@
 // What the commit being pushed lacks of the work tree (#58): the quest's own changes, such as a
 // forgotten `git add`, apart from those that were there before it, such as the user's notes.
-import { diffStat, pathsOf, type ReadOptions } from "../git";
+import { diffStat, pathsOf, type ReadOptions } from "../../git";
 
 /** Paths from the repo's root. A renamed file counts under both its paths. */
 export interface LeftOut {

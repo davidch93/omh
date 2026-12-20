@@ -1,12 +1,12 @@
 // What the ship guard (#19) says of a push: let it run, refuse it or ask the user, and in which
-// words. Pure: `ship.ts` reads what it judges.
-import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
-import type { Notice } from "../host/types";
-import { bullets, defectLines } from "../review/notices";
-import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
-import type { TraceEntry } from "../trace/rows";
+// words. Pure: `judge.ts` reads what it judges.
+import { type QuestState, type Receipt, type Review, receiptOn } from "../../graph/quest";
+import type { Notice } from "../../host/types";
+import { bullets, defectLines } from "../../review/notices";
+import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../../text";
+import type { TraceEntry } from "../../trace/rows";
 import type { LeftOut } from "./left-out";
-import type { Ship } from "./ship-line";
+import type { Ship } from "./line";
 
 /** What `shipCheck` judges, read before the push runs. */
 export interface Push extends Omit<Ship, "intoTail"> {
@@ -191,7 +191,7 @@ function onReceipts(
 /**
  * A run of the check reads the work tree, so it speaks for the commit only when the two match. What
  * the quest changed, the Conductor can commit, so that comes first. Then `no-receipt` means that a
- * run settles the push, or tells the user what they are asked about, so `ship.ts` makes that run.
+ * run settles the push, or tells the user what they are asked about, so `judge.ts` makes that run.
  * The Conductor reads its refusal only when the run could not settle it.
  *
  * Not all that changed during the quest is the Conductor's: the user may have edited a file, or the
