@@ -1,6 +1,6 @@
 // The runner: the one writer of quest state (rule 4). It queues each session's reads, updates and
-// dispatches, takes the edge `step` picks, saves, writes the trace and runs the edge's effects.
-// Features reach it as `ctx.runner`, and hand it their pieces through `RunnerParts` in `plugin.ts`.
+// dispatches, takes the edge `step` picks, saves, writes the trace and has the edge's effects run
+// (`effects.ts`). Features reach it as `ctx.runner`, through the contract in `module.ts`.
 import type { Config } from "../config";
 import { messageOf } from "../errors";
 import { treeHash } from "../git";
@@ -15,100 +15,18 @@ import {
   type QuestState,
 } from "../graph/quest";
 import { firstNode, freshRounds, step } from "../graph/step";
-import type {
-  Edge,
-  Effect,
-  Event,
-  EventName,
-  EventOf,
-  Join,
-  NoticeTemplate,
-  QuestionKind,
-  StopFacts,
-} from "../graph/types";
+import type { Edge, Event, EventName } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
-import { AGENT, type Idle, type Notice, PIN, type UserPrompt } from "../host/types";
+import { AGENT, type Idle, PIN, type UserPrompt } from "../host/types";
 import type { Trace } from "../trace/file";
-import { doneRow, type TraceEntry, transitionRow } from "../trace/rows";
-import { answeredNotice, type ChoiceQuestion, choiceOf, createAsks } from "./ask";
+import { doneRow, transitionRow } from "../trace/rows";
+import { createEffects, type FaultDuring } from "./effects";
+import type { Facts, Moved, Runner, RunnerParts } from "./module";
 import { createQueues } from "./queue";
 import { createStore } from "./store";
 
-/**
- * What a feature raises: a push the ship guard passed (#19), and a spent budget (#26). The runner
- * raises every other event itself, so none skips the facts, the ask registry or a dropped join.
- */
-export type Raised = EventOf<"shipped"> | EventOf<"budget">;
-
 /** An event as the runner's own hooks and effects send it. Only its idle hook sends `idle`. */
 export type Dispatched = Exclude<Event, { on: "idle" }> | { on: "idle"; idle: Idle };
-
-export interface Moved {
-  /** The edge `step` took, if any. */
-  edge?: Edge;
-  /** Settles once the long effects the dispatch started, and the dispatches they made, are done. */
-  settled: Promise<void>;
-}
-
-/** The runner as a feature sees it, through `ctx.runner`. */
-export interface Runner {
-  /** The session's quest, `undefined` when it has none. It sees every `update` queued before it. */
-  read(session: string): Promise<QuestState | undefined>;
-  /**
-   * Loads, applies `fn` and saves, in the session's queue: the only path to the store. Does nothing
-   * when the session has no quest. A state that breaks the schema, a bug, rejects and is not saved.
-   */
-  update(session: string, fn: (s: QuestState) => QuestState): Promise<void>;
-  /**
-   * Joins the session's queue at the call, and resolves once the move is saved and the effects that
-   * run in the queue have run. Code inside a dispatch never awaits the runner for its own session,
-   * which would wait behind itself.
-   */
-  dispatch(session: string, event: Raised): Promise<Moved>;
-}
-
-export type Facts = { kind: "ok"; stop: StopFacts } | { kind: "no-tree"; reason: string };
-
-export interface EffectContext {
-  session: string;
-  /** After the move. */
-  state: QuestState;
-  /** The event that took the edge, with what it carries. */
-  event: Event;
-  /** The stop's, for an effect a stop started; else the plugin's. */
-  signal: AbortSignal;
-}
-
-/** A long effect runs outside the session's queue, so it may update the state while it works. */
-export interface LongEffectContext extends EffectContext {
-  update(fn: (s: QuestState) => QuestState): Promise<void>;
-}
-
-type EffectOf<K extends Effect["kind"]> = Extract<Effect, { kind: K }>;
-
-/** What features give the runner. Facts and effects that throw write a `fault` row. */
-export interface RunnerParts {
-  /**
-   * Run in order before `step`, which sees their change in the same dispatch (#29, #30). One that
-   * throws rejects the dispatch, with no `fault` row: return an expected failure in the state.
-   */
-  prepare: readonly ((state: QuestState, on: EventName) => Promise<QuestState>)[];
-  /** A stop's facts (#21), computed only where a stop can move the quest. */
-  facts(state: QuestState, idle: Idle, signal: AbortSignal): Promise<Facts>;
-  effects: {
-    /** The check, and the Critic when `effect.critic` (#21). The runner dispatches the join. */
-    verify(effect: EffectOf<"verify">, ctx: LongEffectContext): Promise<Join>;
-    /** The Critic in diagnose mode (#22). The runner dispatches the join. */
-    diagnose(effect: EffectOf<"diagnose">, ctx: LongEffectContext): Promise<Join>;
-    /** Runs in the queue (#30). */
-    pinPlan(effect: EffectOf<"pinPlan">, ctx: EffectContext): Promise<void>;
-  };
-  /** One that returns `undefined` has nothing to say, and nothing is posted. */
-  notices: Readonly<
-    Record<NoticeTemplate, (state: QuestState, event: Event) => Notice | undefined>
-  >;
-  questions: Readonly<Record<QuestionKind, (state: QuestState) => ChoiceQuestion>>;
-}
 
 export interface RunnerOptions extends RunnerParts {
   host: ScopedHost;
@@ -144,7 +62,6 @@ interface Applied {
   settled: Promise<void>;
 }
 
-type FaultDuring = Extract<TraceEntry, { kind: "fault" }>["during"];
 type Held = NonNullable<QuestState["held"]>;
 
 /** Where a stop can move the quest, so the only nodes where its facts are worth reading. */
@@ -157,11 +74,8 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   const { host, root, trace, config, now, signal: stopped } = options;
   const store = createStore(options.dir);
   const queues = createQueues();
-  const asks = createAsks(host);
   const running = new Set<Promise<void>>();
   const loaded = new Set<string>();
-  /** Sessions whose `verify` or `diagnose` threw: no join will move their quest on. */
-  const stalled = new Set<string>();
 
   const dropped = (signal: AbortSignal) => signal.aborted || stopped.aborted;
   /** `work` never rejects. `drain` waits for it. */
@@ -170,20 +84,12 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     void work.finally(() => running.delete(work));
     return work;
   };
+  const effects = createEffects({ ...options, dropped, detach, fault, update, dispatch });
 
   async function fault(state: QuestState, during: FaultDuring, failure: unknown): Promise<void> {
     const reason = (typeof failure === "string" ? failure : messageOf(failure)) || "no reason";
     const { session, quest, node } = state;
     await trace.append({ kind: "fault", ts: now(), session, quest, node, during, reason });
-  }
-
-  /** Runs `work`, and writes a fault row when it throws while its result still counts. */
-  async function guarded(ctx: EffectContext, during: FaultDuring, work: () => Promise<void>) {
-    try {
-      await work();
-    } catch (failure) {
-      if (!dropped(ctx.signal)) await fault(ctx.state, during, failure);
-    }
   }
 
   /** The session's state, resumed on the first load after a start. */
@@ -217,79 +123,16 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     event: Event,
     signal: AbortSignal
   ): Promise<Applied> {
-    const { state: moved, effects, edge } = step(state, event, config);
+    const { state: moved, effects: declared, edge } = step(state, event, config);
     if (edge === undefined) return keep(saved, moved, signal);
     const next = besideStep(moved, edge, now());
     if (dropped(signal)) return { state: saved, settled: DONE };
     await store.save(next);
     await trace.append(transitionRow(next, edge, event, now()));
     if (edge.to === "done" && next.outcome) await trace.append(doneRow(next, next.outcome, now()));
-    const started = await runEffects(
-      { session: next.session, state: next, event, signal },
-      effects
-    );
+    const ctx = { session: next.session, state: next, event, signal };
+    const started = await effects.run(ctx, declared);
     return { state: next, edge, settled: Promise.all(started).then(() => undefined) };
-  }
-
-  /** In order: one in the queue is awaited, a long one is started. */
-  async function runEffects(ctx: EffectContext, effects: readonly Effect[]) {
-    const started: Promise<void>[] = [];
-    for (const effect of effects) {
-      if (dropped(ctx.signal)) break;
-      if (effect.kind === "verify" || effect.kind === "diagnose") {
-        started.push(detach(join(ctx, effect)));
-      } else if (effect.kind === "ask") {
-        started.push(detach(ask(ctx, effect.question)));
-      } else {
-        await guarded(ctx, effect.kind, () => inQueue(ctx, effect));
-      }
-    }
-    return started;
-  }
-
-  async function inQueue(ctx: EffectContext, effect: EffectOf<"notice" | "pinPlan">) {
-    if (effect.kind === "pinPlan") return options.effects.pinPlan(effect, ctx);
-    const notice = options.notices[effect.template](ctx.state, ctx.event);
-    if (notice !== undefined) await host.postNotice({ id: ctx.session }, notice);
-  }
-
-  async function join(ctx: EffectContext, effect: EffectOf<"verify" | "diagnose">) {
-    const long = { ...ctx, update: (fn: (s: QuestState) => QuestState) => update(ctx.session, fn) };
-    stalled.delete(ctx.session);
-    await guarded(ctx, effect.kind, async () => {
-      let result: Join;
-      try {
-        result = await (effect.kind === "verify"
-          ? options.effects.verify(effect, long)
-          : options.effects.diagnose(effect, long));
-      } catch (failure) {
-        // The quest waits at its node, and the user's next prompt takes it back (`prompt`). Not
-        // the next stop: the `verifying` notice continues the run, so a stop would loop on a bug.
-        if (!dropped(ctx.signal)) stalled.add(ctx.session);
-        throw failure;
-      }
-      if (dropped(ctx.signal)) return;
-      await (await dispatch(ctx.session, { on: "joined", join: result }, ctx.signal)).settled;
-    });
-  }
-
-  /** The question `step` stored. A dismissed one dispatches nothing: the next prompt answers. */
-  async function ask(ctx: EffectContext, kind: QuestionKind) {
-    await guarded(ctx, "ask", async () => {
-      const question = options.questions[kind](ctx.state);
-      const answer = await asks.ask(ctx.session, question, ctx.signal);
-      const choice = answer && choiceOf(answer);
-      if (answer === undefined || choice === undefined || dropped(ctx.signal)) return;
-      const moved = await dispatch(ctx.session, { on: "answered", answer: choice }, ctx.signal);
-      // A stop at the escalation is told too: the `verifying` notice that came before it still gives
-      // the Conductor a turn. None waits at the budget's question, so there it would cost one.
-      const told = choice === "continue" || kind === "escalation";
-      // After the move, so the run the notice continues or starts never finds the quest at `ask`.
-      if (moved.edge && told && !dropped(ctx.signal)) {
-        await host.postNotice({ id: ctx.session }, answeredNotice(question, answer));
-      }
-      await moved.settled;
-    });
   }
 
   async function apply(saved: QuestState, event: Dispatched, signal: AbortSignal) {
@@ -366,7 +209,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       await apply(state, { on: "approved" }, stopped);
     } else if (!plan && node === "ask") {
       // So `ask` always has an exit: after a dismissed form, an interrupt or a reload (#6).
-      asks.close(session);
+      effects.closeQuestion(session);
       await apply(state, { on: "answered", answer: "continue" }, stopped);
     } else {
       await keep(state, freshRounds(withFollowUp(state, prompt.text)), stopped);
@@ -417,7 +260,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     const { at: ts, node, tree } = start;
     await trace.append({ kind: "start", ts, session, quest: next.quest, node, tree });
     if (prev) {
-      asks.close(session);
+      effects.closeQuestion(session);
       // Whatever the outcome, so the next quest never sees the last one's plan or card. Last, so
       // a host that fails to clear them leaves the trace whole.
       const ref = { id: session };
@@ -426,19 +269,21 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     return next;
   }
 
-  const update: Runner["update"] = (session, fn) =>
-    queues.run(session, async () => {
+  function update(session: string, fn: (s: QuestState) => QuestState): Promise<void> {
+    return queues.run(session, async () => {
       const state = stopped.aborted ? undefined : await load(session);
       if (state !== undefined) await keep(state, fn(state), stopped);
     });
+  }
 
-  const dispatch: RunnerHandle["dispatch"] = (session, event, signal = stopped) =>
-    queues.run(session, async () => {
+  function dispatch(session: string, event: Dispatched, signal = stopped): Promise<Moved> {
+    return queues.run(session, async () => {
       const state = dropped(signal) ? undefined : await load(session);
       if (state === undefined) return { settled: DONE };
       const { edge, settled } = await apply(state, event, signal);
       return edge ? { edge, settled } : { settled };
     });
+  }
 
   detach(store.prune(now()));
 
@@ -450,7 +295,8 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       queues.run(prompt.session.id, async () => {
         if (stopped.aborted) return;
         const state = await load(prompt.session.id);
-        await onPrompt(prompt, stalled.delete(prompt.session.id) ? await resume(state) : state);
+        const stalled = effects.takeStalled(prompt.session.id);
+        await onPrompt(prompt, stalled ? await resume(state) : state);
       }),
     edit: (session) =>
       queues.run(session, async () => {

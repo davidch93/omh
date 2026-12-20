@@ -7,7 +7,7 @@ import { passing, type QuestState, type Receipt, receiptOn } from "../graph/ques
 import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
 import { defectLines } from "../review/notices";
-import type { RunnerParts } from "../runtime/runner";
+import type { RunnerParts } from "../runtime/module";
 import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
 
 const REASON_CHARS = 300;
