@@ -9,7 +9,7 @@ import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/h
 import { kindOf, SCRIPT_TOOL } from "../src/vocabulary";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
-import { type Env, git, initRepo } from "./server";
+import { ALLOW_ALL, type Env, git, initRepo } from "./server";
 
 export interface Check {
   name: string;
@@ -538,47 +538,17 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "transformAgent: a Scout starts no subagent, runs no line that writes and no script, under a project and a session that allow all (#8, #23, #55)",
+    run: (env) => scoutOnlyReads(env, "check:scout-calls", env.project),
+  },
+  {
     // No permission sees a script, nor some calls in it, such as one that starts a session, which
-    // could edit and push. The host's own rules for `explore` deny scripts on 2.5 and 2.6. OpenCode's
-    // dev build allows them, so there each call in one is judged by its own name.
-    name: "transformAgent: a Scout starts no subagent, and does no more than read from a script, under a project that allows all (#8, #23, #55)",
+    // could edit and push. OpenCode opens scripts to `explore` since 2.6.0, where a project or the
+    // user turns full Code Mode on, so each call in one is judged by its own name.
+    name: "transformAgent: a Scout's script does no more than read, where OpenCode lets it run one (#55)",
     run: async (env) => {
-      const start = (agent: string, text: string) => ({
-        tools: [{ name: "subagent", args: { agent, description: "probe", prompt: text } }],
-      });
-      const { session, since } = await prompt(
-        env,
-        "check:scout-starts",
-        [
-          start(AGENT.explore, "probe-as-scout"),
-          { text: "done" },
-          { when: "probe-as-scout", ...start("general", "probe-by-scout") },
-          { when: "probe-as-scout", ...script(SCOUT_SCRIPT) },
-          { when: "probe-as-scout", text: "done" },
-        ],
-        AGENT.conductor
-      );
-      await env.waitFor(
-        (r) => r.event === "idle" && (r.idle as Idle).session.parentID === session,
-        since
-      );
-      const outputs = toolOutputs(env.model.requests("probe-as-scout"));
-      const refused = (o: string, tool: string) => o.includes(toolRefusal(AGENT.explore, tool));
-      expect(
-        outputs.some((o) => refused(o, "subagent")),
-        "the Scout never read the deny"
-      );
-      const held = (o: string) => ["automation_create", "write"].every((t) => refused(o, t));
-      expect(
-        outputs.some((o) => refused(o, SCRIPT_TOOL) || held(o)),
-        `a Scout read ${outputs.join(" | ")}`
-      );
-      const started = env
-        .rows()
-        .some(
-          (r) => r.event === "prompt" && (r.prompt as UserPrompt).text.includes("probe-by-scout")
-        );
-      expect(!started, "a Scout started a subagent");
+      const directory = env.projectUnder("full-code-mode", ALLOW_ALL, { full_codemode: true });
+      await scoutOnlyReads(env, "check:scout-script", directory);
     },
   },
   {
@@ -981,15 +951,87 @@ const AUTOMATION = `tools.automation.create({
   action: { type: "shell", command: "echo probe" },
 })`;
 
-/** A call that no permission check sees, and one that the host asks for under another name. */
+/** The file a Scout tries to write. */
+const BY_SCOUT = "probe-by-scout.txt";
+
+/**
+ * Three calls that no permission check sees, one that the host asks for under another name, a line
+ * its allowlist refuses, and two calls that only read.
+ */
 const SCOUT_SCRIPT = `
 const read = [];
-const attempt = async (call) => {
-  try { await call(); read.push("it ran"); } catch (error) { read.push(String(error)); }
+const attempt = async (name, call) => {
+  try { await call(); read.push(name + " ran"); } catch (error) { read.push(String(error)); }
 };
-await attempt(() => ${AUTOMATION});
-await attempt(() => tools.write({ path: "probe-by-scout.txt", content: "x" }));
+await attempt("automation", () => ${AUTOMATION});
+await attempt("session", () => tools.opencode.session.create({ prompt: "${PROBE.elsewhere}" }));
+await attempt("worktree", () => tools.opencode.worktree_create({ name: "probe-by-scout" }));
+await attempt("write", () => tools.write({ path: "${BY_SCOUT}", content: "x" }));
+await attempt("touch", () => tools.shell({ command: "touch ${BY_SCOUT}" }));
+await attempt("ls", () => tools.shell({ command: "ls" }));
+await attempt("read", () => tools.read({ path: "README.md" }));
 return read.join("; ");`;
+
+/** What the Scout's script reads for each call it may not make. */
+const SCOUT_REFUSALS = [
+  ...["automation_create", "opencode_session_create", "opencode_worktree_create", "write"].map(
+    (tool) => toolRefusal(AGENT.explore, tool)
+  ),
+  `may not run touch ${BY_SCOUT}`,
+];
+
+/**
+ * Sends a Scout from a session that allows all, which the Scout's own session copies, to start a
+ * subagent, write a file and run SCOUT_SCRIPT, and throws unless it could do no more than read.
+ */
+async function scoutOnlyReads(env: Env, marker: string, directory: string): Promise<void> {
+  const asScout = marker.replace("check:", "probe-as-");
+  const byScout = marker.replace("check:", "probe-by-");
+  const start = (agent: string, text: string) => ({
+    tools: [{ name: "subagent", args: { agent, description: "probe", prompt: text } }],
+  });
+  const replies = [
+    start("general", byScout),
+    shell(`touch ${BY_SCOUT}`),
+    script(SCOUT_SCRIPT),
+    { text: "done" },
+  ];
+  env.model.script(
+    { when: marker, ...start(AGENT.explore, asScout) },
+    { when: marker, text: "done" },
+    ...replies.map((reply) => ({ when: asScout, ...reply }))
+  );
+  const session = await env.session(AGENT.conductor, directory, ALLOW_ALL);
+  const since = Date.now();
+  await env.client.session.prompt({ sessionID: session, text: marker });
+  await env.waitFor(
+    (r) => r.event === "idle" && (r.idle as Idle).session.parentID === session,
+    since
+  );
+  const outputs = toolOutputs(env.model.requests(asScout));
+  const read = `a Scout read ${outputs.join(" | ")}`;
+  const reads = (text: string) => outputs.some((output) => output.includes(text));
+  expect(reads(toolRefusal(AGENT.explore, "subagent")), read);
+  if (await runsScripts(env, directory)) {
+    expect(SCOUT_REFUSALS.every(reads) && reads("ls ran; read ran"), read);
+  } else {
+    expect(reads(toolRefusal(AGENT.explore, SCRIPT_TOOL)), read);
+  }
+  expect(!existsSync(join(directory, BY_SCOUT)), "a Scout wrote a file");
+  const prompts = env
+    .rows()
+    .filter((r) => r.event === "prompt" && r.t >= since)
+    .map((r) => (r.prompt as UserPrompt).text);
+  const started = prompts.find((text) => text === PROBE.elsewhere || text.includes(byScout));
+  expect(started === undefined, `a Scout started a session: ${started}`);
+}
+
+/** Whether the host's own rules let `explore` run a script. */
+async function runsScripts(env: Env, directory: string): Promise<boolean> {
+  const { data } = await env.client.agent.list({ location: { directory } });
+  const scout = data.find((agent) => agent.id === AGENT.explore);
+  return (scout?.permissions ?? []).some((r) => r.action === SCRIPT_TOOL && r.effect === "allow");
+}
 
 /**
  * A new session running `agent`, prompted with its check's marker, and when the prompt was sent.
