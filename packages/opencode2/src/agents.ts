@@ -1,5 +1,5 @@
 // The agents OMH registers or transforms, on one `agent.transform`, and their rules kept over the
-// project's in `permission.evaluate`, as the host's own browser plugin keeps its own (#8).
+// project's and the session's in `permission.evaluate` (#8).
 import { type AgentDef, AgentDefSchema, type AgentId, type Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { AgentEditor } from "@opencode/plugin/promise/agent";
@@ -16,15 +16,19 @@ type Transform = { id: AgentId; fn: (agent: AgentDef) => AgentDef };
 export interface Agents {
   register(agent: AgentDef): Promise<Release>;
   transform(id: AgentId, fn: (agent: AgentDef) => AgentDef): Promise<Release>;
-  /** The agent's kept rules, if OMH gives its shell as an allowlist. */
-  allowlist(agent: string): readonly Rule[] | undefined;
-  /** The agent's kept rules: the host's, then OMH's. None for an agent OMH does not name. */
-  rules(agent: string): readonly Rule[];
+  /**
+   * The rules that hold a call, whatever the project or the session allows: a live helper's own, or
+   * else its agent's, which are the host's and then OMH's. None for an agent OMH does not name.
+   */
+  rulesOn(session: string, agent: string): readonly Rule[];
+  /** Whether they give its shell as an allowlist. */
+  allowlisted(session: string, agent: string): boolean;
 }
 
 export function createAgents(
   host: Pick<Plugin.Context, "agent" | "permission">,
-  sessionRules: (session: string) => Promise<readonly Rule[]>,
+  /** A live helper's rules, which open `submit` whatever its agent's say. */
+  helperRules: (session: string) => readonly Rule[] | undefined,
   log: Log
 ): Agents {
   const registered = new Map<AgentId, AgentDef>();
@@ -49,17 +53,16 @@ export function createAgents(
     }
   };
 
+  const rulesOn = (session: string, agent: string) => helperRules(session) ?? kept.get(agent) ?? [];
+
   /**
-   * The host has already applied the session's rules, last, so they can only lift a deny of OMH's,
-   * never add one. So they are read only when the agent's own rules refuse something, which keeps
-   * an allowed check, the common one, free of host calls.
+   * The host puts the project's rules and the session's after the agent's, so they can lift any of
+   * them. A Scout's session copies its parent's rules, so one that allows all would free its shell.
    */
   const evaluate = async (check: PermissionEvaluation) => {
-    const own = check.agent && kept.get(check.agent);
     log("evaluate", { session: check.sessionID, agent: check.agent, action: check.action });
-    if (!own || !check.agent || check.effect === "deny") return;
-    if (!refusal(check.agent, check.action, check.resources, own)) return;
-    const rules = [...own, ...(await sessionRules(check.sessionID))];
+    if (!check.agent || check.effect === "deny") return;
+    const rules = rulesOn(check.sessionID, check.agent);
     const message = refusal(check.agent, check.action, check.resources, rules);
     if (!message) return;
     check.effect = "deny";
@@ -117,8 +120,8 @@ export function createAgents(
       transforms.add(entry);
       return add(() => transforms.delete(entry));
     },
-    allowlist: (agent) => (allowlisted.has(agent) ? kept.get(agent) : undefined),
-    rules: (agent) => kept.get(agent) ?? [],
+    rulesOn,
+    allowlisted: (session, agent) => helperRules(session) !== undefined || allowlisted.has(agent),
   };
 }
 

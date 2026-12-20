@@ -15,7 +15,7 @@ import {
 import type { Plugin } from "@opencode/plugin";
 import type { ToolHooks } from "@opencode/plugin/promise/tool";
 import type { Log } from "../debug";
-import { lineRefusal, type Rule } from "../rules";
+import { closes, lineRefusal, type Rule } from "../rules";
 import { withHostSafety, withRefusals } from "../safety";
 import { both, released, remember } from "../shared";
 import {
@@ -64,16 +64,16 @@ export const toolRefusal = (agent: string, tool: string) =>
 
 export interface ToolHookDeps extends HookDeps {
   /**
-   * The rules on the call's shell, where an allowlist holds it. There the hook refuses what no
-   * permission sees: `background` (#8), and what a line does besides its commands (#82).
+   * The rules that hold the call. No permission sees a Code Mode script, nor some of the tools only
+   * it can call, such as one that starts a session on any agent. The hook sees each by its own name,
+   * so it refuses every call to a tool the rules close (#55).
    */
-  allowlistOf(session: string, agent: string): Promise<readonly Rule[] | undefined>;
+  rulesOn(session: string, agent: string): readonly Rule[];
   /**
-   * Whether the rules on the call close its tool. No permission sees a Code Mode script, nor some of
-   * the tools only it can call, such as one that starts a session on any agent. The hook sees each
-   * by its own name, so it holds every call to them (#55).
+   * Whether they give the shell as an allowlist. There the hook refuses what no permission sees:
+   * `background` (#8), and what a line does besides its commands (#82).
    */
-  closed(session: string, agent: string, tool: string): boolean;
+  allowlisted(session: string, agent: string): boolean;
   /** The host's shell takes `set -o pipefail`. */
   pipefail: boolean;
 }
@@ -108,24 +108,21 @@ export function createToolHooks(
     return toToolCall(p, facts.ref, facts.directory, validate);
   };
 
-  /** Refuses what the agent's rules deny and no permission check sees. */
-  const refuseUnseen = async (p: Before, args: ShellArgs | undefined) => {
-    if (deps.closed(p.sessionID, p.agent, p.tool)) {
-      throw new ToolRefusal(toolRefusal(p.agent, p.tool));
-    }
-    const allowlist = args && (await deps.allowlistOf(p.sessionID, p.agent));
-    if (allowlist) {
-      if (args.background) throw new ToolRefusal(BACKGROUND_REFUSAL);
-      const refused = lineRefusal(p.agent, args.command, allowlist);
-      if (refused) throw new ToolRefusal(refused);
-    }
+  /** Refuses what the rules on the call deny and no permission check sees. */
+  const refuseUnseen = (p: Before, args: ShellArgs | undefined) => {
+    const rules = deps.rulesOn(p.sessionID, p.agent);
+    if (closes(rules, p.tool)) throw new ToolRefusal(toolRefusal(p.agent, p.tool));
+    if (!args || !deps.allowlisted(p.sessionID, p.agent)) return;
+    if (args.background) throw new ToolRefusal(BACKGROUND_REFUSAL);
+    const refused = lineRefusal(p.agent, args.command, rules);
+    if (refused) throw new ToolRefusal(refused);
   };
 
   const onBefore = (p: Before) =>
     withRefusals(log, "tool.before", undefined, async () => {
       log("tool.before", { session: p.sessionID, tool: p.tool, call: callId(p.messageID, p.id) });
       const args = shellArgs(p);
-      await refuseUnseen(p, args);
+      refuseUnseen(p, args);
       if (before.size === 0) return;
       // Started before the call is read, so an interrupt during the read still reaches the handlers.
       const { signal, end } = calls.start(p.sessionID);

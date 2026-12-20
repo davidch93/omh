@@ -12,7 +12,7 @@ Under `src/`:
 - `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `context`, `usage`), each built on `handlers.ts`. `inflight.ts` aborts a running hook's signal when the user interrupts.
 - `vocabulary.ts`: the one map from OpenCode's tool names, argument keys and token counts to OMH's words.
 - `experimental.ts`: every experimental OpenCode call, each behind one function.
-- `agents.ts`, `rules.ts`: the agents OMH registers or transforms, and their permissions as host rules kept over the project's.
+- `agents.ts`, `rules.ts`: the agents OMH registers or transforms, and their permissions as host rules kept over the project's and the session's.
 - `shell-line.ts`: reads an allowlisted agent's shell line as plain commands, or refuses to, since the host's check passes over the rest of a line.
 - `helpers.ts`: read-only helper sessions that answer through one `submit` tool.
 - `notices.ts`: posts a notice, a quiet one a second after the session's run has ended.

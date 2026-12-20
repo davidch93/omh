@@ -21,7 +21,7 @@ export interface SubmitTool {
 
 export interface Live {
   submit: SubmitTool;
-  /** Its session's rules, kept here so that holding a line to them needs no host call. */
+  /** Its session's rules, kept here so that holding a call to them needs no host call. */
   rules: readonly Rule[];
   /** Parses a submit: accepted, or the issues to show the helper and whether that was its last. */
   take(input: unknown): { kind: "accepted" } | { kind: "refused"; issues: string; spent: boolean };
@@ -29,7 +29,7 @@ export interface Live {
 
 /**
  * The helpers alive now, by session. `createHelpers` adds and removes them; the hooks read them, to
- * show `submit` and to hold each shell call to the helper's rules.
+ * show `submit` and to hold each call to the helper's rules.
  */
 export type LiveHelpers = Map<string, Live>;
 
