@@ -85,7 +85,7 @@ describe("a tool the rules close", () => {
     { action: "shell", resource: "*", effect: "allow" as const },
     { action: "read", resource: "*", effect: "allow" as const },
     { action: "read", resource: "*.env", effect: "ask" as const },
-    ...agentRules({ ...READ_ONLY, subagents: [] }),
+    ...agentRules(READ_ONLY),
   ];
 
   test.each([

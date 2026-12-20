@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { AGENT, type Idle, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { commitPackage, VERSION } from "../scripts/pack";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/hooks/tools";
-import { kindOf, SCRIPT_TOOL } from "../src/vocabulary";
+import { kindOf } from "../src/vocabulary";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
 import { ALLOW_ALL, type Env, git, initRepo } from "./server";
@@ -942,7 +942,7 @@ function shell(command: string, args: Record<string, unknown> = {}) {
 
 /** A Code Mode script. */
 function script(code: string): Reply {
-  return { tools: [{ name: SCRIPT_TOOL, args: { code } }] };
+  return { tools: [{ name: "execute", args: { code } }] };
 }
 
 /** A Code Mode call that creates an automation. */
@@ -1015,7 +1015,7 @@ async function scoutOnlyReads(env: Env, marker: string, directory: string): Prom
   if (await runsScripts(env, directory)) {
     expect(SCOUT_REFUSALS.every(reads) && reads("ls ran; read ran"), read);
   } else {
-    expect(reads(toolRefusal(AGENT.explore, SCRIPT_TOOL)), read);
+    expect(reads(toolRefusal(AGENT.explore, "execute")), read);
   }
   expect(!existsSync(join(directory, BY_SCOUT)), "a Scout wrote a file");
   const prompts = env
@@ -1030,7 +1030,7 @@ async function scoutOnlyReads(env: Env, marker: string, directory: string): Prom
 async function runsScripts(env: Env, directory: string): Promise<boolean> {
   const { data } = await env.client.agent.list({ location: { directory } });
   const scout = data.find((agent) => agent.id === AGENT.explore);
-  return (scout?.permissions ?? []).some((r) => r.action === SCRIPT_TOOL && r.effect === "allow");
+  return (scout?.permissions ?? []).some((r) => r.action === "execute" && r.effect === "allow");
 }
 
 /**
