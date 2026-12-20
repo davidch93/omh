@@ -27,6 +27,10 @@ export type SessionRef = z.infer<typeof SessionRefSchema>;
 /** The host's id for what a payload reports, so a hook that fires twice can be told apart. */
 const HostId = z.string().min(1);
 
+/** Names a prompt or a tool call across sessions: the host's `id` is unique only within its own. */
+export const deliveryKey = ({ session, id }: { session: SessionRef; id: string }): string =>
+  JSON.stringify([session.id, id]);
+
 const Count = z.number().int().nonnegative();
 
 /**

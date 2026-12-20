@@ -3,7 +3,7 @@
 // (`createEnsureReceipt`) only when no receipt matches the tree that a stop (`verify/effect.ts`) or a
 // push (`ship/judge.ts`) asks about.
 import { realpath } from "node:fs/promises";
-import { treeHash } from "../git";
+import { treeHash, treeIn } from "../git";
 import { QUEST_LIMITS, type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import { AGENT, type ToolCall, type ToolResult } from "../host/types";
 import type {
@@ -120,8 +120,7 @@ async function verdictTree(
 }
 
 async function leftTree(ctx: FeatureContext, signal = ctx.signal): Promise<string | undefined> {
-  const left = await treeHash(ctx.root, { signal });
-  return left.kind === "ok" ? left.tree : undefined;
+  return treeIn(await treeHash(ctx.root, { signal }));
 }
 
 /** A shell line, the check it may run, and how it runs it. */

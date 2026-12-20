@@ -6,13 +6,13 @@
 // always push from their own terminal.
 import { messageOf } from "../errors";
 import { createCalls } from "../gate/calls";
-import { headTree } from "../git";
+import { headTree, treeIn } from "../git";
 import { ToolRefusal } from "../host/port";
 import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
 import type { ModuleContext, OmhModule } from "../runtime/module";
 import type { EntryOf } from "../trace/rows";
 import { createHeadMoves, type HeadMoves } from "./head-moves";
-import { type Attempt, createJudge, type Judge, treeIn } from "./judge";
+import { type Attempt, createJudge, type Judge } from "./judge";
 import { movesHead, shipIn } from "./line";
 import type { ShipVerdict } from "./verdict";
 

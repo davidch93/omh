@@ -4,7 +4,7 @@ import type { Config } from "../config";
 import type { QuestState } from "../graph/quest";
 import type {
   Edge,
-  Effect,
+  EffectOf,
   Event,
   EventName,
   EventOf,
@@ -108,8 +108,6 @@ export interface EffectContext {
 export interface LongEffectContext extends EffectContext {
   update(fn: (s: QuestState) => QuestState): Promise<void>;
 }
-
-export type EffectOf<K extends Effect["kind"]> = Extract<Effect, { kind: K }>;
 
 /** What features give the runner. Facts and effects that throw write a `fault` row. */
 export interface RunnerParts {

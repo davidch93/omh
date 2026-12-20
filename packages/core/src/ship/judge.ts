@@ -3,7 +3,7 @@
 
 import { resolveCheck } from "../gate/check";
 import { createEnsureReceipt, type EnsureReceipt } from "../gate/receipts";
-import { headTree, topLevel, treeHash } from "../git";
+import { headTree, topLevel, treeHash, treeIn } from "../git";
 import type { QuestState } from "../graph/quest";
 import { isSmall, unpublished } from "../review/change";
 import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
@@ -174,7 +174,7 @@ async function pushOf(
     topLevel(ship.dir, { signal }),
     resolveCheck(ctx.root, ctx.config),
   ]);
-  const workTree = work.kind === "ok" ? work.tree : undefined;
+  const workTree = treeIn(work);
   const trees = { start: startTree, head: headTree, work: workTree };
   return {
     dir: ship.dir,
@@ -187,6 +187,3 @@ async function pushOf(
     inRoot: top.kind === "ok" && top.dir === ctx.root,
   };
 }
-
-export const treeIn = (head: Awaited<ReturnType<typeof headTree>>) =>
-  head.kind === "ok" ? head.tree : undefined;

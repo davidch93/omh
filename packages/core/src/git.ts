@@ -139,6 +139,11 @@ export async function treeHash(
   }
 }
 
+/** The tree that a read gave, or `undefined` when there is none or git failed. */
+export const treeIn = (
+  read: { kind: "ok"; tree: string } | { kind: "no-head" } | GitFailed
+): string | undefined => (read.kind === "ok" ? read.tree : undefined);
+
 /** The tree of the commit `HEAD` names, which is what a push sends. */
 export async function headTree(
   cwd: string,
