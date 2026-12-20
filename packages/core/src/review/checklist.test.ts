@@ -35,7 +35,7 @@ test("the checklist holds the ask verbatim, then what code knows about the chang
   expect(renderChecklist(state, change, "-return xs[0];\n+return 0;\n")).toMatchInlineSnapshot(`
     "# Review the change from tree t0 to tree t1
 
-    This review runs before the push, which waits for it. Don't report that the push, or a step that comes after it, such as a PR or a reply on one, is still to do.
+    This review runs before the push, which waits for it. Don't report that the push, or a step that comes after it, such as a PR or a reply on one, is still to do. If the change makes the text of an open PR false, report that, unless the user asked for the text to be corrected.
 
     ## The ask
 
@@ -94,7 +94,7 @@ test("a diff too large to send is read file by file, and a plan not approved add
   expect(renderChecklist(state, change, undefined)).toMatchInlineSnapshot(`
     "# Review the change from tree t0 to tree t1
 
-    This review runs before the push, which waits for it. Don't report that the push, or a step that comes after it, such as a PR or a reply on one, is still to do.
+    This review runs before the push, which waits for it. Don't report that the push, or a step that comes after it, such as a PR or a reply on one, is still to do. If the change makes the text of an open PR false, report that, unless the user asked for the text to be corrected.
 
     ## The ask
 
@@ -143,7 +143,7 @@ test("a change from another tree than the quest's start says that some of it may
   expect(checklist.split("\n\n").slice(0, 4)).toMatchInlineSnapshot(`
     [
       "# Review the change from tree main to tree t1",
-      "This review runs before the push, which waits for it. Don't report that the push, or a step that comes after it, such as a PR or a reply on one, is still to do.",
+      "This review runs before the push, which waits for it. Don't report that the push, or a step that comes after it, such as a PR or a reply on one, is still to do. If the change makes the text of an open PR false, report that, unless the user asked for the text to be corrected.",
       "This is all that the push would publish. Some of it may be from before the ask, so don't report a part only because the ask doesn't name it.",
       "## The ask",
     ]
