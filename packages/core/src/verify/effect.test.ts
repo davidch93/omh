@@ -14,9 +14,36 @@ import {
   startOnFake,
   userPrompt,
 } from "../testing";
-import { joinOf } from "./effect";
+import { failureSignature, joinOf } from "./effect";
 
 const CHECK = "bun run check";
+
+describe("failureSignature", () => {
+  const run = (seconds: string, clock: string, hash: string, port: number) =>
+    [
+      "src/step.test.ts:",
+      `(fail) a red verify goes back to build [${seconds}ms]`,
+      `  at commit ${hash} on port ${port}`,
+      "  expected: 3",
+      `Ran 120 tests across 30 files. [${seconds}s] (${clock})`,
+    ].join("\n");
+
+  test("two failing runs that differ only in timings, hashes and numbers share one", () => {
+    expect(failureSignature(run("1.52", "00:01:52", "a3f9c21e", 4001))).toBe(
+      failureSignature(run("98.07", "1:02:03.4", "0d4be11", 52000))
+    );
+  });
+
+  test("another failure differs, and only the last 20 lines count", () => {
+    const failure = run("1.52", "00:01:52", "a3f9c21e", 4001);
+    expect(failureSignature(failure)).not.toBe(failureSignature(failure.replace("build", "ask")));
+    const before = Array.from({ length: 30 }, (_, i) => `noise line ${"x".repeat(i)}`).join("\n");
+    const lastTwenty = Array.from({ length: 20 }, (_, i) => `failing line ${"y".repeat(i)}`);
+    expect(failureSignature(`${before}\n${lastTwenty.join("\n")}\n\n`)).toBe(
+      failureSignature(lastTwenty.join("\n"))
+    );
+  });
+});
 
 describe("joinOf", () => {
   const ran = (exit: number, tail = ""): Ensured => {

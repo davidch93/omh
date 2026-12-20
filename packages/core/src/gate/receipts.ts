@@ -2,7 +2,6 @@
 // code the host reports for the tree the run speaks for (`verdictTree`). OMH runs the check itself
 // (`createEnsureReceipt`) only when no receipt matches the tree that a stop (`verify/effect.ts`) or a
 // push (`ship/judge.ts`) asks about.
-import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { treeHash } from "../git";
 import { QUEST_LIMITS, type QuestState, type Receipt, receiptOn } from "../graph/quest";
@@ -260,23 +259,3 @@ async function row(
 
 /** Its end, where a check prints its summary, cut between characters. */
 const tailOf = (output: string) => [...output].slice(-QUEST_LIMITS.tailChars).join("");
-
-/** Durations as test runners print them: `1.52s`, `340 ms`, `00:01:52`. */
-const DURATIONS =
-  /\b\d+(?:\.\d+)?[ \t]?(?:ns|µs|us|ms|s|sec|m|min|h)\b|\b\d+(?::\d{2}){1,2}(?:\.\d+)?\b/g;
-const HEX_RUNS = /\b[0-9a-f]{7,}\b/gi;
-
-/**
- * What stays the same between two runs that fail the same way: the output's last 20 lines, with
- * durations, then hex runs such as hashes, then every other digit stripped, hashed. In that order,
- * since stripping digits first would break the other two. The graph compares it to see progress.
- */
-export function failureSignature(tail: string): string {
-  const stripped = tail.replace(DURATIONS, "").replace(HEX_RUNS, "").replace(/\d+/g, "");
-  const lines = stripped
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter((line) => line !== "")
-    .slice(-20);
-  return createHash("sha256").update(lines.join("\n")).digest("hex").slice(0, 16);
-}

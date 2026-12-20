@@ -1,6 +1,7 @@
 // The `verify` effect: the project's check, and from #17 the Critic beside it, as one join. One
 // result takes one edge, so one fix round answers both.
-import { type Ensured, type EnsureReceipt, failureSignature } from "../gate/receipts";
+import { createHash } from "node:crypto";
+import type { Ensured, EnsureReceipt } from "../gate/receipts";
 import type { Receipt, Review } from "../graph/quest";
 import type { Join } from "../graph/types";
 import { defectLines } from "../review/notices";
@@ -39,4 +40,24 @@ export function joinOf(tree: string, ensured: Ensured, review?: Review): Join {
 function checkOf(receipt: Receipt | undefined): Join["check"] {
   if (receipt === undefined) return "unverified";
   return receipt.exit === 0 ? "pass" : "fail";
+}
+
+/** Durations as test runners print them: `1.52s`, `340 ms`, `00:01:52`. */
+const DURATIONS =
+  /\b\d+(?:\.\d+)?[ \t]?(?:ns|µs|us|ms|s|sec|m|min|h)\b|\b\d+(?::\d{2}){1,2}(?:\.\d+)?\b/g;
+const HEX_RUNS = /\b[0-9a-f]{7,}\b/gi;
+
+/**
+ * What stays the same between two runs that fail the same way: the output's last 20 lines, with
+ * durations, then hex runs such as hashes, then every other digit stripped, hashed. In that order,
+ * since stripping digits first would break the other two. The graph compares it to see progress.
+ */
+export function failureSignature(tail: string): string {
+  const stripped = tail.replace(DURATIONS, "").replace(HEX_RUNS, "").replace(/\d+/g, "");
+  const lines = stripped
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line !== "")
+    .slice(-20);
+  return createHash("sha256").update(lines.join("\n")).digest("hex").slice(0, 16);
 }
