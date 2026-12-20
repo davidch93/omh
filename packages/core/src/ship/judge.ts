@@ -8,7 +8,7 @@ import { isSmall, unpublished } from "../review/change";
 import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
 import type { ModuleContext } from "../runtime/module";
 import { readLeftOut } from "./left-out";
-import type { Ship } from "./line";
+import type { Sent, Ship } from "./line";
 import {
   afterReview,
   failedCheck,
@@ -168,18 +168,18 @@ async function pushOf(
   headTree: string | undefined,
   signal: AbortSignal
 ): Promise<Omit<Push, "told">> {
-  const [work, top, check, others] = await Promise.all([
+  const [work, top, check, beyond] = await Promise.all([
     treeHash(ship.dir, { signal }),
     topLevel(ship.dir, { signal }),
     resolveCheck(ctx.root, ctx.config),
-    othersOf(ship, headTree, signal),
+    beyondHead(ship, headTree, signal),
   ]);
   const workTree = treeIn(work);
   const trees = { start: startTree, head: headTree, work: workTree };
   return {
     dir: ship.dir,
     movesHead: ship.movesHead,
-    others,
+    ...beyond,
     check,
     headTree,
     workTree,
@@ -189,21 +189,23 @@ async function pushOf(
   };
 }
 
-/** What the line sends that is not the commit with `headTree`, in words. A name git can't read counts. */
-async function othersOf(
+/** What the line sends that is not known to be the commit with `headTree`. */
+async function beyondHead(
   { dir, sends }: Ship,
   headTree: string | undefined,
   signal: AbortSignal
-): Promise<string[]> {
-  const others = await Promise.all(
-    sends.map(async (sent) => {
-      if (sent.kind === "every") return [sent.what];
-      const isHead = sent.ref === "HEAD";
-      if (isHead && sent.dir === dir) return [];
-      const tree = treeIn(await commitTree(sent.dir, sent.ref, { signal }));
-      if (tree !== undefined && tree === headTree) return [];
-      return [isHead ? `the commit in \`${sent.dir}\`` : `\`${sent.ref}\``];
-    })
-  );
-  return [...new Set(others.flat())];
+): Promise<Pick<Push, "others" | "unread">> {
+  const others: Sent[] = [];
+  const unread: Sent[] = [];
+  for (const sent of sends) {
+    if (sent.kind === "every") {
+      others.push(sent);
+      continue;
+    }
+    if (sent.ref === "HEAD" && sent.dir === dir) continue;
+    const tree = treeIn(await commitTree(sent.dir, sent.ref, { signal }));
+    if (tree === undefined) unread.push(sent);
+    else if (tree !== headTree) others.push(sent);
+  }
+  return { others, unread };
 }

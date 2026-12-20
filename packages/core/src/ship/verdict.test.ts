@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Defect, Receipt, Review } from "../graph/quest";
 import { NoticeSchema } from "../host/types";
 import { questState } from "../testing";
+import type { Sent } from "./line";
 import { afterReview, failedCheck, type Push, reviewing, runningCheck, shipCheck } from "./verdict";
 
 const CHECK = "bun run check";
@@ -22,6 +23,7 @@ const push = (overrides: Partial<Push> = {}): Push => ({
   dir: "/repo",
   movesHead: false,
   others: [],
+  unread: [],
   check: CHECK,
   headTree: HEAD,
   workTree: HEAD,
@@ -443,28 +445,48 @@ describe("shipCheck", () => {
 });
 
 describe("a push that sends more than the checked-out commit", () => {
-  test("is refused, and names it, whatever that commit has", () => {
-    const refusal = judge([receipt(HEAD, 0)], { others: ["`other`", "every tag"] });
+  const ref = (name: string, dir = "/repo"): Sent => ({ kind: "ref", ref: name, dir });
+  const others: Sent[] = [
+    ref("other"),
+    ref("HEAD", "/wt"),
+    { kind: "every", of: "tag" },
+    ref("other"),
+  ];
+
+  test("is refused, and names each once, whatever that commit has", () => {
+    const refusal = judge([receipt(HEAD, 0)], { others });
 
     expect(refusal).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
-        "reason": "OMH checks only the commit that is checked out, and this push can go beyond it: \`other\`, every tag. Check out each branch or tag, then push it by its name in a separate command, or tell the user why you can't.",
+        "reason": "OMH checks only the commit that is checked out, and this push can go beyond it: \`other\`, the commit in \`/wt\`, every tag. Check out each branch or tag, then push it by its name in a separate command, or tell the user why you can't.",
         "rule": "other-commit",
       }
     `);
     const held = { receipts: [receipt(HEAD, 0)], shippedTree: HEAD };
-    expect(shipCheck(questState(held), push({ others: ["`other`", "every tag"] }))).toEqual(
-      refusal
-    );
-    expect(judge([], { others: ["`other`", "every tag"], check: undefined })).toEqual(refusal);
-    expect(judge([receipt(HEAD, 1)], { others: ["`other`", "every tag"] })).toEqual(refusal);
+    expect(shipCheck(questState(held), push({ others }))).toEqual(refusal);
+    expect(judge([], { others, check: undefined })).toEqual(refusal);
+    expect(judge([receipt(HEAD, 1)], { others, unread: [ref("v2")] })).toEqual(refusal);
+  });
+
+  test("is refused over a name that git can't read yet, and told to make it first", () => {
+    const refusal = judge([receipt(HEAD, 0)], { unread: [ref("v2"), ref("$BRANCH")] });
+
+    expect(refusal).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": "OMH judges a push before your command runs, and git can't read \`v2\`, \`$BRANCH\` at that point. Once the branch or tag exists, push it by its written-out name in a separate command, or tell the user why you can't.",
+        "rule": "unreadable",
+      }
+    `);
   });
 
   test("is still told to commit first when its line can move HEAD", () => {
-    expect(judge([receipt(HEAD, 0)], { others: ["`other`"], movesHead: true })).toMatchObject({
-      kind: "refuse",
-      rule: "commit-first",
-    });
+    for (const sent of [{ others }, { unread: [ref("new")] }]) {
+      expect(judge([receipt(HEAD, 0)], { ...sent, movesHead: true })).toMatchObject({
+        kind: "refuse",
+        rule: "commit-first",
+      });
+    }
   });
 });

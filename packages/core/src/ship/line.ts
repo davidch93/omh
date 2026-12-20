@@ -6,14 +6,14 @@ import { endsInTail, splitCommands, subshellsOf, wordsOf } from "../gate/command
 const SHIPS = ["git push", "gh pr create", "glab mr create"] as const;
 /** A `git push` with one of these sends no commit. */
 const SENDS_NOTHING: ReadonlySet<string> = new Set(["--delete", "-d", "--dry-run", "-n"]);
-/** What a `git push` sends beyond the refs it names. `:` is the refspec for the branches both have. */
-const SENDS_EVERY: ReadonlyMap<string, string> = new Map([
-  ["--all", "every branch"],
-  ["--branches", "every branch"],
-  [":", "every branch"],
-  ["--tags", "every tag"],
-  ["--tag", "every tag"],
-  ["--mirror", "every branch and tag"],
+/** The words of a `git push` that send more than they name. `:` sends each branch both sides have. */
+const SENDS_EVERY: ReadonlyMap<string, Every> = new Map([
+  ["--all", "branch"],
+  ["--branches", "branch"],
+  [":", "branch"],
+  ["--tags", "tag"],
+  ["--tag", "tag"],
+  ["--mirror", "branch and tag"],
 ]);
 /** The options of `git push` whose value can be the next word. */
 const PUSH_TAKES_VALUE: ReadonlySet<string> = new Set([
@@ -46,8 +46,13 @@ const MOVES_HEAD: ReadonlySet<string> = new Set([
   "switch",
 ]);
 
-/** A commit that a push sends, by the name git reads in `dir`, or more commits than it names. */
-export type Sent = { kind: "ref"; ref: string; dir: string } | { kind: "every"; what: string };
+/** A `$(…)` or backticks outside quotes, at whose spaces `wordsOf` splits. */
+const OPENS_SUBSTITUTION = /\([^)]*$|^[^`]*`[^`]*$/;
+
+type Every = "branch" | "tag" | "branch and tag";
+
+/** A commit that a push sends, by the name git reads in `dir`, or more of them than it names. */
+export type Sent = { kind: "ref"; ref: string; dir: string } | { kind: "every"; of: Every };
 
 export interface Ship {
   /** Where it runs. */
@@ -75,7 +80,7 @@ export function shipIn(
   const names = [...SHIPS, ...patterns].map(wordsOf).filter((words) => words.length > 0);
   // A single word may be another command's argument: `cat ./deploy.sh` ships nothing.
   const behind = names.filter((words) => words.length > 1);
-  let ship: Ship | undefined;
+  let last: Omit<Ship, "sends"> | undefined;
   let dir = cwd;
   let movesHead = false;
   const sends: Sent[] = [];
@@ -91,13 +96,13 @@ export function shipIn(
     const push = runs.find((run, i) => isShip(run.words, i === 0 ? names : behind));
     if (push) {
       sends.push(...sentBy(push));
-      ship = { dir: push.runsIn, movesHead, intoTail: at === tailed, sends };
+      last = { dir: push.runsIn, movesHead, intoTail: at === tailed };
     }
     if (runs.some(isMove)) movesHead = true;
     if (words[0] === "cd") dir = resolve(dir, words[1] ?? "");
     if (closed > 0) dir = outer.splice(-closed)[0] ?? dir;
   }
-  return ship;
+  return last && { ...last, sends };
 }
 
 /** Whether a command in `line` can move `HEAD`. */
@@ -126,26 +131,29 @@ function isShip(words: readonly string[], names: readonly string[][]): boolean {
 
 /**
  * A `git push` with no refspec sends `HEAD`, unless git's own config says more. One whose refspecs
- * only delete sends nothing.
+ * only delete sends nothing. The words after an unquoted `$(…)` can't be told from its own, so it
+ * stands for them all, as a name git can't read.
  */
 function sentBy({ words, runsIn: dir }: Run): Sent[] {
   const [name, sub, ...args] = words;
-  const head: Sent = { kind: "ref", ref: "HEAD", dir };
-  if (name !== "git" || sub !== "push") return [head];
-  const every = args.flatMap((arg) => SENDS_EVERY.get(arg) ?? []);
-  const [, ...refspecs] = args.filter(
-    (arg, i) => !arg.startsWith("-") && !PUSH_TAKES_VALUE.has(args[i - 1] ?? "")
-  );
-  if (every.length === 0 && refspecs.length === 0) return [head];
-  const refs = refspecs
+  const named = (ref: string): Sent => ({ kind: "ref", ref, dir });
+  if (name !== "git" || sub !== "push") return [named("HEAD")];
+  const opens = args.findIndex((arg) => OPENS_SUBSTITUTION.test(arg));
+  const read = opens === -1 ? args : args.slice(0, opens);
+  const options = read.filter((arg) => arg.startsWith("-"));
+  const [, ...refspecs] = read
+    .filter((arg, i) => !arg.startsWith("-") && !PUSH_TAKES_VALUE.has(read[i - 1] ?? ""))
+    .map((arg) => arg.replace(/^\+/, ""));
+  const sent = [...refspecs, ...options].flatMap((word, i): Sent[] => {
+    const of = SENDS_EVERY.get(word);
+    if (of !== undefined) return [{ kind: "every", of }];
     // `tag v1` is git's other way to write the tag `v1`.
-    .filter((word, i) => word !== "tag" || i === refspecs.length - 1)
-    .map((word) => word.replace(/^\+/, "").split(":")[0] ?? "")
-    .filter((source) => source !== "" && !source.startsWith("^"));
-  return [
-    ...refs.map((ref): Sent => ({ kind: "ref", ref, dir })),
-    ...every.map((what): Sent => ({ kind: "every", what })),
-  ];
+    const isKeyword = word === "tag" && i < refspecs.length - 1;
+    const [source = ""] = word.split(":");
+    return isKeyword || /^(?:[-^]|$)/.test(source) ? [] : [named(source)];
+  });
+  if (opens !== -1) sent.push(named("$(…)"));
+  return refspecs.length === 0 && sent.length === 0 ? [named("HEAD")] : sent;
 }
 
 /** `git -C repo -c x=y push` as `git push`, and where its `-C` takes it from `dir`. */
