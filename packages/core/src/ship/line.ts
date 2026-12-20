@@ -1,4 +1,5 @@
-// Finding the push or PR command in a shell line, and where it runs. The ship guard (#19) judges it.
+// Finding the push or PR command in a shell line, where it runs and what it sends. The ship guard
+// (#19) judges it.
 import { resolve } from "node:path";
 import { endsInTail, splitCommands, subshellsOf, wordsOf } from "../gate/commands";
 
@@ -6,15 +7,13 @@ import { endsInTail, splitCommands, subshellsOf, wordsOf } from "../gate/command
 const SHIPS = ["git push", "gh pr create", "glab mr create"] as const;
 /** A `git push` with one of these sends no commit. */
 const SENDS_NOTHING: ReadonlySet<string> = new Set(["--delete", "-d", "--dry-run", "-n"]);
-/** The words of a `git push` that send more than they name. `:` sends each branch both sides have. */
-const SENDS_EVERY: ReadonlyMap<string, Every> = new Map([
+/** The options of `git push` that send more than the line names. */
+const SENDS_EVERY: readonly (readonly [option: string, Every])[] = [
   ["--all", "branch"],
   ["--branches", "branch"],
-  [":", "branch"],
   ["--tags", "tag"],
-  ["--tag", "tag"],
   ["--mirror", "branch and tag"],
-]);
+];
 /** The options of `git push` whose value can be the next word. */
 const PUSH_TAKES_VALUE: ReadonlySet<string> = new Set([
   "-o",
@@ -141,19 +140,26 @@ function sentBy({ words, runsIn: dir }: Run): Sent[] {
   const opens = args.findIndex((arg) => OPENS_SUBSTITUTION.test(arg));
   const read = opens === -1 ? args : args.slice(0, opens);
   const options = read.filter((arg) => arg.startsWith("-"));
-  const [, ...refspecs] = read
-    .filter((arg, i) => !arg.startsWith("-") && !PUSH_TAKES_VALUE.has(read[i - 1] ?? ""))
-    .map((arg) => arg.replace(/^\+/, ""));
-  const sent = [...refspecs, ...options].flatMap((word, i): Sent[] => {
-    const of = SENDS_EVERY.get(word);
+  const [, ...refspecs] = read.filter(
+    (arg, i) => !arg.startsWith("-") && !PUSH_TAKES_VALUE.has(read[i - 1] ?? "")
+  );
+  const sent = [...refspecs, ...options].flatMap((arg): Sent[] => {
+    // `tag v1` is git's other way to write the tag `v1`. A branch of that name needs a `+` or a `:`.
+    if (arg === "tag") return [];
+    const word = arg.replace(/^\+/, "");
+    const of = everyIn(word);
     if (of !== undefined) return [{ kind: "every", of }];
-    // `tag v1` is git's other way to write the tag `v1`.
-    const isKeyword = word === "tag" && i < refspecs.length - 1;
     const [source = ""] = word.split(":");
-    return isKeyword || /^(?:[-^]|$)/.test(source) ? [] : [named(source)];
+    return /^(?:[-^]|$)/.test(source) ? [] : [named(source)];
   });
   if (opens !== -1) sent.push(named("$(…)"));
   return refspecs.length === 0 && sent.length === 0 ? [named("HEAD")] : sent;
+}
+
+/** `:` sends each branch that both sides have. git takes an option by its start too, as in `--tag`. */
+function everyIn(word: string): Every | undefined {
+  if (word === ":") return "branch";
+  return SENDS_EVERY.find(([option]) => word.length > 2 && option.startsWith(word))?.[1];
 }
 
 /** `git -C repo -c x=y push` as `git push`, and where its `-C` takes it from `dir`. */
