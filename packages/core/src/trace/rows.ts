@@ -238,12 +238,13 @@ export const TraceRowSchema = z.discriminatedUnion("kind", [
   DoneRowSchema,
 ]);
 export type TraceRow = z.infer<typeof TraceRowSchema>;
+export type RowOf<K extends TraceRow["kind"]> = Extract<TraceRow, { kind: K }>;
 
 type Unversioned<R> = R extends unknown ? Omit<R, "v"> : never;
 /** A row as a writer gives it: `append` adds the version. */
 export type TraceEntry = Unversioned<TraceRow>;
-type DoneEntry = Extract<TraceEntry, { kind: "done" }>;
-type Totals = Pick<DoneEntry, keyof typeof totals>;
+export type EntryOf<K extends TraceEntry["kind"]> = Extract<TraceEntry, { kind: K }>;
+type Totals = Pick<EntryOf<"done">, keyof typeof totals>;
 
 /** The quest's totals so far, as every transition and `done` row carries them. */
 export function totalsOf({ budget, stats }: QuestState): Totals {
@@ -258,10 +259,15 @@ export function totalsOf({ budget, stats }: QuestState): Totals {
 }
 
 /** The row of the move along `edge` that `event` made, from the state after it. */
-export function transitionRow(state: QuestState, edge: Edge, event: Event, ts: number): TraceEntry {
+export function transitionRow(
+  state: QuestState,
+  edge: Edge,
+  event: Event,
+  ts: number
+): EntryOf<"transition"> {
   const { session, quest, depth } = state;
   const { from, on, to, note } = edge;
-  const row: Extract<TraceEntry, { kind: "transition" }> = {
+  const row: EntryOf<"transition"> = {
     kind: "transition",
     ts,
     session,
@@ -289,10 +295,14 @@ function treeOf(event: Event): string | undefined {
  * The row of a quest that ends at `ts` with `outcome`. Its work ended then, or at its latest move
  * into `ready` when it was closed there, so the user's time away never counts.
  */
-export function doneRow(state: QuestState, outcome: DoneEntry["outcome"], ts: number): DoneEntry {
+export function doneRow(
+  state: QuestState,
+  outcome: EntryOf<"done">["outcome"],
+  ts: number
+): EntryOf<"done"> {
   const { startedAt, readyAt, firstEditAt } = state.stats;
   const end = outcome === "ready" ? (readyAt ?? ts) : ts;
-  const row: DoneEntry = {
+  const row: EntryOf<"done"> = {
     kind: "done",
     ts,
     session: state.session,

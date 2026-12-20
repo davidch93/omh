@@ -4,11 +4,11 @@
 import type { QuestState } from "../graph/quest";
 import type { Effect, EventOf, Join, QuestionKind } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
-import type { TraceEntry } from "../trace/rows";
+import type { EntryOf } from "../trace/rows";
 import { answeredNotice, choiceOf, createAsks } from "./ask";
 import type { EffectContext, EffectOf, Moved, Runner, RunnerParts } from "./module";
 
-export type FaultDuring = Extract<TraceEntry, { kind: "fault" }>["during"];
+export type FaultDuring = EntryOf<"fault">["during"];
 
 /** The features' pieces, and what the runner lends the effects. */
 export interface EffectsOptions extends Pick<RunnerParts, "effects" | "notices" | "questions"> {

@@ -10,13 +10,11 @@ import { headTree } from "../git";
 import { ToolRefusal } from "../host/port";
 import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
 import type { ModuleContext, OmhModule } from "../runtime/module";
-import type { TraceEntry } from "../trace/rows";
+import type { EntryOf } from "../trace/rows";
 import { createHeadMoves, type HeadMoves } from "./head-moves";
 import { type Attempt, createJudge, type Judge, treeIn } from "./judge";
 import { movesHead, shipIn } from "./line";
 import type { ShipVerdict } from "./verdict";
-
-type ShipRow = Extract<TraceEntry, { kind: "ship" }>;
 
 /** Refuses the Conductor's pushes that `shipCheck` does not pass, and raises `shipped` for the rest. */
 export const shipGuard: OmhModule = {
@@ -116,7 +114,14 @@ async function decide(
   );
   if (state !== undefined) {
     const { quest } = state;
-    const row: ShipRow = { kind: "ship", ts: ctx.now(), session, quest, command, ...ruling };
+    const row: EntryOf<"ship"> = {
+      kind: "ship",
+      ts: ctx.now(),
+      session,
+      quest,
+      command,
+      ...ruling,
+    };
     if (tree !== undefined) row.tree = tree;
     if (verdict.kind !== "ok" && verdict.rule !== undefined) row.rule = verdict.rule;
     await ctx.trace.append(row);
@@ -124,7 +129,7 @@ async function decide(
   return { refusal, tree, work: push?.leftOut?.quest.length === 0 ? push.workTree : undefined };
 }
 
-interface Ruling extends Pick<ShipRow, "verdict" | "reason"> {
+interface Ruling extends Pick<EntryOf<"ship">, "verdict" | "reason"> {
   /** What the Conductor reads when the push may not run. */
   refusal?: string;
 }

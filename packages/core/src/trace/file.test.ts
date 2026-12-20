@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { run } from "../proc";
 import { tempDir } from "../testing";
 import { createTrace, TRACE_LIMITS } from "./file";
-import { type TraceEntry, type TraceRow, TraceRowSchema } from "./rows";
+import { type EntryOf, type TraceEntry, type TraceRow, TraceRowSchema } from "./rows";
 
 const at = { ts: 1_000, session: "s1", quest: 1 } as const;
 
@@ -149,7 +149,7 @@ const ENTRIES: TraceEntry[] = [
 const versioned = (entry: TraceEntry) => ({ v: 1, ...entry }) as TraceRow;
 /** The first entry of `kind`, so a fixture added above it changes nothing here. */
 const first = <K extends TraceEntry["kind"]>(kind: K) =>
-  ENTRIES.find((e) => e.kind === kind) as Extract<TraceEntry, { kind: K }>;
+  ENTRIES.find((e) => e.kind === kind) as EntryOf<K>;
 /** A receipt that counted, as a row. */
 const RECEIPT = versioned(first("receipt"));
 const fileOf = (dir: string) => join(dir, "events.jsonl");

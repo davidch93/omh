@@ -13,7 +13,7 @@ import type {
   OmhModule,
 } from "../runtime/module";
 import { createShare } from "../share";
-import type { TraceEntry } from "../trace/rows";
+import type { EntryOf } from "../trace/rows";
 import { createCalls } from "./calls";
 import { resolveCheck } from "./check";
 import { type CountedRun, countedRun, type MatchOptions, runsCheck } from "./check-line";
@@ -252,7 +252,7 @@ async function row(
   ctx: FeatureContext,
   session: string,
   quest: number,
-  fields: RunFields<Extract<TraceEntry, { kind: "receipt" }>>
+  fields: RunFields<EntryOf<"receipt">>
 ): Promise<void> {
   await ctx.trace.append({ kind: "receipt", ts: ctx.now(), session, quest, ...fields });
 }
