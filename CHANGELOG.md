@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## 0.1.6
+
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.5. No option changed. To upgrade, change the version in the `plugins` entry of your OpenCode config.
+
+- **A push that sends another branch or tag is refused.** OMH checks the commit that is checked out. Earlier versions judged only that one, so `git push origin main other` also sent `other`, with no check, no review and no question. That happened once in a real task. Now the Conductor is told to check out each branch and push it alone. The same goes for `--all`, `--tags` and `--mirror`, and for a tag made in the same command as its push. A tag on the checked-out commit can still go out with it.
+- **A commit and its push in one command are always refused**, so the Conductor pushes in a second one. In a project with no check, earlier versions asked you about a commit that did not exist yet.
+- **With the Critic on, it reads a push before OMH asks you about it.** Earlier versions asked at once, over a failed check, no check or a file you keep uncommitted, and your yes sent the change out unread. The question now says what the review found. A push from another worktree still gets no review.
+- **Minor defects wait for you.** The Conductor is told to report them, and to fix none unless you ask. And the Critic no longer takes the push, or a pull request that comes after it, for work left undone.
+- **A Scout is held to its rules in more places.** On OpenCode 2.6 with `experimental.full_codemode` on, its script could start a session that pushed unchecked. A tool from another plugin that asks for no permission is now refused to a Scout, even where your config allows it. And a session's own permissions, which an app such as OpenCode's desktop one can set, no longer lift OMH's rules.
+
 ## 0.1.5
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.4. No option changed. To upgrade, change the version in the `plugins` entry of your OpenCode config.
