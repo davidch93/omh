@@ -463,7 +463,7 @@ test("the user's prompt right after a green leaves no reply to count", () => {
   expect(secondsOf(report(rows))).toEqual([[130, 0]]);
 });
 
-test.each(["commit-first", "no-receipt"] as const)(
+test.each(["commit-first", "no-receipt", "other-commit", "unreadable"] as const)(
   "the way round a push refused as %s costs its time, once, without the user's",
   (rule) => {
     const q = questOf("s");
