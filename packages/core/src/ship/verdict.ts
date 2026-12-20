@@ -2,7 +2,7 @@
 // words. Pure: `judge.ts` reads what it judges.
 import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
 import type { Notice } from "../host/types";
-import { bullets, defectLines } from "../review/notices";
+import { bullets, defectLines, nothingBlocking } from "../review/notices";
 import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
 import type { EntryOf } from "../trace/rows";
 import type { LeftOut } from "./left-out";
@@ -138,8 +138,8 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
   // It went out with a pass or the user's yes, so the PR opened for it asks nothing twice.
   if (tree === state?.shippedTree) return { kind: "ok" };
   const verdict = onReceipts(state, tree, push);
-  const review = state?.reviews.find((held) => held.verdict === "fix" && held.tree === tree);
-  return review ? withDefects(verdict, review) : verdict;
+  const review = state?.reviews.findLast((held) => held.tree === tree);
+  return review ? withReview(verdict, review) : verdict;
 }
 
 /** The guard reads `HEAD` before the line runs, so a commit the line makes has no tree yet. */
@@ -177,18 +177,29 @@ function sentAs(sent: Sent[], dir: string): string {
   return listed([...new Set(words)]);
 }
 
-/** The Conductor has read the defects and pushes the same commit, so its user hears of them. */
-function withDefects(verdict: ShipVerdict, review: Review): ShipVerdict {
+/**
+ * A question says what came of the commit's review, since the user's yes settles that too. Blocking
+ * defects are a question of their own: the Conductor has read them, and pushes the same commit.
+ */
+function withReview(verdict: ShipVerdict, review: Review): ShipVerdict {
+  const outcome = outcomeOf(review);
+  if (verdict.kind === "ask") return { ...verdict, question: `${outcome} ${verdict.question}` };
+  const blocked = verdict.kind === "ok" && review.verdict === "fix";
+  return blocked ? ask("review", `${outcome} Push anyway?`) : verdict;
+}
+
+function outcomeOf(review: Review): string {
+  if (review.verdict === "error") return "The Critic's review of this commit did not come back.";
+  if (review.verdict === "ship") {
+    return `The Critic read this commit and found ${nothingBlocking(review)}.`;
+  }
   const [first = "", ...others] = defectLines(review, "blocking");
-  const said = cut(first, DEFECT_CHARS).replace(/\.$/, "");
+  const defect = cut(first, DEFECT_CHARS).replace(/\.$/, "");
   const more = others.length > 0 ? ` (and ${others.length} more)` : "";
-  const found =
+  return (
     `The Critic found ${plural(others.length + 1, "blocking defect")} in ` +
-    `${commitOf(review.tree)}: ${said}${more}.`;
-  if (verdict.kind === "ok") return ask("review", `${found} Push anyway?`);
-  return verdict.kind === "ask"
-    ? { ...verdict, question: `${found} ${verdict.question}` }
-    : verdict;
+    `${commitOf(review.tree)}: ${defect}${more}.`
+  );
 }
 
 /** What the runs of the check say of the push. */

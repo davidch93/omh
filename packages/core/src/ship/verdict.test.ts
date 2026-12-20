@@ -164,6 +164,36 @@ describe("the Critic's review before a push", () => {
     }
   });
 
+  test("that blocks nothing is told in the question a push already had, and makes none of its own", () => {
+    const asked = (held: Review, receipts: Receipt[] = [], overrides: Partial<Push> = {}) =>
+      shipCheck(questState({ receipts, reviews: [held] }), push(overrides));
+    const question = (verdict: ReturnType<typeof shipCheck>) =>
+      verdict.kind === "ask" ? verdict.question : verdict.kind;
+    const minor = defect("minor", "README.md");
+    const beside = { workTree: WORK, leftOut: { quest: [], earlier: ["notes.md"] } };
+
+    expect(question(asked(review("ship"), [receipt(WORK, 0)], beside))).toMatchInlineSnapshot(
+      `"The Critic read this commit and found nothing that blocks it. The check passed with changes that this commit leaves out and that were there before this quest: notes.md. Push anyway?"`
+    );
+    expect(
+      question(asked(review("ship", minor), [receipt(HEAD, 1, "2 fail")]))
+    ).toMatchInlineSnapshot(
+      `"The Critic read this commit and found nothing that blocks it, and 1 minor defect. The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?"`
+    );
+    expect(question(asked(review("error"), [], { check: undefined }))).toMatchInlineSnapshot(
+      `"The Critic's review of this commit did not come back. No project check found (set \`check\`, or put one command in a shell block under a Checks heading in AGENTS.md). Push unverified?"`
+    );
+
+    for (const held of [review("ship", minor), review("error")]) {
+      expect(asked(held, [receipt(HEAD, 0)])).toEqual({ kind: "ok" });
+      expect(asked(held)).toEqual(judge([]));
+      // Another commit's review says nothing of this one.
+      const red = [receipt(WORK, 1, "2 fail")];
+      const another = { headTree: WORK, workTree: WORK };
+      expect(asked(held, red, another)).toEqual(judge(red, another));
+    }
+  });
+
   test("that blocked this commit makes its next push a question, with the first defect", () => {
     const fix = review(
       "fix",
