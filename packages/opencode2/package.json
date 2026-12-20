@@ -16,6 +16,6 @@
   },
   "devDependencies": {
     "@opencode/client": "2.6.0",
-    "@opencode/plugin": "2.6.0"
+    "@opencode/plugin": "2.6.3"
   }
 }
