@@ -1,12 +1,6 @@
 // Finding the push or PR command in a shell line, and where it runs. The ship guard (#19) judges it.
 import { resolve } from "node:path";
-import {
-  endsInTail,
-  splitCommands,
-  subshellsOf,
-  withoutRedirections,
-  wordsOf,
-} from "../gate/commands";
+import { endsInTail, splitCommands, subshellsOf, wordsOf } from "../gate/commands";
 
 /** The commands that ship, by their first words. `ship.patterns` adds more. */
 const SHIPS = ["git push", "gh pr create", "glab mr create"] as const;
@@ -92,7 +86,7 @@ export function shipIn(
   for (const [at, command] of commands.entries()) {
     const { opened, closed } = subshellsOf(command);
     outer.push(...Array<string>(opened).fill(dir));
-    const words = wordsOf(withoutRedirections(command));
+    const words = wordsOf(command);
     const runs = runsOf(words, dir);
     const push = runs.find((run, i) => isShip(run.words, i === 0 ? names : behind));
     if (push) {
