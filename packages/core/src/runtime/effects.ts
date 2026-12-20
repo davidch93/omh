@@ -29,7 +29,7 @@ export interface EffectsOptions extends Pick<RunnerParts, "effects" | "notices" 
 export interface Effects {
   /** In order: one in the queue is awaited, a long one is started. Resolves to the long ones. */
   run(ctx: EffectContext, effects: readonly Effect[]): Promise<Promise<void>[]>;
-  /** Whether the session's `verify` or `diagnose` threw, so no join will move its quest. Once. */
+  /** True once after the session's `verify` or `diagnose` threw: no join will move its quest. */
   takeStalled(session: string): boolean;
   /** Closes the session's open question, if OMH asked one. */
   closeQuestion(session: string): void;
@@ -65,8 +65,8 @@ export function createEffects(options: EffectsOptions): Effects {
           ? options.effects.verify(effect, long)
           : options.effects.diagnose(effect, long));
       } catch (failure) {
-        // The quest waits at its node, and the user's next prompt takes it back (`prompt`). Not
-        // the next stop: the `verifying` notice continues the run, so a stop would loop on a bug.
+        // The quest waits at its node, and the user's next prompt takes it back (`takeStalled`).
+        // Not the next stop: the `verifying` notice continues the run, so it would loop on a bug.
         if (!dropped(ctx.signal)) stalled.add(ctx.session);
         throw failure;
       }

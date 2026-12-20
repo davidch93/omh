@@ -1,6 +1,5 @@
 // Judges one push for the ship guard (`guard.ts`): reads the commit and what is beside it, runs what
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
-
 import { resolveCheck } from "../gate/check";
 import { createEnsureReceipt, type EnsureReceipt } from "../gate/receipts";
 import { headTree, topLevel, treeHash, treeIn } from "../git";
