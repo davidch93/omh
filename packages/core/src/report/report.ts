@@ -226,8 +226,8 @@ const isHalt = ({ on, to }: RowOf<"transition">) =>
 
 /**
  * Where OMH took time and found nothing: its own pass on a tree the Conductor had run the check on,
- * counted or not, the Conductor's reply to a `green`, and the way round a push it refused for want
- * of a receipt or a commit. A first run of the check, or one that fails, is work. A review counts
+ * counted or not, the Conductor's reply to a `green`, and the way round a push it refused until the
+ * Conductor does a step first. A first run of the check, or one that fails, is work. A review counts
  * whatever it found (#20), since nobody would wait for one without OMH.
  */
 function costsIn(rows: readonly TraceRow[], passed: Passed): Span[] {
@@ -253,7 +253,12 @@ const repeats = (run: RowOf<"receipt">, before: readonly TraceRow[]) =>
   run.by === "omh" && only(before, "receipt").some((r) => r.by === "agent" && r.tree === run.tree);
 
 /** The rules whose refusal sends the Conductor to do a step first, and then push again. */
-const SENT_ROUND: ReadonlySet<Rule | undefined> = new Set(["no-receipt", "commit-first"]);
+const SENT_ROUND: ReadonlySet<Rule | undefined> = new Set([
+  "no-receipt",
+  "commit-first",
+  "other-commit",
+  "unreadable",
+]);
 
 /**
  * The Conductor's reply to the `green` that moved the quest to `ready`. A pass from before the stop
