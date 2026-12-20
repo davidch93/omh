@@ -71,8 +71,8 @@ export function createJudge(ctx: ModuleContext): Judge {
 
 /**
  * When a run of the check is the next step, OMH makes it, instead of sending the Conductor to. Any
- * other refusal comes before a review. A question comes after it (#99), since the user's yes would
- * send the commit out unread.
+ * other refusal comes before a review. A question comes after it (#99): the user's yes would send the
+ * commit out unread.
  */
 async function waitFor(
   ctx: ModuleContext,
@@ -96,12 +96,10 @@ async function waitFor(
 async function reviewFor(
   { config, root }: ModuleContext,
   state: QuestState,
-  { headTree: tree, workTree, inRoot, movesHead }: Push,
+  { headTree: tree, workTree, inRoot }: Push,
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
-  if (!config.flags.critic || state.reviews.length > 0) return undefined;
-  // With `movesHead`, the commit it would publish may not exist yet.
-  if (!inRoot || movesHead) return undefined;
+  if (!config.flags.critic || state.reviews.length > 0 || !inRoot) return undefined;
   if (tree === undefined || tree === state.shippedTree) return undefined;
   if (workTree === state.startTree) return undefined;
   const change = await unpublished(root, tree, { signal });

@@ -234,17 +234,29 @@ describe("shipCheck", () => {
         "rule": undefined,
       }
     `);
-    expect(shipCheck(undefined, push({ movesHead: true }))).toEqual(shipCheck(undefined, push()));
   });
 
-  test("after a command that can move HEAD, refuses, even with a pass on the old commit", () => {
-    expect(judge([receipt(HEAD, 0)], { movesHead: true })).toMatchInlineSnapshot(`
+  test("after a command that can move HEAD, refuses, whatever else it would say or ask", () => {
+    const moves = { movesHead: true };
+    const refusal = judge([receipt(HEAD, 0)], moves);
+    expect(refusal).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
-        "reason": "OMH checks the commit you push before your command runs. Commit first, then push in a separate command once that one has finished.",
+        "reason": "OMH judges the commit you push before your command runs. Commit first, then push in a separate command once that one has finished.",
         "rule": "commit-first",
       }
     `);
+    const named: Sent[] = [{ kind: "ref", ref: "new", dir: "/repo" }];
+    for (const also of [
+      { check: undefined },
+      { inRoot: false, dir: "/other" },
+      { headTree: undefined },
+      { others: named },
+      { unread: named },
+    ]) {
+      expect(judge([receipt(HEAD, 1)], { ...moves, ...also })).toEqual(refusal);
+    }
+    expect(shipCheck(undefined, push(moves))).toEqual(refusal);
   });
 
   describe("with a pass on the working tree only", () => {
@@ -429,18 +441,14 @@ describe("shipCheck", () => {
         "rule": "elsewhere",
       }
     `);
-    expect(judge([receipt(HEAD, 0)], { ...outside, movesHead: true })).toEqual(asks);
     // A tree checked at the root speaks for the same tree anywhere.
     expect(judge([receipt(HEAD, 1, "2 fail")], outside)).toEqual(
       judge([receipt(HEAD, 1, "2 fail")])
     );
   });
 
-  test("before the first commit there is nothing to push, unless the same line makes it", () => {
+  test("before the first commit there is nothing to push", () => {
     expect(judge([], { headTree: undefined })).toEqual({ kind: "ok" });
-    expect(judge([], { headTree: undefined, movesHead: true })).toEqual(
-      judge([], { movesHead: true })
-    );
   });
 });
 
@@ -480,14 +488,5 @@ describe("a push that sends more than the checked-out commit", () => {
         "rule": "unreadable",
       }
     `);
-  });
-
-  test("is still told to commit first when its line can move HEAD", () => {
-    for (const sent of [{ others }, { unread: [ref("new")] }]) {
-      expect(judge([receipt(HEAD, 0)], { ...sent, movesHead: true })).toMatchObject({
-        kind: "refuse",
-        rule: "commit-first",
-      });
-    }
   });
 });

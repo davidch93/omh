@@ -6,7 +6,6 @@
 // always push from their own terminal.
 import { messageOf } from "../errors";
 import { createCalls } from "../gate/calls";
-import { headTree, treeIn } from "../git";
 import { ToolRefusal } from "../host/port";
 import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
 import type { ModuleContext, OmhModule } from "../runtime/module";
@@ -28,7 +27,7 @@ export const shipGuard: OmhModule = {
     const letThrough = async (call: ShellCall, attempt: Attempt, signal: AbortSignal) => {
       // The adapter lets a call run when its handler throws anything but a refusal (rule 7), so a
       // guard that fails refuses.
-      const { refusal, ...judged } = await decide(ctx, judge, attempt, signal).catch(
+      const { refusal, ...push } = await decide(ctx, judge, attempt, signal).catch(
         (failure: unknown): Judged => ({
           refusal: `OMH could not judge this push: ${messageOf(failure)}. Ask the user to push it.`,
         })
@@ -37,7 +36,7 @@ export const shipGuard: OmhModule = {
         moves.end(call);
         throw new ToolRefusal(refusal);
       }
-      passed.set(call, { dir: attempt.dir, ...(attempt.movesHead ? {} : judged) });
+      passed.set(call, push);
       // Else `tail` exits 0 for a push that failed, and the quest would end as shipped.
       return attempt.intoTail ? { pipefail: true } : undefined;
     };
@@ -51,21 +50,17 @@ export const shipGuard: OmhModule = {
     await ctx.host.onToolAfter(async (call, result) => {
       moves.end(call, result);
       const push = passed.take(call);
-      if (push === undefined || result.exitCode !== 0) return;
-      const { dir, work } = push;
-      const tree = push.tree ?? treeIn(await headTree(dir, { signal: ctx.signal }));
-      if (tree === undefined) return;
+      if (push?.tree === undefined || result.exitCode !== 0) return;
+      const { tree, work } = push;
       await ctx.runner.dispatch(call.session.id, { on: "shipped", tree, work });
     });
   },
 };
 
 interface Passed {
-  dir: string;
   /**
    * The tree the guard judged, since a command after the push may move `HEAD` to one nobody checked.
-   * `undefined` when one before or beside it could, with the user's yes: then `HEAD` names it once
-   * it ran.
+   * `undefined` before the first commit.
    */
   tree?: string | undefined;
   /** The work tree then, when the commit leaves out nothing that the quest changed. */
@@ -73,7 +68,7 @@ interface Passed {
 }
 
 /** What the guard made of a push, with the refusal if it may not run. */
-interface Judged extends Omit<Passed, "dir"> {
+interface Judged extends Passed {
   refusal?: string | undefined;
 }
 
