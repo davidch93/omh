@@ -37,6 +37,7 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
     label: `OMH ✓ the Critic read ${commit} and found ${found}`,
     text:
       `OMH: the Critic read the commit you're pushing and found ${found}:\n${bullets(minor)}\n\n` +
-      "Tell the user about them. OMH reviews a quest once, so it won't review a fix for them.",
+      "Tell the user about them, and fix none unless they ask: OMH reviews a quest once, so " +
+      "nothing would review the fix.",
   };
 }

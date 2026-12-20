@@ -899,11 +899,12 @@ describe("the Critic's review before a push", () => {
   async function critical(
     script: FakeScripts = found(),
     uncommitted = {},
-    flags = { critic: true }
+    flags = { critic: true },
+    check: { check?: string } = { check: CHECK }
   ): Promise<Started> {
     const omh = await questing(
       {
-        options: { check: CHECK, flags },
+        options: { ...check, flags },
         script: { exec: () => PASSES, ask: () => ({ kind: "option", id: "push" }), ...script },
       },
       uncommitted
@@ -1078,6 +1079,45 @@ describe("the Critic's review before a push", () => {
     expect(await rules(omh)).toEqual(["review", "uncommitted"]);
   });
 
+  test.each([
+    [
+      "the user's earlier file",
+      "uncommitted",
+      { exitCode: 0 },
+      { "notes.md": "mine\n" },
+      { check: CHECK },
+    ],
+    ["a check that failed", "red", { exitCode: 1, output: "1 fail\n" }, {}, { check: CHECK }],
+    ["a project with no check", "no-check", undefined, {}, {}],
+  ] as const)("comes before the question about %s", async (_, rule, run, uncommitted, check) => {
+    const started = async (defects: FakeScripts) => {
+      const omh = await critical(defects, uncommitted, { critic: true }, check);
+      if (run) await ran(omh, shell(omh, CHECK), run);
+      await change(omh);
+      // A run counts for the tree it left: the commit's, or that with the user's file beside it.
+      if (run) await ran(omh, shell(omh, CHECK), run);
+      return omh;
+    };
+    await using clean = await started(found());
+    expect(await push(clean)).toEqual(allowed);
+    expect(execs(clean)).toEqual([]);
+    expect(notices(clean)).toEqual([reviewing(await headOf(clean), undefined)]);
+    expect(await reviews(clean)).toHaveLength(1);
+    expect(questions(clean)).toHaveLength(1);
+    expect(await shipRows(clean)).toMatchObject([{ verdict: "confirmed", rule }]);
+
+    await using omh = await started(found(blocking));
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining("c0.ts:4"),
+    });
+    expect(asked(omh)).toEqual([]);
+    expect(await push(omh)).toEqual(allowed);
+    expect(helpers(omh)).toHaveLength(1);
+    expect(questions(omh)).toEqual([expect.stringContaining("c0.ts:4")]);
+    expect(await rules(omh)).toEqual(["review", rule]);
+  });
+
   test("leaves out the user's earlier files, from its size and from what the Critic reads", async () => {
     const mine = { "notes.md": "mine\n", "a.ts": "mine too\n" };
     await using small = await critical(found(), mine);
@@ -1161,7 +1201,7 @@ describe("the Critic's review before a push", () => {
     expect(await reviews(omh)).toEqual([]);
   });
 
-  test("comes after every other refusal and question", async () => {
+  test("comes neither before a refusal, nor for a commit that the line may still make", async () => {
     await using omh = await changed({ ask: () => ({ kind: "option", id: "cancel" }) });
     const refused = async (
       line: string,
@@ -1188,13 +1228,16 @@ describe("the Critic's review before a push", () => {
     }
     await writeFile(join(omh.repo.path, "d.ts"), "//\n");
     await refused("git push", "uncommitted");
-    await omh.repo.git("add", "-A");
-    await omh.repo.git("commit", "-qm", "d");
-    await ran(omh, shell(omh, CHECK), { exitCode: 1, output: "1 fail\n" });
-    await refused("git push", "red");
+
+    const ask = () => ({ kind: "option", id: "cancel" }) as const;
+    await using unchecked = await critical({ ask }, {}, { critic: true }, {});
+    await change(unchecked);
+    await ran(unchecked, shell(unchecked, "git commit -qam x && git push"));
+    expect(await rules(unchecked)).toEqual(["no-check"]);
+    expect(helpers(unchecked)).toEqual([]);
   });
 
-  test("comes neither for the PR of a push that went out, nor for one the user said yes to", async () => {
+  test("comes once for a push and its PR, also when the push went out on the user's yes", async () => {
     await using omh = await changed();
     await push(omh);
     expect(await ran(omh, shell(omh, "gh pr create --fill"))).toEqual(allowed);
@@ -1204,7 +1247,7 @@ describe("the Critic's review before a push", () => {
     await ran(red, shell(red, CHECK), { exitCode: 1 });
     expect(await push(red)).toEqual(allowed);
     expect(await ran(red, shell(red, "gh pr create --fill"))).toEqual(allowed);
-    expect(helpers(red)).toEqual([]);
+    expect(helpers(red)).toHaveLength(1);
     expect(await verdicts(red)).toEqual(["confirmed", "ok"]);
   });
 

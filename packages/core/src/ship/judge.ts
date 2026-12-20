@@ -71,7 +71,8 @@ export function createJudge(ctx: ModuleContext): Judge {
 
 /**
  * When a run of the check is the next step, OMH makes it, instead of sending the Conductor to. Any
- * other refusal or question comes before a review.
+ * other refusal comes before a review. A question comes after it (#99), since the user's yes would
+ * send the commit out unread.
  */
 async function waitFor(
   ctx: ModuleContext,
@@ -83,7 +84,7 @@ async function waitFor(
   const unchecked = verdict.kind === "refuse" && verdict.rule === "no-receipt";
   // When git cannot hash the work tree, a run would speak for no tree.
   const run = unchecked && check && workTree ? { check, tree: workTree } : undefined;
-  if (verdict.kind !== "ok" && run === undefined) return undefined;
+  if (verdict.kind === "refuse" && run === undefined) return undefined;
   const review = await reviewFor(ctx, state, push, signal);
   return run || review ? { state, run, review } : undefined;
 }
@@ -95,10 +96,12 @@ async function waitFor(
 async function reviewFor(
   { config, root }: ModuleContext,
   state: QuestState,
-  { headTree: tree, workTree, inRoot }: Push,
+  { headTree: tree, workTree, inRoot, movesHead }: Push,
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
-  if (!config.flags.critic || state.reviews.length > 0 || !inRoot) return undefined;
+  if (!config.flags.critic || state.reviews.length > 0) return undefined;
+  // With `movesHead`, the commit it would publish may not exist yet.
+  if (!inRoot || movesHead) return undefined;
   if (tree === undefined || tree === state.shippedTree) return undefined;
   if (workTree === state.startTree) return undefined;
   const change = await unpublished(root, tree, { signal });

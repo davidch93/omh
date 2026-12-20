@@ -39,7 +39,7 @@ test("minor defects are listed for the Conductor, and counted for the user", () 
     "OMH: the Critic read the commit you're pushing and found nothing that blocks it, and 1 minor defect:
     - README.md:12 Names the old flag.
 
-    Tell the user about them. OMH reviews a quest once, so it won't review a fix for them."
+    Tell the user about them, and fix none unless they ask: OMH reviews a quest once, so nothing would review the fix."
     ,
     }
   `);
