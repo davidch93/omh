@@ -111,28 +111,25 @@ function closesAll(text: string): boolean {
 /** What may stand before a command's name: a subshell's or a group's opening, and the keywords. */
 const OPENING = /^(?:[({!\s]|(?:do|then|else|elif|if|while|until|time)\s)+/;
 /** A `)` and a redirection end a word with no space before them: `git push) 2>&1`, `git push>log`. */
-const WORD = /(?:"(?:\\.|[^"\\])*"|\$'(?:\\.|[^'\\])*'|'[^']*'|\\.|[^\s"'\\)<>])+/gs;
+const IN_WORD = String.raw`"(?:\\.|[^"\\])*"|\$'(?:\\.|[^'\\])*'|'[^']*'|\\.|&(?!>)|[^\s"'\\)<>&]`;
+/** With its file descriptor and its target. */
+const REDIRECTION = String.raw`(?:\d+|&)?(?:<<<|<<-?|<>|>>|>\||[<>])&?[ \t]*(?:\$\([^()]*\)|${IN_WORD})+`;
+const WORDS = new RegExp(`${REDIRECTION}|((?:${IN_WORD})+)`, "gs");
 export const QUOTED = /"((?:\\.|[^"\\])*)"|\$'((?:\\.|[^'\\])*)'|'([^']*)'|\\(.)/gs;
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/;
-/** Quoted text, which is kept, or a redirection with its file descriptor and its target. */
-const REDIRECTION =
-  /"(?:\\.|[^"\\])*"|'[^']*'|\\.|((?:(?<![^\s)])\d+|&)?(?:<<<|<<-?|<>|>>|>\||[<>])&?[ \t]*(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s"'\\<>();|&])+)/gs;
 
 /**
  * The words of a command that `splitCommands` gave, quotes removed, from its name on: what opens a
- * subshell or a loop's body is cut, and so is each `VAR=x` before the name.
+ * subshell or a loop's body is cut, and so is each `VAR=x` before the name. A redirection is none of
+ * them, wherever it stands. An unquoted `$(…)` is split at its spaces.
  */
 export function wordsOf(command: string): string[] {
-  const words = (command.replace(OPENING, "").match(WORD) ?? []).map((word) =>
-    word.replace(QUOTED, "$1$2$3$4")
+  const words = [...command.replace(OPENING, "").matchAll(WORDS)].flatMap(([, word]) =>
+    word === undefined ? [] : word.replace(QUOTED, "$1$2$3$4")
   );
   const name = words.findIndex((word) => !ASSIGNMENT.test(word));
   return name === -1 ? [] : words.slice(name);
 }
-
-/** `command` without its redirections, whose parts `wordsOf` would give as arguments. */
-export const withoutRedirections = (command: string): string =>
-  command.replace(REDIRECTION, (text, redirection) => (redirection === undefined ? text : " "));
 
 /**
  * How many subshells a command that `splitCommands` gave opens and closes, outside quotes. A `$(…)`
