@@ -21,8 +21,9 @@ const agents = () => [
 
 const sessions = [
   stubSession("ses_1"),
+  // A Scout's session copies its parent's rules, which a client of the host can set.
   stubSession("ses_lenient", {
-    permissions: [{ action: "shell", resource: "git status *", effect: "allow" }],
+    permissions: [{ action: "*", resource: "*", effect: "allow" }],
   }),
 ];
 
@@ -227,24 +228,38 @@ describe("rules over the project's", () => {
     });
   });
 
-  test("the session's own rules come last, so they may lift a deny of the agent's", async () => {
-    const { evaluate } = await evaluating();
-    const lifted = await evaluate({
-      sessionID: "ses_lenient",
-      action: "shell",
-      resources: ["git status"],
-    });
-    expect(lifted.effect).toBe("allow");
-    const kept = await evaluate({ sessionID: "ses_1", action: "shell", resources: ["git status"] });
-    expect(kept.effect).toBe("deny");
+  test("a session that allows all lifts no deny, and the host is not asked for its rules", async () => {
+    const { stub, evaluate } = await evaluating();
+    const sessionID = "ses_lenient";
+    const push = await evaluate({ sessionID, action: "shell", resources: ["git push"] });
+    expect(push.message).toBe("OMH: the explore agent may not run git push.");
+    const edit = await evaluate({ sessionID, action: "edit", resources: ["src/a.ts"] });
+    expect(edit.effect).toBe("deny");
+    const log = await evaluate({ sessionID, action: "shell", resources: ["git log"] });
+    expect(log.effect).toBe("allow");
+    expect(stub.callsOf("session.get")).toEqual([]);
   });
 
-  test("a check the agent's rules allow reads nothing of the session", async () => {
-    const { stub, evaluate } = await evaluating();
-    await evaluate({ action: "shell", resources: ["git log -1"] });
-    expect(stub.callsOf("session.get")).toEqual([]);
-    await evaluate({ action: "shell", resources: ["git push"] });
-    expect(stub.callsOf("session.get")).toEqual([{ sessionID: "ses_1" }]);
+  test("the Conductor starts no subagent but a Scout, whatever its session allows", async () => {
+    const { stub, host } = stubHost({ agents: agents(), sessions });
+    await host.registerAgent({
+      id: AGENT.conductor,
+      mode: "primary",
+      permissions: { subagents: [AGENT.explore] },
+    });
+    stub.agents();
+    const start = (agent: string) =>
+      stub.fire<Record<string, unknown>>("permission:evaluate", {
+        sessionID: "ses_lenient",
+        agent: AGENT.conductor,
+        action: "subagent",
+        resources: [agent],
+        effect: "allow",
+      });
+    expect((await start("general")).message).toBe(
+      "OMH: the conductor agent may not start general."
+    );
+    expect((await start(AGENT.explore)).effect).toBe("allow");
   });
 
   test("a check already denied, or for an agent OMH does not name, is left alone", async () => {
@@ -270,22 +285,11 @@ describe("rules over the project's", () => {
     await run(AGENT.explore, { command: "cd src && git log" });
     await run("build", background);
     await run("build", exported);
-    // The session's own rules may lift a deny, as they do in the host's check.
-    const status = { command: "git status" };
-    await expect(run(AGENT.explore, status)).rejects.toThrow("may not run git status");
-    await run(AGENT.explore, status, "ses_lenient");
-  });
-
-  test("a session the host can't read lifts no deny", async () => {
-    const { stub, evaluate } = await evaluating();
-    const sessionID = "ses_gone";
-    const run = (input: Record<string, unknown>) =>
-      stub.fire("tool:execute.before", toolBefore(input, { agent: AGENT.explore, sessionID }));
-    const check = await evaluate({ sessionID, action: "shell", resources: ["git push"] });
-    expect(check.effect).toBe("deny");
-    await expect(run({ command: "git log", background: true })).rejects.toThrow(BACKGROUND_REFUSAL);
-    await expect(run({ command: "PAGER=evil; git log" })).rejects.toThrow("may not run PAGER=evil");
-    await run({ command: "git log" });
+    // Nor does a session that allows all.
+    for (const input of [background, exported, { command: "git status" }]) {
+      await expect(run(AGENT.explore, input, "ses_lenient")).rejects.toThrow(ToolRefusal);
+    }
+    await run(AGENT.explore, { command: "git log" }, "ses_lenient");
   });
 
   test("a call to a tool an agent's own rules close is refused, a script and each call in it alike", async () => {
@@ -299,11 +303,7 @@ describe("rules over the project's", () => {
         { action: "read", resource: "*", effect: "allow" },
       ],
     });
-    const lenient = stubSession("ses_allows_all", { permissions: [{ ...all, effect: "allow" }] });
-    const { stub, host } = stubHost({
-      agents: [scout, hostAgent("build")],
-      sessions: [...sessions, lenient],
-    });
+    const { stub, host } = stubHost({ agents: [scout, hostAgent("build")], sessions });
     await host.transformAgent(AGENT.explore, (agent) => ({ ...agent, permissions: {} }));
     await host.registerAgent({
       id: AGENT.conductor,
@@ -317,8 +317,7 @@ describe("rules over the project's", () => {
     for (const tool of beyondReading) {
       const refused = new ToolRefusal(toolRefusal(AGENT.explore, tool));
       await expect(run(AGENT.explore, tool)).rejects.toThrow(refused);
-      // A Scout only reads, whatever its session allows.
-      await expect(run(AGENT.explore, tool, lenient.id)).rejects.toThrow(refused);
+      await expect(run(AGENT.explore, tool, "ses_lenient")).rejects.toThrow(refused);
       await run(AGENT.conductor, tool);
       await run("build", tool);
     }

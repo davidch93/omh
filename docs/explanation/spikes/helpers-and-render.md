@@ -425,7 +425,7 @@ if (rules && p.effect !== "deny") {
 
 Nothing in the project changed. Without the project's allow, the agent's rules refused the same calls before the hook ran, so the hook changed nothing there. The hook sees only the command, so it cannot refuse a background run: `execute.before` does that (section 8).
 
-So the adapter keeps the rules of every agent OMH registers or transforms over the project's, and the port says so on `AgentDef` and `Permissions`. #23 and #29 only declare `permissions` on their transforms. Neither checks a shell line in `onToolBefore`, which would need a scanner that agrees with the host's on `;`, `&&`, `$(…)`, backticks, quotes, newlines and `eval`. A call the hook refuses fails as `permission.rejected`, and the agent reads OMH's message.
+So the adapter keeps the rules of every agent OMH registers or transforms over the project's, and the port says so on `AgentDef` and `Permissions`. Since #55 it keeps them over the session's too, where the probe let those lift a deny: a Scout's session copies its parent's rules (measured on 2.6.5), so a parent that allows all ran `touch` in its Scout. #23 and #29 only declare `permissions` on their transforms. Neither checks a shell line in `onToolBefore`, which would need a scanner that agrees with the host's on `;`, `&&`, `$(…)`, backticks, quotes, newlines and `eval`. A call the hook refuses fails as `permission.rejected`, and the agent reads OMH's message.
 
 ## What OMH does with a helper
 

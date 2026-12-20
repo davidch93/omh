@@ -17,8 +17,7 @@ import { createToolHooks, hasPipefail } from "./hooks/tools";
 import { createUsageHook } from "./hooks/usage";
 import { createNotices, type Wait } from "./notices";
 import { createQueries } from "./queries";
-import { closes } from "./rules";
-import { createValidator, withHostSafety } from "./safety";
+import { createValidator } from "./safety";
 import { createSessions } from "./sessions";
 import { both } from "./shared";
 
@@ -40,22 +39,13 @@ export function createOpenCodeHost(
   const listen = createEvents(ctx, log);
   const sessions = createSessions(ctx);
   const live: LiveHelpers = new Map();
-  /** They come last, so they can only lift a deny of OMH's: a read that fails must lift none. */
-  const sessionRules = (id: string) =>
-    withHostSafety(log, "session rules", [], async () => (await sessions.facts(id)).rules);
-  const agents = createAgents(ctx, sessionRules, log);
+  const agents = createAgents(ctx, (session) => live.get(session)?.rules, log);
   const deps = { sessions, listen, validate: createValidator(log), log };
   const prompts = createPromptHook(ctx, deps);
   const tools = createToolHooks(ctx, {
     ...deps,
-    allowlistOf: async (session, agent) => {
-      const helper = live.get(session);
-      if (helper) return helper.rules;
-      const own = agents.allowlist(agent);
-      return own && [...own, ...(await sessionRules(session))];
-    },
-    // A helper is held to its session's rules, which open `submit` whatever its agent's say.
-    closed: (session, agent, tool) => closes(live.get(session)?.rules ?? agents.rules(agent), tool),
+    rulesOn: agents.rulesOn,
+    allowlisted: agents.allowlisted,
     pipefail: hasPipefail(shell),
   });
   const idle = createIdleHook(ctx, deps);

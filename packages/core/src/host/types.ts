@@ -245,7 +245,7 @@ export type PinKey = z.infer<typeof PinKeySchema>;
  * line runs only when it is plain commands, each of them allowed: it redirects, expands and sets
  * nothing, and the agent does not send it to the background. A `deny` pattern refuses a command that
  * `allow` names, `*` matching any text, however the command is quoted: `*--output*`. Every deny holds
- * even where the project's rules allow more.
+ * even where the project's rules or the session's allow more.
  */
 export const PermissionsSchema = z.object({
   edit: z.enum(["allow", "deny"]).optional(),
@@ -269,8 +269,8 @@ export type Permissions = z.infer<typeof PermissionsSchema>;
  * host's tool guidance, and the model reads it under the agent's id, never its `name` (#23). A
  * transform of a host agent starts with no `prompt` and no `permissions`, and what it sets comes
  * after the host's instructions and rules. The rules of an agent OMH registers or transforms, the
- * host's and OMH's, hold even where the project's rules allow more. An `internal` agent is started
- * only by `createHelper`: no picker lists it, and the subagent tool refuses it.
+ * host's and OMH's, hold even where the project's rules or the session's allow more. An `internal`
+ * agent is started only by `createHelper`: no picker lists it, and the subagent tool refuses it.
  */
 export const AgentDefSchema = z.object({
   id: AgentIdSchema,
