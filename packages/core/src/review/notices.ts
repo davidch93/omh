@@ -15,9 +15,16 @@ export const defectLines = ({ defects }: Review, severity: Defect["severity"]): 
 export const bullets = (lines: readonly string[]): string =>
   lines.map((line) => `- ${line}`).join("\n");
 
+/** What a review that blocks nothing found. */
+export function nothingBlocking(review: Review): string {
+  const minor = defectLines(review, "minor").length;
+  return `nothing that blocks it${minor > 0 ? `, and ${plural(minor, "minor defect")}` : ""}`;
+}
+
 /**
  * Posted while the push waits, so the Conductor reads it with the push's result. The check may still
- * fail, so the text never says that the push went out. A review with no defect has nothing to say.
+ * fail, and the user say no, so the text never says that the push went out. A review with no defect
+ * has nothing to say.
  */
 export function reviewNotice(review: Review, failure: string | undefined): Notice | undefined {
   const commit = short(review.tree);
@@ -26,13 +33,13 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
     return {
       label: `OMH ! no review of ${commit}: ${why}`,
       text:
-        `OMH: the Critic's review of the commit you're pushing did not come back: ${why}. Only the ` +
-        "check decides this push. Tell the user it got no review.",
+        `OMH: the Critic's review of the commit you're pushing did not come back: ${why}. The ` +
+        "push is judged without it. Tell the user it got no review.",
     };
   }
   const minor = defectLines(review, "minor");
   if (review.verdict === "fix" || minor.length === 0) return undefined;
-  const found = `nothing that blocks it, and ${plural(minor.length, "minor defect")}`;
+  const found = nothingBlocking(review);
   return {
     label: `OMH ✓ the Critic read ${commit} and found ${found}`,
     text:

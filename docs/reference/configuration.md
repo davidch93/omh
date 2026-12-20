@@ -135,7 +135,7 @@ A check finds what your tests look for. With `flags.critic` on, OMH also has a s
 ```
 
 - **A quest gets one review**, at its first push of a change over `small.files` files or `small.lines` lines. A quest that changed nothing gets none.
-- **The review comes before a question.** When OMH has to ask you about a push, as in a project with no check, the Critic reads the change first, so your yes never sends it out unread. A push from another worktree gets no review.
+- **The review comes before a question.** When OMH has to ask you about a push, as in a project with no check, the Critic reads the change first, and the question says what came of it. A push from another worktree gets no review, so there your yes sends it out unread.
 - **It opens the issue or PR your prompt names**, with your own `gh`. Without `gh`, or for a task kept elsewhere, paste the text into the prompt: the Critic can't judge a change against a task it can't read.
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. So it can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a rebase, or an amended commit that was already pushed, it is the whole branch again.
 - **A blocking defect refuses the push.** The Conductor reads every defect, and fixes them or tells you why not. A new commit then goes out on the check alone. For the same commit, OMH asks you.

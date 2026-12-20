@@ -1103,7 +1103,11 @@ describe("the Critic's review before a push", () => {
     expect(execs(clean)).toEqual([]);
     expect(notices(clean)).toEqual([reviewing(await headOf(clean), undefined)]);
     expect(await reviews(clean)).toHaveLength(1);
-    expect(questions(clean)).toHaveLength(1);
+    expect(questions(clean)).toEqual([
+      expect.stringMatching(
+        /^The Critic read this commit and found nothing that blocks it\. .+\?$/
+      ),
+    ]);
     expect(await shipRows(clean)).toMatchObject([{ verdict: "confirmed", rule }]);
 
     await using omh = await started(found(blocking));

@@ -48,11 +48,11 @@ test("minor defects are listed for the Conductor, and counted for the user", () 
   );
 });
 
-test("a review that did not come back says why, and that only the check decides", () => {
+test("a review that did not come back says why, and that the push is judged without it", () => {
   expect(reviewNotice(review("error"), "it ran past 360000 ms")).toMatchInlineSnapshot(`
     {
       "label": "OMH ! no review of 1a2b3c4: it ran past 360000 ms",
-      "text": "OMH: the Critic's review of the commit you're pushing did not come back: it ran past 360000 ms. Only the check decides this push. Tell the user it got no review.",
+      "text": "OMH: the Critic's review of the commit you're pushing did not come back: it ran past 360000 ms. The push is judged without it. Tell the user it got no review.",
     }
   `);
   const long = reviewNotice(review("error"), `no such model\n${"x".repeat(300)}`);
