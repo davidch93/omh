@@ -1,12 +1,13 @@
 // Judges one push for the ship guard (`guard.ts`): reads the commit and what is beside it, runs what
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
-import { headTree, topLevel, treeHash } from "../../git";
-import type { QuestState } from "../../graph/quest";
-import { isSmall, unpublished } from "../../review/change";
-import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../../review/critic";
-import type { ModuleContext } from "../../runtime/module";
-import { resolveCheck } from "../check";
-import { createEnsureReceipt, type EnsureReceipt } from "../receipts";
+
+import { resolveCheck } from "../gate/check";
+import { createEnsureReceipt, type EnsureReceipt } from "../gate/receipts";
+import { headTree, topLevel, treeHash } from "../git";
+import type { QuestState } from "../graph/quest";
+import { isSmall, unpublished } from "../review/change";
+import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
+import type { ModuleContext } from "../runtime/module";
 import { readLeftOut } from "./left-out";
 import type { Ship } from "./line";
 import {

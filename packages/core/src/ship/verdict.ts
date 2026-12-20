@@ -1,10 +1,10 @@
 // What the ship guard (#19) says of a push: let it run, refuse it or ask the user, and in which
 // words. Pure: `judge.ts` reads what it judges.
-import { type QuestState, type Receipt, type Review, receiptOn } from "../../graph/quest";
-import type { Notice } from "../../host/types";
-import { bullets, defectLines } from "../../review/notices";
-import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../../text";
-import type { TraceEntry } from "../../trace/rows";
+import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
+import type { Notice } from "../host/types";
+import { bullets, defectLines } from "../review/notices";
+import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
+import type { TraceEntry } from "../trace/rows";
 import type { LeftOut } from "./left-out";
 import type { Ship } from "./line";
 

@@ -1,5 +1,5 @@
 // A review's defects in words, and the notice of a review that does not hold the push. Pure. The
-// refusal over one that does is the ship guard's (`gate/ship/verdict.ts`).
+// refusal over one that does is the ship guard's (`ship/verdict.ts`).
 import type { Defect, Review } from "../graph/quest";
 import type { Notice } from "../host/types";
 import { cut, oneLine, plural, short } from "../text";

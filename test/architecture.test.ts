@@ -121,7 +121,7 @@ describe("the checker", () => {
   });
 
   const core = (file: string) => `packages/core/src/${file}`;
-  const FEATURE = core("gate/ship.ts");
+  const FEATURE = core("ship/guard.ts");
   const KERNEL = core("graph/edges.ts");
   const ADAPTER = "packages/opencode2/src/host.ts";
 

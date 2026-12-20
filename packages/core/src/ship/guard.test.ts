@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { treeHash } from "../../git";
-import { AGENT, type Answer, type ToolCall } from "../../host/types";
-import { MODULES } from "../../plugin";
+import { receipts } from "../gate/receipts";
+import { treeHash } from "../git";
+import { AGENT, type Answer, type ToolCall } from "../host/types";
+import { MODULES } from "../plugin";
 import {
   type FakeScripts,
   ran,
@@ -14,9 +15,8 @@ import {
   startOnFake,
   tempDir,
   userPrompt,
-} from "../../testing";
-import type { TraceRow } from "../../trace/rows";
-import { receipts } from "../receipts";
+} from "../testing";
+import type { TraceRow } from "../trace/rows";
 import { shipGuard } from "./guard";
 import { reviewing, runningCheck } from "./verdict";
 
