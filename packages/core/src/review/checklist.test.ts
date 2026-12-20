@@ -35,6 +35,8 @@ test("the checklist holds the ask verbatim, then what code knows about the chang
   expect(renderChecklist(state, change, "-return xs[0];\n+return 0;\n")).toMatchInlineSnapshot(`
     "# Review the change from tree t0 to tree t1
 
+    This review runs before the push, which waits for it. Don't report that the change isn't pushed yet, or that a PR isn't open yet.
+
     ## The ask
 
     <ask>
@@ -92,6 +94,8 @@ test("a diff too large to send is read file by file, and a plan not approved add
   expect(renderChecklist(state, change, undefined)).toMatchInlineSnapshot(`
     "# Review the change from tree t0 to tree t1
 
+    This review runs before the push, which waits for it. Don't report that the change isn't pushed yet, or that a PR isn't open yet.
+
     ## The ask
 
     <ask>
@@ -134,13 +138,12 @@ test("a prompt held at `ready` is a follow-up, since the push may carry what it 
 });
 
 test("a change from another tree than the quest's start says that some of it may be older", () => {
-  const [title, note, ask] = renderChecklist(questState(), { ...change, from: "main" }, "").split(
-    "\n\n"
-  );
+  const checklist = renderChecklist(questState(), { ...change, from: "main" }, "");
 
-  expect([title, note, ask]).toMatchInlineSnapshot(`
+  expect(checklist.split("\n\n").slice(0, 4)).toMatchInlineSnapshot(`
     [
       "# Review the change from tree main to tree t1",
+      "This review runs before the push, which waits for it. Don't report that the change isn't pushed yet, or that a PR isn't open yet.",
       "This is all that the push would publish. Some of it may be from before the ask, so don't report a part only because the ask doesn't name it.",
       "## The ask",
     ]

@@ -22,6 +22,11 @@ const LOCKFILES: ReadonlySet<string> = new Set([
 
 export const isLockfile = (file: FileStat): boolean => LOCKFILES.has(posix.basename(file.path));
 
+/** The ask often names the push, and the Critic checks each thing that the ask names. */
+const PUSH_COMES_AFTER =
+  "This review runs before the push, which waits for it. Don't report that the change isn't pushed " +
+  "yet, or that a PR isn't open yet.";
+
 /** Work from before the ask would read as unasked. */
 const EARLIER_WORK =
   "This is all that the push would publish. Some of it may be from before the ask, so don't report a " +
@@ -41,6 +46,7 @@ export function renderChecklist(
   const followUps = asked.map((text) => tagged("follow-up", text));
   return [
     `# Review the change from tree ${from} to tree ${tree}`,
+    PUSH_COMES_AFTER,
     ...(from === state.startTree ? [] : [EARLIER_WORK]),
     section("The ask", tagged("ask", state.ask)),
     ...(followUps.length > 0 ? [section("Follow-ups", followUps.join("\n"))] : []),
