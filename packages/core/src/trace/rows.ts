@@ -139,17 +139,16 @@ const ReceiptRowSchema = z.discriminatedUnion("counted", [
 const ShipRowSchema = rowOf("ship", {
   command: Text,
   /**
-   * The tree of the commit pushed. Absent when git could not read it, which refuses the push, and
-   * before the first commit.
+   * The tree of the commit that was checked out as the guard looked, not of another that a refused
+   * push named. Absent when git could not read it, which refuses the push, and before the first commit.
    */
   tree: Text.optional(),
   /** `confirmed` and `declined` are the user's answer when the guard asked. */
   verdict: z.enum(["ok", "refused", "confirmed", "declined"]),
   /**
    * The guard's rule that refused or asked, for a reader to count. `elsewhere` is another worktree
-   * or repo, `other-commit` a push that names another commit than the checked-out one, `review` the
-   * Critic's blocking defects, and `unreadable` a commit git could not read.
-   * Absent on `ok`.
+   * or repo, `other-commit` a push that sends more than the checked-out commit, `review` the Critic's
+   * blocking defects, and `unreadable` a commit git could not read, or a name of one. Absent on `ok`.
    */
   rule: z
     .enum([

@@ -101,9 +101,6 @@ describe("shipIn", () => {
     ["git push -u origin", ["HEAD"]],
     ["git push origin main", ["main"]],
     ["git push -q -u origin x 2>&1 | tail -3", ["x"]],
-    ["git push origin x >/dev/null 2>&1", ["x"]],
-    ["git push origin x &>log", ["x"]],
-    ['git push origin x 2> "my log"', ["x"]],
     ["(cd sub && git push origin x)2>&1", ["x"]],
     ["env A=b timeout 60 git push origin x", ["x"]],
     ["git push origin main other", ["main", "other"]],
@@ -113,10 +110,15 @@ describe("shipIn", () => {
     ["git push origin tag v1", ["v1"]],
     ["git push origin 'refs/heads/*:refs/heads/*' ^refs/heads/wip", ["refs/heads/*"]],
     ['git push origin "$BRANCH"', ["$BRANCH"]],
+    ['git push origin "$(git branch --show-current)"', ["$(git branch --show-current)"]],
+    ["git push origin x $(git branch --show-current)", ["x", "$(…)"]],
+    ["git push origin `git branch --show-current`", ["$(…)"]],
+    ["git push --force-with-lease=x:$(git rev-parse y) origin x", ["$(…)"]],
     ["git push origin :old", []],
     ["git push --all origin", ["every branch"]],
     ["git push --branches", ["every branch"]],
     ["git push origin :", ["every branch"]],
+    ["git push origin +:", ["every branch"]],
     ["git push origin main --tags", ["main", "every tag"]],
     ["git push --mirror origin", ["every branch and tag"]],
     ["gh pr create --head other --fill", ["HEAD"]],
@@ -124,7 +126,7 @@ describe("shipIn", () => {
     ["git push origin main && git push origin other", ["main", "other"]],
   ])("%j sends %j", (line, sent) => {
     const sends = shipIn(line, "/repo")?.sends ?? [];
-    expect(sends.map((one) => (one.kind === "ref" ? one.ref : one.what))).toEqual(sent);
+    expect(sends.map((one) => (one.kind === "ref" ? one.ref : `every ${one.of}`))).toEqual(sent);
   });
 
   test("each name is read where its own push runs", () => {

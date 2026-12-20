@@ -248,9 +248,9 @@ describe("a push that names another branch or tag", () => {
       ["git push origin other:release", "`other`"],
       ["git push origin v1", "`v1`"],
       ["git push origin tag v1", "`v1`"],
-      ["git push origin no-such-branch", "`no-such-branch`"],
       ["git push --tags", "every tag"],
       ["git push --all origin", "every branch"],
+      ["git push origin +:", "every branch"],
       ["git push --mirror origin", "every branch and tag"],
       ["git push origin other && git push origin main", "`other`"],
       ["git push origin other; gh pr create --head other", "`other`"],
@@ -261,6 +261,26 @@ describe("a push that names another branch or tag", () => {
       ]);
     }
     expect(new Set(await rules(omh))).toEqual(new Set(["other-commit"]));
+    expect(omh.driver.calls).toEqual([]);
+  });
+
+  test("is refused over a name that git can't read until the line runs, and goes out once it can", async () => {
+    await using omh = await branched();
+    for (const [line, named] of [
+      ["git tag v2 && git push origin v2", "`v2`"],
+      ["git push origin main no-such-branch", "`no-such-branch`"],
+      ['git push -u origin "$BRANCH"', "`$BRANCH`"],
+      ["git push -u origin $(git branch --show-current)", "`$(…)`"],
+    ] as const) {
+      expect([line, await ran(omh, shell(omh, line))]).toEqual([
+        line,
+        { kind: "refused", reason: expect.stringContaining(`git can't read ${named} at that`) },
+      ]);
+    }
+    expect(new Set(await rules(omh))).toEqual(new Set(["unreadable"]));
+
+    await omh.repo.git("tag", "v2");
+    expect(await ran(omh, shell(omh, "git push origin v2"))).toEqual(allowed);
     expect(omh.driver.calls).toEqual([]);
   });
 
