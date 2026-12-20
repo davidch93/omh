@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { questState } from "../testing";
-import { doneRow, TraceRowSchema } from "./rows";
+import { EDGES } from "../graph/edges";
+import type { Edge, Event } from "../graph/types";
+import { joinFacts, questState, stopFacts } from "../testing";
+import { doneRow, TraceRowSchema, totalsOf, transitionRow } from "./rows";
 
 /** Started at 1 s, with a first edit and two runs' tool time. */
 const WORKED = questState({
@@ -15,6 +17,35 @@ const WORKED = questState({
     steps: 10,
     readyAt: 61_000,
   },
+});
+
+test.each<[string, Event, { tree?: string; failure?: string }]>([
+  ["a stop's tree", { on: "idle", stop: stopFacts({ tree: "t1" }) }, { tree: "t1" }],
+  ["a green join's tree", { on: "joined", join: joinFacts({ tree: "t2" }) }, { tree: "t2" }],
+  [
+    "a red join's tree and failure",
+    { on: "joined", join: joinFacts({ tree: "t3", check: "fail", failure: "9f2c" }) },
+    { tree: "t3", failure: "9f2c" },
+  ],
+  ["the tree pushed", { on: "shipped", tree: "t4", work: "t5" }, { tree: "t4" }],
+  ["nothing more for an interrupt", { on: "interrupted" }, {}],
+])("a transition row names its edge, has the totals and carries %s", (_, event, carried) => {
+  const edge = EDGES.find(({ on }) => on === event.on) as Edge;
+  const { from, on, to, note } = edge;
+
+  expect(transitionRow(WORKED, edge, event, 90_000)).toStrictEqual({
+    kind: "transition",
+    ts: 90_000,
+    session: "s1",
+    quest: 1,
+    from,
+    on,
+    to,
+    note,
+    depth: "standard",
+    ...totalsOf(WORKED),
+    ...carried,
+  });
 });
 
 test("a done row carries the totals and the first edit", () => {
