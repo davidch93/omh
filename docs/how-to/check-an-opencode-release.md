@@ -31,7 +31,7 @@ git archive HEAD | docker run --rm -i -e SHELL=/bin/bash "oven/bun:$(bun --versi
   bun run host-check'
 ```
 
-To see what is coming, install `@opencode/cli@dev` in a temporary folder and pass its path. The plugin entry's check always fails there, since a dev build has no release number in the range.
+To see what is coming, install `@opencode/cli@dev` in a temporary folder and pass its path. The plugin entry's check always fails there, since a dev build has no release number in the range. A dev build also turns on features that a release ships switched off, such as full Code Mode, so a failure there may never reach a release. To tell, run the check again on a script that sets `OPENCODE_FLAGS` to each such feature with a `-` before it, as in `-full_codemode`, and then runs the dev build.
 
 It takes about fifteen seconds and prints one line per check, then a line saying all of them passed. A release outside the range in `packages/opencode2/src/version.ts` gets one more line: OMH would refuse to load on it, but the checks run anyway, so you can tell whether the range may widen.
 
