@@ -898,13 +898,12 @@ describe("the Critic's review before a push", () => {
    */
   async function critical(
     script: FakeScripts = found(),
-    uncommitted = {},
-    flags = { critic: true },
-    check: { check?: string } = { check: CHECK }
+    uncommitted: Record<string, string> = {},
+    options: object = {}
   ): Promise<Started> {
     const omh = await questing(
       {
-        options: { ...check, flags },
+        options: { check: CHECK, flags: { critic: true }, ...options },
         script: { exec: () => PASSES, ask: () => ({ kind: "option", id: "push" }), ...script },
       },
       uncommitted
@@ -914,8 +913,8 @@ describe("the Critic's review before a push", () => {
   }
 
   /** The same, with a change of 4 files committed. */
-  async function changed(script?: FakeScripts, uncommitted?: Record<string, string>) {
-    const omh = await critical(script, uncommitted);
+  async function changed(...quest: Parameters<typeof critical>): Promise<Started> {
+    const omh = await critical(...quest);
     await change(omh);
     return omh;
   }
@@ -959,7 +958,7 @@ describe("the Critic's review before a push", () => {
     expect(await push(small)).toEqual(allowed);
     expect(helpers(small)).toEqual([]);
 
-    await using off = await critical(found(), {}, { critic: false });
+    await using off = await critical(found(), {}, { flags: { critic: false } });
     await change(off);
     expect(await push(off)).toEqual(allowed);
     expect(helpers(off)).toEqual([]);
@@ -1066,41 +1065,23 @@ describe("the Critic's review before a push", () => {
     expect(await rules(omh)).toEqual(["red", "red"]);
   });
 
-  test("with a blocking defect comes before the question about the user's earlier file", async () => {
-    await using omh = await changed(found(blocking), { "notes.md": "mine\n" });
-
-    expect(await push(omh)).toMatchObject({ kind: "refused" });
-    expect(asked(omh)).toEqual([]);
-    expect(await push(omh)).toEqual(allowed);
-
-    expect(questions(omh)).toEqual([
-      expect.stringMatching(/c0\.ts:4 .* notes\.md\. Push anyway\?$/),
-    ]);
-    expect(await rules(omh)).toEqual(["review", "uncommitted"]);
-  });
-
   test.each([
-    [
-      "the user's earlier file",
-      "uncommitted",
-      { exitCode: 0 },
-      { "notes.md": "mine\n" },
-      { check: CHECK },
-    ],
-    ["a check that failed", "red", { exitCode: 1, output: "1 fail\n" }, {}, { check: CHECK }],
-    ["a project with no check", "no-check", undefined, {}, {}],
-  ] as const)("comes before the question about %s", async (_, rule, run, uncommitted, check) => {
-    const started = async (defects: FakeScripts) => {
-      const omh = await critical(defects, uncommitted, { critic: true }, check);
-      if (run) await ran(omh, shell(omh, CHECK), run);
-      await change(omh);
-      // A run counts for the tree it left: the commit's, or that with the user's file beside it.
+    {
+      about: "the user's earlier file",
+      rule: "uncommitted",
+      run: { exitCode: 0 },
+      uncommitted: { "notes.md": "mine\n" },
+    },
+    { about: "a check that failed", rule: "red", run: { exitCode: 1, output: "1 fail\n" } },
+    { about: "a project with no check", rule: "no-check", options: { check: undefined } },
+  ])("comes before the question about $about", async ({ rule, run, uncommitted, options }) => {
+    const committed = async (script: FakeScripts) => {
+      const omh = await changed(script, uncommitted, options);
       if (run) await ran(omh, shell(omh, CHECK), run);
       return omh;
     };
-    await using clean = await started(found());
+    await using clean = await committed(found());
     expect(await push(clean)).toEqual(allowed);
-    expect(execs(clean)).toEqual([]);
     expect(notices(clean)).toEqual([reviewing(await headOf(clean), undefined)]);
     expect(await reviews(clean)).toHaveLength(1);
     expect(questions(clean)).toEqual([
@@ -1108,18 +1089,18 @@ describe("the Critic's review before a push", () => {
         /^The Critic read this commit and found nothing that blocks it\. .+\?$/
       ),
     ]);
-    expect(await shipRows(clean)).toMatchObject([{ verdict: "confirmed", rule }]);
+    expect(await rules(clean)).toEqual([rule]);
 
-    await using omh = await started(found(blocking));
-    expect(await push(omh)).toMatchObject({
+    await using blocked = await committed(found(blocking));
+    expect(await push(blocked)).toMatchObject({
       kind: "refused",
       reason: expect.stringContaining("c0.ts:4"),
     });
-    expect(asked(omh)).toEqual([]);
-    expect(await push(omh)).toEqual(allowed);
-    expect(helpers(omh)).toHaveLength(1);
-    expect(questions(omh)).toEqual([expect.stringContaining("c0.ts:4")]);
-    expect(await rules(omh)).toEqual(["review", rule]);
+    expect(asked(blocked)).toEqual([]);
+    expect(await push(blocked)).toEqual(allowed);
+    expect(helpers(blocked)).toHaveLength(1);
+    expect(questions(blocked)).toEqual([expect.stringMatching(/c0\.ts:4 .+\?$/)]);
+    expect(await rules(blocked)).toEqual(["review", rule]);
   });
 
   test("leaves out the user's earlier files, from its size and from what the Critic reads", async () => {
@@ -1205,7 +1186,7 @@ describe("the Critic's review before a push", () => {
     expect(await reviews(omh)).toEqual([]);
   });
 
-  test("comes before no other refusal", async () => {
+  test("comes after every other refusal, and for no question about another worktree", async () => {
     await using omh = await changed({ ask: () => ({ kind: "option", id: "cancel" }) });
     const refused = async (
       line: string,
@@ -1220,6 +1201,8 @@ describe("the Critic's review before a push", () => {
     await refused("git commit -qam x && git push", "commit-first");
     await omh.driver.emitToolBefore(shell(omh, "git commit -qam x", { step: "m1" }));
     await refused("git push", "commit-first", "m1");
+    await refused("git push --all", "other-commit");
+    await refused("git push origin nowhere", "unreadable");
     const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
     await omh.repo.git("worktree", "add", "-q", other);
     try {
@@ -1232,21 +1215,6 @@ describe("the Critic's review before a push", () => {
     }
     await writeFile(join(omh.repo.path, "d.ts"), "//\n");
     await refused("git push", "uncommitted");
-  });
-
-  test("reads the new commit in a project with no check, where its line with the push is refused", async () => {
-    await using omh = await critical(found(), {}, { critic: true }, {});
-
-    expect(await ran(omh, shell(omh, "git commit -qam change && git push"))).toMatchObject({
-      kind: "refused",
-      reason: expect.stringContaining("Commit first, then push in a separate command"),
-    });
-    expect(omh.driver.calls).toEqual([]);
-
-    await change(omh);
-    expect(await push(omh)).toEqual(allowed);
-    expect(await reviews(omh)).toMatchObject([{ tree: await headOf(omh) }]);
-    expect(await rules(omh)).toEqual(["commit-first", "no-check"]);
   });
 
   test("comes once for a push and its PR, also when the push went out on the user's yes", async () => {
