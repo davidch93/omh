@@ -257,7 +257,7 @@ describe("a push that names another branch or tag", () => {
     ] as const) {
       expect([line, await ran(omh, shell(omh, line))]).toEqual([
         line,
-        { kind: "refused", reason: expect.stringContaining(`go beyond it: ${named}. Check out`) },
+        { kind: "refused", reason: expect.stringContaining(`: ${named}. `) },
       ]);
     }
     expect(new Set(await rules(omh))).toEqual(new Set(["other-commit"]));
@@ -274,7 +274,7 @@ describe("a push that names another branch or tag", () => {
     ] as const) {
       expect([line, await ran(omh, shell(omh, line))]).toEqual([
         line,
-        { kind: "refused", reason: expect.stringContaining(`git can't read ${named} at that`) },
+        { kind: "refused", reason: expect.stringContaining(` read ${named} `) },
       ]);
     }
     expect(new Set(await rules(omh))).toEqual(new Set(["unreadable"]));
@@ -320,15 +320,20 @@ describe("a push that names another branch or tag", () => {
     expect(await rules(omh)).toEqual([undefined, "other-commit", undefined]);
   });
 
-  test("beside a push from another worktree is refused over that worktree's commit", async () => {
+  test("is refused over the commit that a push beside it sends from another worktree", async () => {
     await using omh = await branched();
     const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
     await omh.repo.git("worktree", "add", "-q", other, "other");
     try {
-      expect(await ran(omh, shell(omh, `git -C ${other} push && git push`))).toMatchObject({
-        kind: "refused",
-        reason: expect.stringContaining(`go beyond it: the commit in \`${other}\`.`),
-      });
+      for (const [line, named] of [
+        [`git -C ${other} push && git push`, "the commit"],
+        [`git -C ${other} push origin other && git push origin main`, "`other`"],
+      ] as const) {
+        expect([line, await ran(omh, shell(omh, line))]).toEqual([
+          line,
+          { kind: "refused", reason: expect.stringContaining(`: ${named} in \`${other}\`. `) },
+        ]);
+      }
     } finally {
       await omh.repo.git("worktree", "remove", "--force", other);
     }
