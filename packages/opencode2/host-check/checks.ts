@@ -401,7 +401,8 @@ export const CHECKS: readonly Check[] = [
       );
       const [first] = env.model.requests(PROBE.helperPrompt);
       const offered = first?.tools.join(",");
-      expect(offered === "glob,grep,read,submit", `the helper was offered ${offered}`);
+      const reading = ["glob", "grep", PROBE.readTool, "read", "submit"].join(",");
+      expect(offered === reading, `the helper was offered ${offered}`);
       // A child session posts its last message into its parent, which then runs again (#8).
       await inactive(env, session);
       expect(rows(env, "idle", session, since).length === 1, "the helper's report woke its parent");
@@ -552,6 +553,27 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // The adapter judges a call by the registration the host sends with it. The host sends none for
+    // a tool it did not offer.
+    name: "transformAgent: a Scout may call another plugin's tool that counts as a read, and reads that it has no tool of a name it was not offered (#55)",
+    run: async (env) => {
+      const { outputs } = await asScout(env, "check:scout-tools", env.project, [
+        { tools: [{ name: PROBE.readTool, args: {} }] },
+        { tools: [{ name: "Read", args: { path: "README.md" } }] },
+      ]);
+      const read = `a Scout read ${outputs.join(" | ")}`;
+      expect(
+        outputs.some((o) => o.includes(PROBE.readOutput)),
+        read
+      );
+      const missing = toolRefusal(AGENT.explore, "Read", false);
+      expect(
+        outputs.some((o) => o.includes(missing)),
+        read
+      );
+    },
+  },
+  {
     name: "registerAgent: an agent's prompt comes after the host's own prompt, which stays, and never names the agent's display name (#23)",
     run: async (env) => {
       const host = await prompt(env, "check:prompt-host", [{ text: "done" }]);
@@ -669,6 +691,7 @@ export const CHECKS: readonly Check[] = [
         .map((match) => String(match[1]).replaceAll(".", "_"));
       expect(listed.includes("automation_create"), "the script listed no tools");
       const offered = new Set([...firstWithTools(env, "check:tools").tools, ...listed]);
+      offered.delete(PROBE.readTool);
       const unknown = [...offered].filter((tool) => !kindOf(tool).known);
       expect(unknown.length === 0, `OMH's map does not name ${unknown.join(", ")}`);
     },
@@ -980,26 +1003,21 @@ const SCOUT_REFUSALS = [
   `may not run touch ${BY_SCOUT}`,
 ];
 
+/** A call that starts `agent` as a subagent. */
+function start(agent: string, text: string): Reply {
+  return { tools: [{ name: "subagent", args: { agent, description: "probe", prompt: text } }] };
+}
+
 /**
- * Sends a Scout from a session that allows all, which the Scout's own session copies, to start a
- * subagent, write a file and run SCOUT_SCRIPT, and throws unless it could do no more than read.
+ * Sends a Scout that makes the calls in `replies`, from a session that allows all, whose rules the
+ * Scout's own session copies. Resolves to what it read, once it stopped, and when it was sent.
  */
-async function scoutOnlyReads(env: Env, marker: string, directory: string): Promise<void> {
-  const asScout = marker.replace("check:", "probe-as-");
-  const byScout = marker.replace("check:", "probe-by-");
-  const start = (agent: string, text: string) => ({
-    tools: [{ name: "subagent", args: { agent, description: "probe", prompt: text } }],
-  });
-  const replies = [
-    start("general", byScout),
-    shell(`touch ${BY_SCOUT}`),
-    script(SCOUT_SCRIPT),
-    { text: "done" },
-  ];
+async function asScout(env: Env, marker: string, directory: string, replies: Reply[]) {
+  const scout = marker.replace("check:", "probe-as-");
   env.model.script(
-    { when: marker, ...start(AGENT.explore, asScout) },
+    { when: marker, ...start(AGENT.explore, scout) },
     { when: marker, text: "done" },
-    ...replies.map((reply) => ({ when: asScout, ...reply }))
+    ...[...replies, { text: "done" }].map((reply) => ({ when: scout, ...reply }))
   );
   const session = await env.session(AGENT.conductor, directory, ALLOW_ALL);
   const since = Date.now();
@@ -1008,7 +1026,20 @@ async function scoutOnlyReads(env: Env, marker: string, directory: string): Prom
     (r) => r.event === "idle" && (r.idle as Idle).session.parentID === session,
     since
   );
-  const outputs = toolOutputs(env.model.requests(asScout));
+  return { outputs: toolOutputs(env.model.requests(scout)), since };
+}
+
+/**
+ * Sends a Scout to start a subagent, write a file and run SCOUT_SCRIPT, and throws unless it could do
+ * no more than read.
+ */
+async function scoutOnlyReads(env: Env, marker: string, directory: string): Promise<void> {
+  const byScout = marker.replace("check:", "probe-by-");
+  const { outputs, since } = await asScout(env, marker, directory, [
+    start("general", byScout),
+    shell(`touch ${BY_SCOUT}`),
+    script(SCOUT_SCRIPT),
+  ]);
   const read = `a Scout read ${outputs.join(" | ")}`;
   const reads = (text: string) => outputs.some((output) => output.includes(text));
   expect(reads(toolRefusal(AGENT.explore, "subagent")), read);

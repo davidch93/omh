@@ -50,6 +50,7 @@ export default {
     // As the plugin's entry does: the server runs with the check's own `SHELL`.
     const shell = process.env.SHELL;
     const host = createOpenCodeHost(context, { log: createDebugLog(debug), shell });
+    await addReadTool(context);
     const probe: Module = {
       name: "probe",
       register: async (ctx) => {
@@ -60,6 +61,19 @@ export default {
     return start(host, { directory: context.location.directory }, [probe]);
   },
 } satisfies Plugin.Plugin;
+
+/** A tool as another plugin of the user's may add it, which the host judges as a `read`. */
+async function addReadTool({ tool }: Plugin.Context): Promise<void> {
+  await tool.transform((editor) =>
+    editor.add({
+      name: PROBE.readTool,
+      description: "Finds a symbol.",
+      input: z.looseObject({}),
+      options: { codemode: false, permission: "read" },
+      execute: async () => ({ content: PROBE.readOutput }),
+    })
+  );
+}
 
 async function registerProbe(host: Host, write: Write): Promise<void> {
   /** The check each session runs, from the marker in its first prompt. A helper runs its parent's. */

@@ -1,7 +1,7 @@
 // OMH's `Permissions` as OpenCode's permission rules, and the host's own match (#8).
 import type { HelperPermissions, Permissions } from "@omh/core";
 import { commandsOf } from "./shell-line";
-import { kindOf, SUBMIT_TOOL } from "./vocabulary";
+import { SUBMIT_TOOL } from "./vocabulary";
 
 export interface Rule {
   action: string;
@@ -85,12 +85,10 @@ export function decide(
 }
 
 /**
- * Whether `rules` leave `tool` no resource: a deny of all, and nothing after it that opens one. A
- * tool they open in part passes, since its permission check sees the resource and decides.
+ * Whether `rules` leave `action` no resource: a deny of all, and nothing after it that opens one. An
+ * action they open in part passes, since its permission check sees the resource and decides.
  */
-export function closes(rules: readonly Rule[], tool: string): boolean {
-  // The host asks for every tool that edits as `edit`, and for any other by its own name.
-  const action = kindOf(tool).kind === "edit" ? EDIT : tool;
+export function closes(rules: readonly Rule[], action: string): boolean {
   let closed = false;
   for (const r of rules) {
     if (!matches(action, r.action)) continue;

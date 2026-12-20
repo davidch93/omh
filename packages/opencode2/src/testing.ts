@@ -366,7 +366,10 @@ export function aborted(signal: AbortSignal): Promise<void> {
   });
 }
 
-/** An `execute.before` payload: a shell call in `ses_1` by `build`, with `overrides` on top. */
+/**
+ * An `execute.before` payload: a shell call in `ses_1` by `build`, with `overrides` on top. `info` is
+ * the tool's registration, which the host leaves out for a tool it did not offer the agent.
+ */
 export function toolBefore(input: unknown, overrides: Record<string, unknown> = {}) {
   return {
     tool: "shell",
@@ -375,6 +378,7 @@ export function toolBefore(input: unknown, overrides: Record<string, unknown> = 
     agent: "build",
     messageID: "msg_1",
     id: "call_1",
+    info: {},
     input,
     ...overrides,
   };
