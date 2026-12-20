@@ -10,7 +10,7 @@ import {
   toolAfter,
   toolBefore,
 } from "../testing";
-import { BACKGROUND_REFUSAL, hasPipefail, scriptRefusal } from "./tools";
+import { BACKGROUND_REFUSAL, hasPipefail, toolRefusal } from "./tools";
 
 const sessions = [stubSession("ses_1", { agent: "plan" }), stubSession("ses_2")];
 
@@ -340,8 +340,8 @@ test("the background refusal's wording", () => {
   );
 });
 
-test("the script refusal's wording", () => {
-  expect(scriptRefusal("explore")).toMatchInlineSnapshot(
-    `"OMH: the explore agent may not use execute."`
+test("the wording when an agent's rules close a tool", () => {
+  expect(toolRefusal("explore", "docs_lookup")).toMatchInlineSnapshot(
+    `"OMH: the explore agent may not use docs_lookup."`
   );
 });

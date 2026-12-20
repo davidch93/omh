@@ -22,7 +22,6 @@ import {
   callId,
   DEFAULT_SHELL_TIMEOUT_MS,
   kindOf,
-  SCRIPT_TOOL,
   type ShellArgs,
   shellArgs,
   type ToolOutcome,
@@ -59,8 +58,9 @@ export function hasPipefail(shell: string | undefined): boolean {
 export const BACKGROUND_REFUSAL =
   "OMH: this agent may not leave a shell running in the background. Run it in the foreground.";
 
-/** What an agent reads when its own rules deny it Code Mode. */
-export const scriptRefusal = (agent: string) => `OMH: the ${agent} agent may not use execute.`;
+/** What an agent reads when the rules on it close a tool. */
+export const toolRefusal = (agent: string, tool: string) =>
+  `OMH: the ${agent} agent may not use ${tool}.`;
 
 export interface ToolHookDeps extends HookDeps {
   /**
@@ -69,10 +69,11 @@ export interface ToolHookDeps extends HookDeps {
    */
   allowlistOf(session: string, agent: string): Promise<readonly Rule[] | undefined>;
   /**
-   * No permission sees a Code Mode script or a tool only it can call, such as one that starts a
-   * session on any agent. So the hook refuses the script to an agent whose rules deny it (#55).
+   * Whether the rules on the call close its tool. No permission sees a Code Mode script, nor some of
+   * the tools only it can call, such as one that starts a session on any agent. The hook sees each
+   * by its own name, so it holds every call to them (#55).
    */
-  refusesScripts(agent: string): boolean;
+  closed(session: string, agent: string, tool: string): boolean;
   /** The host's shell takes `set -o pipefail`. */
   pipefail: boolean;
 }
@@ -109,14 +110,14 @@ export function createToolHooks(
 
   /** Refuses what the agent's rules deny and no permission check sees. */
   const refuseUnseen = async (p: Before, args: ShellArgs | undefined) => {
+    if (deps.closed(p.sessionID, p.agent, p.tool)) {
+      throw new ToolRefusal(toolRefusal(p.agent, p.tool));
+    }
     const allowlist = args && (await deps.allowlistOf(p.sessionID, p.agent));
     if (allowlist) {
       if (args.background) throw new ToolRefusal(BACKGROUND_REFUSAL);
       const refused = lineRefusal(p.agent, args.command, allowlist);
       if (refused) throw new ToolRefusal(refused);
-    }
-    if (p.tool === SCRIPT_TOOL && deps.refusesScripts(p.agent)) {
-      throw new ToolRefusal(scriptRefusal(p.agent));
     }
   };
 

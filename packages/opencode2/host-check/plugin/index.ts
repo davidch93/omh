@@ -84,7 +84,12 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
     mode: "internal",
     prompt: "Answer through submit.",
   });
-  await host.transformAgent(AGENT.explore, (agent) => ({ ...agent, name: PROBE.scoutName }));
+  // The rules `scouts.ts` gives a Scout.
+  await host.transformAgent(AGENT.explore, (agent) => ({
+    ...agent,
+    name: PROBE.scoutName,
+    permissions: READ_ONLY,
+  }));
   await host.registerCommand({ name: "probe", description: "OMH host check" }, async (s, args) => {
     write({ event: "command", session: s.id, args });
     return `${PROBE.commandReply} ${args}`;

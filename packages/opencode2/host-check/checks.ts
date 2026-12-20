@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { basename, join } from "node:path";
 import { AGENT, type Idle, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { commitPackage, VERSION } from "../scripts/pack";
-import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, scriptRefusal } from "../src/hooks/tools";
+import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/hooks/tools";
 import { kindOf, SCRIPT_TOOL } from "../src/vocabulary";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
@@ -538,9 +538,10 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    // The host's depth limit stopped the subagent on 2.5. Since 2.6.0 only the rules OMH keeps do.
-    // No permission sees a script, whose calls could start a session that edits and pushes.
-    name: "transformAgent: a Scout starts no subagent and runs no script, under a project that allows all (#8, #23, #55)",
+    // No permission sees a script, nor some calls in it, such as one that starts a session, which
+    // could edit and push. The host's own rules for `explore` deny scripts on 2.5 and 2.6. OpenCode's
+    // dev build allows them, so there each call in one is judged by its own name.
+    name: "transformAgent: a Scout starts no subagent, and does no more than read from a script, under a project that allows all (#8, #23, #55)",
     run: async (env) => {
       const start = (agent: string, text: string) => ({
         tools: [{ name: "subagent", args: { agent, description: "probe", prompt: text } }],
@@ -552,28 +553,25 @@ export const CHECKS: readonly Check[] = [
           start(AGENT.explore, "probe-as-scout"),
           { text: "done" },
           { when: "probe-as-scout", ...start("general", "probe-by-scout") },
-          { when: "probe-as-scout", ...script("return 'probe-script-ran';") },
+          { when: "probe-as-scout", ...script(SCOUT_SCRIPT) },
           { when: "probe-as-scout", text: "done" },
         ],
         AGENT.conductor
       );
-      const child = await env.waitFor(
+      await env.waitFor(
         (r) => r.event === "idle" && (r.idle as Idle).session.parentID === session,
         since
       );
-      const asked = rows(env, "toolBefore", String(child.session), since).map(callOf);
-      expect(
-        asked.some((call) => call.tool === "subagent"),
-        "the Scout never tried to start one"
-      );
       const outputs = toolOutputs(env.model.requests("probe-as-scout"));
+      const refused = (o: string, tool: string) => o.includes(toolRefusal(AGENT.explore, tool));
       expect(
-        outputs.some((o) => /may not start general|Subagent depth limit reached/.test(o)),
+        outputs.some((o) => refused(o, "subagent")),
         "the Scout never read the deny"
       );
+      const held = (o: string) => ["automation_create", "write"].every((t) => refused(o, t));
       expect(
-        outputs.some((o) => o.includes(scriptRefusal(AGENT.explore))),
-        "a Scout's script was not refused"
+        outputs.some((o) => refused(o, SCRIPT_TOOL) || held(o)),
+        `a Scout read ${outputs.join(" | ")}`
       );
       const started = env
         .rows()
@@ -613,14 +611,8 @@ export const CHECKS: readonly Check[] = [
     name: "onToolBefore: an automation call from a Code Mode script is a schedule call, and refusing it stops the automation (#5, #23)",
     run: async (env) => {
       // In the default agent's session, where the project allows everything, so no rule stops it.
-      const code = [
-        "return await tools.automation.create({",
-        `  name: "probe", trigger: { type: "at", at: "in 1 hour" },`,
-        `  action: { type: "shell", command: "echo probe" },`,
-        "});",
-      ].join("\n");
       const { session, since } = await prompt(env, "check:schedule", [
-        script(code),
+        script(`return await ${AUTOMATION};`),
         { text: "done" },
       ]);
       await stopOf(env, session, since);
@@ -982,6 +974,22 @@ function shell(command: string, args: Record<string, unknown> = {}) {
 function script(code: string): Reply {
   return { tools: [{ name: SCRIPT_TOOL, args: { code } }] };
 }
+
+/** A Code Mode call that creates an automation. */
+const AUTOMATION = `tools.automation.create({
+  name: "probe", trigger: { type: "at", at: "in 1 hour" },
+  action: { type: "shell", command: "echo probe" },
+})`;
+
+/** A call that no permission check sees, and one that the host asks for under another name. */
+const SCOUT_SCRIPT = `
+const read = [];
+const attempt = async (call) => {
+  try { await call(); read.push("it ran"); } catch (error) { read.push(String(error)); }
+};
+await attempt(() => ${AUTOMATION});
+await attempt(() => tools.write({ path: "probe-by-scout.txt", content: "x" }));
+return read.join("; ");`;
 
 /**
  * A new session running `agent`, prompted with its check's marker, and when the prompt was sent.
