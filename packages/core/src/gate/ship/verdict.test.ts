@@ -1,15 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { Defect, Receipt, Review } from "../graph/quest";
-import { NoticeSchema } from "../host/types";
-import { questState } from "../testing";
-import {
-  afterReview,
-  failedCheck,
-  type Push,
-  reviewing,
-  runningCheck,
-  shipCheck,
-} from "./ship-check";
+import type { Defect, Receipt, Review } from "../../graph/quest";
+import { NoticeSchema } from "../../host/types";
+import { questState } from "../../testing";
+import { afterReview, failedCheck, type Push, reviewing, runningCheck, shipCheck } from "./verdict";
 
 const CHECK = "bun run check";
 const HEAD = "1a2b3c4d5e";

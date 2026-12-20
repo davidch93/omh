@@ -1,6 +1,6 @@
 // The Conductor's shell calls that can move `HEAD` and may still run (#85). The host runs a step's
 // calls side by side, so for a push sent beside a `git commit`, `HEAD` may still name the old commit.
-import type { ToolCall, ToolResult } from "../host/types";
+import type { ToolCall, ToolResult } from "../../host/types";
 
 export interface HeadMoves {
   /** `call` can move `HEAD`, and may now run. */

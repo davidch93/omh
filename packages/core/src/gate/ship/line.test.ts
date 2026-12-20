@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { movesHead, shipIn } from "./ship-line";
+import { movesHead, shipIn } from "./line";
 
 describe("shipIn", () => {
   test.each([

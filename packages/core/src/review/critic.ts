@@ -1,6 +1,6 @@
 // The Critic (#20): a helper session that reads what a quest's first push would publish, and answers
-// with defects. The verdict is code's. `gate/ship.ts` decides when to ask for a review, and what it
-// means for the push.
+// with defects. The verdict is code's. `gate/ship/judge.ts` decides when to ask for a review, and
+// what it means for the push.
 import { CAST } from "@omh/assets";
 import type { QuestState, Review } from "../graph/quest";
 import { AGENT, type HelperResult } from "../host/types";

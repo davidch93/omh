@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { treeHash } from "../git";
-import { AGENT, type Answer, type ToolCall } from "../host/types";
-import { MODULES } from "../plugin";
+import { treeHash } from "../../git";
+import { AGENT, type Answer, type ToolCall } from "../../host/types";
+import { MODULES } from "../../plugin";
 import {
   type FakeScripts,
   ran,
@@ -14,11 +14,11 @@ import {
   startOnFake,
   tempDir,
   userPrompt,
-} from "../testing";
-import type { TraceRow } from "../trace/rows";
-import { receipts } from "./receipts";
-import { shipGuard } from "./ship";
-import { reviewing, runningCheck } from "./ship-check";
+} from "../../testing";
+import type { TraceRow } from "../../trace/rows";
+import { receipts } from "../receipts";
+import { shipGuard } from "./guard";
+import { reviewing, runningCheck } from "./verdict";
 
 const CHECK = "bun run check";
 
