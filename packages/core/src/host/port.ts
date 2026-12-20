@@ -51,8 +51,8 @@ import type {
  * | `lastReply`       | the agent's last message in `session.context`, read when asked (#8)       |
  *
  * Every handler but `onContext`'s returns a promise, so the adapter can catch a rejection. The
- * rules of an agent OMH registers or transforms hold over the project's through the host's
- * `permission.evaluate` hook, and those of a `createHelper` session through its own rules (#8).
+ * rules of an agent OMH registers or transforms hold over the project's and the session's through the
+ * host's `permission.evaluate` hook, and those of a `createHelper` session through its own rules (#8).
  */
 export interface HostPort {
   onUserPrompt(fn: (prompt: UserPrompt) => Promise<void>): Promise<Release>;

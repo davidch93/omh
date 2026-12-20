@@ -79,7 +79,7 @@ export interface ToolHookDeps extends HookDeps {
 }
 
 export type ToolHooksPort = Pick<HostPort, "onToolBefore" | "onToolAfter"> & {
-  /** `execute.before`, held for a reason besides a handler: a helper or an allowlisted agent. */
+  /** `execute.before`, held for a reason besides a handler: a helper, or an agent OMH names. */
   holdBefore(): Promise<Release>;
 };
 

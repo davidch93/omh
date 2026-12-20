@@ -81,7 +81,7 @@ export function createOpenCodeHost(
       live,
       sessions,
       listen,
-      // A live helper needs `context` for its `submit`, and `execute.before` for its shell (#8).
+      // A live helper needs `context` for its `submit`, and `execute.before` for its rules (#8).
       holdHooks: () => both(tools.holdBefore, context.holdContext),
       log,
     }),

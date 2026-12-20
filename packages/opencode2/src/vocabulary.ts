@@ -60,9 +60,6 @@ const TOOLS: Readonly<Record<string, ToolKind>> = {
  */
 const AUTOMATION_PREFIX = "automation_";
 
-/** The tool that runs a Code Mode script. No permission check sees it (#8). */
-export const SCRIPT_TOOL = "execute";
-
 /** OMH's own tool, the one a helper answers through (#8). */
 export const SUBMIT_TOOL = "submit";
 

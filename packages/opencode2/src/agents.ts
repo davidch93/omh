@@ -59,7 +59,7 @@ export function createAgents(
    * The host puts the project's rules and the session's after the agent's, so they can lift any of
    * them. A Scout's session copies its parent's rules, so one that allows all would free its shell.
    */
-  const evaluate = async (check: PermissionEvaluation) => {
+  const evaluate = (check: PermissionEvaluation) => {
     log("evaluate", { session: check.sessionID, agent: check.agent, action: check.action });
     if (!check.agent || check.effect === "deny") return;
     const rules = rulesOn(check.sessionID, check.agent);
