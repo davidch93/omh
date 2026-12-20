@@ -168,6 +168,17 @@ describe("the checker", () => {
     ],
     owners: [
       ["a feature imports the store", FEATURE, `import { save } from "../runtime/store";`],
+      [
+        "the plugin imports the store",
+        core("plugin.ts"),
+        `import { save } from "./runtime/store";`,
+      ],
+      ["a feature imports the runner", FEATURE, `import { run } from "../runtime/runner";`],
+      [
+        "a feature imports the runner's types",
+        FEATURE,
+        `import type { R } from "../runtime/runner";`,
+      ],
       ["a feature imports spawn from bun", FEATURE, `import { spawn } from "bun";`],
       ["a feature calls Bun.spawn", FEATURE, `Bun.spawn(["git"]);`],
       ["a feature calls Bun.$ by an alias", FEATURE, `import * as B from "bun"; B.$;`],
