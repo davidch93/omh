@@ -64,7 +64,10 @@ const PROCESS_OWNER = "packages/core/src/proc.ts";
 const SPAWNERS: ReadonlySet<string> = new Set(["Bun.spawn", "Bun.spawnSync", "Bun.$"]);
 const CHILD_PROCESS: ReadonlySet<string> = new Set(["node:child_process", "child_process"]);
 const ENV_READS: ReadonlySet<string> = new Set(["process.env", "Bun.env", "import.meta.env"]);
-const STORE = "packages/core/src/runtime/store.ts";
+const RUNTIME = "packages/core/src/runtime/";
+const STORE = `${RUNTIME}store.ts`;
+/** All that a feature codes against. `plugin.ts` wires the rest of `runtime/`. */
+const RUNTIME_CONTRACT = `${RUNTIME}module.ts`;
 
 /** Objects whose properties are the globals themselves: `globalThis.Bun` is `Bun`. */
 const GLOBAL_OBJECTS: ReadonlySet<string> = new Set(["globalThis", "global"]);
@@ -423,6 +426,9 @@ function layerOf(path: string): Layer | undefined {
   return layer && { rank, name: layer.name };
 }
 
+const isFeature = ({ path }: Facts) =>
+  path.startsWith(CORE_SRC) && layerOf(path)?.name === "features";
+
 interface CoreTarget {
   path: string;
   module: string;
@@ -500,9 +506,7 @@ type Edges = Map<string, Map<string, { facts: Facts; use: Use }>>;
 /** Feature → feature imports from production code, keeping the first import as evidence. */
 function featureEdges(all: readonly Facts[], repo: Repo): Edges {
   const edges: Edges = new Map();
-  const isFeature = (facts: Facts) =>
-    !facts.isTest && facts.path.startsWith(CORE_SRC) && layerOf(facts.path)?.name === "features";
-  for (const facts of all.filter(isFeature)) {
+  for (const facts of all.filter((file) => !file.isTest && isFeature(file))) {
     const from = moduleOf(facts.path);
     const out = edges.get(from) ?? new Map();
     for (const { use, target } of coreImports(facts, repo)) {
@@ -545,16 +549,24 @@ function findCycles(edges: ReadonlyMap<string, ReadonlyMap<string, unknown>>): s
   return cycles;
 }
 
+function checkRuntimeImport(facts: Facts, use: Use, target: string, repo: Repo): void {
+  if (!target.startsWith(RUNTIME) || facts.path.startsWith(RUNTIME)) return;
+  if (target === STORE) {
+    repo.report("owners", facts, use, "only runtime/ imports the store");
+  } else if (target !== RUNTIME_CONTRACT && isFeature(facts)) {
+    repo.report(
+      "owners",
+      facts,
+      use,
+      `a feature imports only module.ts of runtime/, not ${use.name}`
+    );
+  }
+}
+
 function checkOwners(facts: Facts, repo: Repo): void {
   for (const use of facts.imports) {
     const target = resolve(facts.path, use.name, repo.paths);
-    if (
-      target.kind === "file" &&
-      target.path === STORE &&
-      !facts.path.startsWith(`${CORE_SRC}runtime/`)
-    ) {
-      repo.report("owners", facts, use, "only runtime/ imports the store");
-    }
+    if (target.kind === "file") checkRuntimeImport(facts, use, target.path, repo);
     if (CHILD_PROCESS.has(use.name) && facts.path !== PROCESS_OWNER) {
       repo.report("owners", facts, use, `only proc.ts starts a process, not ${use.name}`);
     }
