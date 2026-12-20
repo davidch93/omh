@@ -9,7 +9,9 @@ import type { LeftOut } from "./left-out";
 import type { Ship } from "./line";
 
 /** What `shipCheck` judges, read before the push runs. */
-export interface Push extends Omit<Ship, "intoTail"> {
+export interface Push extends Omit<Ship, "intoTail" | "sends"> {
+  /** What the line sends besides the commit at `headTree`, in words: `` `other` ``, or `every tag`. */
+  others: string[];
   /** The project's check, or `undefined` when none resolves. */
   check: string | undefined;
   /** The tree of the commit pushed, or `undefined` before the first commit. */
@@ -124,7 +126,9 @@ export function afterReview(verdict: ShipVerdict, review: Review): ShipVerdict {
  * asked about too: the user can push it from their own terminal, so a refusal would protect nothing.
  */
 export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdict {
-  const { movesHead } = push;
+  const { movesHead, others } = push;
+  // Before the commit's own verdict, even that of one that went out: none of them speaks for another.
+  if (others.length > 0 && !movesHead) return withOthers(others);
   if (push.headTree === undefined && !movesHead) return { kind: "ok" };
   // The guard reads `HEAD` before the line runs, so a commit the line makes has no tree yet.
   const tree = movesHead ? undefined : push.headTree;
@@ -134,6 +138,15 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
   const review = state?.reviews.find((held) => held.verdict === "fix" && held.tree === tree);
   return review ? withDefects(verdict, review) : verdict;
 }
+
+/** A receipt, a review and the user's yes are for the checked-out commit alone (#98). */
+const withOthers = (others: string[]): ShipVerdict =>
+  refuse(
+    "other-commit",
+    `OMH checks only the commit that is checked out, and this push can go beyond it: ` +
+      `${listed(others)}. Check out each branch or tag, then push it by its name in a separate ` +
+      "command, or tell the user why you can't."
+  );
 
 /** The Conductor has read the defects and pushes the same commit, so its user hears of them. */
 function withDefects(verdict: ShipVerdict, review: Review): ShipVerdict {

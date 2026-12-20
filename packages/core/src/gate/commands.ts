@@ -114,6 +114,9 @@ const OPENING = /^(?:[({!\s]|(?:do|then|else|elif|if|while|until|time)\s)+/;
 const WORD = /(?:"(?:\\.|[^"\\])*"|\$'(?:\\.|[^'\\])*'|'[^']*'|\\.|[^\s"'\\)<>])+/gs;
 export const QUOTED = /"((?:\\.|[^"\\])*)"|\$'((?:\\.|[^'\\])*)'|'([^']*)'|\\(.)/gs;
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/;
+/** Quoted text, which is kept, or a redirection with its file descriptor and its target. */
+const REDIRECTION =
+  /"(?:\\.|[^"\\])*"|'[^']*'|\\.|((?:(?<![^\s)])\d+|&)?(?:<<<|<<-?|<>|>>|>\||[<>])&?[ \t]*(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s"'\\<>();|&])+)/gs;
 
 /**
  * The words of a command that `splitCommands` gave, quotes removed, from its name on: what opens a
@@ -126,6 +129,10 @@ export function wordsOf(command: string): string[] {
   const name = words.findIndex((word) => !ASSIGNMENT.test(word));
   return name === -1 ? [] : words.slice(name);
 }
+
+/** `command` without its redirections, whose parts `wordsOf` would give as arguments. */
+export const withoutRedirections = (command: string): string =>
+  command.replace(REDIRECTION, (text, redirection) => (redirection === undefined ? text : " "));
 
 /**
  * How many subshells a command that `splitCommands` gave opens and closes, outside quotes. A `$(…)`

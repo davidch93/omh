@@ -442,6 +442,7 @@ test("a push the user asks for at ready ships the quest that went green", async 
 
   await driver.emitUserPrompt(userPrompt("Fix the failing test"));
   await writeFile(join(repo.path, "a.ts"), "export const a = 1;\n");
+  await repo.git("switch", "-qc", "fix");
   await repo.git("add", "-A");
   await repo.git("commit", "-qm", "fix");
   await ran(omh, shell(omh, "bun run check"));

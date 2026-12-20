@@ -21,6 +21,7 @@ const receipt = (tree: string, exit: number | null, tail = ""): Receipt => ({
 const push = (overrides: Partial<Push> = {}): Push => ({
   dir: "/repo",
   movesHead: false,
+  others: [],
   check: CHECK,
   headTree: HEAD,
   workTree: HEAD,
@@ -438,5 +439,32 @@ describe("shipCheck", () => {
     expect(judge([], { headTree: undefined, movesHead: true })).toEqual(
       judge([], { movesHead: true })
     );
+  });
+});
+
+describe("a push that sends more than the checked-out commit", () => {
+  test("is refused, and names it, whatever that commit has", () => {
+    const refusal = judge([receipt(HEAD, 0)], { others: ["`other`", "every tag"] });
+
+    expect(refusal).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": "OMH checks only the commit that is checked out, and this push can go beyond it: \`other\`, every tag. Check out each branch or tag, then push it by its name in a separate command, or tell the user why you can't.",
+        "rule": "other-commit",
+      }
+    `);
+    const held = { receipts: [receipt(HEAD, 0)], shippedTree: HEAD };
+    expect(shipCheck(questState(held), push({ others: ["`other`", "every tag"] }))).toEqual(
+      refusal
+    );
+    expect(judge([], { others: ["`other`", "every tag"], check: undefined })).toEqual(refusal);
+    expect(judge([receipt(HEAD, 1)], { others: ["`other`", "every tag"] })).toEqual(refusal);
+  });
+
+  test("is still told to commit first when its line can move HEAD", () => {
+    expect(judge([receipt(HEAD, 0)], { others: ["`other`"], movesHead: true })).toMatchObject({
+      kind: "refuse",
+      rule: "commit-first",
+    });
   });
 });
