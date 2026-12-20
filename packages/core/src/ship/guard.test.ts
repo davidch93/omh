@@ -1201,7 +1201,7 @@ describe("the Critic's review before a push", () => {
     expect(await reviews(omh)).toEqual([]);
   });
 
-  test("comes neither before a refusal, nor for a commit that the line may still make", async () => {
+  test("comes before no other refusal", async () => {
     await using omh = await changed({ ask: () => ({ kind: "option", id: "cancel" }) });
     const refused = async (
       line: string,
@@ -1228,13 +1228,21 @@ describe("the Critic's review before a push", () => {
     }
     await writeFile(join(omh.repo.path, "d.ts"), "//\n");
     await refused("git push", "uncommitted");
+  });
 
-    const ask = () => ({ kind: "option", id: "cancel" }) as const;
-    await using unchecked = await critical({ ask }, {}, { critic: true }, {});
-    await change(unchecked);
-    await ran(unchecked, shell(unchecked, "git commit -qam x && git push"));
-    expect(await rules(unchecked)).toEqual(["no-check"]);
-    expect(helpers(unchecked)).toEqual([]);
+  test("reads the new commit in a project with no check, where its line with the push is refused", async () => {
+    await using omh = await critical(found(), {}, { critic: true }, {});
+
+    expect(await ran(omh, shell(omh, "git commit -qam change && git push"))).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining("Commit first, then push in a separate command"),
+    });
+    expect(omh.driver.calls).toEqual([]);
+
+    await change(omh);
+    expect(await push(omh)).toEqual(allowed);
+    expect(await reviews(omh)).toMatchObject([{ tree: await headOf(omh) }]);
+    expect(await rules(omh)).toEqual(["commit-first", "no-check"]);
   });
 
   test("comes once for a push and its PR, also when the push went out on the user's yes", async () => {
@@ -1366,18 +1374,5 @@ describe("shipped", () => {
     await omh.driver.emitToolAfter(line, { exitCode: 0, output: "", ms: 1_000 });
 
     expect((await omh.ctx.runner.read("s1"))?.shippedTree).toBe(judged);
-  });
-
-  test("names the new commit when the user lets a commit and its push run in one line", async () => {
-    await using omh = await questing({
-      ...answers({ kind: "option", id: "push" }),
-      options: {},
-    });
-    const line = shell(omh, "git commit -qam x && git push");
-    expect(await omh.driver.emitToolBefore(line)).toEqual(allowed);
-    await commit(omh, "x.ts");
-    await omh.driver.emitToolAfter(line, { exitCode: 0, output: "", ms: 1_000 });
-
-    expect((await omh.ctx.runner.read("s1"))?.shippedTree).toBe(await headOf(omh));
   });
 });

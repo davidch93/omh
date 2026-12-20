@@ -128,19 +128,26 @@ export function afterReview(verdict: ShipVerdict, review: Review): ShipVerdict {
  * asked about too: the user can push it from their own terminal, so a refusal would protect nothing.
  */
 export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdict {
-  const { movesHead, others, unread } = push;
+  const { movesHead, others, unread, headTree: tree } = push;
+  // Before every question too: a yes would be to a commit that nobody could read yet.
+  if (movesHead) return commitFirst;
   // Before the commit's own verdict, even that of one that went out: none of them speaks for another.
-  if (others.length > 0 && !movesHead) return otherCommit(push);
-  if (unread.length > 0 && !movesHead) return unreadName(push);
-  if (push.headTree === undefined && !movesHead) return { kind: "ok" };
-  // The guard reads `HEAD` before the line runs, so a commit the line makes has no tree yet.
-  const tree = movesHead ? undefined : push.headTree;
+  if (others.length > 0) return otherCommit(push);
+  if (unread.length > 0) return unreadName(push);
+  if (tree === undefined) return { kind: "ok" };
   // It went out with a pass or the user's yes, so the PR opened for it asks nothing twice.
-  if (tree !== undefined && tree === state?.shippedTree) return { kind: "ok" };
+  if (tree === state?.shippedTree) return { kind: "ok" };
   const verdict = onReceipts(state, tree, push);
   const review = state?.reviews.find((held) => held.verdict === "fix" && held.tree === tree);
   return review ? withDefects(verdict, review) : verdict;
 }
+
+/** The guard reads `HEAD` before the line runs, so a commit the line makes has no tree yet. */
+const commitFirst = refuse(
+  "commit-first",
+  "OMH judges the commit you push before your command runs. Commit first, then push in a " +
+    "separate command once that one has finished."
+);
 
 /** A receipt, a review and the user's yes are for the checked-out commit alone. */
 const otherCommit = ({ others, dir }: Push): ShipVerdict =>
@@ -185,11 +192,7 @@ function withDefects(verdict: ShipVerdict, review: Review): ShipVerdict {
 }
 
 /** What the runs of the check say of the push. */
-function onReceipts(
-  state: QuestState | undefined,
-  tree: string | undefined,
-  push: Push
-): ShipVerdict {
+function onReceipts(state: QuestState | undefined, tree: string, push: Push): ShipVerdict {
   const { check } = push;
   if (check === undefined) {
     return ask(
@@ -204,20 +207,13 @@ function onReceipts(
       "OMH has no quest in this session, so it recorded no check run. Push unverified?"
     );
   }
-  const receipt = tree === undefined ? undefined : receiptOn(state, tree);
+  const receipt = receiptOn(state, tree);
   if (receipt?.exit === 0) return { kind: "ok" };
   if (receipt === undefined && !push.inRoot) {
     return ask(
       "elsewhere",
       `OMH records check runs only in \`${push.root}\`, where OpenCode was opened, so it has none ` +
         `for the commit you're pushing from \`${push.dir}\`. Push unverified?`
-    );
-  }
-  if (tree === undefined) {
-    return refuse(
-      "commit-first",
-      "OMH checks the commit you push before your command runs. Commit first, then push in a " +
-        "separate command once that one has finished."
     );
   }
   return withNoPass(state, tree, check, push);

@@ -289,7 +289,7 @@ function passesIn(rows: readonly TraceRow[]): Passed {
 /**
  * A commit counts at the first row that let its tree out: opening its PR says nothing new. With no
  * tree there was no commit to send. An `ok` is checked against the receipts, except after a yes in
- * the same quest: the line that got it may have made the commit, and so named another tree.
+ * the same quest: up to v0.1.5 the line that got it could make the commit, and so name another tree.
  */
 function commitsIn(quests: readonly Quest[], passed: Passed): Report["commits"] {
   const commits = { sent: 0, allowed: 0, unexplained: 0 };
