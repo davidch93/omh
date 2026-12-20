@@ -22,8 +22,8 @@ import {
 } from "../testing";
 import { createTrace } from "../trace/file";
 import { totalsOf } from "../trace/rows";
-import type { FeatureContext, ModuleContext } from "./module";
-import { createRunner, type Facts, type Runner, type RunnerParts } from "./runner";
+import type { Facts, FeatureContext, ModuleContext, Runner, RunnerParts } from "./module";
+import { createRunner } from "./runner";
 
 const s1 = { id: "s1" };
 const idle = { on: "idle", idle: conductorIdle() } as const;

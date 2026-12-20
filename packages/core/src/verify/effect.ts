@@ -4,7 +4,7 @@ import { type Ensured, type EnsureReceipt, failureSignature } from "../gate/rece
 import type { Receipt, Review } from "../graph/quest";
 import type { Join } from "../graph/types";
 import { defectLines } from "../review/notices";
-import type { RunnerParts } from "../runtime/runner";
+import type { RunnerParts } from "../runtime/module";
 import { stopIn } from "./notices";
 
 /** Runs inside the stop that entered `verify`, under its signal. The runner dispatches the join. */

@@ -14,7 +14,7 @@ import {
   userPrompt,
 } from "../testing";
 import type { TraceRow } from "../trace/rows";
-import type { RunnerParts } from "./runner";
+import type { RunnerParts } from "./module";
 
 const s1 = { id: "s1" };
 const quest = (omh: Started) => omh.ctx.runner.read("s1");

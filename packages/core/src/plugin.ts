@@ -9,8 +9,14 @@ import { scopeHost } from "./host/scope";
 import { omhDir } from "./paths";
 import { critic } from "./review/critic";
 import { registerHooks } from "./runtime/hooks";
-import type { Cleanup, FeatureContext, ModuleContext, OmhModule } from "./runtime/module";
-import { createRunner, type RunnerParts } from "./runtime/runner";
+import type {
+  Cleanup,
+  FeatureContext,
+  ModuleContext,
+  OmhModule,
+  RunnerParts,
+} from "./runtime/module";
+import { createRunner } from "./runtime/runner";
 import { scouts } from "./scouts";
 import { createTrace } from "./trace/file";
 import { createVerify } from "./verify/effect";

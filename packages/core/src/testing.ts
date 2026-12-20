@@ -16,8 +16,7 @@ import {
 import { AGENT, type Idle, type ToolCall, type UserPrompt } from "./host/types";
 import { type StartInput, type Stop, start } from "./plugin";
 import { run } from "./proc";
-import type { FeatureContext, ModuleContext, OmhModule } from "./runtime/module";
-import type { RunnerParts } from "./runtime/runner";
+import type { FeatureContext, ModuleContext, OmhModule, RunnerParts } from "./runtime/module";
 import type { TraceRow } from "./trace/rows";
 
 export type {

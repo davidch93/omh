@@ -7,8 +7,12 @@ import { realpath } from "node:fs/promises";
 import { treeHash } from "../git";
 import { QUEST_LIMITS, type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import { AGENT, type ToolCall, type ToolResult } from "../host/types";
-import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
-import type { LongEffectContext } from "../runtime/runner";
+import type {
+  FeatureContext,
+  LongEffectContext,
+  ModuleContext,
+  OmhModule,
+} from "../runtime/module";
 import { createShare } from "../share";
 import type { TraceEntry } from "../trace/rows";
 import { createCalls } from "./calls";

@@ -1,8 +1,7 @@
 // The facts of a stop at `build`, read before `step` decides where the quest goes.
 import { treeHash } from "../git";
 import { pending } from "../graph/guards";
-import type { FeatureContext } from "../runtime/module";
-import type { RunnerParts } from "../runtime/runner";
+import type { FeatureContext, RunnerParts } from "../runtime/module";
 import { unhashable } from "./notices";
 
 /**
