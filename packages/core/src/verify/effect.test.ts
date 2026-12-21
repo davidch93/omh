@@ -260,7 +260,7 @@ test("with no check the quest is ready but unverified, and nothing runs", async 
 
   await stop(omh);
 
-  expect(felt(omh)).toEqual([VERIFYING, "OMH ! no check found, so <tree> is unverified"]);
+  expect(felt(omh)).toEqual([VERIFYING, "OMH ! no check it can run, so <tree> is unverified"]);
   expect(await quest(omh)).toMatchObject({ node: "ready" });
 });
 

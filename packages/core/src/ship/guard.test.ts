@@ -824,7 +824,7 @@ describe("a push the guard asks about", () => {
       {
         "kind": "refused",
         "reason": 
-      "OMH asked the user: No project check found (set \`check\`, or put one command in a shell block under a Checks heading in AGENTS.md). Push unverified?
+      "OMH asked the user: No check that OMH can run: set \`check\`, or put one command, alone, as in \`npm test\`, in a shell block under a Checks heading in AGENTS.md. Push unverified?
 
       They said no. Settle it with them before you push again."
       ,

@@ -140,9 +140,10 @@ function joinIn(event: Event): Join {
   return event.join;
 }
 
+/** For a check that is missing, and for one that OMH won't run, since it could hide a failure. */
 const NO_CHECK =
-  "Tell the user no check ran. To add one, they set OMH's `check` option, or put one command in a " +
-  "shell block under a Checks heading in AGENTS.md";
+  "Tell the user no check ran. For one that OMH can run, they set OMH's `check` option, or put " +
+  "one command, alone, as in `npm test`, in a shell block under a Checks heading in AGENTS.md";
 
 /** The check's result, then the Critic's when it ran. */
 function verdicts(state: QuestState, join: Join): [check: string, ...critic: string[]] {
@@ -158,7 +159,8 @@ function verdicts(state: QuestState, join: Join): [check: string, ...critic: str
 
 /** Names the command the result rests on, so a check that OMH read wrong shows at the first stop. */
 function checkResult(state: QuestState, join: Join): string {
-  if (join.check === "unverified") return `no check found, so ${short(join.tree)} is unverified`;
+  if (join.check === "unverified")
+    return `no check it can run, so ${short(join.tree)} is unverified`;
   const receipt = receiptOn(state, join.tree);
   // A pass whose tree could not be hashed afterwards is recorded for none.
   return receipt ? outcomeOf(receipt) : `the check passed on ${short(join.tree)}`;

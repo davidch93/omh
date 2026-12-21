@@ -135,11 +135,11 @@ describe("green", () => {
     );
   });
 
-  test("with no check, says so, and how to add one", () => {
+  test("with no check it can run, says so, and what to write", () => {
     expect(notices.green(questState(), joined({ check: "unverified" }))).toMatchInlineSnapshot(`
       {
-        "label": "OMH ! no check found, so 1a2b3c4 is unverified",
-        "text": "OMH ! no check found, so 1a2b3c4 is unverified · Tell the user no check ran. To add one, they set OMH's \`check\` option, or put one command in a shell block under a Checks heading in AGENTS.md · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
+        "label": "OMH ! no check it can run, so 1a2b3c4 is unverified",
+        "text": "OMH ! no check it can run, so 1a2b3c4 is unverified · Tell the user no check ran. For one that OMH can run, they set OMH's \`check\` option, or put one command, alone, as in \`npm test\`, in a shell block under a Checks heading in AGENTS.md · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
       }
     `);
   });
