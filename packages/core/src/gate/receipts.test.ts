@@ -459,7 +459,11 @@ describe("ensureReceipt", () => {
       ran: true,
     });
     expect(execs(omh).map((call) => call.args.slice(0, 1))).toEqual([[CHECK]]);
-    expect(execs(omh)[0]?.args[1]).toMatchObject({ cwd: omh.ctx.root, timeoutMs: 600_000 });
+    expect(execs(omh)[0]?.args[1]).toMatchObject({
+      cwd: omh.ctx.root,
+      timeoutMs: 600_000,
+      session: { id: (await quest(omh)).session },
+    });
     expect((await quest(omh)).receipts).toEqual([receipt]);
     expect(await receiptRows(omh)).toEqual([
       expect.objectContaining({

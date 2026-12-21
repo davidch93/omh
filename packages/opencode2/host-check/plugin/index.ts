@@ -139,9 +139,8 @@ async function registerProbe(host: Host, write: Write, directory: string): Promi
     }
     if (check === "ask") await probeAsk(host, idle.session, signal, write);
     if (check === "exec-env") {
-      const session = idle.session.id;
-      const result = await host.exec("env", { cwd: directory, timeoutMs: 10_000, signal, session });
-      write({ event: "exec", session: idle.session.id, result });
+      const options = { cwd: directory, timeoutMs: 10_000, signal, session: idle.session };
+      write({ event: "exec", session: idle.session.id, result: await host.exec("env", options) });
     }
     const helper = HELPERS.get(check);
     if (helper && !helped.has(idle.session.id)) {
