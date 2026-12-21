@@ -320,6 +320,25 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "onIdle, onUserPrompt: an empty reply ends in one stop, and the nudge the host may send after it is no user prompt (#6, #108)",
+    run: async (env) => {
+      const marker = "check:empty-reply";
+      const { session, since } = await prompt(env, marker, [{ text: "" }, { text: "done" }]);
+      const stop = await stopOf(env, session, since);
+      await inactive(env, session);
+      // Up to 2.6.4 the run stops on the empty reply. From 2.6.5 the host asks the model again.
+      const nudged = withTools(env, marker).length > 1;
+      const reply = nudged ? "done" : "";
+      expect(
+        rows(env, "prompt", session, since).length === 1,
+        "the host's nudge arrived as a user prompt"
+      );
+      const stops = rows(env, "idle", session, since).length;
+      expect(stops === 1, `the run stopped ${stops} times`);
+      expect(stop.lastReply === reply, `lastReply is ${JSON.stringify(stop.lastReply)}`);
+    },
+  },
+  {
     name: "ask, hasOpenQuestion: a question as a form, answered by the user (#6)",
     run: async (env) => {
       const { session, since } = await prompt(env, "check:ask", [{ text: "stop" }]);

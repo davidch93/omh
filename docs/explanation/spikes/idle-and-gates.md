@@ -116,6 +116,7 @@ The payload holds only `sessionID` and `background`. `session.get` gives the res
 - **A failure** ends it with no stop either, as the SDK documents. A throw inside the idle hook itself turns the run `failed` (section 4).
 - **A Scout's session** fires its own stops, with `parentID` set and agent `explore`. Its first message also fires the `prompt` hook: "You are a subagent spawned by another session.", then the task.
 - **A wake**, such as a background job's report, starts a new run, which ends in a stop of its own.
+- **An empty reply** (measured later, on 2.5.1 to 2.6.6, 2026-12-21, #108): up to 2.6.4 the run stops on it, and the stop's last reply is `""`. From 2.6.5 (anomalyco/opencode#73539) the host sends the model a nudge as a user message instead, and the run stops on the next reply that shows something. The nudge doesn't fire the `prompt` hook. After a third empty reply in a row the run fails, with no stop.
 
 ## 2. Background jobs at a stop
 
