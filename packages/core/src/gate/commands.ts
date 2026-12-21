@@ -224,7 +224,8 @@ export function endsInTail(line: string): boolean {
  * `&>`, which dash, `/bin/sh` on Debian and Ubuntu, reads as `&`.
  */
 export function hidesExitCode(line: string): boolean {
-  const bare = withoutSubstitutions(line.replace(QUOTED, ""));
+  // Each quoted word stays a word, so a `#` after it, as in `"x"#`, starts no comment.
+  const bare = withoutSubstitutions(line.replace(QUOTED, "_"));
   const ends = partsOf(bare).map(({ end }) => end);
   // Only the last command may end in a comment, or in nothing.
   const last = ends.pop() ?? "";
