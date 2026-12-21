@@ -44,6 +44,17 @@ test("an undefined variable is removed from the inherited environment", async ()
   expect(removed).toMatchObject({ exitCode: 1, stdout: "" });
 });
 
+test("without inheriting, the environment is only what the caller sets", async () => {
+  const result = await run(["/usr/bin/env"], {
+    cwd,
+    timeoutMs: 5_000,
+    env: { OMH_PROBE: "set", HOME: undefined },
+    inherit: false,
+  });
+
+  expect(result.stdout).toBe("OMH_PROBE=set\n");
+});
+
 test("never hands an argument to a shell", async () => {
   const result = await run(["printf", "%s", "$HOME; echo injected"], { cwd, timeoutMs: 5_000 });
 

@@ -20,7 +20,7 @@ import { createQueries } from "./queries";
 import { createValidator } from "./safety";
 import { createSessions } from "./sessions";
 import { both } from "./shared";
-import { shellEnv } from "./shell-env";
+import { createShellEnvs } from "./shell-env";
 
 export interface HostOptions {
   log: Log;
@@ -29,7 +29,7 @@ export interface HostOptions {
    * call runs with `pipefail`.
    */
   shell?: string | undefined;
-  /** The `AI_AGENT` the host process inherited, which its shell tool passes on (`shell-env.ts`). */
+  /** The server's `AI_AGENT`, which its shell tool passes on (`shell-env.ts`). */
   aiAgent?: string | undefined;
   /** Waits out a quiet notice's delay: a timer, unless a test says otherwise. */
   wait?: Wait;
@@ -45,11 +45,13 @@ export function createOpenCodeHost(
   const agents = createAgents(ctx, (session) => live.get(session)?.rules, log);
   const deps = { sessions, listen, validate: createValidator(log), log };
   const prompts = createPromptHook(ctx, deps);
+  const shellEnvs = createShellEnvs(ctx, { ...deps, version: ctx.app.version, aiAgent });
   const tools = createToolHooks(ctx, {
     ...deps,
     rulesOn: agents.rulesOn,
     allowlisted: agents.allowlisted,
     pipefail: hasPipefail(shell),
+    shellLines: shellEnvs,
   });
   const idle = createIdleHook(ctx, deps);
   const notices = createNotices(ctx, listen, wait);
@@ -59,8 +61,6 @@ export function createOpenCodeHost(
   });
   const usage = createUsageHook(deps);
   const queries = createQueries(ctx, log);
-  // What the host's shell tool sets on a command, so OMH's run of the check reads as the agent's.
-  const env = shellEnv(ctx.app.version, aiAgent);
   /** An agent OMH names holds `execute.before` too, for what no permission sees (#8). */
   const withToolBefore = (register: () => Promise<Release>) => both(tools.holdBefore, register);
 
@@ -90,10 +90,14 @@ export function createOpenCodeHost(
       holdHooks: () => both(tools.holdBefore, context.holdContext),
       log,
     }),
-    exec: async (command, { cwd, timeoutMs, signal }) => {
-      // One stream, in the order the command wrote it: `run` keeps stdout and stderr apart.
-      const argv = ["sh", "-c", `exec 2>&1\n${command}`];
-      const result = await run(argv, { cwd, timeoutMs, signal, env });
+    exec: async (command, { cwd, timeoutMs, signal, session }) => {
+      const { env, inherit } = shellEnvs.of(session);
+      // Which environment the run stood in, for the field to count (#108). Never its values.
+      log("exec", { session, environment: inherit ? "server" : "session" });
+      // One stream, in the order the command wrote it: `run` keeps stdout and stderr apart. The
+      // shell by its path, since the session's `PATH` need not name its folder.
+      const argv = ["/bin/sh", "-c", `exec 2>&1\n${command}`];
+      const result = await run(argv, { cwd, timeoutMs, signal, env, inherit });
       const output = result.stdout + result.stderr;
       return { exitCode: result.exitCode, output, ms: result.ms, timedOut: result.timedOut };
     },

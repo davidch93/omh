@@ -175,24 +175,39 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    name: "exec: OMH's own run of a command gets the variables the host's shell tool sets on one (#108)",
+    name: "exec: OMH's run gets the environment the host's shell gave the session's last call, which the TUI sets for each session it opens (#108)",
     run: async (env) => {
+      env.model.script(
+        { when: "check:exec-env", ...shell("env") },
+        { when: "check:exec-env", text: "done" }
+      );
+      const session = await env.session();
+      // As the TUI does with its own environment. The server's home, so the shell reads no profile.
+      const variables = { PATH: "/usr/bin:/bin", HOME: join(env.root, "home"), OMH_CHECK: "tui" };
+      await env.client.session.environment({ sessionID: session, variables });
+      const since = Date.now();
       // The probe runs the same `env` through `exec` at the stop.
-      const { session, since } = await prompt(env, "check:exec-env", [
-        shell("env"),
-        { text: "done" },
-      ]);
+      await env.client.session.prompt({ sessionID: session, text: "check:exec-env" });
       const ran = await env.waitFor((r) => r.event === "exec" && r.session === session, since);
       const after = only(env, "toolAfter", session, since, (r) => callOf(r).kind === "shell");
-      const host = variables((after.result as { output: string }).output);
-      const omh = variables((ran.result as { output: string }).output);
-      const differ = [...new Set([...host.keys(), ...omh.keys()])]
-        .filter((name) => !SHELL_OWN.has(name) && host.get(name) !== omh.get(name))
-        .map(
-          (name) =>
-            `${name} (${shown(host.get(name))} in the host's shell, ${shown(omh.get(name))} in OMH's run)`
-        );
-      expect(differ.length === 0, `these differ: ${differ.join(", ")}`);
+      sameEnvironment(outputOf(after.result), outputOf(ran.result));
+    },
+  },
+  {
+    name: "exec: before a session's first shell call, OMH's run gets what the host's shell gives a session with no environment of its own (#108)",
+    run: async (env) => {
+      const host = await prompt(env, "check:shell-env", [shell("env"), { text: "done" }]);
+      await stopOf(env, host.session, host.since);
+      const { session, since } = await prompt(env, "check:exec-env", [{ text: "done" }]);
+      const ran = await env.waitFor((r) => r.event === "exec" && r.session === session, since);
+      const after = only(
+        env,
+        "toolAfter",
+        host.session,
+        host.since,
+        (r) => callOf(r).kind === "shell"
+      );
+      sameEnvironment(outputOf(after.result), outputOf(ran.result));
     },
   },
   {
@@ -1207,18 +1222,30 @@ function toolOutputs(requests: readonly Request[]): string[] {
 }
 
 /**
- * What a shell sets on its own (zsh sets `LOGNAME` when the server has none), the session's id, and
- * `PATH`, to which the host's login shell adds what its profile names. `exec` gets none of them.
+ * What a shell sets on its own (zsh sets `LOGNAME` when the environment has none), and the session's
+ * id, which `exec` doesn't get.
  */
-const SHELL_OWN = new Set([
-  "_",
-  "LOGNAME",
-  "OLDPWD",
-  "OPENCODE_SESSION_ID",
-  "PATH",
-  "PWD",
-  "SHLVL",
-]);
+const SHELL_OWN = new Set(["_", "LOGNAME", "OLDPWD", "OPENCODE_SESSION_ID", "PWD", "SHLVL"]);
+
+/**
+ * Fails unless what `env` printed in the host's shell and in OMH's run is the same, but for what a
+ * shell sets on its own. `PATH` may differ only by ripgrep's folder, which the host's shell tool puts
+ * at its end.
+ */
+function sameEnvironment(inHost: string, inOmh: string): void {
+  const host = variables(inHost);
+  const omh = variables(inOmh);
+  const differ = [...new Set([...host.keys(), ...omh.keys()])]
+    .filter((name) => !SHELL_OWN.has(name) && host.get(name) !== omh.get(name))
+    .filter((name) => name !== "PATH" || !host.get(name)?.startsWith(`${omh.get(name)}:`))
+    .map(
+      (name) =>
+        `${name} (${shown(host.get(name))} in the host's shell, ${shown(omh.get(name))} in OMH's run)`
+    );
+  expect(differ.length === 0, `these differ: ${differ.join(", ")}`);
+}
+
+const outputOf = (result: unknown) => (result as { output: string }).output;
 
 /** The variables `env` printed, by name. A line inside a value that spans lines is skipped. */
 function variables(output: string): Map<string, string> {

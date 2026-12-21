@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { AGENT, start } from "@omh/core";
 import { gitRepo, tempDir } from "@omh/core/testing";
 import { createOpenCodeHost } from "./host";
-import { createStub, stubHost } from "./testing";
+import { createStub, logged, stubHost, toolBefore } from "./testing";
 
 const session = { id: "ses_1" };
 
@@ -36,6 +36,7 @@ describe("exec", () => {
       cwd: dir.path,
       timeoutMs: 10_000,
       signal: new AbortController().signal,
+      session: session.id,
     });
     expect(result.exitCode).toBe(3);
     expect(result.output).toEndWith("\nout\nerr\n");
@@ -43,20 +44,52 @@ describe("exec", () => {
     expect(result.ms).toBeGreaterThanOrEqual(0);
   });
 
-  test("a command gets the variables the release's shell tool sets", async () => {
+  test("before the session's first shell call, a command gets the release's variables on the server's environment", async () => {
     await using dir = await tempDir();
     const signal = new AbortController().signal;
     const seen = async (version: string, aiAgent?: string) => {
       const { host } = stubHost({ version }, { aiAgent });
-      const result = await host.exec('echo "$TERM $OPENCODE $AI_AGENT"', {
-        cwd: dir.path,
-        timeoutMs: 10_000,
-        signal,
-      });
+      const result = await host.exec(
+        'echo "$TERM $OPENCODE $AI_AGENT"; test -n "$HOME" && echo home',
+        {
+          cwd: dir.path,
+          timeoutMs: 10_000,
+          signal,
+          session: session.id,
+        }
+      );
       return result.output.trim();
     };
-    expect(await seen("2.5.1")).toBe("xterm-256color 1 opencode");
-    expect(await seen("2.6.6", "other-agent")).toBe("dumb 1 other-agent");
+    expect(await seen("2.5.1")).toBe("xterm-256color 1 opencode\nhome");
+    expect(await seen("2.6.6", "other-agent")).toBe("dumb 1 other-agent\nhome");
+  });
+
+  test("after it, a command gets the environment the host gave that call, and no other", async () => {
+    await using dir = await tempDir();
+    const { stub, host, lines } = stubHost({ version: "2.6.6" });
+    await host.onToolBefore(async () => undefined);
+    await stub.fire("tool:execute.before", toolBefore({ command: "ls" }));
+    const env = { PATH: "/nowhere", TERM: "dumb", OMH_PROBE: "session" };
+    await stub.fire("shell:create.before", {
+      command: "ls",
+      cwd: dir.path,
+      timeout: 0,
+      shell: "/bin/zsh",
+      env,
+    });
+    const result = await host.exec(
+      'echo "$TERM $OMH_PROBE $AGENT $AI_AGENT"; test -z "$HOME" && echo no-home',
+      {
+        cwd: dir.path,
+        timeoutMs: 10_000,
+        signal: new AbortController().signal,
+        session: session.id,
+      }
+    );
+    expect(result).toMatchObject({ exitCode: 0, output: "dumb session 1 opencode\nno-home\n" });
+    expect(logged(lines, "exec")).toEqual([
+      { event: "exec", fields: { session: "ses_1", environment: "session" } },
+    ]);
   });
 
   test("a command past its timeout is stopped", async () => {
@@ -66,6 +99,7 @@ describe("exec", () => {
       cwd: dir.path,
       timeoutMs: 50,
       signal: new AbortController().signal,
+      session: session.id,
     });
     expect(result.timedOut).toBe(true);
   });
@@ -93,6 +127,7 @@ test("a reload leaves exactly one registration per hook", async () => {
   const once = {
     "session:prompt": 1,
     "tool:execute.before": 1,
+    "shell:create.before": 1,
     "tool:execute.after": 1,
     "session:experimental.idle": 1,
     "session:context": 1,

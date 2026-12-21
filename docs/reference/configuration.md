@@ -102,7 +102,7 @@ The `check` option wins over both files. Use it only where you can't edit `AGENT
 
 ### How OMH runs it
 
-When the Conductor has run the check itself on the same files, OMH counts that run. It runs the check itself when there is no such pass at a stop or a push, through `sh`, with OpenCode's environment and **without its permission prompt**. It sets the variables that OpenCode's shell tool sets on a command, so the check sees what it sees in the Conductor's run: from OpenCode 2.6.4 that includes `TERM=dumb`, `NO_COLOR=1`, `PAGER=cat` and `GIT_EDITOR=false`. So the check:
+When the Conductor has run the check itself on the same files, OMH counts that run. It runs the check itself when there is no such pass at a stop or a push, through `sh` and **without its permission prompt**, with the environment of the Conductor's latest shell command. OpenCode's TUI gives each session it opens its own environment, the one of the terminal you started it in, so the check sees your activated tools, such as a Python virtual environment or a Java version, even when the OpenCode server was started elsewhere. Before the Conductor's first shell command OMH has only the server's environment, with the variables OpenCode's shell sets on every command: from OpenCode 2.6.4 those include `TERM=dumb`, `NO_COLOR=1`, `PAGER=cat` and `GIT_EDITOR=false`. So the check:
 
 - must come from a repo you trust
 - must need no input

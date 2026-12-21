@@ -52,7 +52,7 @@ The command exits 1 and keeps the run's directory, whose path it prints last:
 
 **When OMH's map lacks a tool**, the release offers one that OMH doesn't know. Read what it does, then name it in `packages/opencode2/src/vocabulary.ts`. A tool that gets work done where no gate looks, such as in another session or at a later time, needs a kind that `packages/core/src/conductor.ts` refuses.
 
-**When OMH's own run differs from the shell tool's**, the release sets a variable on a command that OMH's run of the check doesn't, or sets it to another value. Add it to `packages/opencode2/src/shell-env.ts` for the releases that set it, so a check exits and prints the same in both runs.
+**When OMH's own run differs from the shell tool's**, the release builds a command's environment in another way (`docs/explanation/spikes/tool-hooks.md`, section 3). If only the check without a session environment fails, the release sets another variable on every command: add it to `packages/opencode2/src/shell-env.ts` for the releases that set it. If the check with one fails, the shell tool now sets a variable after the `shell` `create.before` hook, or the hook's input changed: read what the release's shell tool does before you change `shell-env.ts`. Either way a check then exits and prints the same in both runs.
 
 The last check fails on any `invalid` or `error` line in the debug log, even when every other check passed: a payload that no check reads can still drift.
 

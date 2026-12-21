@@ -201,7 +201,7 @@ async function runCheck(
 ): Promise<Ensured> {
   const check = await resolveCheck(ctx.root, ctx.config);
   if (check === undefined) return { kind: "unverified" };
-  const options = { cwd: ctx.root, timeoutMs: ctx.config.checkTimeoutMs, signal };
+  const options = { cwd: ctx.root, timeoutMs: ctx.config.checkTimeoutMs, signal, session };
   const ran = await ctx.host.exec(check, options);
   if (signal.aborted) return { kind: "aborted" };
   const exit = ran.timedOut ? null : ran.exitCode;
