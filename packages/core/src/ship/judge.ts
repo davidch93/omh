@@ -136,10 +136,10 @@ async function hold(
     // With a run to make, the push was refused already.
     return run ? first : { ...first, verdict: unreviewed };
   }
-  const { verdict, ...rest } =
-    run && ran?.kind === "receipt" && ran.receipt.exit !== 0
-      ? { ...first, verdict: failedCheck(run.check, ran.receipt) }
-      : await look(parts, attempt, signal);
+  if (run && ran?.kind === "receipt" && ran.receipt.exit !== 0) {
+    return { ...first, verdict: failedCheck(run.check, ran.receipt, reviewed?.review) };
+  }
+  const { verdict, ...rest } = await look(parts, attempt, signal);
   return { ...rest, verdict: reviewed ? afterReview(verdict, reviewed.review) : verdict };
 }
 
