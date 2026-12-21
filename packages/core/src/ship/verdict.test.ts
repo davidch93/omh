@@ -467,26 +467,23 @@ describe("shipCheck", () => {
 
   test("asks about a run that did not finish as one, never as a failure", () => {
     const slow = (tree: string) => receipt(tree, null, "3 pass\n");
-    const ofQuestion = (verdict: ReturnType<typeof judge>) => verdict.kind === "ask" && verdict;
     const leftOut = { quest: ["dev.log"], earlier: [] };
 
-    expect(ofQuestion(judge([slow(HEAD)]))).toMatchInlineSnapshot(`
+    expect(judge([slow(HEAD)])).toMatchInlineSnapshot(`
       {
         "kind": "ask",
         "question": "The check did not finish on the commit you're pushing (tree \`1a2b3c4\`): 3 pass. Push anyway?",
         "rule": "red",
       }
     `);
-    expect(ofQuestion(judge([slow(WORK)], { workTree: WORK }))).toMatchInlineSnapshot(`
+    expect(judge([slow(WORK)], { workTree: WORK })).toMatchInlineSnapshot(`
       {
         "kind": "ask",
         "question": "The check did not finish on your working tree: 3 pass. It differs from the commit you're pushing. Push anyway?",
         "rule": "red",
       }
     `);
-    expect(
-      ofQuestion(judge([slow("w1")], { workTree: WORK, leftOut, told: true }))
-    ).toMatchInlineSnapshot(`
+    expect(judge([slow("w1")], { workTree: WORK, leftOut, told: true })).toMatchInlineSnapshot(`
       {
         "kind": "ask",
         "question": "The last run of the check did not finish (3 pass), and your working tree has changed since. This commit leaves out: dev.log. Push anyway?",
