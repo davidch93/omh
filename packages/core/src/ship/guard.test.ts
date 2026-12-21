@@ -484,6 +484,29 @@ describe("a push that nothing has run the check for", () => {
     ]);
   });
 
+  test("is refused when the check does not finish, and pushed again asks the user, saying so", async () => {
+    await using omh = await unchecked((_, { timeoutMs }) => ({
+      ms: timeoutMs + 1,
+      output: "3 pass\n",
+    }));
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/, and it did not finish\. .+ OMH then asks them\.\n\n3 pass$/),
+    });
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(execs(omh)).toHaveLength(1);
+    expect(await shipRows(omh)).toMatchObject([
+      { verdict: "refused", rule: "red" },
+      {
+        verdict: "confirmed",
+        rule: "red",
+        reason: expect.stringMatching(/^The check did not finish on .+: 3 pass\. Push anyway\?$/),
+      },
+    ]);
+  });
+
   test("is judged as the same push when it comes back behind env", async () => {
     await using omh = await unchecked(() => ({ exitCode: 1, output: "1 fail\n" }));
 
