@@ -4,15 +4,14 @@ import { join } from "node:path";
 import { CAST } from "@omh/assets";
 import { AGENT } from "./host/types";
 import { MODULES, start, wire } from "./plugin";
-import { run } from "./proc";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
 import {
   conductorIdle,
   createFakeHost,
-  type FakeScripts,
   gitRepo,
   ran,
   type Started,
+  shExec,
   shell,
   startOnFake,
   tempDir,
@@ -543,11 +542,6 @@ describe("a push beside the user's uncommitted notes, which they said yes to", (
 });
 
 describe("a check written with a pipe into tail (#110)", () => {
-  /** OMH's run of the check, through `/bin/sh` as the adapter makes it: with no `pipefail`. */
-  const sh: NonNullable<FakeScripts["exec"]> = async (command, { cwd, timeoutMs }) => {
-    const done = await run(["/bin/sh", "-c", `exec 2>&1\n${command}`], { cwd, timeoutMs });
-    return { exitCode: done.exitCode, output: done.stdout };
-  };
   const sources = ["the check option", "AGENTS.md"] as const;
 
   /** OMH with its own pieces, the user's no to any push, and `check` given by `source`. */
@@ -556,7 +550,7 @@ describe("a check written with a pipe into tail (#110)", () => {
       modules: MODULES,
       parts: wire,
       options: source === "AGENTS.md" ? {} : { check },
-      script: { exec: sh, ask: () => ({ kind: "option", id: "cancel" }) },
+      script: { exec: shExec, ask: () => ({ kind: "option", id: "cancel" }) },
     });
     const agents = `## Checks\n\n\`\`\`sh\n${check}\n\`\`\`\n`;
     if (source === "AGENTS.md") await writeFile(join(omh.repo.path, "AGENTS.md"), agents);

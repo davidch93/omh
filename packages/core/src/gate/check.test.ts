@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { configOf, tempDir } from "../testing";
+import { configOf, shExec, tempDir } from "../testing";
 import { resolveCheck } from "./check";
 
 const fence = "```";
@@ -241,6 +241,22 @@ test.each([
   ["2>/dev/null, which a run of the check keeps too", "npm test 2>/dev/null"],
 ])("a check with %s runs as written, from AGENTS.md and from the option", async (_, line) => {
   expect(await bothWays(line)).toEqual([line, line]);
+});
+
+// Invariant 4 for OMH's own run, in the real `sh`, which is dash in CI on Linux.
+test.each([
+  "false 2>&1 | tail -50",
+  "false | tail",
+  "false >/dev/null 2>&1",
+  "true && false 2>&1 | tail -5",
+  "false 2>/dev/null",
+  "false -- $(echo a | grep b)",
+  "false 'a|b;c'",
+])("each check OMH runs, such as %s, fails in sh when its command fails", async (line) => {
+  await using dir = await tempDir();
+  const check = await resolveCheck(dir.path, configOf({ check: line }));
+  if (check === undefined) throw new Error(`no check from ${line}`);
+  expect((await shExec(check, { cwd: dir.path, timeoutMs: 10_000 })).exitCode).not.toBe(0);
 });
 
 test("this repo's own AGENTS.md gives its check", async () => {
