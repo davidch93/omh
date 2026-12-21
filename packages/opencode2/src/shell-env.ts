@@ -1,13 +1,8 @@
-// The environment the host's shell tool gives a command, which OMH's own run of the check gets too.
-// Then the check is the same function of the tree whoever runs it: the same exit code, and the same
-// output for the failure signature to compare (#108).
-//
-// The host builds it in three steps, the same on 2.5.1 to 2.6.6: the session's environment, which
-// the TUI and `opencode run` replace with their own for each session they open, or else the
-// server's; then the variables its shell sets on every command, by release; then, after the
-// `shell` `create.before` hook, the shell tool's own. OMH reads the first two at that hook, for
-// each session's latest shell call, and adds the third. Before a session's first shell call it has
-// only the server's environment and the release's variables.
+// The environment the host's shell tool gives a session's commands, which OMH's own run of the check
+// gets too, so the check exits and prints the same whoever runs it (#108). The host builds it in
+// three steps (#5, section 3): the session's environment or else the server's, the variables its
+// shell sets by release, then the shell tool's own. `shell` `create.before` holds the first two, so
+// OMH reads them there for each session's latest shell call, and adds the third.
 import type { Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
