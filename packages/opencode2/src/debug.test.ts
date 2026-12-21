@@ -59,6 +59,7 @@ test("debug mode holds every inbound hook, and its cleanup releases them, then s
   expect(stub.live()).toEqual({
     "session:prompt": 1,
     "tool:execute.before": 1,
+    "shell:create.before": 1,
     "tool:execute.after": 1,
     "session:experimental.idle": 1,
     "session:context": 1,

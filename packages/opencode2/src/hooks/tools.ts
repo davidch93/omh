@@ -81,6 +81,8 @@ export interface ToolHookDeps extends HookDeps {
   allowlisted(session: string, agent: string): boolean;
   /** The host's shell takes `set -o pipefail`. */
   pipefail: boolean;
+  /** Told each shell line as the host will run it, and held with `execute.before` (#108). */
+  shellLines: { hold(): Promise<Release>; sent(session: string, line: string): void };
 }
 
 export type ToolHooksPort = Pick<HostPort, "onToolBefore" | "onToolAfter"> & {
@@ -134,7 +136,15 @@ export function createToolHooks(
       log("tool.before", { session: p.sessionID, tool: p.tool, call: callId(p.messageID, p.id) });
       const args = shellArgs(p);
       refuseUnseen(p, args);
-      if (before.size === 0) return;
+      if (before.size > 0) await applyHandlers(p, args);
+      // The line with the handlers' changes, which the shell's `create.before` reads next.
+      const line = args && shellArgs(p)?.command;
+      if (line !== undefined) deps.shellLines.sent(p.sessionID, line);
+    });
+
+  /** A handler's refusal refuses the call. Any other throw is logged, and the call runs as it is. */
+  const applyHandlers = (p: Before, args: ShellArgs | undefined) =>
+    withRefusals(log, "tool.before", undefined, async () => {
       // Started before the call is read, so an interrupt during the read still reaches the handlers.
       const { signal, end } = calls.start(p.sessionID);
       try {
@@ -182,7 +192,9 @@ export function createToolHooks(
     });
 
   const before = createHandlers("onToolBefore", log, () =>
-    both(calls.hold, () => released(host.tool.hook("execute.before", onBefore)))
+    both(calls.hold, () =>
+      both(deps.shellLines.hold, () => released(host.tool.hook("execute.before", onBefore)))
+    )
   );
   const after = createHandlers("onToolAfter", log, () =>
     released(host.tool.hook("execute.after", onAfter))

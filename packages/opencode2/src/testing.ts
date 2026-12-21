@@ -268,6 +268,9 @@ export function createStub(init: StubInit = {}): Stub {
     permission: {
       hook: (name: string, callback: Callback) => register(`permission:${name}`, callback),
     },
+    shell: {
+      hook: (name: string, callback: Callback) => register(`shell:${name}`, callback),
+    },
     command: {
       transform: (callback: Callback) => register("command.transform", callback),
     },

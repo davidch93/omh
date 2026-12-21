@@ -48,6 +48,7 @@ test("each host hook is registered once, however many handlers, and released wit
   ]);
   expect(stub.live()).toEqual({
     "tool:execute.before": 1,
+    "shell:create.before": 1,
     "session:experimental.idle": 1,
     events: 1,
   });

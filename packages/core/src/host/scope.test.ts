@@ -69,6 +69,7 @@ test("every other call reaches the host as it is", async () => {
     cwd: "/repo",
     timeoutMs: 1_000,
     signal: new AbortController().signal,
+    session: session.id,
   });
 
   expect(driver.calls.map((call) => call.method)).toEqual(["postNotice", "exec"]);

@@ -286,7 +286,12 @@ test("a long verify does not hold up updates from other hooks", async () => {
 
 test("a stop resolves only after the verifying notice, the join and the join's notice, in that order", async () => {
   const parts = withVerify(async (ctx, signal) => {
-    const run = await ctx.host.exec("bun test", { cwd: ctx.root, timeoutMs: 1_000, signal });
+    const run = await ctx.host.exec("bun test", {
+      cwd: ctx.root,
+      timeoutMs: 1_000,
+      signal,
+      session: "s1",
+    });
     return joinFacts({ check: run.exitCode === 0 ? "pass" : "fail" });
   });
   await using omh = await questing({ parts, script: { exec: () => ({ exitCode: 0 }) } });
@@ -304,7 +309,7 @@ function hangingVerify(signals: AbortSignal[]): (ctx: FeatureContext) => RunnerP
   return withVerify(async (ctx, signal) => {
     signals.push(signal);
     const [run] = await Promise.all([
-      ctx.host.exec("bun test", { cwd: ctx.root, timeoutMs: 1_000, signal }),
+      ctx.host.exec("bun test", { cwd: ctx.root, timeoutMs: 1_000, signal, session: "s1" }),
       ctx.host.createHelper(critic(signal)),
     ]);
     return joinFacts({ check: run.exitCode === 0 ? "pass" : "fail" });
