@@ -9,11 +9,12 @@ import type { Join, StopFacts } from "./graph/types";
 import {
   createFakeHost,
   type FakeDriver,
+  type FakeExec,
   type FakeScripts,
   type FakeToolResult,
   type ToolBeforeOutcome,
 } from "./host/fake";
-import { AGENT, type Idle, type ToolCall, type UserPrompt } from "./host/types";
+import { AGENT, type ExecOptions, type Idle, type ToolCall, type UserPrompt } from "./host/types";
 import { type StartInput, type Stop, start } from "./plugin";
 import { run } from "./proc";
 import type { FeatureContext, ModuleContext, OmhModule, RunnerParts } from "./runtime/module";
@@ -95,6 +96,18 @@ export async function gitRepo(): Promise<GitRepo> {
     throw failure;
   }
   return { path: dir.path, git, [Symbol.asyncDispose]: dir[Symbol.asyncDispose] };
+}
+
+/**
+ * OMH's own run of the check, as the adapter makes it: the real `/bin/sh`, with no `pipefail` and
+ * both streams in one. As a fake host's `exec`, it gives the exit code that shell gives.
+ */
+export async function shExec(
+  command: string,
+  { cwd, timeoutMs }: Pick<ExecOptions, "cwd" | "timeoutMs">
+): Promise<FakeExec> {
+  const done = await run(["/bin/sh", "-c", `exec 2>&1\n${command}`], { cwd, timeoutMs });
+  return { exitCode: done.exitCode, output: done.stdout };
 }
 
 /**
