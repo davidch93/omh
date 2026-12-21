@@ -43,6 +43,22 @@ describe("exec", () => {
     expect(result.ms).toBeGreaterThanOrEqual(0);
   });
 
+  test("a command gets the variables the release's shell tool sets", async () => {
+    await using dir = await tempDir();
+    const signal = new AbortController().signal;
+    const seen = async (version: string) => {
+      const { host } = stubHost({ version });
+      const result = await host.exec('echo "$TERM $OPENCODE"', {
+        cwd: dir.path,
+        timeoutMs: 10_000,
+        signal,
+      });
+      return result.output.trim();
+    };
+    expect(await seen("2.5.1")).toBe("xterm-256color 1");
+    expect(await seen("2.6.6")).toBe("dumb 1");
+  });
+
   test("a command past its timeout is stopped", async () => {
     await using dir = await tempDir();
     const { host } = stubHost();

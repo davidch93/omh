@@ -18,14 +18,25 @@ export function hostRefusal(version: string): string | undefined {
   return `OMH did not load: it supports OpenCode ${SUPPORTED_HOSTS}, and this is OpenCode ${version}. Sessions run without OMH.`;
 }
 
+/** Whether `version` is `release` or a later one. A pre-release comes before its release. */
+export function atLeast(version: string, release: readonly number[]): boolean {
+  const parsed = parse(version);
+  if (!parsed) return false;
+  const from = compare(parsed.parts, release);
+  return from > 0 || (from === 0 && parsed.pre === undefined);
+}
+
 /** A pre-release of the first release came before it, and one of the next minor is that minor's. */
 function supported(version: string): boolean {
+  const parsed = parse(version);
+  return parsed !== undefined && atLeast(version, FROM) && compare(parsed.parts, BELOW) < 0;
+}
+
+function parse(version: string): { parts: number[]; pre: string | undefined } | undefined {
   const release = RELEASE.exec(version);
-  if (!release) return false;
+  if (!release) return undefined;
   const [, major, minor, patch, pre] = release;
-  const parts = [major, minor, patch].map(Number);
-  const from = compare(parts, FROM);
-  return (from > 0 || (from === 0 && pre === undefined)) && compare(parts, BELOW) < 0;
+  return { parts: [major, minor, patch].map(Number), pre };
 }
 
 function compare(a: readonly number[], b: readonly number[]): number {

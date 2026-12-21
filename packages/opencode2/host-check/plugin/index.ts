@@ -54,7 +54,7 @@ export default {
     const probe: Module = {
       name: "probe",
       register: async (ctx) => {
-        await registerProbe(ctx.host, write);
+        await registerProbe(ctx.host, write, context.location.directory);
         write({ event: "ready" });
       },
     };
@@ -75,7 +75,7 @@ async function addReadTool({ tool }: Plugin.Context): Promise<void> {
   );
 }
 
-async function registerProbe(host: Host, write: Write): Promise<void> {
+async function registerProbe(host: Host, write: Write, directory: string): Promise<void> {
   /** The check each session runs, from the marker in its first prompt. A helper runs its parent's. */
   const checks = new Map<string, string>();
   const checkOf = (session: SessionRef) => checks.get(session.parentID ?? session.id);
@@ -131,20 +131,17 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
     const lastReply = await host.lastReply(idle.session);
     write({ event: "idle", session: idle.session.id, idle, lastReply });
     const check = idle.session.parentID ? undefined : checkOf(idle.session);
-    if (check === "notice" && !lastReply.includes(PROBE.afterNotice)) {
-      await host.postNotice(idle.session, { label: "OMH host check", text: PROBE.notice });
-    }
-    if (check === "quiet-notice" && !quieted.has(idle.session.id)) {
-      quieted.add(idle.session.id);
-      const text = PROBE.quietNotice;
-      await host.postNotice(idle.session, { label: "OMH host check", text, quiet: true });
-    }
+    await probeNotice(host, check, idle.session, lastReply, quieted);
     if (check === "hold") {
       write({ event: "holding", session: idle.session.id });
       await abortedWithin(signal, 30_000);
       write({ event: "released", session: idle.session.id, aborted: signal.aborted });
     }
     if (check === "ask") await probeAsk(host, idle.session, signal, write);
+    if (check === "exec-env") {
+      const result = await host.exec("env", { cwd: directory, timeoutMs: 10_000, signal });
+      write({ event: "exec", session: idle.session.id, result });
+    }
     const helper = HELPERS.get(check);
     if (helper && !helped.has(idle.session.id)) {
       helped.add(idle.session.id);
@@ -174,6 +171,24 @@ async function registerProbe(host: Host, write: Write): Promise<void> {
     await host.interrupt(usage.session);
     write({ event: "interrupted", session: usage.session.id });
   });
+}
+
+/** The notice a check's session gets at a stop: one until the agent answers it, or one quiet one. */
+async function probeNotice(
+  host: Host,
+  check: string | undefined,
+  session: SessionRef,
+  lastReply: string,
+  quieted: Set<string>
+): Promise<void> {
+  if (check === "notice" && !lastReply.includes(PROBE.afterNotice)) {
+    await host.postNotice(session, { label: "OMH host check", text: PROBE.notice });
+  }
+  if (check === "quiet-notice" && !quieted.has(session.id)) {
+    quieted.add(session.id);
+    const text = PROBE.quietNotice;
+    await host.postNotice(session, { label: "OMH host check", text, quiet: true });
+  }
 }
 
 type ShellCall = Extract<ToolCall, { kind: "shell" }>;

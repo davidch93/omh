@@ -20,6 +20,7 @@ import { createQueries } from "./queries";
 import { createValidator } from "./safety";
 import { createSessions } from "./sessions";
 import { both } from "./shared";
+import { shellEnv } from "./shell-env";
 
 export interface HostOptions {
   log: Log;
@@ -56,6 +57,8 @@ export function createOpenCodeHost(
   });
   const usage = createUsageHook(deps);
   const queries = createQueries(ctx, log);
+  // What the host's shell tool sets on a command, so OMH's run of the check reads as the agent's.
+  const env = shellEnv(ctx.app.version);
   /** An agent OMH names holds `execute.before` too, for what no permission sees (#8). */
   const withToolBefore = (register: () => Promise<Release>) => both(tools.holdBefore, register);
 
@@ -87,7 +90,8 @@ export function createOpenCodeHost(
     }),
     exec: async (command, { cwd, timeoutMs, signal }) => {
       // One stream, in the order the command wrote it: `run` keeps stdout and stderr apart.
-      const result = await run(["sh", "-c", `exec 2>&1\n${command}`], { cwd, timeoutMs, signal });
+      const argv = ["sh", "-c", `exec 2>&1\n${command}`];
+      const result = await run(argv, { cwd, timeoutMs, signal, env });
       const output = result.stdout + result.stderr;
       return { exitCode: result.exitCode, output, ms: result.ms, timedOut: result.timedOut };
     },
