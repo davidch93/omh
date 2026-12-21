@@ -100,6 +100,14 @@ The `check` option wins over both files. Use it only where you can't edit `AGENT
 - In the global config it applies to every repo, whatever its own check is.
 - An entry for OMH in a project's own config replaces the global entry's options whole, so it has to repeat the others, such as `scout.model`. It must name the same version: with another one, the global entry loads and the project's is refused as a duplicate.
 
+### Write it alone
+
+Whether it comes from a file or the option, write the check as one command, alone, as in `npm test`. OMH runs it through `sh` with no `pipefail`, and records the line's exit code as the check's, so nothing on the line may change it.
+
+- **OMH drops** a trailing `2>&1` or `>/dev/null`, and one pipe into `tail` with at most a count, such as `| tail -50`, and runs what is left. The agent's own run of the line as written still counts.
+- **Any other form that can hide the check's exit code reads as no check**: commands joined by anything but `&&`, as in `npm test; echo done` or `npm test || true`, a pipe into anything else, an `&` at the end, or `&>`, which `sh` on Debian and Ubuntu reads as `&`. The work is then unverified, as with no check, and the notice at the stop and the question at a push say what to write.
+- **Inside quotes, `$(…)` or backticks** none of these counts, so `npm test -- $(git diff --name-only | grep ts)` runs as written.
+
 ### How OMH runs it
 
 When the Conductor has run the check itself on the same files, OMH counts that run. It runs the check itself when there is no such pass at a stop or a push, through `sh` and **without its permission prompt**. So the check:
