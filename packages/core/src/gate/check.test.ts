@@ -218,6 +218,7 @@ test.each([
   ["redirects with &>, which dash runs as &", "npm test &>/dev/null"],
   ["sets pipefail before its pipe with ;", "set -o pipefail; npm test | tail -5"],
   ["joins commands with ; in a subshell", "(npm test; true)"],
+  ["joins commands with ; after a # that ends a quoted word", 'npm test "x"#; true'],
   ["is a pipe into tail and nothing else", "| tail -5"],
   ["only sets a variable", "CI=1"],
   ["only redirects", ">/dev/null"],
