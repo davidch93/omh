@@ -18,6 +18,7 @@ import type { Log } from "../debug";
 import { closes, lineRefusal, type Rule } from "../rules";
 import { withHostSafety, withRefusals } from "../safety";
 import { both, released, remember } from "../shared";
+import type { ShellEnvs } from "../shell-env";
 import {
   callId,
   DEFAULT_SHELL_TIMEOUT_MS,
@@ -82,7 +83,7 @@ export interface ToolHookDeps extends HookDeps {
   /** The host's shell takes `set -o pipefail`. */
   pipefail: boolean;
   /** Told each shell line as the host will run it, and held with `execute.before` (#108). */
-  shellLines: { hold(): Promise<Release>; sent(session: string, line: string): void };
+  shellLines: Pick<ShellEnvs, "hold" | "sent">;
 }
 
 export type ToolHooksPort = Pick<HostPort, "onToolBefore" | "onToolAfter"> & {

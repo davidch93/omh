@@ -3,7 +3,7 @@ export interface RunOptions {
   timeoutMs: number;
   /** Set on top of the inherited environment. `undefined` removes an inherited variable. */
   env?: Record<string, string | undefined>;
-  /** `false` starts from no environment, so `env` is the whole of it. */
+  /** `false` inherits nothing, so `env` is the whole environment. */
   inherit?: boolean;
   /** Without it the child's stdin is closed, so it never reads from the host's terminal. */
   stdin?: string;
