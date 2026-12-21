@@ -23,7 +23,7 @@ Under `src/`:
 - `shared.ts`: the registration primitives `once`, `shared`, `fanOut` and `both`.
 - `debug.ts`: the debug log, written only when `OMH_DEBUG=1`.
 - `version.ts`: the OpenCode releases the adapter loads on.
-- `shell-env.ts`: the environment the host's shell tool gives a session's commands, read at `shell` `create.before`, or before the session's first one the release's variables, which OMH's own run of the check gets too.
+- `shell-env.ts`: the environment the host's shell tool gives a session's commands, which OMH's own run of the check gets too: read at `shell` `create.before`, or the release's variables before the session's first shell call.
 - `testing.ts`: for tests, `createStub()`, a stub of the plugin context, and `stubHost()`, the adapter's `HostPort` over it, with payload builders.
 
 `host-check/` boots a private OpenCode on a stub model (`model.ts`) and loads `plugin/` instead of the plugin entry: the adapter's real host, started by core's `start()` with a probe module in place of OMH's features. The TUI loads `tui.ts` as it is. `checks.ts` holds one check per host behaviour.
