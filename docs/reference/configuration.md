@@ -102,12 +102,14 @@ The `check` option wins over both files. Use it only where you can't edit `AGENT
 
 ### How OMH runs it
 
-When the Conductor has run the check itself on the same files, OMH counts that run. It runs the check itself when there is no such pass at a stop or a push, through `sh` and **without its permission prompt**, with the environment of the Conductor's latest shell command. OpenCode's TUI gives each session it opens its own environment, the one of the terminal you started it in, so the check sees your activated tools, such as a Python virtual environment or a Java version, even when the OpenCode server was started elsewhere. Before the Conductor's first shell command OMH has only the server's environment, with the variables OpenCode's shell sets on every command: from OpenCode 2.6.4 those include `TERM=dumb`, `NO_COLOR=1`, `PAGER=cat` and `GIT_EDITOR=false`. So the check:
+When the Conductor has run the check itself on the same files, OMH counts that run. It runs the check itself when there is no such pass at a stop or a push, through `sh` and **without its permission prompt**. So the check:
 
 - must come from a repo you trust
 - must need no input
 - must end within `checkTimeoutMs`, and is best kept under 10 minutes: past that, OpenCode 2.6 moves the Conductor's own run to the background, where it counts for nothing, and OMH runs the check again at the stop
 - may run twice at once, when the agent sends the check and the push together, or when its own run was moved to the background, so one that needs a fixed port can fail
+
+OMH's run gets the environment of the Conductor's latest shell command. OpenCode's TUI gives each session it opens the environment of the terminal you started it in, so the check sees the tools you activated there, such as a Python virtual environment or a Java version, even when the OpenCode server was started elsewhere. Before the Conductor's first shell command OMH has only the server's environment, with the variables OpenCode's shell sets on every command: from OpenCode 2.6.4 those include `TERM=dumb`, `NO_COLOR=1`, `PAGER=cat` and `GIT_EDITOR=false`.
 
 ### In a project that restricts shell commands
 
