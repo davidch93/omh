@@ -290,7 +290,7 @@ test("a stop resolves only after the verifying notice, the join and the join's n
       cwd: ctx.root,
       timeoutMs: 1_000,
       signal,
-      session: "s1",
+      session: { id: "s1" },
     });
     return joinFacts({ check: run.exitCode === 0 ? "pass" : "fail" });
   });
@@ -309,7 +309,7 @@ function hangingVerify(signals: AbortSignal[]): (ctx: FeatureContext) => RunnerP
   return withVerify(async (ctx, signal) => {
     signals.push(signal);
     const [run] = await Promise.all([
-      ctx.host.exec("bun test", { cwd: ctx.root, timeoutMs: 1_000, signal, session: "s1" }),
+      ctx.host.exec("bun test", { cwd: ctx.root, timeoutMs: 1_000, signal, session: { id: "s1" } }),
       ctx.host.createHelper(critic(signal)),
     ]);
     return joinFacts({ check: run.exitCode === 0 ? "pass" : "fail" });

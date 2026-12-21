@@ -36,7 +36,7 @@ describe("exec", () => {
       cwd: dir.path,
       timeoutMs: 10_000,
       signal: new AbortController().signal,
-      session: session.id,
+      session,
     });
     expect(result.exitCode).toBe(3);
     expect(result.output).toEndWith("\nout\nerr\n");
@@ -55,7 +55,7 @@ describe("exec", () => {
           cwd: dir.path,
           timeoutMs: 10_000,
           signal,
-          session: session.id,
+          session,
         }
       );
       return result.output.trim();
@@ -83,7 +83,7 @@ describe("exec", () => {
         cwd: dir.path,
         timeoutMs: 10_000,
         signal: new AbortController().signal,
-        session: session.id,
+        session,
       }
     );
     expect(result).toMatchObject({ exitCode: 0, output: "dumb session 1 opencode\nno-home\n" });
@@ -99,7 +99,7 @@ describe("exec", () => {
       cwd: dir.path,
       timeoutMs: 50,
       signal: new AbortController().signal,
-      session: session.id,
+      session,
     });
     expect(result.timedOut).toBe(true);
   });

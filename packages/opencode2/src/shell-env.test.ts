@@ -144,7 +144,7 @@ test("the tool hook holds the shell's while it lives, and sends each line as the
     cwd: "/",
     timeoutMs: 10_000,
     signal: new AbortController().signal,
-    session: "ses_1",
+    session: { id: "ses_1" },
   });
   expect(result.output).toBe("session");
   await release();
@@ -170,7 +170,7 @@ test("a call a handler refuses sends no line", async () => {
     cwd: "/",
     timeoutMs: 10_000,
     signal: new AbortController().signal,
-    session: "ses_1",
+    session: { id: "ses_1" },
   });
   expect(result.output).toBe("");
 });

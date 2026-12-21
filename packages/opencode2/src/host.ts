@@ -91,9 +91,9 @@ export function createOpenCodeHost(
       log,
     }),
     exec: async (command, { cwd, timeoutMs, signal, session }) => {
-      const { env, inherit } = shellEnvs.of(session);
+      const { env, inherit } = shellEnvs.of(session.id);
       // Which environment the run stood in, for the field to count (#108). Never its values.
-      log("exec", { session, environment: inherit ? "server" : "session" });
+      log("exec", { session: session.id, environment: inherit ? "server" : "session" });
       // One stream, in the order the command wrote it: `run` keeps stdout and stderr apart. The
       // shell by its path, since the session's `PATH` need not name its folder.
       const argv = ["/bin/sh", "-c", `exec 2>&1\n${command}`];

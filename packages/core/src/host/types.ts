@@ -311,8 +311,8 @@ export interface ExecOptions {
   cwd: string;
   timeoutMs: number;
   signal: AbortSignal;
-  /** The id of the session whose shell commands the run stands in for: it gets their environment. */
-  session: string;
+  /** The session whose shell commands the run stands in for: it gets their environment. */
+  session: SessionRef;
 }
 
 /**

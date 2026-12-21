@@ -518,7 +518,7 @@ describe("outbound calls", () => {
       timeoutMs: 60_000,
       signal,
     };
-    const run = { cwd: "/repo", timeoutMs: 60_000, signal, session: session.id };
+    const run = { cwd: "/repo", timeoutMs: 60_000, signal, session };
 
     await host.onIdle(async () => {});
     await host.registerCommand(command, runMap);
@@ -559,14 +559,14 @@ describe("outbound calls", () => {
 
   test("a call the test did not script rejects", async () => {
     const { host } = createFakeHost();
-    const run = { cwd: "/repo", timeoutMs: 1_000, signal: neverAborts(), session: session.id };
+    const run = { cwd: "/repo", timeoutMs: 1_000, signal: neverAborts(), session };
 
     await expect(host.exec("bun run check", run)).rejects.toThrow("exec() is not scripted");
   });
 });
 
 describe("exec", () => {
-  const run = { cwd: "/repo", timeoutMs: 60_000, session: session.id };
+  const run = { cwd: "/repo", timeoutMs: 60_000, session };
 
   test("returns the scripted exit code, output and duration", async () => {
     const { host } = createFakeHost({ exec: () => ({ exitCode: 1, output: "1 fail", ms: 1_500 }) });
