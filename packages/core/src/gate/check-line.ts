@@ -276,7 +276,11 @@ function isCheck(command: string, check: string, checkMatch: string | undefined)
   return new RegExp(`^(?:${checkMatch})$`).test(command);
 }
 
-const unpiped = (command: string) => command.replace(TAIL, "").replace(REDIRECTS, "");
+/**
+ * `command` without the one pipe into `tail` and the redirections of its output that end it. Under
+ * `pipefail` neither changes its exit code. `check.ts` drops the same from the check.
+ */
+export const unpiped = (command: string) => command.replace(TAIL, "").replace(REDIRECTS, "");
 
 /** A newline ends a command, so it stays. */
 const normalize = (command: string) => command.trim().replace(/[ \t]+/g, " ");

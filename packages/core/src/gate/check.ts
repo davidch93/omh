@@ -1,9 +1,11 @@
 // The project's check (#16): the `check` option, else the command its `AGENTS.md` or `CLAUDE.md`
-// gives under a heading for it, else none, and the work is unverified.
+// gives under a heading for it, else none, and the work is unverified. Either way, OMH runs it alone
+// (#110).
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Config } from "../config";
-import { withoutComment } from "./commands";
+import { unpiped } from "./check-line";
+import { hidesExitCode, withoutComment } from "./commands";
 
 /**
  * The project's instruction files, in the order OpenCode reads them: 2.5.1 loads `CLAUDE.md` beside
@@ -54,12 +56,26 @@ export async function resolveCheck(
   root: string,
   config: Pick<Config, "check">
 ): Promise<string | undefined> {
-  if (config.check !== undefined) return config.check;
+  const check = config.check ?? (await checkInFiles(root));
+  return check === undefined ? undefined : alone(check);
+}
+
+async function checkInFiles(root: string): Promise<string | undefined> {
   for (const file of INSTRUCTIONS) {
     const check = checkIn(await readFile(join(root, file), "utf8").catch(() => ""));
     if (check !== undefined) return check;
   }
   return undefined;
+}
+
+/**
+ * The check without what only moves its output, as `check-line.ts` reads a run of it: OMH's own run
+ * has no `pipefail`, so in `npm test 2>&1 | tail -50` it would take `tail`'s exit code for the
+ * check's. `undefined`, so no check, when what is left can still hide the check's exit code.
+ */
+function alone(check: string): string | undefined {
+  const rest = unpiped(check.trim());
+  return rest === "" || hidesExitCode(rest) ? undefined : rest;
 }
 
 type Block =

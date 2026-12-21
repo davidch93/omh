@@ -217,3 +217,26 @@ export function endsInTail(line: string): boolean {
   const last = wordsOf(parts.at(-1)?.text ?? "").join(" ");
   return parts.filter(isPipe).length === 1 && parts.at(-2)?.end === "|" && TAIL.test(`| ${last}`);
 }
+
+/**
+ * Whether `line` can exit 0 though one of its commands failed: outside quotes, `$(…)` and backticks,
+ * it joins commands with anything but `&&`, pipes, or sends one to the background. That includes
+ * `&>`, which dash, `/bin/sh` on Debian and Ubuntu, reads as `&`.
+ */
+export function hidesExitCode(line: string): boolean {
+  const bare = withoutSubstitutions(line.replace(QUOTED, ""));
+  const ends = partsOf(bare).map(({ end }) => end);
+  // Only the last command may end in a comment, or in nothing.
+  const last = ends.pop() ?? "";
+  const joined = ends.every((end) => end === "&&") && (last === "" || last.startsWith("#"));
+  return !joined || bare.includes("&>");
+}
+
+/** A `$(…)` or backticks with none inside. */
+const SUBSTITUTION = /\$\([^()]*\)|`[^`]*`/g;
+
+/** Each `$(…)` and backticks made one word, the innermost first, so a nested one goes too. */
+function withoutSubstitutions(line: string): string {
+  const bare = line.replace(SUBSTITUTION, "_");
+  return bare === line ? line : withoutSubstitutions(bare);
+}

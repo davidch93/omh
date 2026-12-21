@@ -186,6 +186,58 @@ test.each([
   expect(await checkOf(agents)).toBeUndefined();
 });
 
+/** The check that `line` resolves to from AGENTS.md's Checks block, and as the `check` option. */
+async function bothWays(line: string): Promise<(string | undefined)[]> {
+  await using dir = await tempDir();
+  await writeFile(join(dir.path, "AGENTS.md"), `## Checks\n\n${fence}sh\n${line}\n${fence}\n`);
+  const fromFile = await resolveCheck(dir.path, noCheck);
+  return [fromFile, await resolveCheck(dir.path, configOf({ check: line }))];
+}
+
+test.each([
+  ["a pipe into tail, after 2>&1", "npm test 2>&1 | tail -50", "npm test"],
+  ["a pipe into tail with no count", "npm test | tail", "npm test"],
+  ["a pipe into tail with -n", "npm test 2>&1 | tail -n 40", "npm test"],
+  ["2>&1", "npm test 2>&1", "npm test"],
+  [">/dev/null and 2>&1", "npm test >/dev/null 2>&1", "npm test"],
+  ["> /dev/null", "npm test > /dev/null", "npm test"],
+  ["a pipe into tail after &&", "cd web && npm test 2>&1 | tail -5", "cd web && npm test"],
+])("the check drops %s, from AGENTS.md and from the option", async (_, line, check) => {
+  expect(await bothWays(line)).toEqual([check, check]);
+});
+
+test.each([
+  ["joins commands with ;", "npm test; echo done"],
+  ["joins commands with ||", "npm test || true"],
+  ["pipes into head", "npm test | head -20"],
+  ["pipes into tee", "npm test 2>&1 | tee test.log"],
+  ["pipes into grep after tail", "npm test | tail -50 | grep fail"],
+  ["pipes into tail with -f, which is not the form OMH drops", "npm test | tail -f"],
+  ["pipes stderr too with |&", "npm test |& tail -5"],
+  ["ends in &", "npm test &"],
+  ["redirects with &>, which dash runs as &", "npm test &>/dev/null"],
+  ["sets pipefail before its pipe with ;", "set -o pipefail; npm test | tail -5"],
+  ["joins commands with ; in a subshell", "(npm test; true)"],
+  ["is a pipe into tail and nothing else", "| tail -5"],
+])("a check that %s is no check, from AGENTS.md and from the option", async (_, line) => {
+  expect(await bothWays(line)).toEqual([undefined, undefined]);
+});
+
+test("a check option of two lines is no check", async () => {
+  await using dir = await tempDir();
+  expect(await resolveCheck(dir.path, configOf({ check: "npm test\necho done" }))).toBeUndefined();
+});
+
+test.each([
+  ["commands joined with &&", "npm run lint && npm test"],
+  ["a pipe inside $(…)", "npm test -- $(git diff --name-only | grep ts)"],
+  ["a pipe inside backticks", "npm test -- `git ls-files | grep ts`"],
+  ["a pipe and a ; inside quotes", "grep -c 'a|b;c' log.txt"],
+  ["2>/dev/null, which a run of the check keeps too", "npm test 2>/dev/null"],
+])("a check with %s runs as written, from AGENTS.md and from the option", async (_, line) => {
+  expect(await bothWays(line)).toEqual([line, line]);
+});
+
 test("this repo's own AGENTS.md gives its check", async () => {
   const root = join(import.meta.dir, "..", "..", "..", "..");
   expect(await resolveCheck(root, noCheck)).toBe("bun run check");
