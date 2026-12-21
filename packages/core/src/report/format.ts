@@ -156,7 +156,7 @@ function checkLines({ stops, checks, repeated }: Report): Line[] {
 }
 
 function otherLines({ commits, guard, reviews, requests }: Report): Line[] {
-  const { sent, allowed, unexplained } = commits;
+  const { sent, checked, allowed, unexplained } = commits;
   const large = nearestRank(
     requests.map(({ tokens }) => tokens),
     0.9
@@ -168,7 +168,7 @@ function otherLines({ commits, guard, reviews, requests }: Report): Line[] {
       metric: "Commits sent out on OMH's pass",
       n: sent,
       of: "commit",
-      value: String(sent - allowed - unexplained),
+      value: String(checked),
     },
     {
       metric: "Commits sent out with no passing check",

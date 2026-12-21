@@ -12,8 +12,9 @@ export interface QuestFigures {
    */
   outcome: RowOf<"done">["outcome"] | "unfinished";
   /**
-   * A stop, or a push that went out, had a tree other than the one it started on. A quest that works
-   * in another worktree, or goes back to its first branch, stops on the tree it started on.
+   * A transition, or a push that went out, names a tree other than the one it started on. The push
+   * counts for a quest that works in another worktree, or goes back to its first branch, and so stops
+   * on the tree it started on.
    */
   changed: boolean;
   /** It changed something or pushed. In any other, such as a question, OMH had nothing to check. */
@@ -59,10 +60,10 @@ export interface Report {
   /** OMH's runs that repeated one of the Conductor's (`repeats`). */
   repeated: Runs;
   /**
-   * One per quest and tree that a push or a PR sent out. `allowed`: on the user's yes, with no pass.
-   * `unexplained`: with neither, which only a bug in the guard can give.
+   * One per quest and tree that a push or a PR sent out. `checked`: on OMH's pass. `allowed`: on the
+   * user's yes, with no pass. `unexplained`: with neither, which only a bug in the guard can give.
    */
-  commits: { sent: number; allowed: number; unexplained: number };
+  commits: { sent: number; checked: number; allowed: number; unexplained: number };
   /** Each request in the quests' own sessions. */
   requests: RequestSize[];
   /** The push and PR commands the guard saw, and how often each rule refused or asked. */
@@ -295,26 +296,38 @@ function passesIn(rows: readonly TraceRow[]): Passed {
 
 /**
  * A commit counts at the first row that let its tree out: opening its PR says nothing new. With no
- * tree there was no commit to send. An `ok` is checked against the receipts, except after a yes in
- * the same quest: in an older trace, the line that got it could make the commit, and so name another
- * tree.
+ * tree there was no commit to send.
  */
 function commitsIn(quests: readonly Quest[], passed: Passed): Report["commits"] {
-  const commits = { sent: 0, allowed: 0, unexplained: 0 };
+  const commits = { sent: 0, checked: 0, allowed: 0, unexplained: 0 };
   for (const { rows } of quests) {
     const trees = new Set<string>();
     let saidYes = false;
     for (const ship of only(rows, "ship")) {
-      const yes = ship.verdict === "confirmed";
-      saidYes ||= yes;
+      saidYes ||= ship.verdict === "confirmed";
       if (!wentOut(ship) || !ship.tree || trees.has(ship.tree)) continue;
       trees.add(ship.tree);
       commits.sent++;
-      if (yes) commits.allowed++;
-      else if (!saidYes && !passed(ship, ship.ts)) commits.unexplained++;
+      const count = countOf(ship, saidYes, passed);
+      if (count !== undefined) commits[count]++;
     }
   }
   return commits;
+}
+
+/**
+ * The count a commit that went out adds to, besides `sent`. An `ok` is checked against the receipts.
+ * One with no pass after a yes in the same quest adds to none: in an older trace, the line that got
+ * the yes could make the commit, and so name another tree.
+ */
+function countOf(
+  ship: RowOf<"ship">,
+  saidYes: boolean,
+  passed: Passed
+): "checked" | "allowed" | "unexplained" | undefined {
+  if (ship.verdict === "confirmed") return "allowed";
+  if (passed(ship, ship.ts)) return "checked";
+  return saidYes ? undefined : "unexplained";
 }
 
 function guardIn(ships: readonly RowOf<"ship">[]): Report["guard"] {

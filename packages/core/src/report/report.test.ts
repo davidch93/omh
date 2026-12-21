@@ -180,7 +180,7 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     [Number.NaN, 0],
     [170, 0],
   ]);
-  expect(found.commits).toEqual({ sent: 5, allowed: 1, unexplained: 0 });
+  expect(found.commits).toEqual({ sent: 5, checked: 4, allowed: 1, unexplained: 0 });
   expect(formatReport(found)).toMatchInlineSnapshot(`
     "| Metric                                               | Value                                             | Target            | n                     |
     | ---------------------------------------------------- | ------------------------------------------------- | ----------------- | --------------------- |
@@ -303,7 +303,7 @@ test("since keeps the quests that started then, and an earlier pass still counts
 
   expect(found.quests.map((quest) => quest.outcome)).toEqual(["ready"]);
   expect(found.checks.agent.count).toBe(0);
-  expect(found.commits).toEqual({ sent: 1, allowed: 0, unexplained: 0 });
+  expect(found.commits).toEqual({ sent: 1, checked: 1, allowed: 0, unexplained: 0 });
 });
 
 test("rows out of order in the file read in the order they happened", () => {
@@ -602,20 +602,19 @@ test.each([
   const q = questOf("s");
   const found = report([q.start(), q.check(10, "agent", run), q.ship(20, "ok")]);
 
-  expect(found.commits).toEqual({ sent: 1, allowed: 0, unexplained: 1 });
+  expect(found.commits).toEqual({ sent: 1, checked: 0, allowed: 0, unexplained: 1 });
   expect(formatReport(found)).toMatch(/no passing check .*\| 1 .*\| 0 without a yes ✗/);
   expect(formatReport(found)).toMatch(/on OMH's pass +\| 0 /);
 });
 
-test("in an older trace, a PR for a commit made on the line that got the yes asks for no pass", () => {
+test("in an older trace, a PR for a commit made on the line that got the yes asks for no pass, nor counts as one", () => {
   const q = questOf("s");
   const yes = q.ship(20, "confirmed", { tree: "t0", rule: "no-check" });
 
-  expect(report([q.start(), yes, q.ship(30, "ok")]).commits).toEqual({
-    sent: 2,
-    allowed: 1,
-    unexplained: 0,
-  });
+  const found = report([q.start(), yes, q.ship(30, "ok")]);
+
+  expect(found.commits).toEqual({ sent: 2, checked: 0, allowed: 1, unexplained: 0 });
+  expect(formatReport(found)).toMatch(/on OMH's pass +\| 0 /);
 });
 
 test("a refused, declined or unborn commit was never sent", () => {
