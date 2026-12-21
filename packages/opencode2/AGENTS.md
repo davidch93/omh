@@ -6,7 +6,7 @@ Adds to the root `AGENTS.md`. This is the only package that imports an OpenCode 
 
 Under `src/`:
 
-- `index.ts`: the plugin entry, a default `{ id, setup }`. It refuses an unsupported release, reads `OMH_DEBUG` and `SHELL`, creates the host and calls core's `start()`.
+- `index.ts`: the plugin entry, a default `{ id, setup }`. It refuses an unsupported release, reads `OMH_DEBUG`, `SHELL` and `AI_AGENT`, creates the host and calls core's `start()`.
 - `tui.ts`: the part OpenCode's terminal UI loads, the package's `./tui`. It shows OMH's question, which the TUI drops on its own (anomalyco/opencode#68534).
 - `host.ts`: wires `HostPort` from the modules below, and nothing else.
 - `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `context`, `usage`), each built on `handlers.ts`. `inflight.ts` aborts a running hook's signal when the user interrupts.

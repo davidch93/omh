@@ -29,13 +29,15 @@ export interface HostOptions {
    * call runs with `pipefail`.
    */
   shell?: string | undefined;
+  /** The `AI_AGENT` the host process inherited, which its shell tool passes on (`shell-env.ts`). */
+  aiAgent?: string | undefined;
   /** Waits out a quiet notice's delay: a timer, unless a test says otherwise. */
   wait?: Wait;
 }
 
 export function createOpenCodeHost(
   ctx: Plugin.Context,
-  { log, shell, wait }: HostOptions
+  { log, shell, aiAgent, wait }: HostOptions
 ): HostPort {
   const listen = createEvents(ctx, log);
   const sessions = createSessions(ctx);
@@ -58,7 +60,7 @@ export function createOpenCodeHost(
   const usage = createUsageHook(deps);
   const queries = createQueries(ctx, log);
   // What the host's shell tool sets on a command, so OMH's run of the check reads as the agent's.
-  const env = shellEnv(ctx.app.version);
+  const env = shellEnv(ctx.app.version, aiAgent);
   /** An agent OMH names holds `execute.before` too, for what no permission sees (#8). */
   const withToolBefore = (register: () => Promise<Release>) => both(tools.holdBefore, register);
 
