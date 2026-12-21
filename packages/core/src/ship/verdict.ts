@@ -92,11 +92,11 @@ export function reviewing(tree: string, check: string | undefined): Notice {
  * user says yes to nearly every question. Beside a blocking defect, which the user has not seen
  * either, the review's way on is the only one.
  */
-export function failedCheck(check: string, { exit, tail }: Receipt, review?: Review): ShipVerdict {
+export function failedCheck(check: string, run: Receipt, review?: Review): ShipVerdict {
   const failed =
     `OMH ran \`${check}\` on your working tree before the push, and it ` +
-    `${exit === null ? "did not finish" : "fails"}. Fix it, or tell the user why not.`;
-  const output = lastLines(tail, FAILURE_LINES) || "(no output)";
+    `${ended(run, "fails")}. Fix it, or tell the user why not.`;
+  const output = lastLines(run.tail, FAILURE_LINES) || "(no output)";
   if (review?.verdict === "fix") {
     return afterReview(refuse("red", `${failed}\n\n${output}`), review);
   }
@@ -271,7 +271,10 @@ function withNoPass(
     );
   }
   if (receipt !== undefined) {
-    return ask("red", `The check fails on ${commitOf(tree)}: ${lastLine(receipt)}. Push anyway?`);
+    return ask(
+      "red",
+      `The check ${ended(receipt, "fails")} on ${commitOf(tree)}: ${lastLine(receipt)}. Push anyway?`
+    );
   }
   if (run !== undefined) return askBeside(run, leftOut);
   const latest = state.receipts.findLast(({ at }) => at >= state.stats.startedAt);
@@ -295,13 +298,13 @@ function askBeside(run: Receipt, leftOut: LeftOut | undefined): ShipVerdict {
   const also = changes ? `It has ${changes}` : "It differs from the commit you're pushing";
   return ask(
     "red",
-    `The check fails on your working tree: ${lastLine(run)}. ${also}. Push anyway?`
+    `The check ${ended(run, "fails")} on your working tree: ${lastLine(run)}. ${also}. Push anyway?`
   );
 }
 
 /** The check ran in this quest, but not on the work tree as it is now. */
 function askOutdated(run: Receipt, { quest, earlier }: LeftOut): ShipVerdict {
-  const result = run.exit === 0 ? "passed" : `failed (${lastLine(run)})`;
+  const result = run.exit === 0 ? "passed" : `${ended(run, "failed")} (${lastLine(run)})`;
   return ask(
     run.exit === 0 ? "uncommitted" : "red",
     `The last run of the check ${result}, and your working tree has changed since. This commit ` +
@@ -314,6 +317,9 @@ const changesIn = ({ quest, earlier }: LeftOut) =>
     ? `changes that this commit leaves out: ${listed([...quest, ...earlier])}`
     : "changes that this commit leaves out and that were there before this quest: " +
       listed(earlier);
+
+/** `failed`, unless the run had no exit code: it timed out, or a signal ended it. */
+const ended = ({ exit }: Receipt, failed: string) => (exit === null ? "did not finish" : failed);
 
 const lastLine = ({ tail }: Receipt) => cut(lastLines(tail, 1), EVIDENCE_CHARS) || "no output";
 
