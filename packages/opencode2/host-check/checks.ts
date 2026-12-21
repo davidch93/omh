@@ -1229,20 +1229,26 @@ const SHELL_OWN = new Set(["_", "LOGNAME", "OLDPWD", "OPENCODE_SESSION_ID", "PWD
 
 /**
  * Fails unless what `env` printed in the host's shell and in OMH's run is the same, but for what a
- * shell sets on its own. `PATH` may differ only by ripgrep's folder, which the host's shell tool puts
- * at its end.
+ * shell sets on its own. `PATH` may differ only by one folder at its end: ripgrep's, which the host's
+ * shell tool appends.
  */
 function sameEnvironment(inHost: string, inOmh: string): void {
   const host = variables(inHost);
   const omh = variables(inOmh);
   const differ = [...new Set([...host.keys(), ...omh.keys()])]
     .filter((name) => !SHELL_OWN.has(name) && host.get(name) !== omh.get(name))
-    .filter((name) => name !== "PATH" || !host.get(name)?.startsWith(`${omh.get(name)}:`))
+    .filter((name) => name !== "PATH" || !oneFolderMore(host.get(name), omh.get(name)))
     .map(
       (name) =>
         `${name} (${shown(host.get(name))} in the host's shell, ${shown(omh.get(name))} in OMH's run)`
     );
   expect(differ.length === 0, `these differ: ${differ.join(", ")}`);
+}
+
+function oneFolderMore(longer: string | undefined, shorter: string | undefined): boolean {
+  if (longer === undefined || shorter === undefined || !longer.startsWith(`${shorter}:`))
+    return false;
+  return !longer.slice(shorter.length + 1).includes(":");
 }
 
 const outputOf = (result: unknown) => (result as { output: string }).output;

@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { ToolRefusal } from "@omh/core";
 import type { Log } from "./debug";
 import { createValidator } from "./safety";
 import { createShellEnvs, fallbackVariables, withToolVariables } from "./shell-env";
-import { type LogLine, logged, stubHost, stubSession, toolBefore } from "./testing";
+import { createStub, type LogLine, logged } from "./testing";
 
 describe("before a session's first shell call", () => {
   test("before 2.6.4 a command gets the terminal's type and the marks of OpenCode's shell", () => {
@@ -17,10 +16,25 @@ describe("before a session's first shell call", () => {
   });
 
   test("from 2.6.4 a command also gets no colour, pager, editor or prompt", () => {
-    const env = fallbackVariables("2.6.4", undefined);
-    expect(env).toMatchObject({ AGENT: "1", OPENCODE: "1", OPENCODE_TERMINAL: "1", TERM: "dumb" });
-    expect(env).toMatchObject({ NO_COLOR: "1", COLORTERM: "", PAGER: "cat", GIT_PAGER: "cat" });
-    expect(env).toMatchObject({ GIT_EDITOR: "false", GIT_TERMINAL_PROMPT: "0", PIP_NO_INPUT: "1" });
+    expect(fallbackVariables("2.6.4", undefined)).toEqual({
+      AGENT: "1",
+      AI_AGENT: "opencode",
+      OPENCODE: "1",
+      OPENCODE_TERMINAL: "1",
+      TERM: "dumb",
+      NO_COLOR: "1",
+      COLORTERM: "",
+      PAGER: "cat",
+      GIT_PAGER: "cat",
+      GH_PAGER: "cat",
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_EDITOR: "false",
+      GIT_SEQUENCE_EDITOR: "false",
+      DEBIAN_FRONTEND: "noninteractive",
+      CARGO_TERM_PROGRESS_WHEN: "never",
+      PIP_NO_INPUT: "1",
+      PIP_PROGRESS_BAR: "off",
+    });
   });
 
   test("the server's AI_AGENT is kept, unless it is empty", () => {
@@ -55,7 +69,7 @@ describe("a session's shell call", () => {
   });
 
   test("gives OMH's run in that session the environment the host built for it, alone", async () => {
-    const { stub } = stubHost();
+    const stub = createStub();
     const envs = createShellEnvs(stub.context, facts);
     await envs.hold();
     envs.sent("ses_1", "bun test");
@@ -72,7 +86,7 @@ describe("a session's shell call", () => {
   });
 
   test("a line no hook let through, such as the user's own command, changes nothing", async () => {
-    const { stub } = stubHost();
+    const stub = createStub();
     const envs = createShellEnvs(stub.context, facts);
     await envs.hold();
     envs.sent("ses_1", "bun test");
@@ -82,7 +96,7 @@ describe("a session's shell call", () => {
   });
 
   test("the latest call of the session counts, and the host's later changes to it do not", async () => {
-    const { stub } = stubHost();
+    const stub = createStub();
     const envs = createShellEnvs(stub.context, facts);
     await envs.hold();
     for (const path of ["/first", "/second"]) {
@@ -96,7 +110,7 @@ describe("a session's shell call", () => {
   });
 
   test("an input of another shape is dropped and logged", async () => {
-    const { stub } = stubHost();
+    const stub = createStub();
     const lines: LogLine[] = [];
     const log: Log = (event, fields) => {
       lines.push({ event, fields });
@@ -124,53 +138,4 @@ describe("a session's shell call", () => {
     expect(logged(lines, "error")).toHaveLength(1);
     expect(envs.of("ses_1").inherit).toBe(true);
   });
-});
-
-test("the tool hook holds the shell's while it lives, and sends each line as the host will run it", async () => {
-  const { stub, host } = stubHost({ sessions: [stubSession("ses_1")] }, { shell: "/bin/zsh" });
-  const release = await host.onToolBefore(async () => ({ pipefail: true }));
-  expect(stub.live()).toMatchObject({ "tool:execute.before": 1, "shell:create.before": 1 });
-  await stub.fire("tool:execute.before", toolBefore({ command: "bun test | tail -5" }));
-  const line = "set -o pipefail; bun test | tail -5";
-  await stub.fire("shell:create.before", {
-    command: line,
-    cwd: "/repo",
-    timeout: 0,
-    shell: "/bin/zsh",
-    env: { OMH_PROBE: "session" },
-  });
-
-  const result = await host.exec('printf %s "$OMH_PROBE"', {
-    cwd: "/",
-    timeoutMs: 10_000,
-    signal: new AbortController().signal,
-    session: { id: "ses_1" },
-  });
-  expect(result.output).toBe("session");
-  await release();
-  expect(stub.live()).toEqual({});
-});
-
-test("a call a handler refuses sends no line", async () => {
-  const { stub, host } = stubHost({ sessions: [stubSession("ses_1")] });
-  await host.onToolBefore(async () => {
-    throw new ToolRefusal("OMH: not this one.");
-  });
-  await expect(stub.fire("tool:execute.before", toolBefore({ command: "ls" }))).rejects.toThrow();
-  const env = { OMH_PROBE: "refused" };
-  await stub.fire("shell:create.before", {
-    command: "ls",
-    cwd: "/",
-    timeout: 0,
-    shell: "/bin/sh",
-    env,
-  });
-
-  const result = await host.exec('printf %s "$OMH_PROBE"', {
-    cwd: "/",
-    timeoutMs: 10_000,
-    signal: new AbortController().signal,
-    session: { id: "ses_1" },
-  });
-  expect(result.output).toBe("");
 });

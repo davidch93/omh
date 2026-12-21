@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { type Answer, type Question, type ToolCall, ToolRefusal, type ToolResult } from "@omh/core";
+import {
+  type Answer,
+  type HostPort,
+  type Question,
+  type ToolCall,
+  ToolRefusal,
+  type ToolResult,
+} from "@omh/core";
 import {
   aborted,
   interruptedEvent,
@@ -331,6 +338,46 @@ describe("pipefail", () => {
     expect(before.input).toEqual({ command: piped, background: true });
     await stub.fire("tool:execute.after", toolAfter(shellOutput(null, "", 0), before));
     expect(seen[0]?.[1].pipefail).toBe(false);
+  });
+});
+
+describe("the shell's environment", () => {
+  const created = (command: string) => ({
+    command,
+    cwd: "/",
+    timeout: 0,
+    shell: "/bin/zsh",
+    env: { OMH_PROBE: "session" },
+  });
+  const probe = (host: HostPort) =>
+    host.exec('printf %s "$OMH_PROBE"', {
+      cwd: "/",
+      timeoutMs: 10_000,
+      signal: new AbortController().signal,
+      session: { id: "ses_1" },
+    });
+
+  test("is read while the tool hook lives, for each line as the host will run it", async () => {
+    const { stub, host } = stubHost({ sessions }, { shell: "/bin/zsh" });
+    const release = await host.onToolBefore(async () => ({ pipefail: true }));
+    expect(stub.live()).toMatchObject({ "tool:execute.before": 1, "shell:create.before": 1 });
+    await stub.fire("tool:execute.before", toolBefore({ command: "bun test | tail -5" }));
+    await stub.fire("shell:create.before", created("set -o pipefail; bun test | tail -5"));
+
+    expect((await probe(host)).output).toBe("session");
+    await release();
+    expect(stub.live()).toEqual({});
+  });
+
+  test("is not read for a call a handler refused", async () => {
+    const { stub, host } = stubHost({ sessions });
+    await host.onToolBefore(async () => {
+      throw new ToolRefusal("OMH: not this one.");
+    });
+    await expect(stub.fire("tool:execute.before", toolBefore({ command: "ls" }))).rejects.toThrow();
+    await stub.fire("shell:create.before", created("ls"));
+
+    expect((await probe(host)).output).toBe("");
   });
 });
 
