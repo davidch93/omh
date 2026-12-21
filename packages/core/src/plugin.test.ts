@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { CAST } from "@omh/assets";
 import { AGENT } from "./host/types";
 import { MODULES, start, wire } from "./plugin";
+import { run } from "./proc";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
 import {
   conductorIdle,
   createFakeHost,
+  type FakeScripts,
   gitRepo,
   ran,
   type Started,
@@ -538,6 +540,90 @@ describe("a push beside the user's uncommitted notes, which they said yes to", (
     expect((await omh.ctx.runner.read("s1"))?.outcome).toBeUndefined();
     expect(methods(omh)).toContain("postNotice");
   });
+});
+
+describe("a check written with a pipe into tail (#110)", () => {
+  /** OMH's run of the check, through `/bin/sh` as the adapter makes it: with no `pipefail`. */
+  const sh: NonNullable<FakeScripts["exec"]> = async (command, { cwd, timeoutMs }) => {
+    const done = await run(["/bin/sh", "-c", `exec 2>&1\n${command}`], { cwd, timeoutMs });
+    return { exitCode: done.exitCode, output: done.stdout };
+  };
+  const sources = ["the check option", "AGENTS.md"] as const;
+
+  /** OMH with its own pieces, the user's no to any push, and `check` given by `source`. */
+  async function questing(source: (typeof sources)[number], check: string): Promise<Started> {
+    const omh = await startOnFake({
+      modules: MODULES,
+      parts: wire,
+      options: source === "AGENTS.md" ? {} : { check },
+      script: { exec: sh, ask: () => ({ kind: "option", id: "cancel" }) },
+    });
+    const agents = `## Checks\n\n\`\`\`sh\n${check}\n\`\`\`\n`;
+    if (source === "AGENTS.md") await writeFile(join(omh.repo.path, "AGENTS.md"), agents);
+    await omh.driver.emitUserPrompt(userPrompt("Fix the test and push it"));
+    await writeFile(join(omh.repo.path, "a.ts"), "export const a = 1;\n");
+    return omh;
+  }
+  const commit = async ({ repo }: Started) => {
+    await repo.git("add", "-A");
+    await repo.git("commit", "-qm", "fix");
+  };
+  const node = async (omh: Started) => (await omh.ctx.runner.read("s1"))?.node;
+  const execs = ({ driver }: Started) =>
+    driver.calls.flatMap((call) => (call.method === "exec" ? [call.args[0]] : []));
+  const shipped = async (omh: Started) =>
+    (await omh.rows()).flatMap((row) => (row.kind === "ship" ? [[row.verdict, row.rule]] : []));
+
+  test.each(sources)(
+    "given by %s, failing in OMH's run, refuses the push and is red at the stop",
+    async (source) => {
+      await using omh = await questing(source, "false 2>&1 | tail -5");
+      await commit(omh);
+
+      expect(await ran(omh, shell(omh, "git push"))).toMatchObject({
+        kind: "refused",
+        reason: expect.stringMatching(/^OMH ran `false` on your working tree before the push/),
+      });
+      await omh.driver.emitIdle(conductorIdle());
+
+      expect(execs(omh)).toEqual(["false"]);
+      expect(await shipped(omh)).toEqual([["refused", "red"]]);
+      expect(await node(omh)).toBe("build");
+    }
+  );
+
+  test.each(sources)(
+    "given by %s, failing in the Conductor's run of that line, is red at the stop, and the push is refused on the user's no",
+    async (source) => {
+      await using omh = await questing(source, "false 2>&1 | tail -5");
+
+      const check = shell(omh, "false 2>&1 | tail -5");
+      expect(await ran(omh, check, { exitCode: 1 })).toMatchObject({ pipefail: true });
+      await omh.driver.emitIdle(conductorIdle());
+      expect(await node(omh)).toBe("build");
+      await commit(omh);
+
+      expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
+      expect(execs(omh)).toEqual([]);
+      expect(await shipped(omh)).toEqual([["declined", "red"]]);
+    }
+  );
+
+  test.each(sources)(
+    "given by %s, passing in the Conductor's run of that line, counts, and OMH runs nothing",
+    async (source) => {
+      await using omh = await questing(source, "true 2>&1 | tail -5");
+
+      await ran(omh, shell(omh, "true 2>&1 | tail -5"));
+      await omh.driver.emitIdle(conductorIdle());
+      await commit(omh);
+
+      expect(await node(omh)).toBe("ready");
+      expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "allowed" });
+      expect(execs(omh)).toEqual([]);
+      expect(await shipped(omh)).toEqual([["ok", undefined]]);
+    }
+  );
 });
 
 test("a quest that starts in the plan agent and switches with no plan writes no fault", async () => {
