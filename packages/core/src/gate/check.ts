@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Config } from "../config";
 import { unpiped } from "./check-line";
-import { hidesExitCode, withoutComment } from "./commands";
+import { hidesExitCode, splitCommands, withoutComment, wordsOf } from "./commands";
 
 /**
  * The project's instruction files, in the order OpenCode reads them: 2.5.1 loads `CLAUDE.md` beside
@@ -71,12 +71,17 @@ async function checkInFiles(root: string): Promise<string | undefined> {
 /**
  * The check without what only moves its output, as `check-line.ts` reads a run of it: OMH's own run
  * has no `pipefail`, so in `npm test 2>&1 | tail -50` it would take `tail`'s exit code for the
- * check's. `undefined`, so no check, when what is left can still hide the check's exit code.
+ * check's. `undefined`, so no check, when what is left runs nothing or can still hide the check's
+ * exit code.
  */
 function alone(check: string): string | undefined {
   const rest = unpiped(check.trim());
-  return rest === "" || hidesExitCode(rest) ? undefined : rest;
+  return runsNothing(rest) || hidesExitCode(rest) ? undefined : rest;
 }
+
+/** Only a comment, assignments or redirections, such as `CI=1`: `sh` exits 0 on it. */
+const runsNothing = (line: string) =>
+  splitCommands(line).every((command) => wordsOf(command).length === 0);
 
 type Block =
   | { kind: "heading"; level: number; name: string }

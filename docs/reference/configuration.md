@@ -105,7 +105,7 @@ The `check` option wins over both files. Use it only where you can't edit `AGENT
 Whether it comes from a file or the option, write the check as one command, alone, as in `npm test`. OMH runs it through `sh` with no `pipefail`, and records the line's exit code as the check's, so nothing on the line may change it.
 
 - **OMH drops** a trailing `2>&1` or `>/dev/null`, and one pipe into `tail` with at most a count, such as `| tail -50`, and runs what is left. The agent's own run of the line as written still counts.
-- **Any other form that can hide the check's exit code reads as no check**: commands joined by anything but `&&`, as in `npm test; echo done` or `npm test || true`, a pipe into anything else, an `&` at the end, or `&>`, which `sh` on Debian and Ubuntu reads as `&`. The work is then unverified, as with no check, and the notice at the stop and the question at a push say what to write.
+- **Any other form that can hide the check's exit code reads as no check**: commands joined by anything but `&&`, as in `npm test; echo done` or `npm test || true`, a pipe into anything else, an `&` at the end, or `&>`, which `sh` on Debian and Ubuntu reads as `&`. So does a line that runs no command, such as `CI=1` alone, on which `sh` exits 0. The work is then unverified, as with no check, and the notice at the stop and the question at a push say what to write.
 - **Inside quotes, `$(…)` or backticks** none of these counts, so `npm test -- $(git diff --name-only | grep ts)` runs as written.
 
 ### How OMH runs it

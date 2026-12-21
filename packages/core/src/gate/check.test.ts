@@ -219,13 +219,18 @@ test.each([
   ["sets pipefail before its pipe with ;", "set -o pipefail; npm test | tail -5"],
   ["joins commands with ; in a subshell", "(npm test; true)"],
   ["is a pipe into tail and nothing else", "| tail -5"],
+  ["only sets a variable", "CI=1"],
+  ["only redirects", ">/dev/null"],
 ])("a check that %s is no check, from AGENTS.md and from the option", async (_, line) => {
   expect(await bothWays(line)).toEqual([undefined, undefined]);
 });
 
-test("a check option of two lines is no check", async () => {
+test.each([
+  ["of two lines", "npm test\necho done"],
+  ["that is only a comment", "# npm test"],
+])("a check option %s is no check", async (_, check) => {
   await using dir = await tempDir();
-  expect(await resolveCheck(dir.path, configOf({ check: "npm test\necho done" }))).toBeUndefined();
+  expect(await resolveCheck(dir.path, configOf({ check }))).toBeUndefined();
 });
 
 test.each([
