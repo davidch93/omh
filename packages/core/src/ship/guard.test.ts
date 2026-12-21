@@ -469,7 +469,7 @@ describe("a push that nothing has run the check for", () => {
 
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringMatching(/^OMH ran .+\n\n\(fail\) adds\n1 fail$/),
+      reason: expect.stringMatching(/^OMH ran .+ OMH then asks them\.\n\n\(fail\) adds\n1 fail$/),
     });
     expect(await push(omh)).toEqual(allowed);
 
@@ -1057,7 +1057,7 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringMatching(/1 fail.*c0\.ts:4/s),
+      reason: expect.stringMatching(/why not\.\n\n\(fail\) adds\n1 fail.*c0\.ts:4/s),
     });
     expect(await push(omh)).toEqual(allowed);
 

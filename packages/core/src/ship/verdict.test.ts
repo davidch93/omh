@@ -51,14 +51,14 @@ describe("OMH's run of the check before a push", () => {
     expect(long.label).toContain(`running make \\ ${"x".repeat(52)}… on`);
   });
 
-  test("that fails refuses the push, with the last 40 lines of its output", () => {
+  test("that fails refuses the push with the last 40 lines of its output, and says how a user who said to push is asked", () => {
     expect(
       failedCheck(CHECK, receipt(WORK, 1, "(fail) adds\n\n1 fail\n\n"))
     ).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
         "reason": 
-      "OMH ran \`bun run check\` on your working tree before the push, and it fails. Fix it, or tell the user why not.
+      "OMH ran \`bun run check\` on your working tree before the push, and it fails. Fix it, or tell the user why not. If the user has already told you to push in spite of it, push the same commit again: OMH then asks them.
 
       (fail) adds
 
@@ -74,7 +74,7 @@ describe("OMH's run of the check before a push", () => {
     );
     const hung = failedCheck(CHECK, receipt(WORK, null));
     expect(hung.kind === "refuse" && hung.reason).toMatchInlineSnapshot(`
-      "OMH ran \`bun run check\` on your working tree before the push, and it did not finish. Fix it, or tell the user why not.
+      "OMH ran \`bun run check\` on your working tree before the push, and it did not finish. Fix it, or tell the user why not. If the user has already told you to push in spite of it, push the same commit again: OMH then asks them.
 
       (no output)"
     `);
@@ -135,10 +135,10 @@ describe("the Critic's review before a push", () => {
     );
   });
 
-  test("that blocks is told after the refusal the push already had", () => {
-    const red = failedCheck(CHECK, receipt(WORK, 1, "1 fail"));
+  test("that blocks is told after OMH's failed run of the check, with one way on for both", () => {
+    const fix = review("fix", defect("blocking", "src/a.ts"));
 
-    expect(afterReview(red, review("fix", defect("blocking", "src/a.ts")))).toMatchInlineSnapshot(`
+    expect(failedCheck(CHECK, receipt(WORK, 1, "1 fail"), fix)).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
         "reason": 
@@ -156,11 +156,29 @@ describe("the Critic's review before a push", () => {
     `);
   });
 
+  test("that blocks is told after another refusal the push already had", () => {
+    const fix = review("fix", defect("blocking", "src/a.ts"));
+    const refused = {
+      kind: "refuse",
+      rule: "uncommitted",
+      reason: "OMH: leaves out a.md.",
+    } as const;
+    const alone = afterReview({ kind: "ok" }, fix);
+
+    expect(afterReview(refused, fix)).toEqual({
+      ...refused,
+      reason: `${refused.reason}\n\n${alone.kind === "refuse" && alone.reason}`,
+    });
+  });
+
   test("that does not block changes no verdict", () => {
-    const red = failedCheck(CHECK, receipt(WORK, 1, "1 fail"));
-    for (const verdict of [{ kind: "ok" } as const, red]) {
-      expect(afterReview(verdict, review("ship", defect("minor", "README.md")))).toBe(verdict);
-      expect(afterReview(verdict, review("error"))).toBe(verdict);
+    const failed = receipt(WORK, 1, "1 fail");
+    const red = failedCheck(CHECK, failed);
+    for (const held of [review("ship", defect("minor", "README.md")), review("error")]) {
+      for (const verdict of [{ kind: "ok" } as const, red]) {
+        expect(afterReview(verdict, held)).toBe(verdict);
+      }
+      expect(failedCheck(CHECK, failed, held)).toEqual(red);
     }
   });
 

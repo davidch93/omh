@@ -86,16 +86,26 @@ export function reviewing(tree: string, check: string | undefined): Notice {
 }
 
 /**
- * For a push whose check OMH ran, when it failed. The Conductor has not seen this failure, so it
- * gets a turn to fix it. The same commit pushed again is a question.
+ * For a push whose check OMH ran, when it failed, beside the review that held it if one did. The
+ * Conductor has not seen this failure, so it gets a turn to fix it. The same commit pushed again is a
+ * question, and the refusal says so only for a user who has already said to push (#102), since the
+ * user says yes to nearly every question. Beside a blocking defect, which the user has not seen
+ * either, the review's way on is the only one.
  */
-export const failedCheck = (check: string, { exit, tail }: Receipt): ShipVerdict =>
-  refuse(
-    "red",
+export function failedCheck(check: string, { exit, tail }: Receipt, review?: Review): ShipVerdict {
+  const failed =
     `OMH ran \`${check}\` on your working tree before the push, and it ` +
-      `${exit === null ? "did not finish" : "fails"}. Fix it, or tell the user why not.\n\n` +
-      (lastLines(tail, FAILURE_LINES) || "(no output)")
+    `${exit === null ? "did not finish" : "fails"}. Fix it, or tell the user why not.`;
+  const output = lastLines(tail, FAILURE_LINES) || "(no output)";
+  if (review?.verdict === "fix") {
+    return afterReview(refuse("red", `${failed}\n\n${output}`), review);
+  }
+  return refuse(
+    "red",
+    `${failed} If the user has already told you to push in spite of it, push the same commit ` +
+      `again: OMH then asks them.\n\n${output}`
   );
+}
 
 /** For a push that was dropped while the Critic read its commit, as when the user interrupts. */
 export const unreviewed: ShipVerdict = refuse(
