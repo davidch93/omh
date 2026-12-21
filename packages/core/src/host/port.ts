@@ -137,7 +137,10 @@ export interface HostPort {
    */
   interrupt(session: SessionRef): Promise<void>;
   createHelper<T>(options: HelperOptions<T>): Promise<HelperResult<T>>;
-  /** OMH's own run of a shell command line, such as the check when no receipt matches the tree. */
+  /**
+   * OMH's own run of a shell command line, such as the check when no receipt matches the tree. It
+   * gets the variables the host's shell tool sets on a command, so the line reads as the agent's.
+   */
   exec(command: string, options: ExecOptions): Promise<ExecResult>;
   /** Counts the agent's questions and forms too, not only OMH's. Asked of the host, never cached. */
   hasOpenQuestion(session: SessionRef): Promise<boolean>;

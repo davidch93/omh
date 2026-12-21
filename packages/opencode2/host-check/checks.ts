@@ -175,6 +175,27 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "exec: OMH's own run of a command gets the variables the host's shell tool sets on one (#108)",
+    run: async (env) => {
+      // The probe runs the same `env` through `exec` at the stop.
+      const { session, since } = await prompt(env, "check:exec-env", [
+        shell("env"),
+        { text: "done" },
+      ]);
+      const ran = await env.waitFor((r) => r.event === "exec" && r.session === session, since);
+      const after = only(env, "toolAfter", session, since, (r) => callOf(r).kind === "shell");
+      const host = variables((after.result as { output: string }).output);
+      const omh = variables((ran.result as { output: string }).output);
+      const differ = [...new Set([...host.keys(), ...omh.keys()])]
+        .filter((name) => !SHELL_OWN.has(name) && host.get(name) !== omh.get(name))
+        .map(
+          (name) =>
+            `${name} (${shown(host.get(name))} in the host's shell, ${shown(omh.get(name))} in OMH's run)`
+        );
+      expect(differ.length === 0, `these differ: ${differ.join(", ")}`);
+    },
+  },
+  {
     name: "onToolBefore: ToolRefusal refuses the call, and the agent reads why (#5)",
     run: async (env) => {
       const command = `touch probe-refused.txt # ${PROBE.refuseMarker}`;
@@ -1165,6 +1186,23 @@ function toolOutputs(requests: readonly Request[]): string[] {
       .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))
   );
 }
+
+/**
+ * What a shell sets on its own, the session's id, and `PATH`, to which the host's login shell adds
+ * what its profile names. `exec` gets none of them.
+ */
+const SHELL_OWN = new Set(["_", "OLDPWD", "OPENCODE_SESSION_ID", "PATH", "PWD", "SHLVL"]);
+
+/** The variables `env` printed, by name. A line inside a value that spans lines is skipped. */
+function variables(output: string): Map<string, string> {
+  const set = output.split("\n").filter((line) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(line));
+  return new Map(
+    set.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)])
+  );
+}
+
+const shown = (value: string | undefined) =>
+  value === undefined ? "unset" : JSON.stringify(value);
 
 function expect(condition: boolean, failure: string): void {
   if (!condition) throw new Error(failure);

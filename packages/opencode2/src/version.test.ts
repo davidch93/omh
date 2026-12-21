@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import manifest from "../package.json";
-import { hostRefusal, SUPPORTED_HOSTS } from "./version";
+import { atLeast, hostRefusal, SUPPORTED_HOSTS } from "./version";
 
 test.each([
   ["2.5.1", true],
@@ -19,6 +19,18 @@ test.each([
   ["", false],
 ])("OpenCode %j loads OMH: %p", (version, loads) => {
   expect(hostRefusal(version) === undefined).toBe(loads);
+});
+
+test.each([
+  ["2.6.4", true],
+  ["v2.6.4", true],
+  ["2.6.10", true],
+  ["2.7.0-beta.1", true],
+  ["2.6.4-beta.1", false],
+  ["2.6.3", false],
+  ["dev", false],
+])("OpenCode %j is 2.6.4 or later: %p", (version, later) => {
+  expect(atLeast(version, [2, 6, 4])).toBe(later);
 });
 
 test("the package states the range the adapter enforces", () => {
