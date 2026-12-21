@@ -47,9 +47,9 @@ export default {
     const write: Write = (row) =>
       appendFileSync(out, `${JSON.stringify({ ...row, t: Date.now() })}\n`);
     write({ event: "setup", version: context.app.version });
-    // As the plugin's entry does: the server runs with the check's own `SHELL`.
-    const shell = process.env.SHELL;
-    const host = createOpenCodeHost(context, { log: createDebugLog(debug), shell });
+    // As the plugin's entry does: the server runs with the check's own `SHELL` and `AI_AGENT`.
+    const { SHELL: shell, AI_AGENT: aiAgent } = process.env;
+    const host = createOpenCodeHost(context, { log: createDebugLog(debug), shell, aiAgent });
     await addReadTool(context);
     const probe: Module = {
       name: "probe",

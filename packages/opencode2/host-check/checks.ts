@@ -1207,10 +1207,18 @@ function toolOutputs(requests: readonly Request[]): string[] {
 }
 
 /**
- * What a shell sets on its own, the session's id, and `PATH`, to which the host's login shell adds
- * what its profile names. `exec` gets none of them.
+ * What a shell sets on its own (zsh sets `LOGNAME` when the server has none), the session's id, and
+ * `PATH`, to which the host's login shell adds what its profile names. `exec` gets none of them.
  */
-const SHELL_OWN = new Set(["_", "OLDPWD", "OPENCODE_SESSION_ID", "PATH", "PWD", "SHLVL"]);
+const SHELL_OWN = new Set([
+  "_",
+  "LOGNAME",
+  "OLDPWD",
+  "OPENCODE_SESSION_ID",
+  "PATH",
+  "PWD",
+  "SHLVL",
+]);
 
 /** The variables `env` printed, by name. A line inside a value that spans lines is skipped. */
 function variables(output: string): Map<string, string> {

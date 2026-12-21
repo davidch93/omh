@@ -28,7 +28,14 @@ const FROM_2_6_4 = {
   PIP_PROGRESS_BAR: "off",
 };
 
-/** What the shell tool of the release that reports `version` sets on a command. */
-export function shellEnv(version: string): Readonly<Record<string, string>> {
-  return { ...ALWAYS, ...(atLeast(version, [2, 6, 4]) ? FROM_2_6_4 : BEFORE_2_6_4) };
+/**
+ * What the shell tool of the release that reports `version` sets on a command. `aiAgent` is the
+ * `AI_AGENT` the host process inherited, which the shell tool keeps: with none, it sets its own.
+ */
+export function shellEnv(
+  version: string,
+  aiAgent: string | undefined
+): Readonly<Record<string, string>> {
+  const fixed = atLeast(version, [2, 6, 4]) ? FROM_2_6_4 : BEFORE_2_6_4;
+  return { ...ALWAYS, AI_AGENT: aiAgent ?? "opencode", ...fixed };
 }

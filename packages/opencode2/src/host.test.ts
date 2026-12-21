@@ -46,17 +46,17 @@ describe("exec", () => {
   test("a command gets the variables the release's shell tool sets", async () => {
     await using dir = await tempDir();
     const signal = new AbortController().signal;
-    const seen = async (version: string) => {
-      const { host } = stubHost({ version });
-      const result = await host.exec('echo "$TERM $OPENCODE"', {
+    const seen = async (version: string, aiAgent?: string) => {
+      const { host } = stubHost({ version }, { aiAgent });
+      const result = await host.exec('echo "$TERM $OPENCODE $AI_AGENT"', {
         cwd: dir.path,
         timeoutMs: 10_000,
         signal,
       });
       return result.output.trim();
     };
-    expect(await seen("2.5.1")).toBe("xterm-256color 1");
-    expect(await seen("2.6.6")).toBe("dumb 1");
+    expect(await seen("2.5.1")).toBe("xterm-256color 1 opencode");
+    expect(await seen("2.6.6", "other-agent")).toBe("dumb 1 other-agent");
   });
 
   test("a command past its timeout is stopped", async () => {
