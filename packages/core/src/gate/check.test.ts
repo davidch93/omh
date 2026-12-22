@@ -75,9 +75,14 @@ test.each([
     "make check",
   ],
   [
-    "the first of two blocks with a command each",
-    `## Checks\n\n${fence}sh\nmake check\n${fence}\n\nTo fix the format:\n\n${fence}sh\nmake fix\n${fence}\n`,
+    "two blocks and a sentence that all give the same command",
+    `## Checks\n\n${fence}sh\nmake check\n${fence}\n\nIn a container:\n\n${fence}sh\nmake check\n${fence}\n`,
     "make check",
+  ],
+  [
+    "inline code that names one command twice",
+    "## Testing\n\nRun `npm test`. CI runs `npm test` too.\n",
+    "npm test",
   ],
   [
     "a command a trailing backslash continues",
@@ -196,7 +201,7 @@ test.each([
   expect(await checkOf(agents)).toBeUndefined();
 });
 
-describe("a shell block of several commands (#115)", () => {
+describe("a section of several commands (#115)", () => {
   const block = (...lines: string[]) => `${fence}sh\n${lines.join("\n")}\n${fence}\n`;
 
   test.each([
@@ -208,9 +213,26 @@ describe("a shell block of several commands (#115)", () => {
     ["two, with a comment on the first that ends in a backslash", ["make # all \\", "make clean"]],
     ["two, the second behind a prompt", ["$ npm run lint", "$ npm test"]],
     ["a command, then its output", ["$ npm test", "12 passed"]],
-  ])("that is %s gives no check", async (_, lines) => {
+    ["two, the first ending in an escaped backslash", ["echo a\\\\", "npm test"]],
+    ["two, with quotes that hide the line break", [`a "$(printf '"')"`, "npm test -- 'b'"]],
+    ["one that quotes a line break", ["python -c '", "import app'"]],
+  ])("whose block is %s gives no check", async (_, lines) => {
     expect(await checkOf(`## Checks\n\n${block(...lines)}`)).toBeUndefined();
     expect(await checkOf(`## Testing\n\n${block(...lines)}`)).toBeUndefined();
+  });
+
+  test.each([
+    ["a block each", `${block("npm run lint")}\nThen:\n\n${block("npm test")}`],
+    ["a subsection each", `### Lint\n\n${block("npm run lint")}\n### Unit\n\n${block("npm test")}`],
+    [
+      "the check's block, and one to fix",
+      `${block("make check")}\nTo fix:\n\n${block("make fix")}`,
+    ],
+    ["inline code in a list", "- Lint: `npm run lint`\n- Tests: `npm test`\n"],
+    ["inline code in a sentence", "Run `cargo build --all`, then `cargo test --all`.\n"],
+  ])("with %s gives no check", async (_, section) => {
+    expect(await checkOf(`## Checks\n\n${section}`)).toBeUndefined();
+    expect(await checkOf(`## Testing\n\n${section}`)).toBeUndefined();
   });
 
   test.each([
@@ -224,10 +246,13 @@ describe("a shell block of several commands (#115)", () => {
     expect(await checkIn({ "AGENTS.md": agents, ...others })).toBeUndefined();
   });
 
-  test("that ends each line but the last in && is one check", async () => {
-    expect(await checkOf(`## Checks\n\n${block("npm run lint &&", "npm test")}`)).toBe(
-      "npm run lint &&\nnpm test"
-    );
+  test.each([
+    ["ends in &&", ["npm run lint &&", "  npm test"]],
+    ["ends in && and a comment", ["npm run lint && # style", "# then", "npm test  # all"]],
+    ["ends in && and a backslash", ["npm run lint && \\", "  npm test"]],
+    ["ends in a backslash, before &&", ["npm run lint \\", "  && npm test"]],
+  ])("is one check when each line but the last %s", async (_, lines) => {
+    expect(await checkOf(`## Checks\n\n${block(...lines)}`)).toBe("npm run lint && npm test");
   });
 });
 

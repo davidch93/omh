@@ -49,23 +49,26 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)/;
 const INLINE_CODE = /(`+)([^`]+)\1/g;
 
 /**
- * The first instruction file that gives a check wins. Read at each call, so an edit to one counts
- * from the next run. A file that is missing or cannot be read gives no check.
+ * Of several commands, none is the check (#115): the first is often only a part, such as `npm ci`, and
+ * OMH can't tell a list to run from a choice of commands. Read at each call, so an edit to a file
+ * counts from the next run.
  */
 export async function resolveCheck(
   root: string,
   config: Pick<Config, "check">
 ): Promise<string | undefined> {
-  const check = config.check ?? (await checkInFiles(root));
-  return check === undefined ? undefined : alone(check);
+  const commands = config.check === undefined ? await commandsInFiles(root) : [config.check];
+  const [check, another] = commands;
+  return check === undefined || another !== undefined ? undefined : alone(check);
 }
 
-async function checkInFiles(root: string): Promise<string | undefined> {
+/** What the first instruction file that gives any gives. One that cannot be read gives none. */
+async function commandsInFiles(root: string): Promise<string[]> {
   for (const file of INSTRUCTIONS) {
-    const check = checkIn(await readFile(join(root, file), "utf8").catch(() => ""));
-    if (check !== undefined) return check;
+    const commands = commandsIn(await readFile(join(root, file), "utf8").catch(() => ""));
+    if (commands.length > 0) return commands;
   }
-  return undefined;
+  return [];
 }
 
 /**
@@ -88,51 +91,45 @@ type Block =
   | { kind: "fence"; shell: boolean; lines: string[] }
   | { kind: "line"; text: string };
 
-function checkIn(markdown: string): string | undefined {
+/** The commands of the section that holds the check, each once. */
+function commandsIn(markdown: string): string[] {
   const blocks = blocksOf(markdown);
-  return checkUnder(EXPLICIT, blocks) ?? checkUnder(HEADINGS, blocks);
+  const explicit = commandsUnder(EXPLICIT, blocks);
+  return [...new Set(explicit.length > 0 ? explicit : commandsUnder(HEADINGS, blocks))];
 }
 
 /**
- * What the first section under a heading with one of these names gives, if it gives anything. A
- * section runs to the next heading of the same level or higher, so a heading nested inside it adds
- * to it.
+ * What the first section under a heading with one of these names gives, if it gives any. A section
+ * runs to the next heading of the same level or higher, so a heading nested inside it adds to it.
  */
-function checkUnder(names: ReadonlySet<string>, blocks: readonly Block[]): string | undefined {
+function commandsUnder(names: ReadonlySet<string>, blocks: readonly Block[]): string[] {
   for (const [at, block] of blocks.entries()) {
     if (block.kind !== "heading" || !names.has(block.name)) continue;
     const end = blocks.findIndex(
       (b, i) => i > at && b.kind === "heading" && b.level <= block.level
     );
-    const command = commandIn(blocks.slice(at + 1, end === -1 ? undefined : end));
-    if (command !== undefined) return command;
+    const section = blocks.slice(at + 1, end === -1 ? undefined : end);
+    const inBlocks = section.flatMap((b) =>
+      b.kind === "fence" && b.shell ? scriptOf(b.lines) : []
+    );
+    const commands = inBlocks.length > 0 ? inBlocks : inlineCommandsIn(section);
+    if (commands.length > 0) return commands;
   }
-  return undefined;
-}
-
-/** The first shell block that runs something, whole, or else the command its inline code gives. */
-function commandIn(section: readonly Block[]): string | undefined {
-  for (const block of section) {
-    const script = block.kind === "fence" && block.shell ? scriptOf(block.lines) : "";
-    if (script !== "") return script;
-  }
-  return inlineCommandIn(section);
+  return [];
 }
 
 /**
- * The first inline code that is more than a comment, if it reads as a command. If it doesn't, there
- * is none: a later one is a worse guess, and some of those pass and prove nothing.
+ * The inline code that reads as a command, if the first one that is more than a comment does. If that
+ * one doesn't, there is none: a later one is a worse guess, and some of those pass and prove nothing.
  */
-function inlineCommandIn(section: readonly Block[]): string | undefined {
-  for (const block of section) {
-    if (block.kind !== "line") continue;
-    for (const [, , code = ""] of block.text.matchAll(INLINE_CODE)) {
-      // Nothing is left of a comment, such as Rust's `#[cfg(test)]`: run as the check, it would pass.
-      const command = withoutComment(code.trim());
-      if (command !== "") return READS_AS_COMMAND.test(command) ? command : undefined;
-    }
-  }
-  return undefined;
+function inlineCommandsIn(section: readonly Block[]): string[] {
+  const codes = section
+    .flatMap((block) => (block.kind === "line" ? [...block.text.matchAll(INLINE_CODE)] : []))
+    // Nothing is left of a comment, such as Rust's `#[cfg(test)]`: run as the check, it would pass.
+    .map(([, , code = ""]) => withoutComment(code.trim()))
+    .filter((code) => code !== "");
+  const [first = ""] = codes;
+  return READS_AS_COMMAND.test(first) ? codes.filter((code) => READS_AS_COMMAND.test(code)) : [];
 }
 
 /** Headings, fenced blocks and other lines. A fence left open runs to the end of the file. */
@@ -167,24 +164,24 @@ function closes(line: string, marker: string): boolean {
   return closing !== undefined && closing[0] === marker[0] && closing.length >= marker.length;
 }
 
+/** After a `\`, or an `&&`, the next line goes on with the command. */
+const CONTINUES = /(?<!\\)\\$|&&$/;
+
 /**
- * What the block runs, a line for each command, with those a trailing `\` continues it onto: blank
- * lines and comments skipped, a `$ ` prompt cut. A comment after a command is cut too, or the
- * Conductor's run of the command alone would not match the check.
- *
- * With several commands, no single one is the check, and `alone` takes none (#115). The first is often
- * only a part, such as `npm ci`, and OMH can't tell a list to run from a choice of commands.
+ * The block's commands, each on one line: blank lines and comments skipped, a `$ ` prompt cut. A
+ * comment after a command is cut too, or the Conductor's run of the command alone would not match the
+ * check.
  */
-function scriptOf(lines: readonly string[]): string {
+function scriptOf(lines: readonly string[]): string[] {
   const script: string[] = [];
   for (const line of lines) {
     const text = line.trim().replace(/^\$[ \t]+/, "");
     const last = script.at(-1);
-    if (last?.endsWith("\\")) {
-      script[script.length - 1] = withoutComment(`${last.slice(0, -1).trimEnd()} ${text}`);
+    if (last !== undefined && CONTINUES.test(last)) {
+      script[script.length - 1] = withoutComment(`${last.replace(/\s*\\$/, "")} ${text}`);
     } else if (text !== "" && !text.startsWith("#")) {
       script.push(withoutComment(text));
     }
   }
-  return script.join("\n");
+  return script;
 }
