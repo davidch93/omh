@@ -1,5 +1,5 @@
-// A review's defects in words, and the notice of a review that does not hold the push. Pure. The
-// refusal over one that does is the ship guard's (`ship/verdict.ts`).
+// A review's defects in words, and its notice, which holds the minor ones. Pure. The refusal over the
+// blocking ones is the ship guard's (`ship/verdict.ts`).
 import type { Defect, Review } from "../graph/quest";
 import type { Notice } from "../host/types";
 import { cut, oneLine, plural, short } from "../text";
@@ -23,8 +23,9 @@ export function nothingBlocking(review: Review): string {
 
 /**
  * Posted while the push waits, so the Conductor reads it with the push's result. The check may still
- * fail, and the user say no, so the text never says that the push went out. A review with no defect
- * has nothing to say.
+ * fail, and the user say no, so the text never says that the push went out. Minor defects are always
+ * told here, also beside a refusal (#118): the TUI folds a refusal away, and the user, who decides on
+ * them, sees this label. A review with none has nothing to say.
  */
 export function reviewNotice(review: Review, failure: string | undefined): Notice | undefined {
   const commit = short(review.tree);
@@ -38,13 +39,27 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
     };
   }
   const minor = defectLines(review, "minor");
-  if (review.verdict === "fix" || minor.length === 0) return undefined;
+  if (minor.length === 0) return undefined;
+  const told = `${bullets(minor)}\n\n${leftToUser(minor.length)}`;
+  if (review.verdict === "fix") {
+    const also = plural(minor.length, "minor defect");
+    const blocking = plural(defectLines(review, "blocking").length, "blocking defect");
+    return {
+      label: `OMH ✗ the Critic read ${commit} and found ${blocking} and ${also}`,
+      // It gives no reason, since nothing would review the fix that the refusal asks for either.
+      text: `OMH: the Critic also found ${also} in the commit you're pushing:\n${told}.`,
+    };
+  }
   const found = nothingBlocking(review);
   return {
     label: `OMH ✓ the Critic read ${commit} and found ${found}`,
     text:
-      `OMH: the Critic read the commit you're pushing and found ${found}:\n${bullets(minor)}\n\n` +
-      "Tell the user about them, and fix none unless they ask: OMH reviews a quest once, so " +
-      "nothing would review the fix.",
+      `OMH: the Critic read the commit you're pushing and found ${found}:\n${told}: OMH reviews a ` +
+      "quest once, so nothing would review the fix.",
   };
 }
+
+const leftToUser = (minor: number) =>
+  minor === 1
+    ? "Tell the user about it, and don't fix it unless they ask"
+    : "Tell the user about them, and fix none unless they ask";

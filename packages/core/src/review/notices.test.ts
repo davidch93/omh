@@ -39,13 +39,50 @@ test("minor defects are listed for the Conductor, and counted for the user", () 
     "OMH: the Critic read the commit you're pushing and found nothing that blocks it, and 1 minor defect:
     - README.md:12 Names the old flag.
 
+    Tell the user about it, and don't fix it unless they ask: OMH reviews a quest once, so nothing would review the fix."
+    ,
+    }
+  `);
+  expect(reviewNotice(review("ship", [minor, minor]), undefined)).toMatchInlineSnapshot(`
+    {
+      "label": "OMH ✓ the Critic read 1a2b3c4 and found nothing that blocks it, and 2 minor defects",
+      "text": 
+    "OMH: the Critic read the commit you're pushing and found nothing that blocks it, and 2 minor defects:
+    - README.md:12 Names the old flag.
+    - README.md:12 Names the old flag.
+
     Tell the user about them, and fix none unless they ask: OMH reviews a quest once, so nothing would review the fix."
     ,
     }
   `);
-  expect(reviewNotice(review("ship", [minor, minor]), undefined)?.label).toMatchInlineSnapshot(
-    `"OMH ✓ the Critic read 1a2b3c4 and found nothing that blocks it, and 2 minor defects"`
-  );
+});
+
+test("minor defects beside a blocking one are told the same way, and the refusal has that one", () => {
+  expect(reviewNotice(review("fix", [blocking, minor]), undefined)).toMatchInlineSnapshot(`
+    {
+      "label": "OMH ✗ the Critic read 1a2b3c4 and found 1 blocking defect and 1 minor defect",
+      "text": 
+    "OMH: the Critic also found 1 minor defect in the commit you're pushing:
+    - README.md:12 Names the old flag.
+
+    Tell the user about it, and don't fix it unless they ask."
+    ,
+    }
+  `);
+  expect(
+    reviewNotice(review("fix", [minor, blocking, blocking, minor]), undefined)
+  ).toMatchInlineSnapshot(`
+    {
+      "label": "OMH ✗ the Critic read 1a2b3c4 and found 2 blocking defects and 2 minor defects",
+      "text": 
+    "OMH: the Critic also found 2 minor defects in the commit you're pushing:
+    - README.md:12 Names the old flag.
+    - README.md:12 Names the old flag.
+
+    Tell the user about them, and fix none unless they ask."
+    ,
+    }
+  `);
 });
 
 test("a review that did not come back says why, and that the push is judged without it", () => {
@@ -59,7 +96,7 @@ test("a review that did not come back says why, and that the push is judged with
   expect(NoticeSchema.safeParse(long).success).toBe(true);
 });
 
-test("a review with no defect posts nothing, and one that blocks leaves it to the refusal", () => {
+test("a review with no minor defect posts nothing", () => {
   expect(reviewNotice(review("ship"), undefined)).toBeUndefined();
-  expect(reviewNotice(review("fix", [blocking, minor]), undefined)).toBeUndefined();
+  expect(reviewNotice(review("fix", [blocking]), undefined)).toBeUndefined();
 });
