@@ -3,7 +3,15 @@ import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { EDGES } from "./edges";
 import type { QuestState } from "./quest";
 import { step } from "./step";
-import { type Edge, type Event, type Join, type Node, NodeSchema, type StopFacts } from "./types";
+import {
+  type Edge,
+  type Event,
+  type Guard,
+  type Join,
+  type Node,
+  NodeSchema,
+  type StopFacts,
+} from "./types";
 
 interface Input {
   state: QuestState;
@@ -159,6 +167,40 @@ const looping = (edges: readonly Edge[]) =>
     edges.some((e) => e.from === node && reached(edges, e.to).has(node))
   );
 
+type Counter = Exclude<NonNullable<Edge["bounded"]>, "user">;
+
+/** Each counter that an edge can name as its bound, with all of it spent. */
+const SPENT: Record<Counter, Partial<QuestState>> = {
+  fix: { attempts: { fix: Number.MAX_SAFE_INTEGER } },
+  reopened: { reopened: Number.MAX_SAFE_INTEGER },
+};
+
+/**
+ * The edges whose bound holds in name only. `user` is for the one event that takes the user each
+ * time, their interrupt. A counter must stop its edge: with all of it spent, the edge's guard
+ * refuses the input that takes the edge in its own case. `edges` is in table order, as `CASES` is.
+ */
+const unbound = (edges: readonly Edge[]) =>
+  edges.filter((edge, index) => {
+    if (edge.bounded === undefined) return false;
+    if (edge.bounded === "user") return edge.on !== "interrupted";
+    const input = CASES[index]?.select;
+    if (input === undefined) return true;
+    const when = edge.when as Guard<Event> | undefined;
+    return when?.({ ...input.state, ...SPENT[edge.bounded] }, input.event, configOf()) ?? true;
+  });
+
+/**
+ * The table with no guard on `ready → build`, under the bound given, if any. With none it is the
+ * loop that a real model went round 19 times in 6 minutes, before the edge had its cap (#56).
+ */
+const reopening = (bounded?: "reopened" | "user") =>
+  EDGES.map((e): Edge => {
+    if (e.bounded !== "reopened") return e;
+    const unguarded = { from: e.from, on: "edited", to: e.to, note: e.note } as const;
+    return bounded ? { ...unguarded, bounded } : unguarded;
+  });
+
 // Each rule is also run on a table broken on purpose, so that it can't pass by finding nothing.
 describe("invariant 5: every loop has a cap and an exit", () => {
   test("no trap: a quest can end from every node", () => {
@@ -169,13 +211,18 @@ describe("invariant 5: every loop has a cap and an exit", () => {
   });
 
   test("no unbounded loop: without the capped edges and the user's, no edge leads back", () => {
-    // The loop that a real model went round 19 times in 6 minutes, before the edge had its cap (#56).
-    const uncapped = EDGES.map(
-      (e): Edge =>
-        e.bounded === "reopened" ? { from: e.from, on: "edited", to: e.to, note: e.note } : e
-    );
-
     expect(looping(unattended(EDGES))).toEqual([]);
-    expect(looping(unattended(uncapped))).toEqual(["build", "verify", "ready"]);
+    expect(looping(unattended(reopening()))).toEqual(["build", "verify", "ready"]);
+  });
+
+  // The rule above takes each `bounded` at its word, so a bound must be more than a word.
+  test("no bound in name only: a counter stops its edge, and only an interrupt names the user", () => {
+    const reopen = ["ready edited → build: edited"];
+
+    expect(unbound(EDGES).map(label)).toEqual([]);
+    // The counter still counts, and nothing reads it.
+    expect(unbound(reopening("reopened")).map(label)).toEqual(reopen);
+    // `edited` is no interrupt: OMH raises it at a stop, with no user there.
+    expect(unbound(reopening("user")).map(label)).toEqual(reopen);
   });
 });
