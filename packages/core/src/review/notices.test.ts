@@ -23,6 +23,13 @@ const minor = {
   severity: "minor",
   why: "Names the old flag.",
 } as const;
+/** Listed first, though neither its path nor its line sorts first. */
+const worse = {
+  path: "src/b.ts",
+  line: 40,
+  severity: "minor",
+  why: "Prints a failed write and goes on.",
+} as const;
 
 test("a defect is one line, under its severity", () => {
   const held = review("fix", [minor, blocking]);
@@ -31,7 +38,7 @@ test("a defect is one line, under its severity", () => {
   expect(defectLines(held, "minor")).toEqual(["README.md:12 Names the old flag."]);
 });
 
-test("minor defects are listed for the Conductor, and counted for the user", () => {
+test("minor defects are listed for the Conductor in the Critic's order, and counted for the user", () => {
   expect(reviewNotice(review("ship", [minor]), undefined)).toMatchInlineSnapshot(`
     {
       "label": "OMH ✓ the Critic read 1a2b3c4 and found nothing that blocks it, and 1 minor defect",
@@ -43,12 +50,12 @@ test("minor defects are listed for the Conductor, and counted for the user", () 
     ,
     }
   `);
-  expect(reviewNotice(review("ship", [minor, minor]), undefined)).toMatchInlineSnapshot(`
+  expect(reviewNotice(review("ship", [worse, minor]), undefined)).toMatchInlineSnapshot(`
     {
       "label": "OMH ✓ the Critic read 1a2b3c4 and found nothing that blocks it, and 2 minor defects",
       "text": 
     "OMH: the Critic read the commit you're pushing and found nothing that blocks it, and 2 minor defects:
-    - README.md:12 Names the old flag.
+    - src/b.ts:40 Prints a failed write and goes on.
     - README.md:12 Names the old flag.
 
     Tell the user about them, and fix none unless they ask: OMH reviews a quest once, so nothing would review the fix."
@@ -70,13 +77,13 @@ test("beside a blocking defect, minor ones are listed alone, with the same rule:
     }
   `);
   expect(
-    reviewNotice(review("fix", [minor, blocking, blocking, minor]), undefined)
+    reviewNotice(review("fix", [worse, blocking, blocking, minor]), undefined)
   ).toMatchInlineSnapshot(`
     {
       "label": "OMH ✗ the Critic read 1a2b3c4 and found 2 blocking defects and 2 minor defects",
       "text": 
     "OMH: the Critic also found 2 minor defects in the commit you're pushing:
-    - README.md:12 Names the old flag.
+    - src/b.ts:40 Prints a failed write and goes on.
     - README.md:12 Names the old flag.
 
     Tell the user about them, and fix none unless they ask."
