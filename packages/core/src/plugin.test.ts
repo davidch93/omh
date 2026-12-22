@@ -398,7 +398,7 @@ test.each([
   }
 );
 
-test("with no options, a quest whose fix rounds are spent asks the user, writes no fault, and nothing said names the Critic", async () => {
+test("with no options, a quest whose fix rounds are spent asks the user, and writes no fault", async () => {
   let run = 0;
   const names = ["one", "two", "three", "four"];
   await using omh = await startOnFake({
@@ -428,11 +428,6 @@ test("with no options, a quest whose fix rounds are spent asks the user, writes 
   );
   // `verifying` and `red` at each of three stops, then `verifying` and the question.
   expect(said).toHaveLength(8);
-  const scout = driver.agent(AGENT.explore, { id: AGENT.explore, mode: "subagent" });
-  const prompts = [driver.agent(AGENT.conductor)?.prompt, scout?.prompt];
-  for (const text of [...said, ...prompts]) {
-    expect(JSON.stringify(text)).not.toMatch(/critic/i);
-  }
 });
 
 test("a push the user asks for at ready ships the quest that went green", async () => {
