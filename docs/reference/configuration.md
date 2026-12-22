@@ -6,7 +6,7 @@ OMH reads its options from its entry in OpenCode's `plugins` list:
 {
   "plugins": [
     {
-      "package": "github:davidch93/omh#v0.1.6",
+      "package": "github:davidch93/omh#v0.1.7",
       "options": { "scout": { "model": "provider/small-model" }, "fix": { "maxRounds": 2 } }
     }
   ]
