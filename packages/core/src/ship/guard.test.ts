@@ -1021,14 +1021,18 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringMatching(/c0\.ts:4.*c1\.ts:9/s),
+      reason: expect.stringMatching(/c0\.ts:4(?!.*c1\.ts)/s),
     });
+    expect(notices(omh)).toMatchObject([
+      {},
+      { text: expect.stringMatching(/c1\.ts:9(?!.*c0\.ts)/s) },
+    ]);
     expect(asked(omh)).toEqual([]);
     expect(await push(omh)).toEqual(allowed);
 
     expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push anyway\?$/)]);
     expect(helpers(omh)).toHaveLength(1);
-    expect(notices(omh)).toHaveLength(1);
+    expect(notices(omh)).toHaveLength(2);
     expect(await shipRows(omh)).toMatchObject([
       { verdict: "refused", rule: "review", reason: expect.stringContaining("c0.ts:4") },
       { verdict: "confirmed", rule: "review" },
