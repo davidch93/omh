@@ -177,7 +177,7 @@ A quest's depth says how far a plan takes `verify`. Approving a plan is to set i
 | Direct | no plan was approved | the check, usually a receipt already witnessed, so no extra run |
 | Deep   | a plan was approved  | the check after each step                                       |
 
-Plans are not built yet, so every quest is at `direct`. The state's schema also takes `standard`, which nothing sets. The Critic's reviews before a push don't depend on the depth (section 3).
+Plans are not built yet, so every quest is at `direct`. The Critic's reviews before a push don't depend on the depth (section 3).
 
 ## 5. Escalation ladder
 
