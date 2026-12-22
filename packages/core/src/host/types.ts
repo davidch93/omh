@@ -3,7 +3,7 @@
 // plain interfaces, at the end of the file.
 import { z } from "zod";
 
-/** Every agent id OMH names. `plan` and `explore` are the host's own agents, which OMH transforms. */
+/** Every agent id OMH names. `plan` and `explore` are the host's own agents: OMH transforms `explore`. */
 export const AGENT = {
   conductor: "conductor",
   critic: "critic",

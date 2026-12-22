@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## Unreleased
+
+**Before you change the version, take these options out of OMH's entry in your OpenCode config:** `flags.budget` and `plan.maxStopsPerStep`. With one of them left in, OMH doesn't load, and nothing is checked. Neither was of use: `flags.budget` could only turn off the count of a task's tokens and cost in the trace, which is now always kept, and `plan.maxStopsPerStep` was for plan steps that OMH never read.
+
+- **Nothing changes in how a task runs.** This version takes out what no task could reach: a budget that never stopped anything, a check after each step of a plan, and host calls that no feature made.
+- **The Conductor is no longer told to tick the boxes of a plan file.** OMH never read them.
+- **To go back to v0.2.0, start a new session.** v0.2.0 sets aside the state that this version saved for a session, so a task in progress there starts over. This version reads what v0.2.0 saved.
+
 ## 0.2.0
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.7.

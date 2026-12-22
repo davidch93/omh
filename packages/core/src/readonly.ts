@@ -1,5 +1,5 @@
-// The read-only rules every helper shares: the Scouts (#23), the Critic (#20) and the plan agent's
-// shell (#29). Spike #8 measured each writing form they refuse, under a project that allows all.
+// The read-only rules every helper shares: the Scouts (#23) and the Critic (#20). Spike #8 measured
+// each writing form they refuse, under a project that allows all.
 import type { HelperPermissions } from "./host/types";
 
 /**

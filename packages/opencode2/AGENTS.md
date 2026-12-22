@@ -9,7 +9,7 @@ Under `src/`:
 - `index.ts`: the plugin entry, a default `{ id, setup }`. It refuses an unsupported release, reads `OMH_DEBUG`, `SHELL` and `AI_AGENT`, creates the host and calls core's `start()`.
 - `tui.ts`: the part OpenCode's terminal UI loads, the package's `./tui`. It shows OMH's question, which the TUI drops on its own (anomalyco/opencode#68534).
 - `host.ts`: wires `HostPort` from the modules below, and nothing else.
-- `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `context`, `usage`), each built on `handlers.ts`. `inflight.ts` aborts a running hook's signal when the user interrupts.
+- `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `usage`), each built on `handlers.ts`. `context.ts` serves no port method: the host's `context` hook, held while a helper lives, offers that helper's session its `submit` tool. `inflight.ts` aborts a running hook's signal when the user interrupts.
 - `vocabulary.ts`: the one map from OpenCode's tool names, argument keys and token counts to OMH's words.
 - `experimental.ts`: every experimental OpenCode call, each behind one function.
 - `agents.ts`, `rules.ts`: the agents OMH registers or transforms, and their permissions as host rules kept over the project's and the session's.
@@ -17,7 +17,7 @@ Under `src/`:
 - `helpers.ts`: read-only helper sessions that answer through one `submit` tool.
 - `notices.ts`: posts a notice, a quiet one a second after the session's run has ended.
 - `metadata.ts`: the mark on OMH's notices and questions, by which `tui.ts` knows them.
-- `ask.ts`, `commands.ts`, `queries.ts`: forms, slash commands, and what OMH asks of a session.
+- `ask.ts`, `queries.ts`: forms, and what OMH asks of a session.
 - `sessions.ts`, `events.ts`: session reads, and the host's event stream.
 - `safety.ts`: `withHostSafety`, `withRefusals` and the payload validator.
 - `shared.ts`: the registration primitives `once`, `shared`, `fanOut` and `both`.

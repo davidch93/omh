@@ -34,14 +34,6 @@ Every option may be left out, and an object given in part keeps the defaults of 
 | `review.maxPerQuest` | `2`      | The most reviews a quest gets. With `1`, the commit after a refusal goes out on the check alone.                                                                                                              |
 | `ship.patterns`      | `[]`     | More commands that ship, such as `npm publish`, held to the same rule as `git push`, `gh pr create` and `glab mr create`. A single word, such as `./deploy.sh`, counts only as a command's first.             |
 
-### Turn a flag off
-
-Set it to `false`:
-
-```json
-{ "options": { "flags": { "critic": false } } }
-```
-
 ## The check
 
 The check is the one command that says whether the project's work is good. OMH's guarantee is only as good as this command.

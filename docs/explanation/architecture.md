@@ -1,8 +1,8 @@
 # Architecture
 
-This page explains how OMH v0 is built, and why. It records the decisions in the v0 epic (#1) and the scaffold spec (#2). The [glossary](../reference/glossary.md) defines its terms, such as check, quest, receipt and depth.
+This page explains how OMH v0 is built, and why. It records the decisions in the v0 epic (#1) and the scaffold spec (#2). The [glossary](../reference/glossary.md) defines its terms, such as check, quest and receipt.
 
-Some files named here do not exist yet. Each of those is reserved for the issue beside it, and that issue is the spec until its PR lands. Paths are under `packages/core/src/` unless they name a package. "The user" is the person running OpenCode with OMH, and "the project" is the repo they work in. The drawing calls the user "you".
+A file named here that does not exist yet is reserved for the issue beside it, and that issue is the spec until its PR lands. Paths are under `packages/core/src/` unless they name a package. "The user" is the person running OpenCode with OMH, and "the project" is the repo they work in. The drawing calls the user "you".
 
 ## 1. Principle
 
@@ -13,38 +13,35 @@ Structure outside, freedom inside. Code owns the structure of a quest: when to v
 ```mermaid
 flowchart LR
   intent(["intent"]) --> build
-  intent -.->|deep| plan["plan · OpenCode plan agent"]
+  intent -.->|"to the plan agent"| plan["plan · OpenCode plan agent"]
   plan -->|"you switch to the Conductor = approved"| build
   build["build · Conductor, the only writer"] -->|"stops, tree changed"| verify
   build -->|"stops, no change"| done
   build -->|"stops on the tree it pushed"| done
   build -->|"stops on a tree already judged"| build
-  verify{{"verify · your check"}} -->|"green, plan steps left"| build
-  verify -->|green| ready(["ready · you push"])
+  verify{{"verify · your check"}} -->|green| ready(["ready · you push"])
   verify -->|"red · ≤ 3 rounds, stops on no progress"| build
   verify -->|"you interrupt"| build
   verify -->|"still red"| ask(["ask you"])
-  build -.->|"budget spent · flag: budget"| ask
-  verify -.->|"budget spent · flag: budget"| ask
   ask -->|answered| build
   ask -->|"stop"| done
   ready -->|edited| build
   ready -->|shipped| done(["done"])
 ```
 
-`intent` is the quest's first prompt. Rounded nodes are where a quest starts, ends or waits for the user, and `verify` is the one that OMH's code runs. Dashed edges are optional: deep work, and the edges behind the `budget` flag. This drawing is made by hand. From #13 on, `graph/__snapshots__/graph.mmd` is generated from the edge table, and where the two differ, the snapshot is right.
+`intent` is the quest's first prompt. Rounded nodes are where a quest starts, ends or waits for the user, and `verify` is the one that OMH's code runs. The dashed edge is the other way in: a first prompt to OpenCode's plan agent (section 4). This drawing is made by hand, and where it differs from the edge table, the table is right.
 
 **The Critic is not in the graph.** It reads what a quest's first push would publish (#20), and once more after a refusal (#17). It is on by default since the field trial, where it found every defect that OMH caught (#33, #119). The ship guard runs those reviews while it holds the push (section 3), so they add no node and no edge here. In 30 quests OMH verified at a stop once, since the Conductor commits and pushes before it stops.
 
-All routing lives in one table, `graph/edges.ts` (#12), which the runtime, the tests, the trace and `/map` all read. The runtime is a pure reducer, `step(state, event, config) → { state, effects, edge }`, where the event carries the facts its edges read. It takes the first edge whose flag is on and whose edge guard passes, and returns the effects to run, as data, with the edge it took. The runner (`runtime/runner.ts`, #15) has them run (`runtime/effects.ts`), and it is the only writer of state. It queues each session's reads, updates and events, so a tool call's stats and a transition never overwrite each other. Because `step` is pure, each edge has its own unit test and a quest can be replayed from the trace. Because every effect is declared on an edge, the check at a stop included, the table holds them all, and each notice matches the route the quest took. The facts `step` needs, such as the tree hash or whether a question is open, are computed before it runs (`verify/facts.ts`, #21), so it stays pure.
+All routing lives in one table, `graph/edges.ts` (#12), which the runtime, the tests, the trace and `/map` all read. The runtime is a pure reducer, `step(state, event, config) → { state, effects, edge }`, where the event carries the facts its edges read. It takes the first edge whose edge guard passes, and returns the effects to run, as data, with the edge it took. The runner (`runtime/runner.ts`, #15) has them run (`runtime/effects.ts`), and it is the only writer of state. It queues each session's reads, updates and events, so a tool call's stats and a transition never overwrite each other. Because `step` is pure, each edge has its own unit test and a quest can be replayed from the trace. Because every effect is declared on an edge, the check at a stop included, the table holds them all, and each notice matches the route the quest took. The facts `step` needs, such as the tree hash or whether a question is open, are computed before it runs (`verify/facts.ts`, #21), so it stays pure.
 
 ### Nodes
 
 | Node     | Kind                                                   | Leaves on                                       |
 | -------- | ------------------------------------------------------ | ----------------------------------------------- |
 | `plan`   | agent: OpenCode's plan agent, which waits for the user | `approved`                                      |
-| `build`  | agent: the Conductor                                   | `idle`, `budget`                                |
-| `verify` | code                                                   | `joined`, `budget`, `interrupted`               |
+| `build`  | agent: the Conductor                                   | `idle`                                          |
+| `verify` | code                                                   | `joined`, `interrupted`                         |
 | `ready`  | human                                                  | `edited`, `shipped`                             |
 | `ask`    | human                                                  | `answered`                                      |
 | `done`   | human: the quest is over                               | none: the user's next prompt starts a new quest |
@@ -53,48 +50,43 @@ All routing lives in one table, `graph/edges.ts` (#12), which the runtime, the t
 
 | Event         | Raised by                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `approved`    | a user prompt to the Conductor while the quest is at `plan` (#15). The plan file is read first (#29).                     |
+| `approved`    | a user prompt to the Conductor while the quest is at `plan` (#15)                                                         |
 | `idle`        | the host, when the Conductor stops (#15)                                                                                  |
 | `joined`      | the `verify` effect, when it finishes (#21)                                                                               |
 | `edited`      | a stop at `ready` after the Conductor's work changed the tree since its green, with no prompt held there (#15, #21)       |
 | `shipped`     | a push or PR command that exits 0, with the tree it pushed (#19), and the work tree if it took all the quest's work (#58) |
 | `answered`    | the user's answer to a question from OMH, or their next prompt while it waits for one (#15)                               |
 | `interrupted` | the user, by interrupting the run while OMH verifies at a stop, or a restart that finds the quest there (#15)             |
-| `budget`      | the Time-Turner, at 100% of a limit (#26)                                                                                 |
 
 ### Edges
 
-Within one node and event, the first edge whose flag is on and whose edge guard passes wins. With no match the quest stays where it is, so a second `idle` that arrives while `verify` runs does nothing. Each event carries what its edges read (a stop for `idle`, a join for `joined`, the user's choice for `answered`, the pushed tree for `shipped`), so none can arrive without it. The edge into `ask` records which question it asks, saved with the transition, so the answer finds it after a restart. Each edge into `done` records how the quest ended: `no-change`, `shipped` or `abandoned`.
+Within one node and event, the first edge whose edge guard passes wins. With no match the quest stays where it is, so a second `idle` that arrives while `verify` runs does nothing. Each event carries what its edges read (a stop for `idle`, a join for `joined`, the user's choice for `answered`, the pushed tree for `shipped`), so none can arrive without it. The edge into `ask` records which question it asks, saved with the transition, so the answer finds it after a restart. Each edge into `done` records how the quest ended: `no-change`, `shipped` or `abandoned`.
 
-| From     | On            | Edge guard                                     | To       | Flag or bound   | Effects                           |
-| -------- | ------------- | ---------------------------------------------- | -------- | --------------- | --------------------------------- |
-| `plan`   | `approved`    |                                                | `build`  |                 | pin the plan, if one was written  |
-| `build`  | `budget`      |                                                | `ask`    | flag `budget`   | ask about the budget              |
-| `build`  | `idle`        | the tree it pushed, nothing pending, plan done | `done`   |                 |                                   |
-| `build`  | `idle`        | a tree OMH already judged, nothing pending     | `build`  |                 |                                   |
-| `build`  | `idle`        | tree changed, nothing pending                  | `verify` |                 | notice `verifying`, run the check |
-| `build`  | `idle`        | tree unchanged, nothing pending                | `done`   |                 |                                   |
-| `verify` | `budget`      |                                                | `ask`    | flag `budget`   | ask about the budget              |
-| `verify` | `interrupted` |                                                | `build`  | bound: the user |                                   |
-| `verify` | `joined`      | green, plan steps left                         | `build`  | bound: steps    | notice `step`                     |
-| `verify` | `joined`      | green                                          | `ready`  |                 | notice `green`                    |
-| `verify` | `joined`      | red, rounds left, progress made                | `build`  | bound: fix      | notice `red`                      |
-| `verify` | `joined`      |                                                | `ask`    |                 | ask about the failure             |
-| `ready`  | `edited`      | rounds left without the user                   | `build`  | bound: reopened |                                   |
-| `ready`  | `shipped`     |                                                | `done`   |                 |                                   |
-| `ask`    | `answered`    | the user chose to stop                         | `done`   |                 |                                   |
-| `ask`    | `answered`    |                                                | `build`  |                 |                                   |
+| From     | On            | Edge guard                                     | To       | Bound    | Effects                           |
+| -------- | ------------- | ---------------------------------------------- | -------- | -------- | --------------------------------- |
+| `plan`   | `approved`    |                                                | `build`  |          |                                   |
+| `build`  | `idle`        | the tree it pushed, nothing pending            | `done`   |          |                                   |
+| `build`  | `idle`        | a tree OMH already judged red, nothing pending | `build`  |          |                                   |
+| `build`  | `idle`        | tree changed, nothing pending                  | `verify` |          | notice `verifying`, run the check |
+| `build`  | `idle`        | tree unchanged, nothing pending                | `done`   |          |                                   |
+| `verify` | `interrupted` |                                                | `build`  | the user |                                   |
+| `verify` | `joined`      | green                                          | `ready`  |          | notice `green`                    |
+| `verify` | `joined`      | red, rounds left, progress made                | `build`  | fix      | notice `red`                      |
+| `verify` | `joined`      |                                                | `ask`    |          | ask about the failure             |
+| `ready`  | `edited`      | rounds left without the user                   | `build`  | reopened |                                   |
+| `ready`  | `shipped`     |                                                | `done`   |          |                                   |
+| `ask`    | `answered`    | the user chose to stop                         | `done`   |          |                                   |
+| `ask`    | `answered`    |                                                | `build`  |          |                                   |
 
-Green means the check did not fail. So a project with no check, which the ship guard asks the user about before a push (#19), still counts as green. The plan is done when there is none, every step is ticked, or `plan.maxStopsPerStep` is reached. A join names the tree its receipt speaks for, which after a check that fixes files is the tree it left, so the next stop finds that tree already judged (#21).
+Green means the check did not fail. So a project with no check, which the ship guard asks the user about before a push (#19), still counts as green. A join names the tree its receipt speaks for, which after a check that fixes files is the tree it left, so the next stop finds that tree already judged (#21).
 
 `idle` fires at every stop, including a turn that ends on a question and one that leaves a background job running, such as a Scout, whose end wakes the Conductor again. So `build` leaves on `idle` only when nothing is pending: no question or form is open, no `/goal` drives another round, and no report is still to come, from a Scout or another job. Otherwise a quest could end at `done`, or run the check, before the Conductor has read its Scouts, and a goal's later edits would land after the quest ended. A shell the Conductor left running does not count, because a dev server never ends and would hold `build` for good. The first stop after the goal ends moves on as usual, to `verify` or `done`. The Conductor's prompt asks it to use the question tool rather than end a turn with a question: the tool holds the turn open, while a question in plain text stops like finished work (#6, #23).
 
 The Conductor often pushes before its first stop: it edits, runs the check, commits and pushes in one run. The ship guard passes a push only with a passing receipt on that tree or the user's yes, so a stop on the very tree it pushed ends the quest as `shipped`, with no second verify. Verifying it again could cost the Conductor a turn, for a `green` notice about work it has already pushed. A stop after more edits verifies as usual (#19). Beside files from before the quest, the work tree is never the tree pushed. So the quest also keeps the work tree at such a push, and a stop on it ends the quest too: after the user's yes to a failing check, a verify would have the Conductor fix what they just accepted (#58). The notice never tells the Conductor to push: it reads a notice as the user's message, and a push follows only the user's own request (#6, #21).
 
-A stop on the tree of the last join changes nothing (#21). The `red` notice tells the Conductor to fix the failures or tell the user why not, and telling the user stops on the same tree. So does a question in plain text. Verifying that tree again would repeat the failure, which reads as no progress, and OMH would ask the user while they still read the reply. So the quest stays at `build` with no notice, the run ends, and the next move is the user's. The ship guard still stands between that tree and a push. Two things change a verdict and no tree, so then the same tree is judged again, on the receipt OMH already holds:
+A stop on the tree of a red join changes nothing (#21). The `red` notice tells the Conductor to fix the failures or tell the user why not, and telling the user stops on the same tree. So does a question in plain text. Verifying that tree again would repeat the failure, which reads as no progress, and OMH would ask the user while they still read the reply. So the quest stays at `build` with no notice, the run ends, and the next move is the user's. The ship guard still stands between that tree and a push.
 
-- **The plan is done** since a green that left steps. The Conductor's ticks are in the plan file, outside the work tree, so the last tick changes no tree, and that tree still needs its `ready`.
-- **The check has passed** since it failed. The fix was outside the tree, such as an install or a service started, or a flaky test passed. The receipt is the verdict (invariant 4), so the quest goes green.
+One thing changes the verdict and no tree: **the check has passed** since it failed. The fix was outside the tree, such as an install or a service started, or a flaky test passed. Then the same tree is judged again, on the receipt OMH already holds. The receipt is the verdict (invariant 4), so the quest goes green.
 
 **A pass from before the stop costs no model request** (#60). A notice posted during a stop continues the run, so the Conductor answers it with one more message. When the tree already has its pass, from the Conductor's own run or from OMH's at a push, nothing is left to wait for or to act on. So OMH posts no `verifying`, and the `green` is quiet: the adapter posts it one second after the run has ended (#64). `opencode run` exits only once the session's inbox is empty, and a notice posted with `resume: false` right at the run's end stays there, so it never exits. With `--standalone` the server stops with the run, so the notice may never be posted. The user still sees the line, and the Conductor reads the text with the user's next prompt, in the same request. Every other notice still continues the run. So does a pass that OMH ran the check for at the stop: `verifying` told the user why they wait, and a plugin cannot take a posted notice back on OpenCode 2.5.1.
 
@@ -107,18 +99,18 @@ More often the Conductor reports that the work is ready, and the user's next pro
 
 OMH does a stop's work inside the stop. The idle hook holds the Conductor's run open while `verify` runs, and when there is a wait, a status notice tells the user which tree OMH is verifying. The result's notice then continues the same run, unless it is quiet. If the user interrupts, OMH drops that work and posts nothing, and `interrupted` takes the quest back to `build`, so the next stop verifies the tree as it is then. A restart that finds the quest at `verify` does the same, so no work runs detached from a stop and OMH never starts a run on its own (#6, #15).
 
-#13 checks the table in CI: every node is reachable, `done` is reachable from every node, `verify` always leaves, every edge from it back to `build`, and `ready → build`, is bounded, by a counter or by the user's interrupt, and the human nodes never move on `idle`. All of it must also hold with each flag off, and with every flag off.
+Two tests hold the table to invariant 5 (`graph/edges.test.ts`). **No trap**: `done` can be reached from every node. **No unbounded loop**: without the edges that declare a bound, and those that only the user raises (`approved`, `answered`), the table has no cycle. An edge from a node to itself may stay only if it has no effects, as the stop on a tree already judged has none. Each test also fails on a table broken on purpose: one with no way out of `ask`, and one where `ready → build` has no cap, which is the loop of 19 check runs above.
 
 ## 3. Components
 
 ### Agents
 
-| Role       | Agent id                  | Display name                      | Registered by                                           | Writes                          |
-| ---------- | ------------------------- | --------------------------------- | ------------------------------------------------------- | ------------------------------- |
-| Conductor  | `conductor`               | Headmaster Dumbledore — Conductor | `conductor.ts` (#23)                                    | the project, as its only writer |
-| Critic     | `critic`                  | Professor Snape — Critic          | `review/critic.ts` (#20)                                | nothing                         |
-| Scout      | `explore`, the host's own | Hermione Granger — Scout          | `scouts.ts`, which transforms it (#23)                  | nothing                         |
-| Plan agent | `plan`, the host's own    | the host's own                    | `plan/agent.ts`, which adds planning instructions (#29) | only its plan file              |
+| Role       | Agent id                  | Display name                      | Registered by                            | Writes                          |
+| ---------- | ------------------------- | --------------------------------- | ---------------------------------------- | ------------------------------- |
+| Conductor  | `conductor`               | Headmaster Dumbledore — Conductor | `conductor.ts` (#23)                     | the project, as its only writer |
+| Critic     | `critic`                  | Professor Snape — Critic          | `review/critic.ts` (#20)                 | nothing                         |
+| Scout      | `explore`, the host's own | Hermione Granger — Scout          | `scouts.ts`, which transforms it (#23)   | nothing                         |
+| Plan agent | `plan`, the host's own    | the host's own                    | nobody: OMH leaves it as the host has it | only its plan file              |
 
 Each id is a constant in `host/types.ts` (#4). Each display name comes from the cast in `packages/assets/src/cast.ts`, keyed by role.
 
@@ -127,18 +119,15 @@ Each id is a constant in `host/types.ts` (#4). Each display name comes from the 
 | Component                      | What it does                                                                                                                                                                                                                                              | Owner                                                                                                                            |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Conductor                      | The user's primary agent. It works its own way with the host's prompt, tools and permissions. OMH adds a short prompt after the host's, and takes away three things: any subagent but a Scout, automations, and other sessions.                           | `conductor.ts`, `packages/assets/prompts/conductor.md` (#23)                                                                     |
-| Scouts                         | OpenCode's `explore` subagent, made read-only, on a cheap model when `scout.model` names one, with one return format: a conclusion, evidence (`path:line`, URL or query), then gaps. Findings go on the card.                                             | `scouts.ts` (#23)                                                                                                                |
+| Scouts                         | OpenCode's `explore` subagent, made read-only, on a cheap model when `scout.model` names one, with one return format: a conclusion, evidence (`path:line`, URL or query), then gaps.                                                                      | `scouts.ts` (#23)                                                                                                                |
 | Critic                         | One clean-context, read-only pass over what a quest's first push would publish, and one more after a refusal. It runs on the Conductor's model unless the user names another. It answers through a schema-checked `submit`, and code derives the verdict. | `review/critic.ts`, `review/brief.ts`, `review/checklist.ts`, `review/change.ts`, `packages/assets/prompts/critic.md` (#20, #17) |
-| Plan agent                     | OpenCode's own planner, with OMH's planning instructions. Switching to the Conductor approves the plan, which OMH pins. OMH reads the Conductor's `- [x]` ticks at each stop.                                                                             | `plan/`, `packages/assets/prompts/planning.md` (#29, #30)                                                                        |
-| Graph and state                | The edge table, the pure `step`, its checks and Mermaid export. The runner that executes effects and alone writes state. The facts, effect and notices around `verify`.                                                                                   | `graph/`, `runtime/`, `verify/` (#10, #12, #13, #15, #21)                                                                        |
+| Plan agent                     | OpenCode's own planner, as the host has it. A prompt to it starts a quest at `plan`, and switching to the Conductor approves the plan (section 4).                                                                                                        | `runtime/runner.ts` (#15)                                                                                                        |
+| Graph and state                | The edge table, the pure `step`, and the two tests that hold the table to invariant 5. The runner that executes effects and alone writes state. The facts, effect and notices around `verify`.                                                            | `graph/`, `runtime/`, `verify/` (#10, #12, #15, #21)                                                                             |
 | Receipt gate (Prior Incantato) | Resolves the project's check. A run whose exit code speaks for it is a receipt (`countedRun`). OMH runs the check itself only when none matches the tree, at a stop or a push.                                                                            | `gate/check.ts`, `gate/check-line.ts`, `gate/receipts.ts` (#16)                                                                  |
 | Ship guard                     | Judges each push and PR command of the Conductor before it runs. It needs a pass on the commit, or the user's yes. A quest's first push waits for the Critic's review too, and so does the commit after a refusal (see below).                            | `ship/` (#19, #20, #17, #60)                                                                                                     |
-| Obliviate                      | Masks stale read and shell output in batches of steps, with the reasoning written before the batch began, so the prompt cache holds.                                                                                                                      | `context/mask.ts` (#24)                                                                                                          |
-| Quest card                     | The quest's state rendered by code, with the user's ask verbatim, written into a pinned entry at each compaction.                                                                                                                                         | `context/card.ts` (#25)                                                                                                          |
-| Time-Turner                    | Meters tokens, cost and time on the host's usage events. It warns at 80% and interrupts at 100%.                                                                                                                                                          | `budget.ts` (#59, #26)                                                                                                           |
-| Trace and `/map`               | One trace row per quest start and end, later prompt, model request, transition, receipt, ship attempt, review, budget event and fault. `/map` shows the live node and the path, and `omh:report` measures the trace against the v0 targets.               | `trace/`, `map.ts`, `report/` (#14, #27, #28)                                                                                    |
+| Time-Turner                    | Meters each quest's tokens and cost on the host's usage reports, for the totals in the trace. It sets no limit.                                                                                                                                           | `budget.ts` (#59)                                                                                                                |
+| Trace and `/map`               | One trace row per quest start and end, later prompt, model request, transition, receipt, ship attempt, review and fault. `/map` shows the live node and the path, and `omh:report` measures the trace against the v0 targets.                             | `trace/`, `map.ts`, `report/` (#14, #27, #28)                                                                                    |
 | HostPort                       | The one interface for every host call, in OMH's words, with an in-memory fake for tests. The adapter implements it on OpenCode 2. A small part of it runs in OpenCode's TUI, which would not show OMH's questions otherwise.                              | `host/`, `packages/opencode2/` (#4, #9)                                                                                          |
-| PR summary                     | Appends the ask, plan, receipt and review to the description of a PR the Conductor opens.                                                                                                                                                                 | `ship/pr-summary.ts` (#31)                                                                                                       |
 
 ### The ship guard
 
@@ -168,16 +157,11 @@ The guard reads the Conductor's shell line before it runs, and judges the commit
 
 It is a guardrail for the Conductor, not a security boundary. It splits a line as the shell does, past quotes, heredocs, comments and subshells, but it does not expand or run anything: a push hidden in a variable, a `$(…)`, a script or a quoted line, as in `bash -c 'git push'`, passes unseen. Of the commands that move `HEAD` it knows only git's own, so in `npm version patch && git push` it judges the commit before the new one.
 
-## 4. Depths
+## 4. Planning
 
-A quest's depth says how far a plan takes `verify`. Approving a plan is to set it to `deep` (#29), and it never falls.
+OMH leaves planning to OpenCode's own plan agent, and adds nothing to it. A first prompt to that agent starts the quest at `plan`, where it waits: no stop moves it. The user's first prompt to the Conductor is the approval, and from `build` on a planned quest runs like any other. The quest keeps the prompt that started it, so the Critic's brief holds the task as the user gave it to the plan agent.
 
-| Depth  | When                 | What `verify` runs                                              |
-| ------ | -------------------- | --------------------------------------------------------------- |
-| Direct | no plan was approved | the check, usually a receipt already witnessed, so no extra run |
-| Deep   | a plan was approved  | the check after each step                                       |
-
-Plans are not built yet, so every quest is at `direct`. The Critic's reviews before a push don't depend on the depth (section 3).
+OMH reads no plan file and counts no step. A check after each step of a plan, planning instructions of OMH's own and a pinned plan were designed (#29, #30) and closed without being built.
 
 ## 5. Escalation ladder
 
@@ -188,29 +172,27 @@ A red `verify` sends the Conductor back with one notice, which carries the end o
 
 With the defaults that is three fix rounds, then the fourth red asks the user. Every green resets the count, so each red streak gets its own ladder. The user's prompt gives fresh rounds too, as "continue" does: the caps stop a loop that has no user in it. In a repo that was red before the quest, the Conductor says so and the user moves on, and without this the same old failure would count as no progress and stop their next task with a question.
 
-The Time-Turner sits above the ladder and caps the whole quest. Its time counts each run, from its start to its stop, so a quest that waits on the user overnight spends none. At 80% of its token, cost or time budget it warns the Conductor once. At 100% it interrupts the session and asks the user to extend the budget by half, or to stop.
-
 Why a ladder: the user is the last resort, not the first, so a failure goes back to the Conductor before it reaches them. But one that repeats unchanged is not converging, and more rounds would spend time without progress.
 
 ## 6. State on disk
 
-| Path                                       | Holds                                                                                                                                      | Written by               |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
-| `<git-common-dir>/omh/runs/<session>.json` | the session's quest state, saved by the runner at every transition and update                                                              | `runtime/store.ts` (#10) |
-| `<git-common-dir>/omh/events.jsonl`        | the trace: one row per quest start and end, later prompt, model request, transition, receipt, ship attempt, review, budget event and fault | `trace/file.ts` (#14)    |
-| `<git-common-dir>/omh/debug.log`           | one line per host hook, only with `OMH_DEBUG=1`                                                                                            | the adapter's `debug.ts` |
+| Path                                       | Holds                                                                                                                        | Written by               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `<git-common-dir>/omh/runs/<session>.json` | the session's quest state, saved by the runner at every transition and update                                                | `runtime/store.ts` (#10) |
+| `<git-common-dir>/omh/events.jsonl`        | the trace: one row per quest start and end, later prompt, model request, transition, receipt, ship attempt, review and fault | `trace/file.ts` (#14)    |
+| `<git-common-dir>/omh/debug.log`           | one line per host hook, only with `OMH_DEBUG=1`                                                                              | the adapter's `debug.ts` |
 
 `<git-common-dir>` is what `git rev-parse --git-common-dir` prints, made absolute and resolved through links (`paths.ts`), so every worktree names it the same way. [`files.md`](../reference/files.md) says what each file holds about the user's work.
 
 - **Why the common dir**: in a linked worktree `.git` is a file, so a literal `.git/omh/` breaks. The common dir is one place shared by every worktree of the repo.
-- **Why outside the work tree**: state never shows in a diff, a tree hash or a commit. **Nothing is committed to the project**: no specs, plans or memory. The durable record goes in the PR description instead (#31).
+- **Why outside the work tree**: state never shows in a diff, a tree hash or a commit. **Nothing is committed to the project**: no specs, plans or memory.
 - **Why at every transition**: a quest resumes after a restart, and the bench can replay it. Writes are atomic (a temp file, fsync, then rename). State carries a version `v`, and a file with an unknown one is set aside as `*.v<N>.bak` while a fresh state starts, so an upgrade never fails on old state. A file that does not parse or cannot be read is set aside as `*.invalid.bak` the same way, so no save overwrites it, and the store refuses to save a state that breaks its schema, so it never writes one.
 - **Why run files are pruned**: each session leaves one, and nothing tells OMH that a session is closed. At each start the runner removes the run files, their backups and any temp file a killed save left that nothing has written for 30 days, so a session resumed after that starts afresh.
 - **Why every list is capped**: the runner rewrites the whole state at every update, tool calls and usage reports included, so no list in it may grow with the length of the work. Each cap is in `QUEST_LIMITS` (`graph/quest.ts`), and the store refuses a state past one. Receipts keep the latest 20 across quests: a tree with no receipt is checked again, so dropping one costs a repeat run, never a verdict.
 - **Why append-only rows**: the trace is a log, not a database. Each row is written whole, in one append of at most 4 KB, so concurrent sessions never interleave a line. A reader skips a line that is no row, such as one a crash cut short, and counts it, but keeps a row appended after it. A transition names its edge by `from`, `on`, `to` and note, not by an index into the table, so an old row still names the right edge after the table changes. It also carries the quest's totals so far, and each quest writes a start row, so a quest that nothing later closes, such as one left at `ready` when the user opens a new session, still has its wall clock and totals. A `prompt` row marks each prompt to an open quest, without its text, so a reader can tell the time a quest waited for the user from the time it worked. A `request` row gives each model request's prompt size and cost, since the state keeps only running totals. The host reports a request after the work it asked for, so a quest's last ones can come after its `done` row.
 - **Why a trace write never fails its caller**: `append` returns a failure and never throws. The ship guard writes its row before it refuses, and the runner writes one before it runs a transition's effects, so a throw would let the push through (rule 7) or skip the effects.
 
-The plan file belongs to OpenCode's plan agent, not to OMH. OpenCode 2.5.1 keeps it in `~/.opencode/plan/`, outside every work tree, and OMH learns its path from the plan agent's write (#6).
+The plan file belongs to OpenCode's plan agent, not to OMH. OpenCode 2.5.1 keeps it in `~/.opencode/plan/`, outside every work tree, and OMH never reads it.
 
 ## 7. Invariants
 
@@ -218,7 +200,7 @@ These hold for every change. [`AGENTS.md`](../../AGENTS.md) lists them as instru
 
 1. **Only the Conductor edits the project.** The plan agent writes only its plan file. Every helper is read-only through host permissions, or through a code check on helper sessions where permissions fall short (#8, #20), never through its prompt.
 
-   Why: one writer means no merges and no conflicting edits, which is what makes fanning out reads safe. A prompt asks, and a permission holds. #20 asserts the Critic's permissions on the fake host's call log. On the host, a project's rules beat an agent's, and a session's beat both, so a project or a session that allows everything would undo every agent rule. A Scout's session copies its parent's rules. The adapter keeps the rules of each agent OMH registers or transforms over both, through the host's `permission.evaluate` hook, which sees each command of a line as the host split it, and it refuses the calls that no permission check sees. Two are to an agent limited to an allowlist: a background shell (#9), and a line that is more than plain commands, since the host passes over a variable set before an allowed command, which can make that command run any program (#82). The others are a Code Mode script and some of the tools it calls, such as one that starts a session on any agent, through which a Scout could have had `build` edit and push. So the adapter refuses any call, in a script or not, to a tool that the agent's own rules leave nothing to use, as a Scout's do for all but reading, searching and its shell (#55). It judges a tool by the permission its registration names, as the host does, so a tool of another plugin that counts as a read stays open to a Scout. It can't rely on the host to keep scripts from a Scout: since 2.6.0 OpenCode opens them to `explore` where full Code Mode is on, a setting that a project's config can hold. OMH narrows the shell of the host's `explore` and `plan` agents, which allow any shell (#23, #29), and the Critic's rules sit on its own session, which beats the project's (#20).
+   Why: one writer means no merges and no conflicting edits, which is what makes fanning out reads safe. A prompt asks, and a permission holds. #20 asserts the Critic's permissions on the fake host's call log. On the host, a project's rules beat an agent's, and a session's beat both, so a project or a session that allows everything would undo every agent rule. A Scout's session copies its parent's rules. The adapter keeps the rules of each agent OMH registers or transforms over both, through the host's `permission.evaluate` hook, which sees each command of a line as the host split it, and it refuses the calls that no permission check sees. Two are to an agent limited to an allowlist: a background shell (#9), and a line that is more than plain commands, since the host passes over a variable set before an allowed command, which can make that command run any program (#82). The others are a Code Mode script and some of the tools it calls, such as one that starts a session on any agent, through which a Scout could have had `build` edit and push. So the adapter refuses any call, in a script or not, to a tool that the agent's own rules leave nothing to use, as a Scout's do for all but reading, searching and its shell (#55). It judges a tool by the permission its registration names, as the host does, so a tool of another plugin that counts as a read stays open to a Scout. It can't rely on the host to keep scripts from a Scout: since 2.6.0 OpenCode opens them to `explore` where full Code Mode is on, a setting that a project's config can hold. OMH narrows the shell of the host's `explore` agent, which allows any shell (#23), and the Critic's rules sit on its own session, which beats the project's (#20). The `plan` agent keeps the host's rules, which hold its edits to its plan file but allow any shell: narrowing that was part of #29, which is closed.
 
    The Conductor may start only Scouts (#23). The host also offers it `general`, a subagent that edits, and any the user added, and each works in a session of its own, beside the Conductor. The receipts and the ship guard read only the Conductor's calls, so a push or an automation from there would pass unseen. The same goes for any other session, so the Conductor may not start or prompt one either (invariant 2). Holding the Conductor to Scouts lets every gate ask one question, whether the call is the Conductor's. The user's other agents run as before in sessions without it.
 
@@ -236,4 +218,4 @@ These hold for every change. [`AGENTS.md`](../../AGENTS.md) lists them as instru
 
 5. **Every loop has a cap and an exit. Every optional edge has a flag, and the graph stays well-formed with any flag off.**
 
-   Why: unbounded loops and dead ends are the classic state-machine bugs, and switching off a flag, for the bench or by the user, must not strand a quest. The caps are the fix rounds, as many returns from `ready`, `plan.maxStopsPerStep`, `review.maxPerQuest` and the budget. An `interrupted` edge needs the user's interrupt each time, and no edge guard waits on a job that may never end, such as a dev server (#6). `graph/validate.ts` checks the rules in section 2 with each flag off, and with every flag off (#13).
+   Why: unbounded loops and dead ends are the classic state-machine bugs, and switching off a flag, for the bench or by the user, must not strand a quest. The caps are the fix rounds, as many returns from `ready`, and `review.maxPerQuest`. An `interrupted` edge needs the user's interrupt each time, and no edge guard waits on a job that may never end, such as a dev server (#6). Two tests hold the edge table to both (section 2). No edge has a flag today: the one flag, `critic`, turns off a review that the ship guard runs, which is no node and no edge, so the graph is the same with it off.

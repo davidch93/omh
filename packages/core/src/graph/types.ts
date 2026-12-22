@@ -90,14 +90,14 @@ interface EdgeOn<E extends EventName> {
   when?: Guard<EventOf<E>>;
   /**
    * What stops a loop through `verify` back to `build`: the counter it spends, or `user` on
-   * `interrupted`, which takes an interrupt each time (#13).
+   * `interrupted`, which takes an interrupt each time. A loop with neither fails `edges.test.ts`.
    */
   bounded?: "fix" | "reopened" | "user";
   /** Run in order when the edge is taken. */
   effects?: readonly Effect[];
   /** How the quest ends, on an edge into `done`. */
   outcome?: "shipped" | "no-change" | "abandoned";
-  /** The edge's label in the Mermaid export (#13). */
+  /** The edge in a few words. A transition row carries it, to name its edge beside `from`, `on`, `to`. */
   note: string;
 }
 

@@ -58,7 +58,7 @@ What OMH does at runtime, in the user's project. Section 7 of `architecture.md` 
 - **Shape**: plain functions and `createX()` factories, a class only for an `Error` subclass, named exports only. No `index.ts` inside a folder: a package's only barrels are `src/index.ts` and `src/testing.ts`.
 - **Size**: a module is one file until it needs a second, then a folder of the same name (`budget.ts` → `budget/`). Past about 300 lines, ask whether a file still does one job.
 - **Names** say what the code does. Themed names (Prior Incantato, Time-Turner) belong in docs and user-facing text only.
-- **Agents**: an id is a plain role word (`conductor`, `critic`), or the host's id for a host agent OMH transforms (`plan`, `explore`), and a constant in `host/types.ts`, never a literal elsewhere. A persona appears only in a display name, `<Character> — <Role>`, from the cast in `@omh/assets`, never in an id, a file name or a prompt: ids reach `@mentions` and the user's config.
+- **Agents**: an id is a plain role word (`conductor`, `critic`), or the host's id for a host agent OMH names (`plan`, `explore`), and a constant in `host/types.ts`, never a literal elsewhere. A persona appears only in a display name, `<Character> — <Role>`, from the cast in `@omh/assets`, never in an id, a file name or a prompt: ids reach `@mentions` and the user's config.
 - **TSDoc**: none where the name and types say it all. Otherwise one or two lines on what the code cannot say: why, a contract, a unit, a side effect.
 - **Logging**: no `console.*` in `packages/*/src`, since OpenCode's TUI owns the terminal. Write to the trace, or to the debug log under `OMH_DEBUG=1`.
 - **Tests**:
