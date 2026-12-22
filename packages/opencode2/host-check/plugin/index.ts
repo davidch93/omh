@@ -200,7 +200,6 @@ async function probeShell(
   signal: AbortSignal,
   write: Write
 ): Promise<ToolChange | undefined> {
-  if (command.includes(PROBE.refuseMarker)) throw new ToolRefusal(PROBE.refusal);
   if (command.includes(PROBE.askMarker)) {
     const answer = await probeAsk(host, session, signal, write);
     if (answer.kind === "dismissed") throw new ToolRefusal(PROBE.refusal);
@@ -209,6 +208,7 @@ async function probeShell(
     await host.postNotice(session, { label: "OMH host check", text: PROBE.heldNotice });
     await Bun.sleep(PROBE.holdMs);
   }
+  if (command.includes(PROBE.refuseMarker)) throw new ToolRefusal(PROBE.refusal);
   if (command.includes(PROBE.reviewMarker)) {
     await probeHelper(host, session, SUBMITS, signal, write);
   }

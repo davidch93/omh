@@ -231,6 +231,23 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "onToolBefore, postNotice: a notice posted while a call is held reaches the agent after the call's refusal, in the same request (#118)",
+    run: async (env) => {
+      const { session, since } = await prompt(env, "check:late-refusal", [
+        shell(`echo ${PROBE.holdMarker} ${PROBE.refuseMarker}`),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      await inactive(env, session);
+      const requests = withTools(env, "check:late-refusal");
+      expect(requests.length === 2, `the run took ${requests.length} requests, not 2`);
+      const read = requests[1]?.raw ?? "";
+      const refusal = read.indexOf(PROBE.refusal);
+      expect(refusal !== -1, "the agent never read the refusal");
+      expect(read.indexOf(PROBE.heldNotice) > refusal, "the notice did not come after the refusal");
+    },
+  },
+  {
     name: "onIdle, postNotice, lastReply: a notice posted at a stop wakes the agent (#6, #8)",
     run: async (env) => {
       const { session, since } = await prompt(env, "check:notice", [
