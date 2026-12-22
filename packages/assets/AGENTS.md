@@ -4,7 +4,7 @@ Adds to the root `AGENTS.md`.
 
 ## Map
 
-- `prompts/`: the prompts OMH ships. `conductor.md` and `scout.md`, the Scouts' report format, are added after the host's own prompt for their agent (#23). `critic.md` (#20) and `diagnose.md` (#22) are the Critic's two modes, each sent in its session's first message. `diagnose.md` and `planning.md` (#29) are placeholders until their issues land.
+- `prompts/`: the prompts OMH ships. `conductor.md` and `scout.md`, the Scouts' report format, are added after the host's own prompt for their agent (#23). `critic.md` (#20) goes in the first message of the Critic's session. `planning.md` is a placeholder until its issue (#29) lands.
 - `src/cast.ts`: each role's display name, `<Character> — <Role>`, and colour, keyed by role, never by agent id.
 - `src/index.ts`: `PROMPTS` and `CAST`, the package's one entry.
 
