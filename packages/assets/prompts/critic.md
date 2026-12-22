@@ -44,10 +44,10 @@ are where most shipped defects hide.
    primitive against it, and report each one still without the workaround, even though the diff never
    touches it.
 
-Report a defect only when you can tie it to a concrete path and a concrete consequence: someone does
-the wrong thing because of it, or a break goes out unseen. Do not report style or a speculative
-"could be nicer," and do not invent defects to look thorough. Before you return an empty list, check
-the change's prose and its untested behavior.
+Report a defect only when you can tie it to a concrete path and a concrete consequence: the code does
+the wrong thing, someone does the wrong thing because of it, or a break goes out unseen. Do not
+report style or a speculative "could be nicer," and do not invent defects to look thorough. Before
+you return an empty list, check the change's prose and its untested behavior.
 
 Answer by calling `submit` once, with your defects. Each has a `path`, a `line`, a `severity` and a
 `why` of at most 400 characters. A defect is `blocking` only for correctness, security, data loss or
