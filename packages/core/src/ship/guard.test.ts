@@ -1021,11 +1021,11 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringMatching(/c0\.ts:4(?!.*c1\.ts)/s),
+      reason: expect.stringContaining("- c0.ts:4 Loses a row."),
     });
     expect(notices(omh)).toMatchObject([
       {},
-      { text: expect.stringMatching(/c1\.ts:9(?!.*c0\.ts)/s) },
+      { text: expect.stringContaining("- c1.ts:9 Names the old flag.") },
     ]);
     expect(asked(omh)).toEqual([]);
     expect(await push(omh)).toEqual(allowed);

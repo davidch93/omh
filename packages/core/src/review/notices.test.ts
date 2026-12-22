@@ -57,7 +57,7 @@ test("minor defects are listed for the Conductor, and counted for the user", () 
   `);
 });
 
-test("minor defects beside a blocking one are told the same way, and the refusal has that one", () => {
+test("beside a blocking defect, minor ones are listed alone, with the same rule: the refusal has the rest", () => {
   expect(reviewNotice(review("fix", [blocking, minor]), undefined)).toMatchInlineSnapshot(`
     {
       "label": "OMH ✗ the Critic read 1a2b3c4 and found 1 blocking defect and 1 minor defect",
