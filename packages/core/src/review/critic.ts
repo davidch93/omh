@@ -1,6 +1,6 @@
-// The Critic (#20): a helper session that reads what a quest's first push would publish, and answers
-// with defects. The verdict is code's. `ship/judge.ts` decides when to ask for a review, and
-// what it means for the push.
+// The Critic (#20): a helper session that reads what a push would publish, and answers with defects.
+// The verdict is code's. `ship/judge.ts` decides when to ask for a review, and what it means for the
+// push.
 import { CAST } from "@omh/assets";
 import type { QuestState, Review } from "../graph/quest";
 import { AGENT, type HelperResult } from "../host/types";
@@ -106,7 +106,7 @@ function failureOf(answer: HelperResult<unknown>, timeoutMs: number): string | u
 export type ReviewOnce = (request: ReviewRequest) => Promise<Reviewed>;
 
 /**
- * Runs the quest's review, stores it and posts its notice. Two pushes at once, or a push and its PR
+ * Runs a review of the quest, stores it and posts its notice. Two pushes at once, or a push and its PR
  * command, share one.
  */
 export function createReviewOnce(ctx: ModuleContext): ReviewOnce {

@@ -896,8 +896,9 @@ describe("the Critic's review before a push", () => {
   const push = (omh: Started) => ran(omh, shell(omh, "git push"));
   const PASSES = { exitCode: 0 };
   const blocking = { path: "c0.ts", line: 4, severity: "blocking", why: "Loses a row." } as const;
+  const missed = { path: "c2.ts", line: 7, severity: "blocking", why: "Loses it too." } as const;
   const minor = { path: "c1.ts", line: 9, severity: "minor", why: "Names the old flag." } as const;
-  const found = (...defects: (typeof blocking | typeof minor)[]): FakeScripts => ({
+  const found = (...defects: (typeof blocking | typeof missed | typeof minor)[]) => ({
     createHelper: () => ({ submits: [{ defects }] }),
   });
 
@@ -938,6 +939,15 @@ describe("the Critic's review before a push", () => {
   /** The same, with a change of 4 files committed. */
   async function changed(...quest: Parameters<typeof critical>): Promise<Started> {
     const omh = await critical(...quest);
+    await change(omh);
+    return omh;
+  }
+
+  /** The same, with that change refused over `blocking`, and another one committed since. */
+  async function fixed(script: FakeScripts = found(), options: object = {}): Promise<Started> {
+    const omh = await changed(found(blocking), {}, options);
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
+    Object.assign(omh.driver.script, script);
     await change(omh);
     return omh;
   }
@@ -1039,17 +1049,82 @@ describe("the Critic's review before a push", () => {
     ]);
   });
 
-  test("with a blocking defect lets another commit out on the check alone", async () => {
-    await using omh = await changed(found(blocking));
-    await push(omh);
-    await change(omh);
+  test("comes again for the commit after a refusal, beside the check, and lets it out", async () => {
+    await using omh = await fixed(found(minor));
+    const tree = await headOf(omh);
 
     expect(await push(omh)).toEqual(allowed);
 
-    expect(helpers(omh)).toHaveLength(1);
-    expect(execs(omh)).toHaveLength(2);
-    expect(asked(omh)).toEqual([]);
+    expect(helpers(omh)[1]?.prompt).toContain("\n- c0.ts:4 Loses a row.\n");
+    expect(notices(omh).slice(1)).toMatchObject([
+      reviewing(tree, CHECK),
+      { text: expect.stringContaining("- c1.ts:9 Names the old flag.") },
+    ]);
+    expect(await reviews(omh)).toMatchObject([{ verdict: "fix" }, { tree, verdict: "ship" }]);
     expect(await verdicts(omh)).toEqual(["refused", "ok"]);
+    await change(omh);
+    expect(await push(omh)).toEqual(allowed);
+    expect(helpers(omh)).toHaveLength(2);
+    expect(asked(omh)).toEqual([]);
+  });
+
+  test("refuses a quest twice at most: the commit after that goes out on the check alone", async () => {
+    await using omh = await fixed(found(missed));
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining("- c2.ts:7 Loses it too."),
+    });
+    await change(omh);
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(helpers(omh)).toHaveLength(2);
+    expect(execs(omh)).toHaveLength(3);
+    expect(asked(omh)).toEqual([]);
+    expect(await verdicts(omh)).toEqual(["refused", "refused", "ok"]);
+  });
+
+  test("never comes twice for one commit: each refused one, pushed again, is a question", async () => {
+    const script = { ...found(missed), ask: () => ({ kind: "option", id: "cancel" }) as const };
+    await using omh = await fixed(script, { review: { maxPerQuest: 3 } });
+    await push(omh);
+
+    await push(omh);
+    await omh.repo.git("reset", "-q", "--hard", "HEAD~1");
+    await push(omh);
+
+    expect(questions(omh)).toEqual([
+      expect.stringMatching(/c2\.ts:7 .* Push anyway\?$/),
+      expect.stringMatching(/c0\.ts:4 .* Push anyway\?$/),
+    ]);
+    expect(helpers(omh)).toHaveLength(2);
+  });
+
+  test("comes for no later commit once the user has sent the refused one out", async () => {
+    await using omh = await changed(found(blocking));
+    await push(omh);
+    expect(await push(omh)).toEqual(allowed);
+
+    for (const _ of ["the next commit", "the one after it"]) {
+      await change(omh);
+      expect(await push(omh)).toEqual(allowed);
+    }
+
+    expect(helpers(omh)).toHaveLength(1);
+    expect(asked(omh)).toHaveLength(1);
+    expect(await verdicts(omh)).toEqual(["refused", "confirmed", "ok", "ok"]);
+  });
+
+  test("comes as often as `review.maxPerQuest` says, also after a refusal", async () => {
+    await using once = await fixed(found(missed), { review: { maxPerQuest: 1 } });
+    expect(await push(once)).toEqual(allowed);
+    expect(helpers(once)).toHaveLength(1);
+    expect(execs(once)).toHaveLength(2);
+    expect(asked(once)).toEqual([]);
+
+    await using never = await changed(found(blocking), {}, { review: { maxPerQuest: 0 } });
+    expect(await push(never)).toEqual(allowed);
+    expect(helpers(never)).toEqual([]);
   });
 
   test("with minor defects lets the push out, and posts them before it runs", async () => {
@@ -1258,51 +1333,63 @@ describe("the Critic's review before a push", () => {
     expect(await verdicts(red)).toEqual(["confirmed", "ok"]);
   });
 
-  test("is shared with a PR command sent beside the push, and refuses both", async () => {
-    await using omh = await changed();
-    const waiting = bothWaiting(omh);
-    omh.driver.script.createHelper = () =>
-      waiting.then(() => ({ submits: [{ defects: [blocking] }] }));
+  const TURNS = [
+    { turn: "first", before: 0, start: changed },
+    { turn: "second", before: 1, start: fixed },
+  ];
 
-    const both = [shell(omh, "git push"), shell(omh, "gh pr create --fill")];
-    const outcomes = await Promise.all(both.map((call) => omh.driver.emitToolBefore(call)));
+  test.each(TURNS)(
+    "is shared with a PR command sent beside the push, and refuses both: the $turn",
+    async ({ before, start }) => {
+      await using omh = await start();
+      const waiting = bothWaiting(omh);
+      omh.driver.script.createHelper = () =>
+        waiting.then(() => ({ submits: [{ defects: [blocking] }] }));
 
-    expect(outcomes).toMatchObject([{ kind: "refused" }, { kind: "refused" }]);
-    expect(helpers(omh)).toHaveLength(1);
-    expect(await reviews(omh)).toHaveLength(1);
-    expect(asked(omh)).toEqual([]);
-  });
+      const both = [shell(omh, "git push"), shell(omh, "gh pr create --fill")];
+      const outcomes = await Promise.all(both.map((call) => omh.driver.emitToolBefore(call)));
 
-  test("interrupted, ends the helper, stores and posts nothing, and comes with the next push", async () => {
-    const reading = Promise.withResolvers<AbortSignal>();
-    await using omh = await changed({
-      createHelper: ({ signal }) => {
-        reading.resolve(signal);
-        return new Promise<never>(() => {});
-      },
-    });
-    await ran(omh, shell(omh, CHECK));
-    const call = new AbortController();
+      expect(outcomes).toMatchObject([{ kind: "refused" }, { kind: "refused" }]);
+      expect(helpers(omh)).toHaveLength(before + 1);
+      expect(await reviews(omh)).toHaveLength(before + 1);
+      expect(asked(omh)).toEqual([]);
+    }
+  );
 
-    const outcome = omh.driver.emitToolBefore(shell(omh, "git push"), call.signal);
-    const helper = await reading.promise;
-    call.abort();
+  test.each(TURNS)(
+    "interrupted, ends the helper, stores and posts nothing, and comes with the next push: the $turn",
+    async ({ before, start }) => {
+      const reading = Promise.withResolvers<AbortSignal>();
+      await using omh = await start({
+        createHelper: ({ signal }) => {
+          reading.resolve(signal);
+          return new Promise<never>(() => {});
+        },
+      });
+      await ran(omh, shell(omh, CHECK));
+      const posted = notices(omh).length;
+      const call = new AbortController();
 
-    expect(await outcome).toMatchInlineSnapshot(`
-      {
-        "kind": "refused",
-        "reason": "OMH: the push was interrupted before the Critic's review of its commit came back.",
-      }
-    `);
-    expect(helper.aborted).toBe(true);
-    expect(await reviews(omh)).toEqual([]);
-    expect((await omh.rows()).filter((row) => row.kind === "review")).toEqual([]);
-    expect(notices(omh)).toHaveLength(1);
+      const outcome = omh.driver.emitToolBefore(shell(omh, "git push"), call.signal);
+      const helper = await reading.promise;
+      call.abort();
 
-    omh.driver.script.createHelper = () => ({ submits: [{ defects: [] }] });
-    expect(await push(omh)).toEqual(allowed);
-    expect(helpers(omh)).toHaveLength(2);
-  });
+      expect(await outcome).toMatchInlineSnapshot(`
+        {
+          "kind": "refused",
+          "reason": "OMH: the push was interrupted before the Critic's review of its commit came back.",
+        }
+      `);
+      expect(helper.aborted).toBe(true);
+      expect(await reviews(omh)).toHaveLength(before);
+      expect((await omh.rows()).filter((row) => row.kind === "review")).toHaveLength(before);
+      expect(notices(omh)).toHaveLength(posted + 1);
+
+      omh.driver.script.createHelper = () => ({ submits: [{ defects: [] }] });
+      expect(await push(omh)).toEqual(allowed);
+      expect(helpers(omh)).toHaveLength(before + 2);
+    }
+  );
 });
 
 describe("shipped", () => {

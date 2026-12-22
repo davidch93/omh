@@ -2,9 +2,10 @@
 // Conductor's account of the work. Pure.
 import { posix } from "node:path";
 import type { DiffStat, FileStat } from "../git";
-import { type GuardFlag, type QuestState, receiptOn } from "../graph/quest";
+import { type GuardFlag, type QuestState, type Review, receiptOn } from "../graph/quest";
 import { plural } from "../text";
 import type { Change } from "./change";
+import { bullets, defectLines } from "./notices";
 
 /** Generated files, matched by name in any directory: they show in the diffstat only. */
 const LOCKFILES: ReadonlySet<string> = new Set([
@@ -48,10 +49,13 @@ export function renderChecklist(
   // A prompt held at `ready` asks for work too, and the push may carry it.
   const asked = [...state.followUps, ...(state.held ? [state.held.ask] : [])];
   const followUps = asked.map((text) => tagged("follow-up", text));
+  // A quest is reviewed again only after a refusal.
+  const refusal = state.reviews.at(-1);
   return [
     `# Review the change from tree ${from} to tree ${tree}`,
     PUSH_COMES_AFTER,
     ...(from === state.startTree ? [] : [EARLIER_WORK]),
+    ...(refusal ? [section("The last review", sinceRefusal(refusal, tree))] : []),
     section("The ask", tagged("ask", state.ask)),
     ...(followUps.length > 0 ? [section("Follow-ups", followUps.join("\n"))] : []),
     ...(checks.length > 0 ? [section("The plan's acceptance checks", checks.join("\n"))] : []),
@@ -63,6 +67,14 @@ export function renderChecklist(
     section("Diff", diffBlock(from, tree, stat, diff)),
   ].join("\n\n");
 }
+
+/** Nobody else reads the fix, and one that closes a defect in part looks like one that closes it. */
+const sinceRefusal = (refusal: Review, tree: string) =>
+  `It read tree ${refusal.tree} and refused the push over these defects:\n\n` +
+  `${bullets(defectLines(refusal, "blocking"))}\n\n` +
+  `\`git diff ${refusal.tree} ${tree}\` shows what changed since, and after a rebase also what others ` +
+  "merged. Check first that each defect is closed, in every place it holds and by every way to reach " +
+  "it, and report it again where it is not. Report a minor defect only in what changed since.";
 
 const section = (title: string, body: string) => `## ${title}\n\n${body}`;
 

@@ -1,9 +1,9 @@
 // The ship guard (#19): nothing the Conductor pushes leaves without a passing receipt on the tree of
 // the commit it pushes, unless the user says yes. It reads `HEAD^{tree}`, not the work tree, since a
 // push sends commits. When nothing has run the check, OMH runs it while the push waits (#60), and
-// with `flags.critic` on, the Critic reviews what a quest's first push would publish (#20). The guard
-// guides the Conductor and is no security boundary: a line can hide a push from it, and the user can
-// always push from their own terminal.
+// with `flags.critic` on, the Critic reviews what a quest's first push would publish (#20), and once
+// more after a refusal (#17). The guard guides the Conductor and is no security boundary: a line can
+// hide a push from it, and the user can always push from their own terminal.
 import { messageOf } from "../errors";
 import { createCalls } from "../gate/calls";
 import { ToolRefusal } from "../host/port";

@@ -50,6 +50,7 @@ export const ConfigSchema = z.strictObject({
   small: section({ files: count(3), lines: count(100) }),
   riskPaths: patterns,
   fix: section({ maxRounds: count(3) }),
+  /** The first review, then one for each commit that follows a refusal (#17). */
   review: section({ maxPerQuest: count(2) }),
   /** With no plan, a diff over `files` files across at least `dirs` top-level directories. */
   nudge: section({ files: count(8), dirs: count(2) }),
@@ -64,7 +65,7 @@ export const ConfigSchema = z.strictObject({
   flags: section({
     // The diagnosis is not built yet (#22).
     escalate: flag(false),
-    // One review before a quest's first push (#20). The field trial decides its default (#33).
+    // The reviews before a push (#20, #17). On by default with #119.
     critic: flag(false),
     mask: flag(true),
     card: flag(true),

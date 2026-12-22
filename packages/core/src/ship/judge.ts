@@ -1,5 +1,6 @@
 // Judges one push for the ship guard (`guard.ts`): reads the commit and what is beside it, runs what
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
+import type { Config } from "../config";
 import { resolveCheck } from "../gate/check";
 import { createEnsureReceipt, type EnsureReceipt } from "../gate/receipts";
 import { commitTree, headTree, topLevel, treeHash, treeIn } from "../git";
@@ -90,8 +91,9 @@ async function waitFor(
 }
 
 /**
- * A quest gets one review (#20): at its first push from the root that would publish more than a small
- * change. One that changed nothing gets none, so work the user did alone goes out as it is.
+ * A quest gets a review at its first push from the root that would publish more than a small change
+ * (#20), and another for the commit that follows a refusal, which nobody else reads (#17). One that
+ * changed nothing gets none, so work the user did alone goes out as it is.
  */
 async function reviewFor(
   { config, root }: ModuleContext,
@@ -99,13 +101,22 @@ async function reviewFor(
   { headTree: tree, workTree, inRoot }: Push,
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
-  if (!config.flags.critic || state.reviews.length > 0 || !inRoot) return undefined;
+  if (!config.flags.critic || !inRoot || !reviewLeft(state, config)) return undefined;
   if (tree === undefined || tree === state.shippedTree) return undefined;
-  if (workTree === state.startTree) return undefined;
+  if (workTree === state.startTree || state.reviews.some((held) => held.tree === tree)) {
+    return undefined;
+  }
   const change = await unpublished(root, tree, { signal });
   // A change that git cannot show may not be small. Its review fails too, and says why.
   if (change.kind === "ok" && isSmall(change.stat, config.small)) return undefined;
   return { state, tree, change, signal };
+}
+
+/** Only a refusal earns another review, and none once the user has sent the refused commit out. */
+function reviewLeft({ reviews }: QuestState, { review }: Config): boolean {
+  const last = reviews.at(-1);
+  const due = last === undefined || (last.verdict === "fix" && !last.overruled);
+  return due && reviews.length < review.maxPerQuest;
 }
 
 /**
