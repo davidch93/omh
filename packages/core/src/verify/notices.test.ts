@@ -139,7 +139,7 @@ describe("green", () => {
     expect(notices.green(questState(), joined({ check: "unverified" }))).toMatchInlineSnapshot(`
       {
         "label": "OMH ! no check it can run, so 1a2b3c4 is unverified",
-        "text": "OMH ! no check it can run, so 1a2b3c4 is unverified · Tell the user no check ran. For one that OMH can run, they set OMH's \`check\` option, or put one command, alone, as in \`npm test\`, in a shell block under a Checks heading in AGENTS.md · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
+        "text": "OMH ! no check it can run, so 1a2b3c4 is unverified · Tell the user no check ran. For one that OMH can run, they set OMH's \`check\` option, or put one command, alone, as in \`npm test\`, or several joined by \`&&\`, in a shell block under a Checks heading in AGENTS.md · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
       }
     `);
   });

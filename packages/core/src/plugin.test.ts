@@ -620,6 +620,33 @@ describe("a check written with a pipe into tail (#110)", () => {
   );
 });
 
+test("a Checks block of several commands lets no push out on its first one, and says so at the stop (#115)", async () => {
+  await using omh = await startOnFake({
+    modules: MODULES,
+    parts: wire,
+    script: { exec: shExec, ask: () => ({ kind: "option", id: "cancel" }) },
+  });
+  const { repo, driver } = omh;
+  await writeFile(join(repo.path, "AGENTS.md"), "## Checks\n\n```sh\ncd .\nfalse\n```\n");
+  await driver.emitUserPrompt(userPrompt("Fix the test and push it"));
+  await writeFile(join(repo.path, "a.ts"), "export const a = 1;\n");
+  await driver.emitIdle(conductorIdle());
+  await repo.git("add", "-A");
+  await repo.git("commit", "-qm", "fix");
+
+  expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
+  const labels = driver.calls.flatMap((call) =>
+    call.method === "postNotice" ? [call.args[1].label.replace(/[0-9a-f]{7}/, "<tree>")] : []
+  );
+  expect(labels).toContain("OMH ! no check it can run, so <tree> is unverified");
+  expect(driver.calls.some((call) => call.method === "exec")).toBe(false);
+  const rows = await omh.rows();
+  expect(rows.filter((row) => row.kind === "receipt")).toEqual([]);
+  expect(rows.filter((row) => row.kind === "ship")).toMatchObject([
+    { verdict: "declined", rule: "no-check" },
+  ]);
+});
+
 test("a quest that starts in the plan agent and switches with no plan writes no fault", async () => {
   await using omh = await startOnFake({ parts: wire });
 

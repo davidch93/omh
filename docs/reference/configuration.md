@@ -83,13 +83,13 @@ npm run check
 ```
 ````
 
-This section wins over every other one. Name one command that runs all of what CI runs. **OMH takes only the first command of the block**: when that is `npm ci` or `cd web`, it passes and proves nothing. If your checks are several commands, put them behind one, such as a script or `pre-commit run --all-files`.
+This section wins over every other one. Name one command that runs all of what CI runs. **A block of several commands is no check**: OMH can't tell which of them say that the work is good, and runs none. Join them with `&&`, as in `cd web && npm run lint && npm test`, or put them behind one, such as a script or `pre-commit run --all-files`. OMH doesn't judge the one command you name: `npm ci` alone passes and proves nothing.
 
 After the first quest, the line `OMH ✓ <command> passed` shows which command OMH took.
 
 ### Where else OMH looks
 
-With no command under a heading named Checks or Check, OMH reads the sections headed Validation or Testing, then does the same in `CLAUDE.md`. In a section, the first shell block comes first, then the first inline code, if it reads as a command of two words or more.
+With no command under a heading named Checks or Check, OMH reads the sections headed Validation or Testing, then does the same in `CLAUDE.md`. In a section, the first shell block comes first, then the first inline code, if it reads as a command of two words or more. The search ends at the first of these that it finds, even when that is no check, such as a block of several commands.
 
 Under any other heading, such as Tests or Build and test, it finds nothing. The work is then unverified: the notice at the stop says so, and each push is a question.
 
@@ -105,7 +105,7 @@ The `check` option wins over both files. Use it only where you can't edit `AGENT
 Whether it comes from a file or the option, write the check as one command, alone, as in `npm test`. OMH runs it through `sh` with no `pipefail`, and records the line's exit code as the check's, so nothing on the line may change it.
 
 - **OMH drops** a trailing `2>&1` or `>/dev/null`, and one pipe into `tail` with at most a count, such as `| tail -50`, and runs what is left. The agent's own run of the line as written still counts.
-- **Any other form that can hide the check's exit code reads as no check**: commands joined by anything but `&&`, as in `npm test; echo done` or `npm test || true`, a pipe into anything else, an `&` at the end, or `&>`, which `sh` on Debian and Ubuntu reads as `&`. So does a line that runs no command, such as `CI=1` alone, on which `sh` exits 0. The work is then unverified, as with no check, and the notice at the stop and the question at a push say what to write.
+- **Any other form that can hide the check's exit code reads as no check**: commands joined by anything but `&&`, as in `npm test; echo done`, `npm test || true` or two lines, a pipe into anything else, an `&` at the end, or `&>`, which `sh` on Debian and Ubuntu reads as `&`. So does a line that runs no command, such as `CI=1` alone, on which `sh` exits 0. The work is then unverified, as with no check, and the notice at the stop and the question at a push say what to write.
 - **Inside quotes, `$(…)` or backticks** none of these counts, so `npm test -- $(git diff --name-only | grep ts)` runs as written.
 
 ### How OMH runs it

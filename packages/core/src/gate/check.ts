@@ -94,7 +94,7 @@ function checkIn(markdown: string): string | undefined {
 }
 
 /**
- * The first command of the first section, under a heading with one of these names, that has one. A
+ * What the first section under a heading with one of these names gives, if it gives anything. A
  * section runs to the next heading of the same level or higher, so a heading nested inside it adds
  * to it.
  */
@@ -110,11 +110,11 @@ function checkUnder(names: ReadonlySet<string>, blocks: readonly Block[]): strin
   return undefined;
 }
 
-/** The first shell block's first command, or else the one its inline code gives. */
+/** The first shell block that runs something, whole, or else the command its inline code gives. */
 function commandIn(section: readonly Block[]): string | undefined {
   for (const block of section) {
-    const command = block.kind === "fence" && block.shell ? firstCommand(block.lines) : undefined;
-    if (command !== undefined) return command;
+    const script = block.kind === "fence" && block.shell ? scriptOf(block.lines) : "";
+    if (script !== "") return script;
   }
   return inlineCommandIn(section);
 }
@@ -168,18 +168,23 @@ function closes(line: string, marker: string): boolean {
 }
 
 /**
- * The block's first line that runs something, with the lines a trailing `\` continues it onto:
- * blank lines and comments skipped, a `$ ` prompt cut. A comment after the command is cut too, or
- * the Conductor's run of the command alone would not match the check.
+ * What the block runs, a line for each command, with those a trailing `\` continues it onto: blank
+ * lines and comments skipped, a `$ ` prompt cut. A comment after a command is cut too, or the
+ * Conductor's run of the command alone would not match the check.
+ *
+ * With several commands, no single one is the check, and `alone` takes none (#115). The first is often
+ * only a part, such as `npm ci`, and OMH can't tell a list to run from a choice of commands.
  */
-function firstCommand(lines: readonly string[]): string | undefined {
-  const commands = lines.map((line) => line.trim().replace(/^\$[ \t]+/, ""));
-  const at = commands.findIndex((command) => command !== "" && !command.startsWith("#"));
-  if (at === -1) return undefined;
-  let command = withoutComment(commands[at] ?? "");
-  for (const next of commands.slice(at + 1)) {
-    if (!command.endsWith("\\")) break;
-    command = withoutComment(`${command.slice(0, -1).trimEnd()} ${next}`);
+function scriptOf(lines: readonly string[]): string {
+  const script: string[] = [];
+  for (const line of lines) {
+    const text = line.trim().replace(/^\$[ \t]+/, "");
+    const last = script.at(-1);
+    if (last?.endsWith("\\")) {
+      script[script.length - 1] = withoutComment(`${last.slice(0, -1).trimEnd()} ${text}`);
+    } else if (text !== "" && !text.startsWith("#")) {
+      script.push(withoutComment(text));
+    }
   }
-  return command;
+  return script.join("\n");
 }
