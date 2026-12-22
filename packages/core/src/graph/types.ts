@@ -90,7 +90,8 @@ interface EdgeOn<E extends EventName> {
   when?: Guard<EventOf<E>>;
   /**
    * What stops a loop through `verify` back to `build`: the counter it spends, or `user` on
-   * `interrupted`, which takes an interrupt each time. A loop with neither fails `edges.test.ts`.
+   * `interrupted`, which takes an interrupt each time. A loop with neither fails `edges.test.ts`,
+   * and so does an edge that its counter does not stop.
    */
   bounded?: "fix" | "reopened" | "user";
   /** Run in order when the edge is taken. */
