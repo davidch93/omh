@@ -6,7 +6,7 @@ OMH reads its options from its entry in OpenCode's `plugins` list:
 {
   "plugins": [
     {
-      "package": "github:davidch93/omh#v0.1.7",
+      "package": "github:davidch93/omh#v0.2.0",
       "options": { "scout": { "model": "provider/small-model" }, "fix": { "maxRounds": 2 } }
     }
   ]
@@ -131,6 +131,7 @@ A review spends tokens of [the model it runs on](#models). To go by the check al
 - **A quest gets a review at its first push.** A push that publishes nothing new gets none, and neither does a quest that changed nothing. So when all you ask of a new session is to commit and push what an earlier one left, that goes out on the check alone.
 - **The review comes before a question.** When OMH has to ask you about a push, as in a project with no check, the Critic reads the change first, and the question says what came of it. A push from another worktree gets no review, so there your yes sends it out unread.
 - **It opens the issue or PR your prompt names**, with your own `gh`. Without `gh`, or for a task kept elsewhere, paste the text into the prompt: the Critic can't judge a change against a task it can't read.
+- **It gets your project's `AGENTS.md` with each review**, so what you want a review to look for can go anywhere in that file.
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. So it can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a rebase, or an amended commit that was already pushed, it is the whole branch again.
 - **A blocking defect refuses the push.** The Conductor fixes it, or tells you why not. When it pushes the same commit again, OMH asks you.
 - **The commit after a refusal is reviewed too.** The Critic checks first that each defect is closed. It can refuse that commit as well. The one after it goes out on the check alone, and the Conductor is told to say that nothing reviewed it. Once you have said yes to a refused commit, the quest gets no other review, even if that push then fails.
