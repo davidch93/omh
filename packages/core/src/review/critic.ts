@@ -2,7 +2,7 @@
 // The verdict is code's. `ship/judge.ts` decides when to ask for a review, and what it means for the
 // push.
 import { CAST } from "@omh/assets";
-import type { QuestState, Review } from "../graph/quest";
+import { addReview, type QuestState, type Review } from "../graph/quest";
 import { AGENT, type HelperResult } from "../host/types";
 import { READ_ONLY } from "../readonly";
 import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
@@ -119,7 +119,7 @@ export function createReviewOnce(ctx: ModuleContext): ReviewOnce {
       if (reviewed.kind === "aborted") return reviewed;
       const { review, failure } = reviewed;
       await ctx.runner.update(session, (now) =>
-        now.quest === quest ? { ...now, reviews: [...now.reviews, review] } : now
+        now.quest === quest ? addReview(now, review) : now
       );
       const notice = reviewNotice(review, failure);
       // After an interrupt, a notice would restart the run the user stopped.

@@ -7,6 +7,7 @@ import { treeHash } from "../git";
 import { AGENT, type Answer, type ToolCall } from "../host/types";
 import { MODULES } from "../plugin";
 import {
+  conductorIdle,
   type FakeScripts,
   ran,
   type Started,
@@ -1124,6 +1125,27 @@ describe("the Critic's review before a push", () => {
       expect(await verdicts(omh)).toEqual(["refused", "confirmed", "ok", "ok"]);
     }
   );
+
+  test("of a push asked for at `ready` keeps the fix in that quest, with its ask, its defects and its cap", async () => {
+    await using omh = await changed(found(blocking));
+    await omh.driver.emitIdle(conductorIdle());
+    await omh.driver.emitUserPrompt(userPrompt("Looks good, push it"));
+    const edit = shell(omh, "", { tool: "edit", kind: "edit", paths: ["c0.ts"] });
+
+    for (const _ of ["the first commit", "its fix"]) {
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+      await omh.driver.emitToolAfter(edit, { exitCode: null, output: "", ms: null });
+      await change(omh);
+    }
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(helpers(omh)).toHaveLength(2);
+    const brief = helpers(omh)[1]?.prompt;
+    expect(brief).toContain("\n- c0.ts:4 Loses a row.\n");
+    expect(brief).toContain("<ask>\nPush the branch\n</ask>");
+    expect(brief).toContain("<follow-up>\nLooks good, push it\n</follow-up>");
+    expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 1, outcome: "shipped" });
+  });
 
   test("comes as often as `review.maxPerQuest` says, also after a refusal", async () => {
     await using once = await fixed(found(missed), { review: { maxPerQuest: 1 } });
