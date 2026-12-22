@@ -240,7 +240,7 @@ describe("a quest that stops on the tree it started on", () => {
     ],
   ])("changed something when it %s after a push", async (_, work) => {
     await using omh = await startOnFake({
-      options: { check: "check" },
+      options: { check: "check", flags: { critic: false } },
       modules: [shipGuard, receipts],
       parts: wire,
       script: { ask: () => ({ kind: "option", id: "push" }) },

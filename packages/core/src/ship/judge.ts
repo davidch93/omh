@@ -4,7 +4,7 @@ import { resolveCheck } from "../gate/check";
 import { createEnsureReceipt, type EnsureReceipt } from "../gate/receipts";
 import { commitTree, headTree, topLevel, treeHash, treeIn } from "../git";
 import { openRefusal, type QuestState } from "../graph/quest";
-import { isSmall, unpublished } from "../review/change";
+import { unpublished } from "../review/change";
 import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
 import type { ModuleContext } from "../runtime/module";
 import { readLeftOut } from "./left-out";
@@ -90,10 +90,10 @@ async function waitFor(
 }
 
 /**
- * A quest gets a review at its first push from the root that would publish more than a small change
- * (#20), and another for the commit that follows a refusal, which nobody else reads (#17), unless the
- * user has overruled it. One that changed nothing gets none, so work the user did alone goes out as
- * it is.
+ * A quest gets a review at its first push from the root that would publish a change (#20), whatever
+ * its size (#119), and another for the commit that follows a refusal, which nobody else reads (#17),
+ * unless the user has overruled it. One that changed nothing gets none, so work the user did alone
+ * goes out as it is.
  */
 async function reviewFor(
   { config, root }: ModuleContext,
@@ -109,8 +109,8 @@ async function reviewFor(
   if (tree === undefined || tree === state.shippedTree) return undefined;
   if (workTree === state.startTree || reviews.some((held) => held.tree === tree)) return undefined;
   const change = await unpublished(root, tree, { signal });
-  // A change that git cannot show may not be small. Its review fails too, and says why.
-  if (change.kind === "ok" && isSmall(change.stat, config.small)) return undefined;
+  // When git cannot show the change, there may be one. Its review fails too, and says why.
+  if (change.kind === "ok" && change.stat.files.length === 0) return undefined;
   return { state, tree, change, signal };
 }
 

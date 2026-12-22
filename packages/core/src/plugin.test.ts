@@ -20,6 +20,9 @@ import {
 
 const fakeHost = () => createFakeHost().host;
 
+/** The options of a test that pushes and isn't about the review. */
+const CHECK_ALONE = { check: "bun run check", flags: { critic: false } };
+
 function recorder() {
   const log: string[] = [];
   const mod = (name: string, cleanup?: Cleanup): OmhModule => ({
@@ -290,7 +293,7 @@ test("start, stop, then start again leaves exactly one live registration of each
   });
 });
 
-test("OMH's own modules register the Conductor and the Scouts, and no tool", async () => {
+test("OMH's own modules register the Conductor, the Scouts and the Critic, and no tool", async () => {
   await using repo = await gitRepo();
   const { host, driver } = createFakeHost();
 
@@ -298,31 +301,34 @@ test("OMH's own modules register the Conductor and the Scouts, and no tool", asy
   const calls = driver.calls.map((call) => call.method);
   const conductor = driver.agent(AGENT.conductor);
   const scout = driver.agent(AGENT.explore, { id: AGENT.explore, mode: "subagent" });
+  const critic = driver.agent(AGENT.critic);
   await stop();
 
-  expect([conductor?.name, scout?.name]).toEqual([CAST.conductor.name, CAST.scout.name]);
+  const names = [CAST.conductor.name, CAST.scout.name, CAST.critic.name];
+  expect([conductor?.name, scout?.name, critic?.name]).toEqual(names);
   // Agents and commands are all a start registers. A tool would take another call, as a helper's
   // `submit` does, which lives in the helper's own session.
   const registrations = ["registerAgent", "transformAgent", "registerCommand"];
   expect(calls.filter((method) => !registrations.includes(method))).toEqual([]);
 });
 
-test("with `flags.critic` on, OMH's own modules review a quest's change before its first push", async () => {
+test("with no options, OMH's own modules review a quest's change of one line before its first push", async () => {
   await using omh = await startOnFake({
     modules: MODULES,
     parts: wire,
-    options: { check: "bun run check", flags: { critic: true } },
     script: { exec: () => ({ exitCode: 0 }), createHelper: () => ({ submits: [{ defects: [] }] }) },
   });
   const { driver, repo } = omh;
-  expect(driver.agent(AGENT.critic)?.name).toBe(CAST.critic.name);
+  const commit = async (file: string, text: string) => {
+    await writeFile(join(repo.path, file), text);
+    await repo.git("add", "-A");
+    await repo.git("commit", "-qm", file);
+  };
+  await commit("AGENTS.md", "## Checks\n\n```sh\nbun run check\n```\n");
+  await repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
 
   await driver.emitUserPrompt(userPrompt("Fix it, and push"));
-  for (const file of ["a.ts", "b.ts", "c.ts", "d.ts"]) {
-    await writeFile(join(repo.path, file), "export {};\n");
-  }
-  await repo.git("add", "-A");
-  await repo.git("commit", "-qm", "fix");
+  await commit("a.ts", "export {};\n");
   expect(await ran(omh, shell(omh, "git push"))).toEqual({ kind: "allowed" });
   await driver.emitIdle(conductorIdle());
 
@@ -433,7 +439,7 @@ test("a push the user asks for at ready ships the quest that went green", async 
   await using omh = await startOnFake({
     modules: MODULES,
     parts: wire,
-    options: { check: "bun run check" },
+    options: CHECK_ALONE,
   });
   const { driver, repo } = omh;
   const questNow = async () => {
@@ -473,7 +479,7 @@ test("after the user's no to a push whose check OMH ran, the stop ends the run a
   await using omh = await startOnFake({
     modules: MODULES,
     parts: wire,
-    options: { check: "bun run check" },
+    options: CHECK_ALONE,
     script: { ask: () => ({ kind: "option", id: "cancel" }), exec: () => ({ exitCode: 0 }) },
   });
   const { driver, repo } = omh;
@@ -500,7 +506,7 @@ describe("a push beside the user's uncommitted notes, which they said yes to", (
     const omh = await startOnFake({
       modules: MODULES,
       parts: wire,
-      options: { check: "bun run check" },
+      options: CHECK_ALONE,
       script: { ask: () => ({ kind: "option", id: "push" }) },
     });
     const write = (file: string) => writeFile(join(omh.repo.path, file), `${file}\n`);
@@ -549,7 +555,7 @@ describe("a check written with a pipe into tail (#110)", () => {
     const omh = await startOnFake({
       modules: MODULES,
       parts: wire,
-      options: source === "AGENTS.md" ? {} : { check },
+      options: { ...CHECK_ALONE, check: source === "AGENTS.md" ? undefined : check },
       script: { exec: shExec, ask: () => ({ kind: "option", id: "cancel" }) },
     });
     const agents = `## Checks\n\n\`\`\`sh\n${check}\n\`\`\`\n`;
@@ -624,6 +630,7 @@ test("a Checks block of several commands lets no push out on its first one, and 
   await using omh = await startOnFake({
     modules: MODULES,
     parts: wire,
+    options: { ...CHECK_ALONE, check: undefined },
     script: { exec: shExec, ask: () => ({ kind: "option", id: "cancel" }) },
   });
   const { repo, driver } = omh;

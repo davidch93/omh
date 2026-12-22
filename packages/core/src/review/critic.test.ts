@@ -41,12 +41,12 @@ const helpers = (omh: Started) =>
     call.method === "createHelper" ? [call.args[0]] : []
   );
 
-test("the Critic is an internal agent that only reads, and is there only with the flag on", async () => {
-  await using on = await startOnFake({
+test("the Critic is an internal agent that only reads, and is not there with the flag off", async () => {
+  await using on = await startOnFake({ modules: [critic] });
+  await using off = await startOnFake({
     modules: [critic],
-    options: { flags: { critic: true } },
+    options: { flags: { critic: false } },
   });
-  await using off = await startOnFake({ modules: [critic] });
 
   expect(on.driver.agent(AGENT.critic)).toEqual({
     id: AGENT.critic,

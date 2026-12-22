@@ -1,28 +1,8 @@
 import { expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { DiffStat } from "../git";
-import { configOf, gitRepo } from "../testing";
-import { isSmall, unpublished } from "./change";
-
-const change = (files: number, totalAdded: number, totalDeleted: number): DiffStat => ({
-  files: Array.from({ length: files }, (_, i) => ({
-    path: `${i}.ts`,
-    status: "modified",
-    added: 0,
-    deleted: 0,
-  })),
-  totalAdded,
-  totalDeleted,
-});
-
-test("a change is small up to 3 files and 100 lines, the added and the deleted ones together", () => {
-  const { small } = configOf();
-
-  expect(isSmall(change(3, 60, 40), small)).toBe(true);
-  expect(isSmall(change(4, 0, 0), small)).toBe(false);
-  expect(isSmall(change(1, 60, 41), small)).toBe(false);
-});
+import { gitRepo } from "../testing";
+import { unpublished } from "./change";
 
 /** A repo whose `main` a remote has, with `a.ts` in it. */
 async function cloned() {
