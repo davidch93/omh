@@ -3,7 +3,15 @@ import type { Defect, Receipt, Review } from "../graph/quest";
 import { NoticeSchema } from "../host/types";
 import { questState } from "../testing";
 import type { Sent } from "./line";
-import { afterReview, failedCheck, type Push, reviewing, runningCheck, shipCheck } from "./verdict";
+import {
+  afterReview,
+  failedCheck,
+  type Push,
+  reviewing,
+  runningCheck,
+  type ShipVerdict,
+  shipCheck,
+} from "./verdict";
 
 const CHECK = "bun run check";
 const HEAD = "1a2b3c4d5e";
@@ -93,6 +101,7 @@ describe("the Critic's review before a push", () => {
     verdict,
     defects,
   });
+  const reasonOf = (verdict: ShipVerdict) => verdict.kind === "refuse" && verdict.reason;
 
   test("is announced with the commit it reads, and with the check when OMH runs that beside it", () => {
     expect([reviewing(HEAD, undefined), reviewing(HEAD, CHECK)]).toMatchInlineSnapshot(`
@@ -111,7 +120,7 @@ describe("the Critic's review before a push", () => {
     expect(NoticeSchema.parse(long)).toEqual(long);
   });
 
-  test("that blocks refuses the push, whatever the check let out or would ask", () => {
+  test("that blocks refuses the push, whatever the check let out or would ask, and leaves a minor defect to the user", () => {
     const fix = review("fix", defect("minor", "README.md"), defect("blocking", "src/a.ts"));
     const refusal = afterReview({ kind: "ok" }, fix);
 
@@ -122,10 +131,10 @@ describe("the Critic's review before a push", () => {
       "OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
       - src/a.ts:3 Counts a failed batch as read.
 
-      Minor:
-      - README.md:3 Counts a failed batch as read.
+      Fix it, or tell the user why not, then push again.
 
-      Fix these, or tell the user why not, then push again."
+      The Critic also found 1 minor defect. Tell the user about it, and don't fix it unless they ask:
+      - README.md:3 Counts a failed batch as read."
       ,
         "rule": "review",
       }
@@ -135,10 +144,39 @@ describe("the Critic's review before a push", () => {
     );
   });
 
-  test("that blocks is told after OMH's failed run of the check, with one way on for both", () => {
-    const fix = review("fix", defect("blocking", "src/a.ts"));
+  test("that blocks over several defects says so, and names no minor one when there is none", () => {
+    const blocking = [defect("blocking", "src/a.ts"), defect("blocking", "src/b.ts")];
+    const minor = [defect("minor", "README.md"), defect("minor", "docs/a.md")];
 
-    expect(failedCheck(CHECK, receipt(WORK, 1, "1 fail"), fix)).toMatchInlineSnapshot(`
+    expect(
+      reasonOf(afterReview({ kind: "ok" }, review("fix", ...blocking)))
+    ).toMatchInlineSnapshot(`
+      "OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 2 blocking defects:
+      - src/a.ts:3 Counts a failed batch as read.
+      - src/b.ts:3 Counts a failed batch as read.
+
+      Fix them, or tell the user why not, then push again."
+    `);
+    expect(
+      reasonOf(afterReview({ kind: "ok" }, review("fix", ...blocking, ...minor)))
+    ).toMatchInlineSnapshot(`
+      "OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 2 blocking defects:
+      - src/a.ts:3 Counts a failed batch as read.
+      - src/b.ts:3 Counts a failed batch as read.
+
+      Fix them, or tell the user why not, then push again.
+
+      The Critic also found 2 minor defects. Tell the user about them, and don't fix them unless they ask:
+      - README.md:3 Counts a failed batch as read.
+      - docs/a.md:3 Counts a failed batch as read."
+    `);
+  });
+
+  test("that blocks is told after OMH's failed run of the check, with one way on for each problem", () => {
+    const failed = receipt(WORK, 1, "1 fail");
+    const blocking = defect("blocking", "src/a.ts");
+
+    expect(failedCheck(CHECK, failed, review("fix", blocking))).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
         "reason": 
@@ -149,25 +187,40 @@ describe("the Critic's review before a push", () => {
       OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
       - src/a.ts:3 Counts a failed batch as read.
 
-      Fix these, or tell the user why not, then push again."
+      Fix it, or tell the user why not, then push again."
       ,
         "rule": "red",
       }
     `);
+    expect(
+      reasonOf(failedCheck(CHECK, failed, review("fix", blocking, defect("minor", "README.md"))))
+    ).toMatchInlineSnapshot(`
+      "OMH ran \`bun run check\` on your working tree before the push, and it fails. Fix it, or tell the user why not.
+
+      1 fail
+
+      OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
+      - src/a.ts:3 Counts a failed batch as read.
+
+      Fix it, or tell the user why not, then push again.
+
+      The Critic also found 1 minor defect. Tell the user about it, and don't fix it unless they ask:
+      - README.md:3 Counts a failed batch as read."
+    `);
   });
 
   test("that blocks is told after another refusal the push already had", () => {
-    const fix = review("fix", defect("blocking", "src/a.ts"));
+    const fix = review("fix", defect("blocking", "src/a.ts"), defect("minor", "README.md"));
     const refused = {
       kind: "refuse",
       rule: "uncommitted",
       reason: "OMH: leaves out a.md.",
     } as const;
-    const alone = afterReview({ kind: "ok" }, fix);
+    const alone = reasonOf(afterReview({ kind: "ok" }, fix));
 
     expect(afterReview(refused, fix)).toEqual({
       ...refused,
-      reason: `${refused.reason}\n\n${alone.kind === "refuse" && alone.reason}`,
+      reason: `${refused.reason}\n\n${alone}`,
     });
   });
 
