@@ -19,7 +19,6 @@ const timeoutMs = (fallback: number) => {
     .default(fallback);
 };
 const count = (fallback: number) => z.number().int().nonnegative().default(fallback);
-const wholePositive = (fallback: number) => z.number().int().positive().default(fallback);
 const flag = (fallback: boolean) => z.boolean().default(fallback);
 const model = z.string().min(1).optional();
 const section = <Shape extends z.ZodRawShape>(shape: Shape) => {
@@ -47,7 +46,6 @@ export const ConfigSchema = z.strictObject({
   fix: section({ maxRounds: count(3) }),
   /** The first review, then one for each commit that follows a refusal (#17). */
   review: section({ maxPerQuest: count(2) }),
-  plan: section({ maxStopsPerStep: wholePositive(3) }),
   critic: section({ model, timeoutMs: timeoutMs(360_000) }),
   scout: section({ model }),
   /**

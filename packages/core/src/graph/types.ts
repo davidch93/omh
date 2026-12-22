@@ -69,7 +69,7 @@ type EventMap = {
 export type Event = EventMap[EventName];
 export type EventOf<E extends EventName> = EventMap[E];
 
-export type NoticeTemplate = "verifying" | "green" | "red" | "step";
+export type NoticeTemplate = "verifying" | "green" | "red";
 
 /** Run by the runner after the transition is saved (#15). The long ones dispatch an event back. */
 export type Effect =
@@ -77,9 +77,7 @@ export type Effect =
   | { kind: "verify" }
   | { kind: "notice"; template: NoticeTemplate }
   /** Asks the user, then dispatches `answered`. */
-  | { kind: "ask"; question: QuestionKind }
-  /** Does nothing without a plan (#30). */
-  | { kind: "pinPlan" };
+  | { kind: "ask"; question: QuestionKind };
 export type EffectOf<K extends Effect["kind"]> = Extract<Effect, { kind: K }>;
 
 /** An edge guard. It gets the event its edge is on, so it reads only what that event carries. */
@@ -94,7 +92,7 @@ interface EdgeOn<E extends EventName> {
    * What stops a loop through `verify` back to `build`: the counter it spends, or `user` on
    * `interrupted`, which takes an interrupt each time (#13).
    */
-  bounded?: "fix" | "steps" | "reopened" | "user";
+  bounded?: "fix" | "reopened" | "user";
   /** Run in order when the edge is taken. */
   effects?: readonly Effect[];
   /** How the quest ends, on an edge into `done`. */

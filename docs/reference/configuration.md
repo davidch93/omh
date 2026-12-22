@@ -21,19 +21,18 @@ Every option may be left out, and an object given in part keeps the defaults of 
 
 ## Options
 
-| Option                 | Default  | What it does                                                                                                                                                                                                  |
-| ---------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`                | none     | The project's check command. Left out, OMH [finds it in `AGENTS.md`](#the-check), which is the better place for it.                                                                                           |
-| `checkMatch`           | none     | A regular expression for other commands that count as a run of the check, such as a wrapper script. It must match the whole command, and no command with a `\|`, `;`, `&`, backtick, `$(` or `sh -c` matches. |
-| `checkTimeoutMs`       | `600000` | How long a run of the check may take, in milliseconds. Past it, the run counts as failed.                                                                                                                     |
-| `fix.maxRounds`        | `3`      | How many times a failing check goes back to the Conductor before OMH asks you. A failure that repeats unchanged asks sooner.                                                                                  |
-| `scout.model`          | none     | The model for Scouts, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                            |
-| `flags.critic`         | `true`   | Has the Critic [review a change](#the-critic) before a quest's first push, and once more after a refusal. With `false`, the check alone decides.                                                              |
-| `critic.model`         | none     | The Critic's model, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                              |
-| `critic.timeoutMs`     | `360000` | How long a review may take, in milliseconds. Past it, the check alone decides the push.                                                                                                                       |
-| `review.maxPerQuest`   | `2`      | The most reviews a quest gets. With `1`, the commit after a refusal goes out on the check alone.                                                                                                              |
-| `ship.patterns`        | `[]`     | More commands that ship, such as `npm publish`, held to the same rule as `git push`, `gh pr create` and `glab mr create`. A single word, such as `./deploy.sh`, counts only as a command's first.             |
-| `plan.maxStopsPerStep` | `3`      | Nothing yet: it is for plans (#30).                                                                                                                                                                           |
+| Option               | Default  | What it does                                                                                                                                                                                                  |
+| -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`              | none     | The project's check command. Left out, OMH [finds it in `AGENTS.md`](#the-check), which is the better place for it.                                                                                           |
+| `checkMatch`         | none     | A regular expression for other commands that count as a run of the check, such as a wrapper script. It must match the whole command, and no command with a `\|`, `;`, `&`, backtick, `$(` or `sh -c` matches. |
+| `checkTimeoutMs`     | `600000` | How long a run of the check may take, in milliseconds. Past it, the run counts as failed.                                                                                                                     |
+| `fix.maxRounds`      | `3`      | How many times a failing check goes back to the Conductor before OMH asks you. A failure that repeats unchanged asks sooner.                                                                                  |
+| `scout.model`        | none     | The model for Scouts, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                            |
+| `flags.critic`       | `true`   | Has the Critic [review a change](#the-critic) before a quest's first push, and once more after a refusal. With `false`, the check alone decides.                                                              |
+| `critic.model`       | none     | The Critic's model, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                              |
+| `critic.timeoutMs`   | `360000` | How long a review may take, in milliseconds. Past it, the check alone decides the push.                                                                                                                       |
+| `review.maxPerQuest` | `2`      | The most reviews a quest gets. With `1`, the commit after a refusal goes out on the check alone.                                                                                                              |
+| `ship.patterns`      | `[]`     | More commands that ship, such as `npm publish`, held to the same rule as `git push`, `gh pr create` and `glab mr create`. A single word, such as `./deploy.sh`, counts only as a command's first.             |
 
 ### Turn a flag off
 

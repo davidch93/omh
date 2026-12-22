@@ -154,11 +154,15 @@ test.each(["build", "ready"])(
     const text = await readFile(join(import.meta.dir, "fixture", `v0.2.0-${node}.json`), "utf8");
     await writeRun(dir.path, "s1.json", text);
     const saved = JSON.parse(text);
-    expect(saved).toMatchObject({ node, budget: { ms: 0, warned: false, extended: 0 } });
+    const went = { depth: "direct", found: [], budget: { ms: 0, warned: false, extended: 0 } };
+    expect(saved).toMatchObject({ node, ...went });
 
     const state = await createStore(dir.path).load("s1");
 
-    expect(state).toEqual({ ...saved, budget: without(saved.budget, "ms", "warned", "extended") });
+    expect<unknown>(state).toEqual({
+      ...without(saved, "depth", "found"),
+      budget: without(saved.budget, "ms", "warned", "extended"),
+    });
     expect(await listRuns(dir.path)).toEqual(["s1.json"]);
   }
 );

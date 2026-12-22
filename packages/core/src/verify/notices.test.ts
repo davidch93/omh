@@ -151,36 +151,6 @@ describe("red", () => {
   });
 });
 
-describe("step", () => {
-  const plan = (...done: boolean[]): Partial<QuestState> => ({
-    plan: {
-      file: "/home/me/.opencode/plan/fix-login.md",
-      inTree: false,
-      steps: done.map((d, i) => ({ text: `Do part ${i + 1}\nof it`, done: d })),
-      approved: true,
-      stops: 1,
-    },
-  });
-
-  test("names the step checked and the next one", () => {
-    expect(notices.step(questState(plan(true, false, false)), joined())).toMatchInlineSnapshot(`
-      {
-        "label": "OMH ✓ step 1 of 3 checked",
-        "text": "Step 1 checked ✓ · next: Do part 2 of it",
-      }
-    `);
-  });
-
-  test("with the first step not ticked, says so, whatever is ticked after it", () => {
-    expect(notices.step(questState(plan(false, true)), joined())).toMatchInlineSnapshot(`
-      {
-        "label": "OMH ✓ checked, but step 1 of the plan is not ticked yet",
-        "text": "Checked ✓ · step 1 of the plan is not ticked yet · next: Do part 1 of it",
-      }
-    `);
-  });
-});
-
 test("unhashable carries git's reason on one line, cut at 300 characters", () => {
   const reason = "error: 'nested/' does not have a commit checked out\nfatal: adding files failed";
   expect(unhashable(reason)).toMatchInlineSnapshot(`
@@ -260,14 +230,13 @@ test("the red and green name a long command by its first 60 characters", () => {
   for (const said of [red.label, red.text]) expect(said).toContain(`· ${name} failed on`);
 });
 
-test("every label is one line, whatever the check or the plan holds", () => {
+test("every label is one line, whatever the check holds", () => {
   const command = "make \\\n  check";
   const s = round(1, { receipts: [failed({ command })] });
   const said = [
     notices.verifying(s, idle),
     notices.green(questState({ receipts: [receipt({ command })] }), joined()),
     notices.red(s, joined({ check: "fail" })),
-    notices.step(s, joined()),
     unhashable("a\nb"),
   ];
   for (const notice of said) expect(notice).toEqual(NoticeSchema.parse(notice));

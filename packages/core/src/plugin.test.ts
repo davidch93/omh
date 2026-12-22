@@ -376,7 +376,7 @@ test.each([
     await driver.emitIdle(conductorIdle());
     await driver.emitIdle(conductorIdle());
 
-    expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "ready", depth: "direct" });
+    expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "ready" });
     const rows = (await omh.rows()).map((row) =>
       row.kind === "transition" ? `${row.from} -${row.on}-> ${row.to}` : row.kind
     );

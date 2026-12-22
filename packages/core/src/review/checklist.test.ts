@@ -19,16 +19,6 @@ test("the checklist holds the ask verbatim, then what code knows about the chang
   const state = questState({
     ask: 'Make `sum()` handle "empty" lists.\n\n```ts\nsum([]) // 0\n```',
     followUps: ["and don't touch `avg`"],
-    plan: {
-      file: "/plan.md",
-      inTree: false,
-      steps: [
-        { text: "Fix sum", accept: "sum([]) returns 0", done: true },
-        { text: "Tidy", done: true },
-      ],
-      approved: true,
-      stops: 0,
-    },
     receipts: [{ command: "check", exit: 0, tree: "t1", tail: "", ms: 0, at: 0, by: "omh" }],
   });
 
@@ -53,10 +43,6 @@ test("the checklist holds the ask verbatim, then what code knows about the chang
     and don't touch \`avg\`
     </follow-up>
 
-    ## The plan's acceptance checks
-
-    - sum([]) returns 0
-
     ## The project's check
 
     It passed on this tree.
@@ -76,18 +62,8 @@ test("the checklist holds the ask verbatim, then what code knows about the chang
   `);
 });
 
-test("a diff too large to send is read file by file, and a plan not approved adds no checks", () => {
-  const state = questState({
-    plan: {
-      file: "/plan.md",
-      inTree: false,
-      steps: [{ text: "Fix sum", accept: "sum([]) returns 0", done: false }],
-      approved: false,
-      stops: 0,
-    },
-  });
-
-  expect(renderChecklist(state, change, undefined)).toMatchInlineSnapshot(`
+test("a diff too large to send is read file by file", () => {
+  expect(renderChecklist(questState(), change, undefined)).toMatchInlineSnapshot(`
     "# Review the change from tree t0 to tree t1
 
     This review runs before the push, which waits for it. Don't report that the push, or a step that comes after it, such as a PR or a reply on one, is still to do. If the change makes the text of an open PR false, report that, unless the user asked for the text to be corrected.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { configOf, joinFacts, questState, stopFacts } from "../testing";
-import { green, judged, pending, planDone, progressed, shipped } from "./guards";
-import type { Plan, QuestState, Receipt } from "./quest";
+import { joinFacts, questState, stopFacts } from "../testing";
+import { green, judged, pending, progressed, shipped } from "./guards";
+import type { QuestState, Receipt } from "./quest";
 import type { Join } from "./types";
 
 const RECEIPT: Receipt = {
@@ -49,19 +49,10 @@ describe("pending", () => {
 });
 
 describe("judged", () => {
-  const plan = (done: boolean): Plan => ({
-    file: "/home/me/.opencode/plan/fix-login.md",
-    inTree: false,
-    steps: [{ text: "Fix it", done }],
-    approved: true,
-    stops: 1,
-  });
-
   const join = (check: Join["check"]): Partial<QuestState> => ({
     lastJoin: { tree: "t1", check, toolCalls: 4 },
   });
-  /** The Conductor ran a tool after the join. */
-  const worked = { stats: { ...questState().stats, toolCalls: 5 } };
+  /** The Conductor ran no tool after the join. */
   const replied = { stats: { ...questState().stats, toolCalls: 4 } };
   const passed = { receipts: [{ ...RECEIPT, exit: 1 }, RECEIPT] };
 
@@ -85,43 +76,20 @@ describe("judged", () => {
       state: { ...join("fail"), receipts: [{ ...RECEIPT, tree: "t2" }] },
       judged: true,
     },
+    // A green holds no stop back: the quest is at `build` again only after an edit at `ready`.
+    { name: "green, the same tree", state: join("pass"), judged: false },
+    { name: "green, another tree", state: join("pass"), tree: "t2", judged: false },
     {
-      name: "a red on the last step",
-      state: { ...join("fail"), plan: plan(true) },
-      judged: true,
-    },
-    {
-      name: "a passed step, with steps still left",
-      state: { ...join("pass"), plan: plan(false) },
-      judged: true,
-    },
-    {
-      name: "a passed step, another tree and no tool run: not the Conductor's work",
-      state: { ...join("pass"), ...replied, plan: plan(false) },
-      tree: "t2",
-      judged: true,
-    },
-    {
-      name: "a passed step, another tree and no tool run, but a shell left running has ended",
-      state: { ...join("pass"), ...replied, shells: 1, plan: plan(false) },
+      name: "green, another tree and no tool run",
+      state: { ...join("pass"), ...replied },
       tree: "t2",
       judged: false,
     },
-    {
-      name: "a passed step, then work on the next",
-      state: { ...join("pass"), ...worked, plan: plan(false) },
-      tree: "t2",
-      judged: false,
-    },
-    {
-      name: "a passed step, and the plan done since",
-      state: { ...join("pass"), plan: plan(true) },
-      judged: false,
-    },
+    { name: "no check, the same tree", state: join("unverified"), judged: false },
   ];
 
   test.each(cases)("$name: $judged", ({ state, tree = "t1", judged: expected }) => {
-    expect(judged(questState(state), stopFacts({ tree }), configOf())).toBe(expected);
+    expect(judged(questState(state), stopFacts({ tree }))).toBe(expected);
   });
 });
 
@@ -135,26 +103,5 @@ describe("progressed", () => {
     const s = questState({ attempts: { fix, lastFailure: last } });
     const join = joinFacts(failure === undefined ? { check: "fail" } : { check: "fail", failure });
     expect(progressed(s, join)).toBe(expected);
-  });
-});
-
-describe("planDone", () => {
-  const plan = (done: boolean[], stops = 0): Plan => ({
-    file: "/home/me/.opencode/plan/fix-login.md",
-    inTree: false,
-    steps: done.map((d, i) => ({ text: `Step ${i + 1}`, done: d })),
-    approved: true,
-    stops,
-  });
-  const cfg = configOf({ plan: { maxStopsPerStep: 2 } });
-
-  test.each([
-    { name: "no plan", plan: undefined, done: true },
-    { name: "a step left", plan: plan([true, false]), done: false },
-    { name: "every step ticked", plan: plan([true, true]), done: true },
-    { name: "below the stops cap", plan: plan([false, false], 3), done: false },
-    { name: "the stops cap, 2 per step", plan: plan([false, false], 4), done: true },
-  ])("$name: $done", ({ plan: p, done }) => {
-    expect(planDone(questState(p ? { plan: p } : {}), cfg)).toBe(done);
   });
 });

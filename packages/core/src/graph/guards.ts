@@ -1,5 +1,4 @@
 // The predicates the edge guards are built from. Pure: each reads only its arguments.
-import type { Config } from "../config";
 import { passing, type QuestState } from "./quest";
 import type { Join, StopFacts } from "./types";
 
@@ -30,32 +29,21 @@ export const shipped = (s: QuestState, tree: string): boolean =>
   tree === s.shippedTree || tree === s.shippedWork;
 
 /**
- * OMH has judged this very tree, and another verify would only repeat its verdict. Two things change
- * a verdict and no tree, and neither costs a run:
- * - The plan is done since a green that left steps: the ticks are in the plan file, and that tree
- *   still needs its `ready`.
- * - The check has passed since it failed: the fix was outside the tree, such as an install, or the
- *   failure was a flaky one.
+ * OMH has judged this very tree red, and another verify would only repeat the failure. Unless the
+ * check has passed on it since: the fix was outside the tree, such as an install, or the failure was
+ * a flaky one.
+ *
+ * A green holds no stop back: the quest is at `build` after one only on an edit at `ready`, and the
+ * tree of that edit is due its own `ready`.
  */
-export function judged(s: QuestState, stop: StopFacts, cfg: Config): boolean {
+export function judged(s: QuestState, stop: StopFacts): boolean {
   const last = s.lastJoin;
-  if (last === undefined) return false;
-  const same = last.tree === stop.tree;
-  if (green(last)) return (same || untouched(s, stop.background)) && !planDone(s, cfg);
-  // A red on a tree that moved is judged again even so: a fixer that fails leaves its fix behind.
-  return same && passing(s, stop.tree) === undefined;
+  if (last === undefined || green(last)) return false;
+  // On a tree that moved it is verified again, even with no tool run since: a check that fixes what
+  // it can and then fails leaves its fix behind.
+  return last.tree === stop.tree && passing(s, stop.tree) === undefined;
 }
 
 /** The streak's first red, or a failure unlike the last one. */
 export const progressed = (s: QuestState, join: Join): boolean =>
   s.attempts.fix === 0 || join.failure !== s.attempts.lastFailure;
-
-/**
- * No plan, every step ticked, or the stops cap reached, which bounds the steps loop when the
- * Conductor never ticks.
- */
-export function planDone(s: QuestState, cfg: Config): boolean {
-  if (s.plan === undefined) return true;
-  const { steps, stops } = s.plan;
-  return steps.every((step) => step.done) || stops >= cfg.plan.maxStopsPerStep * steps.length;
-}

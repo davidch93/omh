@@ -43,9 +43,6 @@ export function renderChecklist(
   { from, tree, stat }: Change,
   diff: string | undefined
 ): string {
-  const checks = state.plan?.approved
-    ? state.plan.steps.flatMap((step) => (step.accept === undefined ? [] : [`- ${step.accept}`]))
-    : [];
   // A prompt held at `ready` asks for work too, and the push may carry it.
   const asked = [...state.followUps, ...(state.held ? [state.held.ask] : [])];
   const followUps = asked.map((text) => tagged("follow-up", text));
@@ -57,7 +54,6 @@ export function renderChecklist(
     ...(refusal ? [section("The last review", sinceRefusal(refusal, tree))] : []),
     section("The ask", tagged("ask", state.ask)),
     ...(followUps.length > 0 ? [section("Follow-ups", followUps.join("\n"))] : []),
-    ...(checks.length > 0 ? [section("The plan's acceptance checks", checks.join("\n"))] : []),
     section("The project's check", checkStatus(state, tree)),
     section("Diffstat", statLines(stat)),
     section("Diff", diffBlock(from, tree, stat, diff)),

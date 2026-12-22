@@ -34,22 +34,11 @@ const SPENT = { input: 90_000, cacheRead: 400_000, output: 30_000, usd: 1.25 };
 const FULL = questState({
   quest: 3,
   followUps: ["Also keep the old flag working"],
-  depth: "deep",
   node: "verify",
   readyTree: "t2",
   lastJoin: { tree: "t2", check: "pass", toolCalls: 38 },
   shells: 1,
   reopened: 2,
-  plan: {
-    file: "/home/me/.opencode/plan/fix-login.md",
-    inTree: false,
-    steps: [
-      { text: "Reproduce the bug", accept: "a failing test", done: true },
-      { text: "Fix it", done: false },
-    ],
-    approved: true,
-    stops: 1,
-  },
   outcome: "ready",
   receipts: [receipt("t1"), receipt("t2", { exit: null, by: "omh", tail: "" })],
   reviews: [
@@ -61,7 +50,6 @@ const FULL = questState({
     },
   ],
   attempts: { fix: 2, lastFailure: "9f1c" },
-  found: [{ session: "scout-1", text: "Login reads the flag once.", anchors: ["src/login.ts:4"] }],
   budget: {
     tokens: 120_000,
     usd: 1.25,
@@ -109,7 +97,6 @@ describe("QuestStateSchema", () => {
 
   const COUNTS = [
     ["attempts", "fix"],
-    ["plan", "stops"],
     ["budget", "tokens"],
     ["budget", "seen", "s1", "input"],
     ["stats", "toolCalls"],
@@ -141,15 +128,8 @@ describe("QuestStateSchema", () => {
     [["followUps", 0], "x".repeat(QUEST_LIMITS.followUpChars + 1)],
     [["reviews", 0, "defects"], Array(QUEST_LIMITS.defects + 1).fill(FULL.reviews[0]?.defects[0])],
     [["reviews", 0, "defects", 0, "why"], "x".repeat(QUEST_LIMITS.whyChars + 1)],
-    [["found"], Array(QUEST_LIMITS.found + 1).fill(FULL.found[0])],
-    [["found", 0, "text"], "x".repeat(QUEST_LIMITS.foundChars + 1)],
-    [["found", 0, "anchors"], Array(QUEST_LIMITS.anchors + 1).fill("src/a.ts:1")],
   ])("rejects %p past its cap", (path, value) => {
     expect(QuestStateSchema.safeParse(withValue(FULL, path, value)).success).toBe(false);
-  });
-
-  test("rejects a plan with no step", () => {
-    expect(QuestStateSchema.safeParse(withValue(FULL, ["plan", "steps"], [])).success).toBe(false);
   });
 });
 
@@ -171,7 +151,6 @@ describe("firstQuest", () => {
       quest: 1,
       ask: "Add a logout button",
       node: "plan",
-      depth: "direct",
       startTree: "t9",
       stats: {
         startedAt: 5_000,

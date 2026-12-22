@@ -15,7 +15,7 @@ import {
   withFollowUp,
 } from "../graph/quest";
 import { firstNode, step } from "../graph/step";
-import type { Edge, Event, EventName } from "../graph/types";
+import type { Edge, Event } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
 import { AGENT, type Idle, PIN, type UserPrompt } from "../host/types";
 import type { Trace } from "../trace/file";
@@ -106,7 +106,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
    */
   async function resume(state: QuestState | undefined): Promise<QuestState | undefined> {
     if (state === undefined || !LEFT_ON_RESUME.has(state.node)) return state;
-    return (await transition(state, state, { on: "interrupted" }, stopped)).state;
+    return (await transition(state, { on: "interrupted" }, stopped)).state;
   }
 
   /** Saves `state` if it changed since `saved`, unless the work was dropped. */
@@ -116,14 +116,13 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     return { state, settled: DONE };
   }
 
-  /** Takes `event`'s edge from `state`, then saves, writes the rows and runs the effects. */
+  /** Takes `event`'s edge from `saved`, then saves, writes the rows and runs the effects. */
   async function transition(
     saved: QuestState,
-    state: QuestState,
     event: Event,
     signal: AbortSignal
   ): Promise<Applied> {
-    const { state: moved, effects: declared, edge } = step(state, event, config);
+    const { state: moved, effects: declared, edge } = step(saved, event, config);
     if (edge === undefined) return keep(saved, moved, signal);
     const next = besideStep(moved, edge, now());
     if (dropped(signal)) return { state: saved, settled: DONE };
@@ -136,20 +135,12 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   }
 
   async function apply(saved: QuestState, event: Dispatched, signal: AbortSignal) {
-    if (event.on !== "idle") {
-      return transition(saved, await prepared(saved, event.on), event, signal);
-    }
+    if (event.on !== "idle") return transition(saved, event, signal);
     if (saved.node !== "ready" && !saved.held) return stopAt(saved, event.idle, signal);
     const left = await leaveReady(saved, event.idle, signal);
     if (left === undefined) return { state: saved, settled: DONE };
     const moved = await stopAt(left.state, event.idle, signal);
     return { ...moved, settled: Promise.all([left.settled, moved.settled]).then(() => undefined) };
-  }
-
-  async function prepared(state: QuestState, on: EventName): Promise<QuestState> {
-    let next = state;
-    for (const prepare of options.prepare) next = await prepare(next, on);
-    return next;
   }
 
   /**
@@ -172,21 +163,21 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     if (state.node === "done" && shipped(state, hashed.tree)) return undefined;
     if (hashed.tree === state.readyTree) return undefined;
     if (state.held) return { state: await startHeld(state, state.held), settled: DONE };
-    return transition(state, state, { on: "edited" }, signal);
+    return transition(state, { on: "edited" }, signal);
   }
 
   /** Reads the facts only where a stop can move the quest: elsewhere they would cost for nothing. */
   async function stopAt(saved: QuestState, idle: Idle, signal: AbortSignal): Promise<Applied> {
-    const state = await prepared(saved, "idle");
-    if (!MOVED_BY_STOPS.has(state.node)) return keep(saved, state, signal);
-    const facts = await factsOf(state, idle, signal);
-    if (dropped(signal)) return { state: saved, settled: DONE };
+    const stays = { state: saved, settled: DONE };
+    if (!MOVED_BY_STOPS.has(saved.node)) return stays;
+    const facts = await factsOf(saved, idle, signal);
+    if (dropped(signal)) return stays;
     if (facts.kind === "no-tree") {
       // The quest stays at `build`, and the next stop tries again.
-      await fault(state, "facts", facts.reason);
-      return keep(saved, state, signal);
+      await fault(saved, "facts", facts.reason);
+      return stays;
     }
-    return transition(saved, state, { on: "idle", stop: facts.stop }, signal);
+    return transition(saved, { on: "idle", stop: facts.stop }, signal);
   }
 
   async function factsOf(state: QuestState, idle: Idle, signal: AbortSignal): Promise<Facts> {

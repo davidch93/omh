@@ -1,6 +1,6 @@
-// Runs the effects of an edge the runner took (#15). A notice and a pinned plan run in the session's
-// queue, so the dispatch waits for them. The check and a question take long, so they run beside it,
-// and each sends its result back as an event.
+// Runs the effects of an edge the runner took (#15). A notice runs in the session's queue, so the
+// dispatch waits for it. The check and a question take long, so they run beside it, and each sends
+// its result back as an event.
 import type { QuestState } from "../graph/quest";
 import type { Effect, EffectOf, EventOf, Join, QuestionKind } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
@@ -49,9 +49,8 @@ export function createEffects(options: EffectsOptions): Effects {
     }
   }
 
-  async function inQueue(ctx: EffectContext, effect: EffectOf<"notice" | "pinPlan">) {
-    if (effect.kind === "pinPlan") return options.effects.pinPlan(ctx);
-    const notice = options.notices[effect.template](ctx.state, ctx.event);
+  async function post(ctx: EffectContext, { template }: EffectOf<"notice">) {
+    const notice = options.notices[template](ctx.state, ctx.event);
     if (notice !== undefined) await host.postNotice({ id: ctx.session }, notice);
   }
 
@@ -101,7 +100,7 @@ export function createEffects(options: EffectsOptions): Effects {
         } else if (effect.kind === "ask") {
           started.push(detach(ask(ctx, effect.question)));
         } else {
-          await guarded(ctx, effect.kind, () => inQueue(ctx, effect));
+          await guarded(ctx, effect.kind, () => post(ctx, effect));
         }
       }
       return started;

@@ -5,7 +5,6 @@ import type { QuestState } from "../graph/quest";
 import type {
   Edge,
   Event,
-  EventName,
   EventOf,
   Join,
   NoticeTemplate,
@@ -110,18 +109,11 @@ export interface LongEffectContext extends EffectContext {
 
 /** What features give the runner. Facts and effects that throw write a `fault` row. */
 export interface RunnerParts {
-  /**
-   * Run in order before `step`, which sees their change in the same dispatch (#29, #30). One that
-   * throws rejects the dispatch, with no `fault` row: return an expected failure in the state.
-   */
-  prepare: readonly ((state: QuestState, on: EventName) => Promise<QuestState>)[];
   /** A stop's facts (#21), computed only where a stop can move the quest. */
   facts(state: QuestState, idle: Idle, signal: AbortSignal): Promise<Facts>;
   effects: {
     /** The check (#21). The runner dispatches the join. */
     verify(ctx: LongEffectContext): Promise<Join>;
-    /** Runs in the queue (#30). */
-    pinPlan(ctx: EffectContext): Promise<void>;
   };
   /** One that returns `undefined` has nothing to say, and nothing is posted. */
   notices: Readonly<

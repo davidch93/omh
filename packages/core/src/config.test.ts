@@ -8,7 +8,6 @@ const DEFAULTS: Config = {
   checkTimeoutMs: 600_000,
   fix: { maxRounds: 3 },
   review: { maxPerQuest: 2 },
-  plan: { maxStopsPerStep: 3 },
   critic: { timeoutMs: 360_000 },
   scout: {},
   ship: { patterns: [] },
@@ -50,9 +49,13 @@ describe("parseConfig", () => {
     );
   });
 
-  test("an option that went is refused by name, as any unknown key is", () => {
+  test("the options that went are refused by name, as any unknown key is", () => {
     expect(errorOf({ flags: { budget: false } })).toMatchInlineSnapshot(
       `"OMH options are invalid: flags.budget: not an OMH option"`
+    );
+    // The `plan` section held one option, a cap on a plan's stops, and is refused whole.
+    expect(errorOf({ plan: {} })).toMatchInlineSnapshot(
+      `"OMH options are invalid: plan: not an OMH option"`
     );
   });
 
