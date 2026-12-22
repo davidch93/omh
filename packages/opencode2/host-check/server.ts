@@ -218,13 +218,14 @@ function initProject(
   experimental: Readonly<Record<string, boolean>> = {}
 ) {
   const limits = { capabilities: { tools: true }, limit: { context: 200_000, output: 32_000 } };
+  const variants = [{ id: PROBE.level, body: { effort: PROBE.level } }];
   const config = {
     model: "probe/probe-model",
     providers: {
       probe: {
         package: "@opencode/ai/providers/openai-compatible",
         settings: { baseURL: modelUrl, apiKey: "probe" },
-        models: { "probe-model": limits, [PROBE.otherModel]: limits },
+        models: { "probe-model": limits, [PROBE.otherModel]: { ...limits, variants } },
       },
     },
     agents: { explore: { model: `probe/${PROBE.otherModel}` } },

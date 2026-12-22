@@ -200,10 +200,10 @@ describe("a helper's model", () => {
     expect(await modelOf(unnamed, { model: own })).toEqual([own, "p/own#low"]);
   });
 
-  test("is the one its options name over both", async () => {
-    const named = { ...unnamed, model: "p/named" };
-    const ref = { providerID: "p", id: "named" };
-    expect(await modelOf(named, { model: own })).toEqual([ref, "p/named"]);
+  test("is the one its options name over both, with the effort level", async () => {
+    const named = { ...unnamed, model: "p/named#max" };
+    const ref = { providerID: "p", id: "named", variant: "max" };
+    expect(await modelOf(named, { model: own })).toEqual([ref, "p/named#max"]);
   });
 
   test("is never the host's own pick: with no reply to take one from, no session starts", async () => {

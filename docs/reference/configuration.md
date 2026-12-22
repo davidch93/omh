@@ -144,6 +144,8 @@ The Critic can be wrong, and it can miss things: a push that it let through is c
 
 ## Models
 
+Write a model as OpenCode's own config does: `provider/model`, or `provider/model#high` to set its effort level.
+
 - **Conductor**: your OpenCode model, or the one set in `agents.conductor.model` in OpenCode's config.
 - **Scouts**: `scout.model`. They only read and report, so a small, fast model is enough. Scouts are OpenCode's own `explore` agent, so this applies wherever `explore` runs, and a model set in `agents.explore` in OpenCode's config wins over it.
 - **The Critic**: `critic.model`. Left out, it is the one set in `agents.critic.model` in OpenCode's config, else the model of the Conductor's last reply.
@@ -152,13 +154,9 @@ The Critic can be wrong, and it can miss things: a push that it let through is c
 
 **How good a review is depends on the model.** On six past changes in small repos, each with a known defect, a strong model found all six, and a small, fast one found one. On six commits of real work with seven known defects, that same strong model named none, and another strong one named four. So try yours on a commit whose defect you know.
 
-**To set its effort level**, use OpenCode's config and leave `critic.model` out:
+**To see which model each review ran on**, [read the trace](files.md#reading-the-trace).
 
-```json
-{ "agents": { "critic": { "model": "provider/model#high" } } }
-```
-
-`critic.model` takes no level: with `provider/model#high` there, every review fails, and the push goes out without one. The Conductor's own level isn't passed on, so with neither set a review runs at the model's default.
+**The Conductor's effort level isn't passed on.** With none in `critic.model` or `agents.critic.model`, a review runs at the model's default. With a model or a level that OpenCode doesn't have, every review fails, and the push goes by the check alone. A line from OMH then says why.
 
 ## Known limits
 

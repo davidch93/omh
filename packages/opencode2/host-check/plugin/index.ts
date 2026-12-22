@@ -27,6 +27,7 @@ type Write = (row: Fields) => void;
 
 interface Helper {
   agent: AgentId;
+  model?: string;
   prompt: string;
   permissions: HelperPermissions;
 }
@@ -40,6 +41,7 @@ const HELPERS = new Map<string | undefined, Helper>([
   ["helper", SUBMITS],
   ["helper-model", SUBMITS],
   ["helper-agent-model", { ...SUBMITS, agent: AGENT.explore }],
+  ["helper-level", { ...SUBMITS, model: `probe/${PROBE.otherModel}#${PROBE.level}` }],
   ["helper-shell", { ...SUBMITS, prompt: PROBE.shellHelperPrompt, permissions: READ_ONLY }],
 ]);
 
@@ -247,15 +249,14 @@ async function probeAsk(host: Host, session: SessionRef, signal: AbortSignal, wr
 async function probeHelper(
   host: Host,
   parent: SessionRef,
-  { agent, prompt, permissions }: Helper,
+  { prompt, ...helper }: Helper,
   signal: AbortSignal,
   write: Write
 ) {
   const result = await host.createHelper({
     parent,
-    agent,
+    ...helper,
     prompt: `${prompt}: submit your verdict.`,
-    permissions,
     submit: {
       description: "Submit the verdict.",
       schema: z.object({ verdict: z.enum(["ship", "fix"]) }),

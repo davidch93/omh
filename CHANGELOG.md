@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **The Critic is on by default, and reads every change.** A second agent now reads what a task's first push would publish, whatever its size, and refuses the push over a blocking defect. That takes less than a minute for a few lines, about 1 to 2.5 for real work, and tokens of the model it runs on. To go by the check alone, as before, set `flags.critic` to `false`.
 - **The Critic runs on the Conductor's model, unless you name another.** With `critic.model` left out, earlier versions used OpenCode's default. That could be another model than the one you picked, and with no provider signed in, a free one that OpenCode hosts. How much a review finds depends on the model: [the configuration page](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#pick-the-critics-model) says how to pick one.
 - **The trace names the model of every review**, also when you name none.
+- **`critic.model` and `scout.model` take an effort level**, as OpenCode's own config does: `provider/model#high`. Before, a level in `critic.model` made every review fail.
 - **An agent of your own called `critic` becomes OMH's**, now that the Critic is on. OpenCode no longer lists yours, it can only read, and its prompt goes into each review. Rename it, or turn the Critic off.
 
 ## 0.1.7

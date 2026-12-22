@@ -82,21 +82,24 @@ export function callId(messageID: string, id: string): string {
   return `${messageID}/${id}`;
 }
 
-/** A model as the host names it. `variant` is its effort level, which OMH's own options can't give. */
+/** A model as the host names it. `variant` is its effort level. */
 export interface ModelRef {
   providerID: string;
   id: string;
   variant?: string;
 }
 
-/** A model as OMH names it, `provider/model`, as the host names it. The model id may hold a `/`. */
+/**
+ * A model as OMH's options name it, which is how the host's own config does: `provider/model`, with
+ * `#level` after it for an effort level. The model id may hold a `/`.
+ */
 export function modelRef(model: string): ModelRef | undefined {
-  const slash = model.indexOf("/");
-  if (slash <= 0 || slash === model.length - 1) return undefined;
-  return { providerID: model.slice(0, slash), id: model.slice(slash + 1) };
+  const [, providerID, id, variant] = /^([^/]+)\/([^#]+)(?:#(.+))?$/.exec(model) ?? [];
+  if (!providerID || !id) return undefined;
+  return { providerID, id, ...(variant ? { variant } : {}) };
 }
 
-/** A model in OMH's words: `provider/model`, with `#level` after it for an effort level. */
+/** The same model, written the way `modelRef` reads it. */
 export function modelName(ref: Omit<ModelRef, "variant"> & { variant?: string | undefined }) {
   return `${ref.providerID}/${ref.id}${ref.variant ? `#${ref.variant}` : ""}`;
 }
