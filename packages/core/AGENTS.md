@@ -23,7 +23,7 @@ A file imports only from its own layer or a lower one. A new top-level module go
 
 - A feature is one `OmhModule` in `MODULES`. It registers through `ctx.host`, and raises `shipped` (#19) or `budget` (#26) through `ctx.runner`, whose type allows no other event: the runner raises the rest itself. It never sets the node (invariant 3).
 - A piece the runner calls, such as the stop facts, an effect, a notice, a question or a `prepare` step, lives in its feature and is wired in `wire()` in `plugin.ts`. `RunnerParts` types every piece, so a missing one fails `tsc`.
-- Code the runner calls inside a dispatch (a `prepare` step, the facts, `pinPlan`, a notice) never awaits `ctx.runner` for the same session: it would wait behind itself. A long effect (`verify`, `diagnose`) runs outside the queue, and returns its join for the runner to dispatch.
+- Code the runner calls inside a dispatch (a `prepare` step, the facts, `pinPlan`, a notice) never awaits `ctx.runner` for the same session: it would wait behind itself. A long effect, such as `verify`, runs outside the queue, and returns its join for the runner to dispatch.
 - A feature that relies on a host behaviour no host check covers adds one to `packages/opencode2/host-check/checks.ts`.
 - A feature that registers or transforms an agent maps its role to the agent id (`scouts.ts` puts the Scout on `explore`), and takes the display name and colour from `CAST`.
 - Each format's owner: the plan file `plan/parse.ts`, state `runtime/store.ts`, the trace `trace/file.ts`, options `config.ts`.
