@@ -50,18 +50,18 @@ export function createEffects(options: EffectsOptions): Effects {
   }
 
   async function inQueue(ctx: EffectContext, effect: EffectOf<"notice" | "pinPlan">) {
-    if (effect.kind === "pinPlan") return options.effects.pinPlan(effect, ctx);
+    if (effect.kind === "pinPlan") return options.effects.pinPlan(ctx);
     const notice = options.notices[effect.template](ctx.state, ctx.event);
     if (notice !== undefined) await host.postNotice({ id: ctx.session }, notice);
   }
 
-  async function join(ctx: EffectContext, effect: EffectOf<"verify">) {
+  async function verify(ctx: EffectContext) {
     const long = { ...ctx, update: (fn: (s: QuestState) => QuestState) => update(ctx.session, fn) };
     stalled.delete(ctx.session);
-    await guarded(ctx, effect.kind, async () => {
+    await guarded(ctx, "verify", async () => {
       let result: Join;
       try {
-        result = await options.effects.verify(effect, long);
+        result = await options.effects.verify(long);
       } catch (failure) {
         // The quest waits at its node, and the user's next prompt takes it back (`takeStalled`).
         // Not the next stop: the `verifying` notice continues the run, so it would loop on a bug.
@@ -98,7 +98,7 @@ export function createEffects(options: EffectsOptions): Effects {
       for (const effect of effects) {
         if (dropped(ctx.signal)) break;
         if (effect.kind === "verify") {
-          started.push(detach(join(ctx, effect)));
+          started.push(detach(verify(ctx)));
         } else if (effect.kind === "ask") {
           started.push(detach(ask(ctx, effect.question)));
         } else {

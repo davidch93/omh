@@ -4,7 +4,6 @@ import type { Config } from "../config";
 import type { QuestState } from "../graph/quest";
 import type {
   Edge,
-  EffectOf,
   Event,
   EventName,
   EventOf,
@@ -120,9 +119,9 @@ export interface RunnerParts {
   facts(state: QuestState, idle: Idle, signal: AbortSignal): Promise<Facts>;
   effects: {
     /** The check (#21). The runner dispatches the join. */
-    verify(effect: EffectOf<"verify">, ctx: LongEffectContext): Promise<Join>;
+    verify(ctx: LongEffectContext): Promise<Join>;
     /** Runs in the queue (#30). */
-    pinPlan(effect: EffectOf<"pinPlan">, ctx: EffectContext): Promise<void>;
+    pinPlan(ctx: EffectContext): Promise<void>;
   };
   /** One that returns `undefined` has nothing to say, and nothing is posted. */
   notices: Readonly<

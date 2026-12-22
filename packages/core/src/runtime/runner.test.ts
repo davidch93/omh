@@ -47,7 +47,7 @@ function withVerify(
 ): (ctx: FeatureContext) => RunnerParts {
   return (ctx) => ({
     ...stubParts(),
-    effects: { ...stubParts().effects, verify: async (_, effect) => verify(ctx, effect.signal) },
+    effects: { ...stubParts().effects, verify: async ({ signal }) => verify(ctx, signal) },
   });
 }
 

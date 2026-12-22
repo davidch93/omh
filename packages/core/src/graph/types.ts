@@ -98,7 +98,7 @@ interface EdgeOn<E extends EventName> {
    * `interrupted`, which takes an interrupt each time (#13).
    */
   bounded?: "fix" | "steps" | "reopened" | "user";
-  /** Run when the edge is taken, before the target node's entry effects. */
+  /** Run in order when the edge is taken. */
   effects?: readonly Effect[];
   /** How the quest ends, on an edge into `done`. */
   outcome?: "shipped" | "no-change" | "abandoned";

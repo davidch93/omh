@@ -340,7 +340,7 @@ test("a prompt to the Conductor at plan dispatches approved, after the prepare s
     prepare: [async (s, on) => (on === "approved" ? { ...s, plan, depth: "deep" } : s)],
     effects: {
       ...stubParts().effects,
-      pinPlan: async (_, ctx) => {
+      pinPlan: async (ctx) => {
         pinned.push(ctx.state.plan?.file ?? "none");
       },
     },
