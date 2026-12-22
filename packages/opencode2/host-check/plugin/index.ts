@@ -6,7 +6,6 @@ import {
   AGENT,
   type AgentId,
   type HelperPermissions,
-  PIN,
   type SessionRef,
   start,
   type ToolCall,
@@ -86,11 +85,10 @@ async function registerProbe(host: Host, write: Write, directory: string): Promi
   /** The check each session runs, from the marker in its first prompt. A helper runs its parent's. */
   const checks = new Map<string, string>();
   const checkOf = (session: SessionRef) => checks.get(session.parentID ?? session.id);
-  const interrupted = new Set<string>();
   /** A parent woken by its helper's report would start another at each stop, without end. */
   const helped = new Set<string>();
-  /** Sessions that got their one quiet notice. */
-  const quieted = new Set<string>();
+  /** Sessions that got their one notice: the stop after it is the agent's answer. */
+  const noticed = new Set<string>();
 
   await host.registerAgent({
     id: AGENT.conductor,
@@ -111,16 +109,11 @@ async function registerProbe(host: Host, write: Write, directory: string): Promi
     name: PROBE.scoutName,
     permissions: READ_ONLY,
   }));
-  await host.registerCommand({ name: "probe", description: "OMH host check" }, async (s, args) => {
-    write({ event: "command", session: s.id, args });
-    return `${PROBE.commandReply} ${args}`;
-  });
 
   await host.onUserPrompt(async (prompt) => {
     const check = /check:([a-z-]+)/.exec(prompt.text)?.[1];
     if (check && !prompt.session.parentID) checks.set(prompt.session.id, check);
     write({ event: "prompt", session: prompt.session.id, prompt });
-    if (check === "pin") await host.setPinned(prompt.session, PIN.card, PROBE.pin);
   });
 
   await host.onToolBefore(async (call, signal) => {
@@ -135,10 +128,9 @@ async function registerProbe(host: Host, write: Write, directory: string): Promi
   });
 
   await host.onIdle(async (idle, signal) => {
-    const lastReply = await host.lastReply(idle.session);
-    write({ event: "idle", session: idle.session.id, idle, lastReply });
+    write({ event: "idle", session: idle.session.id, idle });
     const check = idle.session.parentID ? undefined : checkOf(idle.session);
-    await probeNotice(host, check, idle.session, lastReply, quieted);
+    await probeNotice(host, check, idle.session, noticed);
     if (check === "hold") {
       write({ event: "holding", session: idle.session.id });
       await abortedWithin(signal, 30_000);
@@ -156,46 +148,23 @@ async function registerProbe(host: Host, write: Write, directory: string): Promi
     }
   });
 
-  await host.onContext((request) => ({
-    ...request,
-    entries: request.entries.map((entry) =>
-      entry.kind === "tool" && entry.output.includes(PROBE.secret)
-        ? { ...entry, output: PROBE.masked }
-        : entry
-    ),
-  }));
-
-  await host.onCompaction(async (session) => {
-    write({ event: "compaction", session: session.id });
-    if (checkOf(session) === "pin")
-      await host.setPinned(session, PIN.card, PROBE.pinAfterCompaction);
-  });
-
   await host.onUsage(async (usage) => {
     write({ event: "usage", session: usage.session.id, usage });
-    if (checkOf(usage.session) !== "interrupt" || interrupted.has(usage.session.id)) return;
-    interrupted.add(usage.session.id);
-    await host.interrupt(usage.session);
-    write({ event: "interrupted", session: usage.session.id });
   });
 }
 
-/** The notice a check's session gets at a stop: one until the agent answers it, or one quiet one. */
+/** The one notice a check's session gets, at its first stop. */
 async function probeNotice(
   host: Host,
   check: string | undefined,
   session: SessionRef,
-  lastReply: string,
-  quieted: Set<string>
+  noticed: Set<string>
 ): Promise<void> {
-  if (check === "notice" && !lastReply.includes(PROBE.afterNotice)) {
-    await host.postNotice(session, { label: "OMH host check", text: PROBE.notice });
-  }
-  if (check === "quiet-notice" && !quieted.has(session.id)) {
-    quieted.add(session.id);
-    const text = PROBE.quietNotice;
-    await host.postNotice(session, { label: "OMH host check", text, quiet: true });
-  }
+  if ((check !== "notice" && check !== "quiet-notice") || noticed.has(session.id)) return;
+  noticed.add(session.id);
+  const label = "OMH host check";
+  if (check === "notice") await host.postNotice(session, { label, text: PROBE.notice });
+  else await host.postNotice(session, { label, text: PROBE.quietNotice, quiet: true });
 }
 
 type ShellCall = Extract<ToolCall, { kind: "shell" }>;

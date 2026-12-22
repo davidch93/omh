@@ -5,12 +5,10 @@ import { type HostPort, type Release, run } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { createAgents } from "./agents";
 import { createAsk } from "./ask";
-import { createCommands } from "./commands";
 import type { Log } from "./debug";
 import { createEvents } from "./events";
-import { putEntry, removeEntry } from "./experimental";
 import { createHelpers, type LiveHelpers } from "./helpers";
-import { createContextHooks } from "./hooks/context";
+import { createContextHook } from "./hooks/context";
 import { createIdleHook } from "./hooks/idle";
 import { createPromptHook } from "./hooks/prompt";
 import { createToolHooks, hasPipefail } from "./hooks/tools";
@@ -55,8 +53,8 @@ export function createOpenCodeHost(
   });
   const idle = createIdleHook(ctx, deps);
   const notices = createNotices(ctx, listen, wait);
-  const context = createContextHooks(ctx, {
-    ...deps,
+  const holdContext = createContextHook(ctx, {
+    log,
     submitFor: (session) => live.get(session)?.submit,
   });
   const usage = createUsageHook(deps);
@@ -69,25 +67,17 @@ export function createOpenCodeHost(
     onToolBefore: tools.onToolBefore,
     onToolAfter: tools.onToolAfter,
     onIdle: (fn) => both(notices.hold, () => idle.onIdle(fn)),
-    onContext: context.onContext,
-    onCompaction: context.onCompaction,
     onUsage: usage.onUsage,
-    registerCommand: createCommands(ctx, sessions, log),
     registerAgent: (agent) => withToolBefore(() => agents.register(agent)),
     transformAgent: (id, fn) => withToolBefore(() => agents.transform(id, fn)),
     postNotice: notices.postNotice,
-    setPinned: (session, key, text) => putEntry(ctx.session, session.id, key, text),
-    clearPinned: (session, key) => removeEntry(ctx.session, session.id, key),
     ask: createAsk(ctx.session.form, listen),
-    interrupt: async (session) => {
-      await ctx.session.interrupt({ sessionID: session.id });
-    },
     createHelper: createHelpers(ctx, {
       live,
       sessions,
       listen,
       // A live helper needs `context` for its `submit`, and `execute.before` for its rules (#8).
-      holdHooks: () => both(tools.holdBefore, context.holdContext),
+      holdHooks: () => both(tools.holdBefore, holdContext),
       log,
     }),
     exec: async (command, { cwd, timeoutMs, signal, session }) => {
@@ -103,6 +93,5 @@ export function createOpenCodeHost(
     },
     hasOpenQuestion: queries.hasOpenQuestion,
     activeGoal: queries.activeGoal,
-    lastReply: queries.lastReply,
   };
 }

@@ -17,7 +17,7 @@ import {
 import { firstNode, step } from "../graph/step";
 import type { Edge, Event } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
-import { AGENT, type Idle, PIN, type UserPrompt } from "../host/types";
+import { AGENT, type Idle, type UserPrompt } from "../host/types";
 import type { Trace } from "../trace/file";
 import { doneRow, transitionRow } from "../trace/rows";
 import { createEffects, type FaultDuring } from "./effects";
@@ -71,7 +71,7 @@ const LEFT_ON_RESUME = new Set(EDGES.filter((e) => e.on === "interrupted").map((
 const DONE = Promise.resolve();
 
 export function createRunner(options: RunnerOptions): RunnerHandle {
-  const { host, root, trace, config, now, signal: stopped } = options;
+  const { root, trace, config, now, signal: stopped } = options;
   const store = createStore(options.dir);
   const queues = createQueues();
   const running = new Set<Promise<void>>();
@@ -250,13 +250,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     }
     const { at: ts, node, tree } = start;
     await trace.append({ kind: "start", ts, session, quest: next.quest, node, tree });
-    if (prev) {
-      effects.closeQuestion(session);
-      // Whatever the outcome, so the next quest never sees the last one's plan or card. Last, so
-      // a host that fails to clear them leaves the trace whole.
-      const ref = { id: session };
-      await Promise.all([host.clearPinned(ref, PIN.plan), host.clearPinned(ref, PIN.card)]);
-    }
+    if (prev) effects.closeQuestion(session);
     return next;
   }
 

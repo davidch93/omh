@@ -9,8 +9,6 @@ import {
   type AgentId,
   type Answer,
   AnswerSchema,
-  CommandSchema,
-  type ContextEntry,
   deliveryKey,
   type ExecOptions,
   type ExecResult,
@@ -19,14 +17,11 @@ import {
   type HelperResult,
   type Idle,
   IdleSchema,
-  type ModelRequest,
-  ModelRequestSchema,
   NoticeSchema,
   type Question,
   QuestionSchema,
   type Release,
   type SessionRef,
-  SessionRefSchema,
   type ToolCall,
   ToolCallSchema,
   type ToolChange,
@@ -40,7 +35,7 @@ import {
 } from "./types";
 
 /** Hooks are counted by `live()` instead, and queries are not logged. */
-type Query = "hasOpenQuestion" | "activeGoal" | "lastReply";
+type Query = "hasOpenQuestion" | "activeGoal";
 type Logged = Exclude<keyof HostPort, `on${string}` | Query>;
 export type FakeCall = { [M in Logged]: { method: M; args: Parameters<HostPort[M]> } }[Logged];
 
@@ -99,23 +94,12 @@ export interface FakeDriver {
   emitToolAfter(call: ToolCall, result: FakeToolResult): Promise<void>;
   /** Aborting `signal` is the user interrupting the run; left out, it never aborts. */
   emitIdle(idle: Idle, signal?: AbortSignal): Promise<void>;
-  /**
-   * Each handler gets the previous one's result. One that writes back what `ModelRequest` forbids
-   * throws: an entry added, moved or reshaped, any text changed but a tool's output, or anything
-   * dropped but reasoning, oldest first.
-   */
-  emitContext(request: ModelRequest): ModelRequest;
-  emitCompaction(session: SessionRef): Promise<void>;
   emitUsage(usage: UsageUpdate): Promise<void>;
-  /** Resolves to the command's reply. */
-  runCommand(session: SessionRef, name: string, args?: string): Promise<string>;
   /** The agent OMH registered under `id`, else `base`, with every live transform applied in order. */
   agent(id: AgentId, base?: AgentDef): AgentDef | undefined;
   /** A question the agent asked the user, which `hasOpenQuestion` counts beside OMH's own. */
   setOpenQuestion(session: SessionRef, open: boolean): void;
   setGoal(session: SessionRef, goal: Goal | undefined): void;
-  /** What `lastReply` returns for the session: "" until set. */
-  setReply(session: SessionRef, text: string): void;
   /**
    * Whether the shell honours a handler's `pipefail`: true until a test sets it false, as the
    * adapter's does under a shell such as fish.
@@ -137,17 +121,13 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     onToolBefore: new Set(),
     onToolAfter: new Set(),
     onIdle: new Set(),
-    onContext: new Set(),
-    onCompaction: new Set(),
     onUsage: new Set(),
-    registerCommand: new Set(),
     registerAgent: new Set(),
     transformAgent: new Set(),
   };
   const asking = new Map<string, number>();
   const agentAsking = new Set<string>();
   const goals = new Map<string, Goal>();
-  const replies = new Map<string, string>();
   let pipefailSupported = true;
   /** The shell calls that run with `pipefail`, by session and id, until their result. */
   const piped = new Set<string>();
@@ -215,17 +195,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     onToolBefore: async (fn) => hold("onToolBefore", [fn]),
     onToolAfter: async (fn) => hold("onToolAfter", [fn]),
     onIdle: async (fn) => hold("onIdle", [fn]),
-    onContext: async (fn) => hold("onContext", [fn]),
-    onCompaction: async (fn) => hold("onCompaction", [fn]),
     onUsage: async (fn) => hold("onUsage", [fn]),
-    registerCommand: async (command, fn) => {
-      log({ method: "registerCommand", args: [command, fn] });
-      const parsed = CommandSchema.parse(command);
-      if ([...live.registerCommand].some(([held]) => held.name === parsed.name)) {
-        throw new Error(`fake host: /${parsed.name} is already registered`);
-      }
-      return hold("registerCommand", [parsed, fn]);
-    },
     registerAgent: async (agent) => {
       log({ method: "registerAgent", args: [agent] });
       const parsed = AgentDefSchema.parse(agent);
@@ -242,14 +212,10 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       log({ method: "postNotice", args: [session, notice] });
       NoticeSchema.parse(notice);
     },
-    setPinned: async (session, key, text) =>
-      log({ method: "setPinned", args: [session, key, text] }),
-    clearPinned: async (session, key) => log({ method: "clearPinned", args: [session, key] }),
     ask: (session, question, options) => {
       log({ method: "ask", args: [session, question, options] });
       return ask(session, question, options.signal);
     },
-    interrupt: async (session) => log({ method: "interrupt", args: [session] }),
     createHelper: (options) => {
       log({ method: "createHelper", args: [options] });
       return createHelper(options);
@@ -261,7 +227,6 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     hasOpenQuestion: async (session) =>
       (asking.get(session.id) ?? 0) > 0 || agentAsking.has(session.id),
     activeGoal: async (session) => goals.get(session.id),
-    lastReply: async (session) => replies.get(session.id) ?? "",
   };
 
   const driver: FakeDriver = {
@@ -299,25 +264,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       const i = IdleSchema.parse(idle);
       for (const [fn] of [...live.onIdle]) await fn(i, signal);
     },
-    emitContext: (input) => {
-      let request = ModelRequestSchema.parse(input);
-      for (const [fn] of [...live.onContext]) {
-        request = writtenBack(request, ModelRequestSchema.parse(fn(request)));
-      }
-      return request;
-    },
-    emitCompaction: async (session) => {
-      const s = SessionRefSchema.parse(session);
-      for (const [fn] of [...live.onCompaction]) await fn(s);
-    },
     emitUsage: async (usage) => {
       const u = UsageUpdateSchema.parse(usage);
       for (const [fn] of [...live.onUsage]) await fn(u);
-    },
-    runCommand: async (session, name, args = "") => {
-      const command = [...live.registerCommand].find(([held]) => held.name === name);
-      if (!command) throw new Error(`fake host: no live command /${name}`);
-      return command[1](SessionRefSchema.parse(session), args);
     },
     agent: (id, base) => {
       let agent = [...live.registerAgent].find(([held]) => held.id === id)?.[0] ?? base;
@@ -333,9 +282,6 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     setGoal: (session, goal) => {
       if (goal) goals.set(session.id, goal);
       else goals.delete(session.id);
-    },
-    setReply: (session, text) => {
-      replies.set(session.id, text);
     },
     setPipefail: (supported) => {
       pipefailSupported = supported;
@@ -371,60 +317,6 @@ function shellChange(call: ToolCall, change: ToolChange): ToolChange {
     throw new Error(`fake host: only a shell call can be changed, not "${call.tool}"`);
   }
   return ToolChangeSchema.parse(change);
-}
-
-/** The adapter writes back by entry id: a tool entry's new output, or reasoning dropped oldest first. */
-function writtenBack(before: ModelRequest, after: ModelRequest): ModelRequest {
-  const kept = new Map<string, ContextEntry>();
-  let from = 0;
-  for (const entry of after.entries) {
-    const at = before.entries.findIndex((held, i) => i >= from && held.id === entry.id);
-    const held = before.entries[at];
-    if (!held || !sameShape(held, entry)) {
-      throw new Error(
-        `fake host: an onContext handler added, moved or reshaped entry "${entry.id}"`
-      );
-    }
-    kept.set(held.id, entry);
-    from = at + 1;
-  }
-  let reasoningKept = false;
-  for (const held of before.entries) {
-    const entry = kept.get(held.id);
-    if (!entry) {
-      dropped(held, reasoningKept);
-      continue;
-    }
-    if (held.kind === "reasoning") reasoningKept = true;
-    if (held.kind !== "tool" && "text" in entry && entry.text !== held.text) {
-      throw new Error(
-        `fake host: an onContext handler changed ${held.kind} entry "${held.id}": only a tool output can change`
-      );
-    }
-  }
-  return after;
-}
-
-function dropped(entry: ContextEntry, reasoningKept: boolean): void {
-  if (entry.kind !== "reasoning") {
-    throw new Error(
-      `fake host: an onContext handler dropped ${entry.kind} entry "${entry.id}": only reasoning can go`
-    );
-  }
-  if (reasoningKept) {
-    throw new Error(
-      `fake host: an onContext handler dropped reasoning entry "${entry.id}" but kept older reasoning`
-    );
-  }
-}
-
-function sameShape(a: ContextEntry, b: ContextEntry): boolean {
-  if (a.kind === "tool" && b.kind === "tool") {
-    return (
-      a.step === b.step && a.callId === b.callId && a.callKind === b.callKind && a.tool === b.tool
-    );
-  }
-  return a.kind === b.kind && a.step === b.step;
 }
 
 /** Settles with `work`, or with `ABORTED` once `signal` aborts, whichever comes first. */

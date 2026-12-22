@@ -41,25 +41,3 @@ describe("the active goal", () => {
     expect(logged(lines, "error").map((line) => line.fields?.hook)).toEqual(["activeGoal"]);
   });
 });
-
-describe("the last reply", () => {
-  const assistant = (...texts: string[]) => ({
-    type: "assistant",
-    content: [...texts.map((text) => ({ type: "text", text })), { type: "tool", name: "read" }],
-  });
-
-  test.each([
-    [
-      "the agent's last message",
-      [assistant("old"), assistant("Done.", "All green.")],
-      "Done.\nAll green.",
-    ],
-    ["a later prompt", [assistant("Done."), { type: "user", text: "and?" }], ""],
-    ["a later notice", [assistant("Done."), { type: "synthetic", text: "check" }], ""],
-    ["no message", [], ""],
-  ])("after %s", async (_, messages, expected) => {
-    const { stub, host } = stubHost();
-    stub.messages.set("ses_1", messages);
-    expect(await host.lastReply(session)).toBe(expected);
-  });
-});

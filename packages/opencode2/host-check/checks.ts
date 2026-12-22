@@ -248,22 +248,18 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    name: "onIdle, postNotice, lastReply: a notice posted at a stop wakes the agent (#6, #8)",
+    name: "onIdle, postNotice: a notice posted at a stop wakes the agent (#6, #8)",
     run: async (env) => {
       const { session, since } = await prompt(env, "check:notice", [
         { when: PROBE.notice, text: PROBE.afterNotice },
         { text: "first stop" },
       ]);
       const first = await stopOf(env, session, since);
-      expect(first.lastReply === "first stop", `lastReply is ${JSON.stringify(first.lastReply)}`);
-      const second = await env.waitFor(
-        (r) => r.event === "idle" && r.session === session && r.t > first.t,
-        since
-      );
-      expect(
-        String(second.lastReply).includes(PROBE.afterNotice),
-        "the agent did not answer the notice"
-      );
+      await env.waitFor((r) => r.event === "idle" && r.session === session && r.t > first.t, since);
+      await inactive(env, session);
+      const [before, after] = await repliesIn(env, session);
+      expect(before === "first stop", `the reply at the first stop is ${JSON.stringify(before)}`);
+      expect(after === PROBE.afterNotice, "the agent did not answer the notice");
       expect(env.model.requests(PROBE.notice).length > 0, "no model request carried the notice");
       expect(
         rows(env, "prompt", session, since).length === 1,
@@ -356,7 +352,7 @@ export const CHECKS: readonly Check[] = [
     run: async (env) => {
       const marker = "check:empty-reply";
       const { session, since } = await prompt(env, marker, [{ text: "" }, { text: "done" }]);
-      const stop = await stopOf(env, session, since);
+      await stopOf(env, session, since);
       await inactive(env, session);
       // Up to 2.6.4 the run stops on the empty reply. From 2.6.5 the host asks the model again.
       const nudged = withTools(env, marker).length > 1;
@@ -367,7 +363,8 @@ export const CHECKS: readonly Check[] = [
       );
       const stops = rows(env, "idle", session, since).length;
       expect(stops === 1, `the run stopped ${stops} times`);
-      expect(stop.lastReply === reply, `lastReply is ${JSON.stringify(stop.lastReply)}`);
+      const last = (await repliesIn(env, session)).at(-1) ?? "";
+      expect(last === reply, `the run ended on the reply ${JSON.stringify(last)}`);
     },
   },
   {
@@ -803,62 +800,6 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    name: "onContext: a replaced tool output is what the model receives (#7)",
-    run: async (env) => {
-      const { session, since } = await prompt(env, "check:context", [
-        shell(`echo ${PROBE.secret}`),
-        { text: "done" },
-      ]);
-      await stopOf(env, session, since);
-      const outputs = toolOutputs(env.model.requests("check:context"));
-      expect(
-        outputs.some((o) => o.includes(PROBE.masked)),
-        "no request carried the replaced output"
-      );
-      expect(
-        !outputs.some((o) => o.includes(PROBE.secret)),
-        "a request still carried the original output"
-      );
-    },
-  },
-  {
-    name: "setPinned, onCompaction: a pinned entry reaches the model, and one set at compaction too (#7)",
-    run: async (env) => {
-      const { session, since } = await prompt(env, "check:pin", [
-        shell("echo pinned"),
-        { text: "done" },
-      ]);
-      await stopOf(env, session, since);
-      expect(env.model.requests(PROBE.pin).length > 0, "no request carried the pinned text");
-      await env.client.session.compact({ sessionID: session });
-      await env.waitFor((r) => r.event === "compaction" && r.session === session, since);
-      await inactive(env, session);
-      // The summary replaced the history, marker included.
-      env.model.script({ when: "after the compaction", text: "after" });
-      const after = Date.now();
-      await env.client.session.prompt({ sessionID: session, text: "after the compaction" });
-      await stopOf(env, session, after);
-      const later = env.model.requests("after the compaction");
-      expect(
-        later.some((r) => r.raw.includes(PROBE.pinAfterCompaction)),
-        "the entry pinned at compaction did not reach the model"
-      );
-    },
-  },
-  {
-    name: "interrupt, onUsage: an interrupt from a usage report ends the run with no stop (#7)",
-    run: async (env) => {
-      const { session, since } = await prompt(env, "check:interrupt", [
-        shell("echo one"),
-        shell("echo two"),
-        { text: "done" },
-      ]);
-      await env.waitFor((r) => r.event === "interrupted" && r.session === session, since);
-      await inactive(env, session);
-      expect(rows(env, "idle", session, since).length === 0, "a stop followed the interrupt");
-    },
-  },
-  {
     name: "onUsage: one report for each model request of a session, its title's included (#7, #59)",
     run: async (env) => {
       const { session, since } = await prompt(env, "check:usage", [
@@ -925,26 +866,6 @@ export const CHECKS: readonly Check[] = [
         totals.set(id, total);
       }
       expect(totals.size > 0, "no usage was reported");
-    },
-  },
-  {
-    name: "registerCommand: the reply is the command's error, and starts no turn (#9)",
-    run: async (env) => {
-      const session = await env.session();
-      const since = Date.now();
-      const error = await env.client.session
-        .command({ sessionID: session, name: "probe", text: "hello" })
-        .then(
-          () => undefined,
-          (e: unknown) => e
-        );
-      await env.waitFor((r) => r.event === "command" && r.session === session, since);
-      await inactive(env, session);
-      const message = error instanceof Error ? error.message : JSON.stringify(error);
-      expect(message.includes(`${PROBE.commandReply} hello`), `the command answered ${message}`);
-      // Its own session only: one that an earlier check left running may send a request meanwhile.
-      const context = await env.client.session.context({ sessionID: session });
-      expect(context.length === 0, "the command started a turn");
     },
   },
   {
@@ -1199,6 +1120,17 @@ async function openForm(env: Env, session: string, since: number): Promise<strin
   const [form] = await env.client.session.form.list({ sessionID: session });
   if (!form) throw new Error("no form is open in the session");
   return form.id;
+}
+
+/** The text of each reply the agent gave in the session, oldest first, as the host holds them. */
+async function repliesIn(env: Env, session: string): Promise<string[]> {
+  const messages = await env.client.session.context({ sessionID: session });
+  return messages.flatMap((message) => {
+    if (message.type !== "assistant") return [];
+    return [
+      message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+    ];
+  });
 }
 
 /** Waits until the host reports no run for the session. */

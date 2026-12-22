@@ -3,7 +3,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { treeHash } from "../git";
 import { QUEST_LIMITS } from "../graph/quest";
-import { AGENT, PIN, type ToolCall } from "../host/types";
+import { AGENT, type ToolCall } from "../host/types";
 import {
   conductorIdle,
   joinFacts,
@@ -93,7 +93,7 @@ test("a prompt to the plan agent with no quest starts one at plan", async () => 
   expect(await omh.rows()).toMatchObject([{ kind: "start", node: "plan" }]);
 });
 
-test("a prompt at done starts the next quest, keeps the receipts and clears the pins", async () => {
+test("a prompt at done starts the next quest, and keeps the receipts", async () => {
   const parts: RunnerParts = {
     ...stubParts(),
     facts: async () => ({ kind: "ok", stop: stopFacts({ changed: false }) }),
@@ -122,10 +122,6 @@ test("a prompt at done starts the next quest, keeps the receipts and clears the 
     receipts: [receipt],
   });
   expect((await omh.rows()).slice(-2).map(summary)).toEqual(["1: done", "2: start"]);
-  expect(omh.driver.calls.filter((c) => c.method === "clearPinned").map((c) => c.args)).toEqual([
-    [s1, PIN.plan],
-    [s1, PIN.card],
-  ]);
   const kinds = (await omh.rows()).map((row) => row.kind);
   expect(kinds).toEqual(["start", "transition", "done", "start"]);
 });
@@ -258,10 +254,6 @@ test("the first edit after a prompt held at ready closes the quest there, and st
   expect((await omh.rows()).slice(-2)).toMatchObject([
     { kind: "done", ts: 3_700_000, quest: 1, outcome: "ready", tool_calls: 1 },
     { kind: "start", ts: 3_600_000, quest: 2, node: "build", tree: green },
-  ]);
-  expect(omh.driver.calls.filter((c) => c.method === "clearPinned").map((c) => c.args)).toEqual([
-    [s1, PIN.plan],
-    [s1, PIN.card],
   ]);
 });
 

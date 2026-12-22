@@ -16,22 +16,3 @@ export function hookIdle(
 ): Promise<Release> {
   return released(session.hook("experimental.idle", callback));
 }
-
-/** Writes or replaces the session's instruction entry under `key` (#7). */
-export function putEntry(
-  session: Pick<Session, "instructions">,
-  sessionID: string,
-  key: string,
-  text: string
-): Promise<void> {
-  return session.instructions.entry.put({ sessionID, key, value: text });
-}
-
-/** Removing an absent key does nothing (#7). */
-export function removeEntry(
-  session: Pick<Session, "instructions">,
-  sessionID: string,
-  key: string
-): Promise<void> {
-  return session.instructions.entry.remove({ sessionID, key });
-}

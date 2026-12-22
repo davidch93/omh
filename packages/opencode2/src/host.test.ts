@@ -6,28 +6,6 @@ import { createStub, logged, stubHost, stubSession, toolBefore } from "./testing
 
 const session = { id: "ses_1" };
 
-test("a pinned entry is the session's instruction entry under its key", async () => {
-  const { stub, host } = stubHost();
-  await host.setPinned(session, "omh.plan", "Step 1");
-  await host.clearPinned(session, "omh.plan");
-  expect(stub.calls).toEqual([
-    {
-      method: "session.instructions.entry.put",
-      input: { sessionID: "ses_1", key: "omh.plan", value: "Step 1" },
-    },
-    {
-      method: "session.instructions.entry.remove",
-      input: { sessionID: "ses_1", key: "omh.plan" },
-    },
-  ]);
-});
-
-test("an interrupt is the host's", async () => {
-  const { stub, host } = stubHost();
-  await host.interrupt(session);
-  expect(stub.callsOf("session.interrupt")).toEqual([{ sessionID: "ses_1" }]);
-});
-
 describe("exec", () => {
   test("runs the command line in a shell, with both streams in one output", async () => {
     await using dir = await tempDir();
@@ -103,10 +81,7 @@ test("a reload leaves exactly one registration per hook", async () => {
       await host.onToolBefore(async () => undefined);
       await host.onToolAfter(async () => {});
       await host.onIdle(async () => {});
-      await host.onContext((request) => request);
-      await host.onCompaction(async () => {});
       await host.onUsage(async () => {});
-      await host.registerCommand({ name: "map", description: "m" }, async () => "");
       await host.transformAgent(AGENT.explore, (agent) => agent);
       await host.registerAgent({ id: AGENT.critic, mode: "internal" });
     },
@@ -118,9 +93,6 @@ test("a reload leaves exactly one registration per hook", async () => {
     "shell:create.before": 1,
     "tool:execute.after": 1,
     "session:experimental.idle": 1,
-    "session:context": 1,
-    "session:compaction": 1,
-    "command.transform": 1,
     "agent.transform": 1,
     "permission:evaluate": 1,
     events: 1,

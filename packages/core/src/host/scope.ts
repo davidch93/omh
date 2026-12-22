@@ -58,22 +58,15 @@ export function scopeHost(
     },
     onIdle: (fn) =>
       hold(host.onIdle((idle, interrupted) => fn(idle, AbortSignal.any([interrupted, stopped])))),
-    onContext: (fn) => hold(host.onContext(fn)),
-    onCompaction: (fn) => hold(host.onCompaction(fn)),
     onUsage: (fn) => hold(host.onUsage(fn)),
-    registerCommand: (command, fn) => hold(host.registerCommand(command, fn)),
     registerAgent: (agent) => hold(host.registerAgent(agent)),
     transformAgent: (id, fn) => hold(host.transformAgent(id, fn)),
     postNotice: (session, notice) => host.postNotice(session, notice),
-    setPinned: (session, key, text) => host.setPinned(session, key, text),
-    clearPinned: (session, key) => host.clearPinned(session, key),
     ask: (session, question, options) => host.ask(session, question, options),
-    interrupt: (session) => host.interrupt(session),
     createHelper: (options) => host.createHelper(options),
     exec: (command, options) => host.exec(command, options),
     hasOpenQuestion: (session) => host.hasOpenQuestion(session),
     activeGoal: (session) => host.activeGoal(session),
-    lastReply: (session) => host.lastReply(session),
   };
 }
 

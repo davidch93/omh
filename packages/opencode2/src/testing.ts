@@ -37,12 +37,6 @@ export interface StubTool {
   execute(input: unknown, context: { sessionID: string }): Promise<unknown>;
 }
 
-export interface StubCommand {
-  name: string;
-  description?: string;
-  execute(input: { sessionID: string; prompt: { text: string } }): Promise<void>;
-}
-
 interface StubForm {
   id: string;
   sessionID: string;
@@ -94,7 +88,6 @@ export interface Stub {
   /** The host's agents after every agent transform, as a `reload` builds them. */
   agents(): StubAgent[];
   tools(): StubTool[];
-  commands(): StubCommand[];
 }
 
 export function createStub(init: StubInit = {}): Stub {
@@ -182,7 +175,6 @@ export function createStub(init: StubInit = {}): Stub {
     settle: () => new Promise((resolve) => setImmediate(resolve)),
     agents,
     tools: () => collect<StubTool>("tool.transform"),
-    commands: () => collect<StubCommand>("command.transform"),
     context: undefined as unknown as Plugin.Context,
   };
 
@@ -216,10 +208,6 @@ export function createStub(init: StubInit = {}): Stub {
         record("session.synthetic", input);
         return {};
       },
-      interrupt: async (input: unknown) => {
-        record("session.interrupt", input);
-        return {};
-      },
       context: async ({ sessionID }: { sessionID: string }) => stub.messages.get(sessionID) ?? [],
       form: {
         create: async (input: { sessionID: string }) => {
@@ -243,16 +231,6 @@ export function createStub(init: StubInit = {}): Stub {
             (form) => form.sessionID === sessionID && form.state.status === "pending"
           ),
       },
-      instructions: {
-        entry: {
-          put: async (input: unknown) => {
-            record("session.instructions.entry.put", input);
-          },
-          remove: async (input: unknown) => {
-            record("session.instructions.entry.remove", input);
-          },
-        },
-      },
     },
     tool: {
       hook: (name: string, callback: Callback) => register(`tool:${name}`, callback),
@@ -275,9 +253,6 @@ export function createStub(init: StubInit = {}): Stub {
     },
     shell: {
       hook: (name: string, callback: Callback) => register(`shell:${name}`, callback),
-    },
-    command: {
-      transform: (callback: Callback) => register("command.transform", callback),
     },
     event: {
       subscribe: ({ types, signal }: { types: readonly string[]; signal?: AbortSignal }) => {

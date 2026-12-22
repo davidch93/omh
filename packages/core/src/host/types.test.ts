@@ -1,13 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  AGENT,
-  type AgentDef,
-  AgentDefSchema,
-  ContextEntrySchema,
-  IdleSchema,
-  type ToolCall,
-  ToolCallSchema,
-} from "./types";
+import { AGENT, type AgentDef, AgentDefSchema, IdleSchema, ToolCallSchema } from "./types";
 
 const session = { id: "s1" };
 
@@ -53,29 +45,6 @@ test("a tool call of an unknown kind, or without one of its kind's fields, is re
   expect(calls.map((call) => ToolCallSchema.safeParse(call).success)).toEqual(
     calls.map(() => false)
   );
-});
-
-test("a tool output carries the kind of call it answers, so a mask can tell a read from a skill", () => {
-  const output = {
-    id: "e1",
-    step: 3,
-    kind: "tool",
-    callId: "call-1",
-    tool: "grep",
-    output: "a.ts:1",
-  };
-  const read: ToolCall = {
-    id: "call-1",
-    step: "m1",
-    session,
-    tool: "grep",
-    agent: AGENT.conductor,
-    kind: "read",
-  };
-
-  expect(ContextEntrySchema.safeParse({ ...output, callKind: "read" }).success).toBe(true);
-  expect(ContextEntrySchema.safeParse(output).success).toBe(false);
-  expect(ToolCallSchema.parse(read)).toEqual(read);
 });
 
 test("a stop without the session's agent is refused", () => {
