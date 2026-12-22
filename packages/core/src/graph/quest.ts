@@ -207,7 +207,7 @@ export const QuestStateSchema = z.object({
    * The Conductor's prompt at `ready`, held because only what follows tells whether it asks to
    * ship this quest's work, for new work, or both: a push ships this quest, and an edit closes it
    * and starts the next from the prompt. The runner keeps it while the quest waits at `ready`, and
-   * at `done` after that push.
+   * at `done` after that push. One that the Critic refuses makes it a follow-up (`addReview`).
    */
   held: z.object({ ask: z.string(), tree: Tree, at: EpochMs }).optional(),
 });
@@ -278,12 +278,30 @@ export function openRefusal({ reviews }: QuestState): Review | undefined {
   return last?.verdict === "fix" && !last.overruled ? last : undefined;
 }
 
+/**
+ * Stores a review. One that refuses the push also tells what a prompt held at `ready` asks for: to
+ * ship this quest. So it is a follow-up, or the edit that fixes the defects would start a quest that
+ * knows neither them nor the ask.
+ */
+export function addReview(s: QuestState, review: Review): QuestState {
+  const { held, ...rest } = s;
+  const reviews = [...s.reviews, review];
+  if (review.verdict !== "fix" || held === undefined) return { ...s, reviews };
+  return withFollowUp({ ...rest, reviews }, held.ask);
+}
+
 /** For the user's yes to a push of the commit with `tree`, whether or not the push then succeeds. */
 export function overrule(s: QuestState, tree: string): QuestState {
   const refused = (review: Review) => review.tree === tree && review.verdict === "fix";
   if (!s.reviews.some(refused)) return s;
   const reviews = s.reviews.map((r) => (refused(r) ? { ...r, overruled: true as const } : r));
   return { ...s, reviews };
+}
+
+/** Keeps the latest follow-ups, each cut between characters, so the state stays within its caps. */
+export function withFollowUp(s: QuestState, text: string): QuestState {
+  const cut = [...text].slice(0, QUEST_LIMITS.followUpChars).join("");
+  return { ...s, followUps: [...s.followUps, cut].slice(-QUEST_LIMITS.followUps) };
 }
 
 /**

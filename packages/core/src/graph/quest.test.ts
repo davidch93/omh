@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { questState } from "../testing";
 import {
+  addReview,
   firstQuest,
   newQuest,
   openRefusal,
@@ -225,6 +226,16 @@ function deepFreeze<T>(value: T): T {
 describe("a review that refuses its commit", () => {
   const refused: Review = { tree: "t1", verdict: "fix", defects: [] };
   const passed: Review = { tree: "t1", verdict: "ship", defects: [] };
+  const held = { ask: "Push it", tree: "t1", at: 5 };
+
+  test("makes the prompt held at `ready` a follow-up, and one that passes leaves it held", () => {
+    const s = questState({ node: "ready", followUps: ["Use tabs"], held });
+
+    const { held: _, ...rest } = s;
+    const followUps = ["Use tabs", "Push it"];
+    expect(addReview(s, refused)).toEqual({ ...rest, followUps, reviews: [refused] });
+    expect(addReview(s, passed)).toEqual({ ...s, reviews: [passed] });
+  });
 
   test("is overruled by a yes to its own commit alone, and is open until then", () => {
     const s = questState({ reviews: [passed, refused] });

@@ -10,9 +10,9 @@ import {
   firstQuest,
   NOTHING_SPENT,
   newQuest,
-  QUEST_LIMITS,
   type QuestStart,
   type QuestState,
+  withFollowUp,
 } from "../graph/quest";
 import { firstNode, freshRounds, step } from "../graph/step";
 import type { Edge, Event, EventName } from "../graph/types";
@@ -322,10 +322,4 @@ function besideStep(state: QuestState, edge: Edge, at: number): QuestState {
   if (edge.on === "shipped") return state;
   const { held, ...rest } = state;
   return held === undefined ? state : rest;
-}
-
-/** Keeps the latest follow-ups, each cut between characters, so the state stays within its caps. */
-function withFollowUp(state: QuestState, text: string): QuestState {
-  const cut = [...text].slice(0, QUEST_LIMITS.followUpChars).join("");
-  return { ...state, followUps: [...state.followUps, cut].slice(-QUEST_LIMITS.followUps) };
 }
