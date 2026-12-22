@@ -179,7 +179,10 @@ const ReviewRowSchema = rowOf("review", {
   tree: Text,
   /** What a remote had of it, which the change was read from. Absent if git failed. */
   from: Text.optional(),
-  /** `critic.model`. Absent when it is unset, and the adapter picked the model. */
+  /**
+   * What it ran on, whoever picked it, since how much a review finds depends on that (#119). Absent
+   * when it had none to run on, as when git failed.
+   */
   model: Text.optional(),
 });
 

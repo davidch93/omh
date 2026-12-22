@@ -349,8 +349,12 @@ export interface HelperOptions<T> {
  * When the result comes, the helper's session is gone, with any job it left running. `failed` is a
  * helper that ended without a submit its schema accepts, such as one whose model is unavailable.
  */
-export type HelperResult<T> =
+export type HelperResult<T> = (
   | { kind: "submitted"; value: T }
   | { kind: "timedOut" }
   | { kind: "aborted" }
-  | { kind: "failed"; reason: string };
+  | { kind: "failed"; reason: string }
+) & {
+  /** What it ran on: `provider/model`, or `provider/model#level`. Absent when it had none to run on. */
+  model?: string;
+};

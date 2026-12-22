@@ -711,6 +711,18 @@ describe("createHelper", () => {
     expect(result).toMatchObject({ kind: "failed" });
   });
 
+  test("the result names the model of the options, else the one the script says", async () => {
+    const { host } = createFakeHost({
+      createHelper: () => ({ submits: [{ defects: [] }], model: "p/picked" }),
+    });
+    const options = review(neverAborts());
+
+    expect(await host.createHelper(options)).toMatchObject({ model: "p/picked" });
+    expect(await host.createHelper({ ...options, model: "p/named" })).toMatchObject({
+      model: "p/named",
+    });
+  });
+
   test("a scripted duration past the timeout is a timeout", async () => {
     const { host } = createFakeHost({
       createHelper: () => ({ submits: [{ defects: [] }], ms: 90_000 }),

@@ -174,7 +174,10 @@ describe("a helper's model", () => {
   const { model: _, ...unnamed } = options();
   const own = { providerID: "p", id: "own", variant: "low" };
 
-  /** The model of a helper whose parent's last reply came from `p/last`, at effort level `high`. */
+  /**
+   * The model of a helper whose parent's last reply came from `p/last`, at effort level `high`: what
+   * its session is created with, and what its result says.
+   */
   async function modelOf(helper: HelperOptions<Verdict>, inConfig: Partial<StubAgent> = {}) {
     const { stub, host } = stubHost({ agents: [hostAgent(AGENT.critic, inConfig)] });
     const reply = (id: string) => ({
@@ -184,22 +187,23 @@ describe("a helper's model", () => {
     const said = [reply("first"), { type: "user" }, reply("last"), { type: "synthetic" }];
     stub.messages.set("ses_parent", said);
     stub.onPrompt = () => submit(stub, { verdict: "pass", notes: "" }).then(() => {});
-    await host.createHelper(helper);
+    const result = await host.createHelper(helper);
     const [created] = stub.callsOf("session.create") as { model: unknown }[];
-    return created?.model;
+    return [created?.model, result.model];
   }
 
   test("is its parent's, from the last reply and without the effort level", async () => {
-    expect(await modelOf(unnamed)).toEqual({ providerID: "p", id: "last" });
+    expect(await modelOf(unnamed)).toEqual([{ providerID: "p", id: "last" }, "p/last"]);
   });
 
   test("is the one the user's config gives its agent over that, with the effort level", async () => {
-    expect(await modelOf(unnamed, { model: own })).toEqual(own);
+    expect(await modelOf(unnamed, { model: own })).toEqual([own, "p/own#low"]);
   });
 
   test("is the one its options name over both", async () => {
     const named = { ...unnamed, model: "p/named" };
-    expect(await modelOf(named, { model: own })).toEqual({ providerID: "p", id: "named" });
+    const ref = { providerID: "p", id: "named" };
+    expect(await modelOf(named, { model: own })).toEqual([ref, "p/named"]);
   });
 
   test("is never the host's own pick: with no reply to take one from, no session starts", async () => {
@@ -268,7 +272,7 @@ describe("submit", () => {
       }
     };
     const result = await host.createHelper(options());
-    expect(result).toEqual({ kind: "failed", reason: "the schema refused 2 submits" });
+    expect(result).toMatchObject({ kind: "failed", reason: "the schema refused 2 submits" });
     expect(replies.join("\n\n")).toMatchInlineSnapshot(`
       "OMH: the submit does not match its schema.
       ✖ Invalid option: expected one of "pass"|"fail"
@@ -292,7 +296,10 @@ describe("submit", () => {
       reply = await submit(stub, { verdict: "fail", notes: "a.ts:3", extra: 1 });
     };
     const result = await host.createHelper(options());
-    expect(result).toEqual({ kind: "submitted", value: { verdict: "fail", notes: "a.ts:3" } });
+    expect(result).toMatchObject({
+      kind: "submitted",
+      value: { verdict: "fail", notes: "a.ts:3" },
+    });
     expect(reply).toEqual({ content: "Submitted. Nothing else is needed." });
   });
 });
@@ -343,7 +350,7 @@ describe("a helper ends once, and its session is removed", () => {
     ],
   ])("on %s", async (_, run, expected) => {
     const { result, stub } = await outcome(run);
-    expect(result).toEqual(expected as typeof result);
+    expect(result).toEqual({ ...(expected as typeof result), model: "anthropic/claude-haiku-5-5" });
     expect(stub.callsOf("session.remove")).toEqual([{ sessionID: helperID }]);
     expect(stub.live()).toEqual({});
     expect(stub.sessions.has(helperID)).toBe(false);
@@ -351,7 +358,7 @@ describe("a helper ends once, and its session is removed", () => {
 
   test("on the timeout", async () => {
     const { result, stub } = await outcome(() => {}, 1);
-    expect(result).toEqual({ kind: "timedOut" });
+    expect(result).toMatchObject({ kind: "timedOut" });
     expect(stub.callsOf("session.remove")).toEqual([{ sessionID: helperID }]);
     expect(stub.live()).toEqual({});
   });
@@ -360,7 +367,7 @@ describe("a helper ends once, and its session is removed", () => {
     const { result, stub } = await outcome(() => {
       throw new Error("Model unavailable: stub/ghost");
     });
-    expect(result).toEqual({ kind: "failed", reason: "Model unavailable: stub/ghost" });
+    expect(result).toMatchObject({ kind: "failed", reason: "Model unavailable: stub/ghost" });
     expect(stub.callsOf("session.remove")).toEqual([{ sessionID: helperID }]);
     expect(stub.live()).toEqual({});
   });

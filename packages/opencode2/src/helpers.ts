@@ -9,7 +9,7 @@ import { helperRules, type Rule } from "./rules";
 import { describe, messageOf } from "./safety";
 import { helperMetadata, type Sessions } from "./sessions";
 import { shared } from "./shared";
-import { type ModelRef, modelRef, SUBMIT_TOOL } from "./vocabulary";
+import { type ModelRef, modelName, modelRef, SUBMIT_TOOL } from "./vocabulary";
 
 type Host = Pick<Plugin.Context, "session" | "tool" | "location" | "agent">;
 
@@ -87,8 +87,9 @@ export function createHelpers(
     const run = settleOnce(options);
     const held: Release[] = [];
     let session: string | undefined;
+    let model = ready.model;
     try {
-      const model = ready.model ?? (await modelOf(host, options));
+      model ??= await modelOf(host, options);
       // The context hook first, so no other session's request ever shows `submit`.
       held.push(await deps.holdHooks());
       held.push(await holdTool());
@@ -109,7 +110,8 @@ export function createHelpers(
       run.settle({ kind: "failed", reason: messageOf(error) });
     }
     try {
-      return await run.settled;
+      const result = await run.settled;
+      return model ? { ...result, model: modelName(model) } : result;
     } finally {
       run.end();
       if (session !== undefined) await remove(session);

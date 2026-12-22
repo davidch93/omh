@@ -97,11 +97,12 @@ This still shows the commit of step 4.
 ```sh
 cd "$(git rev-parse --git-common-dir)/omh"
 jq -c 'select(.kind == "ship") | {verdict, rule}' events.jsonl
+jq -c 'select(.kind == "review") | {verdict, model}' events.jsonl
 jq -c 'select(.kind == "fault")' events.jsonl
 grep -E '^[^ ]+ (error|invalid) ' debug.log
 ```
 
-The first prints `ok`, then `declined` with the rule `red`, with a `refused` before it if the first push was refused. The other two print nothing: a `fault` is a step OMH could not take, `error` names a hook whose handler threw, and `invalid` a host payload that failed its schema.
+The first prints `ok`, then `declined` with the rule `red`, with a `refused` before it if the first push was refused. The second prints the review of step 4, on the model you ran the Conductor on. The other two print nothing: a `fault` is a step OMH could not take, `error` names a hook whose handler threw, and `invalid` a host payload that failed its schema.
 
 `debug.log` has one line per hook, as `<ISO time> <hook> <JSON fields>`. These are the ones this run writes:
 

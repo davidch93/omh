@@ -41,12 +41,11 @@ export type Reviewed =
 export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Promise<Reviewed> {
   const { tree, change } = request;
   const { session, quest } = request.state;
-  const { model, timeoutMs } = ctx.config.critic;
   const startedAt = ctx.now();
   const answer = await ask(ctx, request);
-  if (answer.kind === "aborted") return answer;
+  if (answer.kind === "aborted") return { kind: "aborted" };
   const review = reviewOf(tree, answer);
-  const failure = failureOf(answer, timeoutMs);
+  const failure = failureOf(answer, ctx.config.critic.timeoutMs);
   const ts = ctx.now();
   await ctx.trace.append({
     kind: "review",
@@ -60,7 +59,7 @@ export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Pr
     ms: Math.max(0, ts - startedAt),
     tree,
     ...(change.kind === "ok" ? { from: change.from } : {}),
-    ...(model === undefined ? {} : { model }),
+    ...(answer.model === undefined ? {} : { model: answer.model }),
     ...(failure === undefined ? {} : { detail: failure }),
   });
   return { kind: "reviewed", review, failure };
