@@ -33,7 +33,7 @@ You need git and OpenCode 2.5 or 2.6, from 2.5.1 on: `opencode --version` says w
 1. **Add the plugin** to your global OpenCode config:
 
    ```sh
-   opencode plugin add "github:davidch93/omh#v0.1.7"
+   opencode plugin add "github:davidch93/omh#v0.2.0"
    ```
 
 2. **Name your project's check** in its `AGENTS.md`: one command that runs what your CI runs. Join several with `&&`, or put them in a script: OMH takes no check from a list. Without this section it looks for one in the rest of the file, and may find none, or the wrong one.
