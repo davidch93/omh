@@ -22,7 +22,6 @@ const ENTRIES: TraceEntry[] = [
     on: "idle",
     to: "verify",
     note: "stops, tree changed",
-    depth: "deep",
     tree: "t1",
     tokens: 12_000,
     usd: 0.02,
@@ -39,7 +38,6 @@ const ENTRIES: TraceEntry[] = [
     on: "joined",
     to: "build",
     note: "red, rounds left, progress made",
-    depth: "deep",
     tree: "t1",
     failure: "9f2c",
     tokens: 15_000,
@@ -119,7 +117,6 @@ const ENTRIES: TraceEntry[] = [
     kind: "done",
     ...at,
     outcome: "shipped",
-    depth: "deep",
     wall_ms: 300_000,
     tokens: 90_000,
     usd: 0.4,
@@ -134,7 +131,6 @@ const ENTRIES: TraceEntry[] = [
     kind: "done",
     ...at,
     outcome: "no-change",
-    depth: "direct",
     wall_ms: 5_000,
     tokens: 800,
     usd: 0,
@@ -185,8 +181,8 @@ test("a line is one JSON object, with the shared fields first and detail last", 
     {"v":1,"kind":"prompt","ts":1000,"session":"s1","quest":1,"node":"ready"}
     {"v":1,"kind":"request","ts":1000,"session":"s1","quest":1,"input":1200,"cache_read":30000,"output":450,"usd":0.02}
     {"v":1,"kind":"request","ts":1000,"session":"s1","quest":1,"helper":"h1","input":900,"cache_read":0,"output":80,"usd":0}
-    {"v":1,"kind":"transition","ts":1000,"session":"s1","quest":1,"from":"build","on":"idle","to":"verify","note":"stops, tree changed","depth":"deep","tree":"t1","tokens":12000,"usd":0.02,"tool_calls":9,"edit_calls":2,"tool_ms":4200,"steps":6}
-    {"v":1,"kind":"transition","ts":2000,"session":"s1","quest":1,"from":"verify","on":"joined","to":"build","note":"red, rounds left, progress made","depth":"deep","tree":"t1","failure":"9f2c","tokens":15000,"usd":0.03,"tool_calls":9,"edit_calls":2,"tool_ms":4200,"steps":6}
+    {"v":1,"kind":"transition","ts":1000,"session":"s1","quest":1,"from":"build","on":"idle","to":"verify","note":"stops, tree changed","tree":"t1","tokens":12000,"usd":0.02,"tool_calls":9,"edit_calls":2,"tool_ms":4200,"steps":6}
+    {"v":1,"kind":"transition","ts":2000,"session":"s1","quest":1,"from":"verify","on":"joined","to":"build","note":"red, rounds left, progress made","tree":"t1","failure":"9f2c","tokens":15000,"usd":0.03,"tool_calls":9,"edit_calls":2,"tool_ms":4200,"steps":6}
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":0,"tree":"t1","by":"agent","ms":812.5,"counted":true}
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check | tail -40","exit":0,"tree":"t1","by":"agent","ms":790,"counted":false,"reason":"form"}
     {"v":1,"kind":"receipt","ts":1000,"session":"s1","quest":1,"command":"bun run check","exit":null,"tree":"t1","by":"agent","ms":120000,"counted":false,"reason":"no-exit"}
@@ -196,8 +192,8 @@ test("a line is one JSON object, with the shared fields first and detail last", 
     {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"error","blocking":0,"minor":0,"ms":9,"tree":"t1"}
     {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"build","during":"facts","reason":"git write-tree: timed out"}
     {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"verify","during":"verify","reason":"check runner threw"}
-    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"shipped","depth":"deep","wall_ms":300000,"tokens":90000,"usd":0.4,"tool_calls":55,"edit_calls":4,"tool_ms":42000,"steps":30,"first_edit_ms":60000,"detail":"closed by a stop on the tree it pushed"}
-    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"no-change","depth":"direct","wall_ms":5000,"tokens":800,"usd":0,"tool_calls":0,"edit_calls":0,"tool_ms":0,"steps":1}
+    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"shipped","wall_ms":300000,"tokens":90000,"usd":0.4,"tool_calls":55,"edit_calls":4,"tool_ms":42000,"steps":30,"first_edit_ms":60000,"detail":"closed by a stop on the tree it pushed"}
+    {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"no-change","wall_ms":5000,"tokens":800,"usd":0,"tool_calls":0,"edit_calls":0,"tool_ms":0,"steps":1}
     "
   `);
 });

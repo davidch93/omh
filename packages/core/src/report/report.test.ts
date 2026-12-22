@@ -34,7 +34,7 @@ function questOf(session: string) {
     ({ tokens: 0, usd: 0, tool_calls: 10, edit_calls, tool_ms: 0, steps: 1 }) as const;
   type Move = Pick<RowOf<"transition">, "from" | "on" | "to"> & { note?: string; tree?: string };
   const move = (seconds: number, { note = "", ...edge }: Move, edits = 1): TraceRow => {
-    return { kind: "transition", ...at(seconds), note, depth: "direct", ...edge, ...totals(edits) };
+    return { kind: "transition", ...at(seconds), note, ...edge, ...totals(edits) };
   };
   return {
     start: (): TraceRow => ({ kind: "start", ...at(0), node: "build", tree: "t0" }),
@@ -75,7 +75,7 @@ function questOf(session: string) {
       return { kind: "fault", ...at(seconds), node, during: "verify", reason: "it threw" };
     },
     done: (seconds: number, outcome: RowOf<"done">["outcome"], edits = 1): TraceRow => {
-      const end = { outcome, depth: "direct", wall_ms: seconds * 1_000 } as const;
+      const end = { outcome, wall_ms: seconds * 1_000 } as const;
       return { kind: "done", ...at(seconds), ...end, ...totals(edits) };
     },
   };

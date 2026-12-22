@@ -50,18 +50,11 @@ export const MODULES: readonly OmhModule[] = [
   budget,
 ];
 
-/**
- * What the features give the runner. #29 and #30 add the plan's `prepare` steps and `pinPlan`, which
- * does nothing while no quest holds a plan.
- */
+/** What the features give the runner. */
 export function wire(ctx: FeatureContext): RunnerParts {
   return {
-    prepare: [],
     facts: createFacts(ctx),
-    effects: {
-      verify: createVerify(createEnsureReceipt(ctx)),
-      pinPlan: async () => {},
-    },
+    effects: { verify: createVerify(createEnsureReceipt(ctx)) },
     notices: createNotices(ctx.config),
     questions: { escalation: createEscalation(ctx.config) },
   };

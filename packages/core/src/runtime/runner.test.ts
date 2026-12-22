@@ -102,24 +102,6 @@ test.each([
   expect(await runner.read("s1")).toMatchObject({ reopened: 1, shippedTree: "t7" });
 });
 
-test("a prepare step's change is seen by step in the same dispatch, and saved", async () => {
-  const parts: RunnerParts = {
-    ...stubParts(),
-    // On a stop, the tree the facts report is the one pushed, so the stop ends the quest.
-    prepare: [
-      async (s, on) => (on === "idle" ? { ...s, shippedTree: "t1" } : { ...s, reopened: 1 }),
-    ],
-  };
-  await using omh = await questing({ parts: () => parts });
-
-  const nothing = await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: "t9" });
-  expect(nothing.edge).toBeUndefined();
-  expect(await quest(omh)).toMatchObject({ node: "build", reopened: 1 });
-
-  await omh.driver.emitIdle(conductorIdle());
-  expect(await quest(omh)).toMatchObject({ node: "done", outcome: "shipped", shippedTree: "t1" });
-});
-
 test.each(["plan", "verify", "ask", "done"] as const)(
   "a stop at %s reads no facts and moves nothing",
   async (node) => {

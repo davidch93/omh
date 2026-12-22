@@ -47,7 +47,6 @@ function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   const join = event.on === "joined" ? event.join : undefined;
   const next: QuestState = { ...s, node: edge.to, attempts: attempts(s, edge, join) };
   if (edge.to === "verify" && event.on === "idle") next.shells = event.stop.background.shells;
-  if (edge.bounded === "steps" && s.plan) next.plan = { ...s.plan, stops: s.plan.stops + 1 };
   if (edge.to === "ready" && join) next.readyTree = join.tree;
   if (join) {
     next.lastJoin = { tree: join.tree, check: join.check, toolCalls: s.stats.toolCalls };

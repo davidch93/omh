@@ -1,20 +1,14 @@
 // Every route a quest can take. The runtime, the tests, the trace and the Mermaid export all read
 // this table, and nothing else routes (invariant 3). Within one `from` and `on`, the first edge
 // whose guard passes wins, so order matters.
-import { green, judged, pending, planDone, progressed, shipped } from "./guards";
+import { green, judged, pending, progressed, shipped } from "./guards";
 import type { Edge, Effect, NoticeTemplate, QuestionKind } from "./types";
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
 const ask = (question: QuestionKind): Effect => ({ kind: "ask", question });
 
 export const EDGES: readonly Edge[] = [
-  {
-    from: "plan",
-    on: "approved",
-    to: "build",
-    effects: [{ kind: "pinPlan" }],
-    note: "you switch to the Conductor = approved",
-  },
+  { from: "plan", on: "approved", to: "build", note: "you switch to the Conductor = approved" },
   // The ship guard let this work go out, on a pass or the user's yes (#19). Verifying it again would
   // cost a turn of the Conductor, for a notice about work it has already pushed. After a yes to a
   // red check, that notice would ask it to fix what the user just accepted (#58).
@@ -22,7 +16,7 @@ export const EDGES: readonly Edge[] = [
     from: "build",
     on: "idle",
     to: "done",
-    when: (s, { stop }, cfg) => shipped(s, stop.tree) && !pending(stop) && planDone(s, cfg),
+    when: (s, { stop }) => shipped(s, stop.tree) && !pending(stop),
     outcome: "shipped",
     note: "stops on the tree it pushed",
   },
@@ -32,7 +26,7 @@ export const EDGES: readonly Edge[] = [
     from: "build",
     on: "idle",
     to: "build",
-    when: (s, { stop }, cfg) => judged(s, stop, cfg) && !pending(stop),
+    when: (s, { stop }) => judged(s, stop) && !pending(stop),
     note: "stops on a tree OMH already judged",
   },
   {
@@ -52,15 +46,6 @@ export const EDGES: readonly Edge[] = [
     note: "stops, no change",
   },
   { from: "verify", on: "interrupted", to: "build", bounded: "user", note: "you interrupt" },
-  {
-    from: "verify",
-    on: "joined",
-    to: "build",
-    when: (s, { join }, cfg) => green(join) && !planDone(s, cfg),
-    bounded: "steps",
-    effects: [notice("step")],
-    note: "green, plan steps left",
-  },
   {
     from: "verify",
     on: "joined",

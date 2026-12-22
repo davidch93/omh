@@ -326,38 +326,14 @@ test("a prompt to the plan agent outside plan closes the quest as replanned, and
   ]);
 });
 
-test("a prompt to the Conductor at plan dispatches approved, after the prepare steps", async () => {
-  const pinned: string[] = [];
-  const plan = {
-    file: "/plans/x.md",
-    inTree: false,
-    steps: [{ text: "One", done: false }],
-    approved: true,
-    stops: 0,
-  };
-  const parts: RunnerParts = {
-    ...stubParts(),
-    prepare: [async (s, on) => (on === "approved" ? { ...s, plan, depth: "deep" } : s)],
-    effects: {
-      ...stubParts().effects,
-      pinPlan: async (ctx) => {
-        pinned.push(ctx.state.plan?.file ?? "none");
-      },
-    },
-  };
-  await using omh = await startOnFake({ parts: () => parts });
+test("a prompt to the Conductor at plan dispatches approved", async () => {
+  await using omh = await startOnFake();
   await omh.driver.emitUserPrompt(userPrompt("Plan the migration", { agent: AGENT.plan }));
   await omh.driver.emitUserPrompt(userPrompt("Looks good", { agent: AGENT.plan }));
 
   await omh.driver.emitUserPrompt(userPrompt("Go"));
 
-  expect(await quest(omh)).toMatchObject({
-    node: "build",
-    depth: "deep",
-    plan,
-    followUps: ["Looks good"],
-  });
-  expect(pinned).toEqual(["/plans/x.md"]);
+  expect(await quest(omh)).toMatchObject({ node: "build", followUps: ["Looks good"] });
   expect((await omh.rows()).at(-1)).toMatchObject({ from: "plan", on: "approved", to: "build" });
 });
 

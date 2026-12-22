@@ -9,7 +9,7 @@ type Subset<T> = T extends object ? { [K in keyof T]?: Subset<T[K]> } : T;
 
 interface Move {
   event: Event;
-  /** Runs before `step`, as the runner's `prepare` steps and a feature's `update` do (#15). */
+  /** Runs before `step`, as a feature's `update` does (#15). */
   prepare?: (s: QuestState) => QuestState;
   to: Node;
   state?: Subset<QuestState>;
@@ -68,29 +68,13 @@ const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template
 /** The ladder once it has asked the user. */
 const SPENT = { fix: 3, lastFailure: "f5" };
 const keepFixing: Move = { event: { on: "answered", answer: "continue" }, to: "build" };
-const PLAN = {
-  file: "/home/me/.opencode/plan/fix-login.md",
-  inTree: false,
-  steps: [
-    { text: "Reproduce the bug", done: false },
-    { text: "Fix it", done: false },
-  ],
-  approved: true,
-  stops: 0,
-};
-const approve = (s: QuestState): QuestState => ({ ...s, plan: PLAN, depth: "deep" });
-const tick = (n: number) => (s: QuestState) => {
-  if (!s.plan) throw new Error("no plan to tick");
-  const steps = s.plan.steps.map((st, i) => (i < n ? { ...st, done: true } : st));
-  return { ...s, plan: { ...s.plan, steps } };
-};
 
 const SCENARIOS: Scenario[] = [
   {
-    name: "Direct: build → verify → ready → done",
+    name: "Green: build → verify → ready → done",
     moves: [
       { ...stopTo("verify"), effects: [notice("verifying"), { kind: "verify" }] },
-      { ...joinTo("ready"), state: { readyTree: "t1", depth: "direct" } },
+      { ...joinTo("ready"), state: { readyTree: "t1" }, effects: [notice("green")] },
       { event: { on: "shipped", tree: "t1" }, to: "done", state: { outcome: "shipped" } },
     ],
   },
@@ -224,53 +208,26 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "Deep: verify per step, and ready only after the last tick",
+    name: "Planned: the switch to the Conductor starts the build, and its stop verifies as any other",
     start: questState({ node: "plan" }),
     moves: [
-      { event: { on: "approved" }, prepare: approve, to: "build", effects: [{ kind: "pinPlan" }] },
-      {
-        ...stopTo("verify"),
-        prepare: tick(1),
-        effects: [notice("verifying"), { kind: "verify" }],
-      },
-      { ...joinTo("build"), state: { plan: { stops: 1 } }, effects: [notice("step")] },
-      { ...stopTo("verify"), prepare: tick(2) },
-      { ...joinTo("ready"), state: { depth: "deep" } },
-    ],
-  },
-  {
-    name: "Deep: ready once the stops cap is reached, with no step ticked",
-    start: questState({ node: "plan" }),
-    cfg: configOf({ plan: { maxStopsPerStep: 1 } }),
-    moves: [
-      { event: { on: "approved" }, prepare: approve, to: "build" },
+      { ...stopTo("plan"), effects: [] },
+      { event: { on: "approved" }, to: "build", effects: [] },
       stopTo("verify"),
-      joinTo("build"),
-      fixed("t2"),
-      { ...joinTo("build", { tree: "t2" }), state: { plan: { stops: 2 } } },
-      // The cap ends the plan, so the same tree is due its `ready`.
-      fixed("t2"),
-      joinTo("ready", { tree: "t2" }),
+      joinTo("ready"),
     ],
   },
   {
-    name: "Deep: a stop with no change after a passed step spends no stop of the cap",
-    start: questState({ node: "plan" }),
+    name: "Edited at ready, and the edit undone: the stop on the green tree verifies it again",
+    start: questState({
+      node: "ready",
+      readyTree: "t1",
+      lastJoin: { tree: "t1", check: "pass", toolCalls: 0 },
+    }),
     moves: [
-      { event: { on: "approved" }, prepare: approve, to: "build" },
-      { ...stopTo("verify"), prepare: tick(1) },
-      joinTo("build"),
-      { ...stopTo("build"), state: { plan: { stops: 1 } }, effects: [] },
-    ],
-  },
-  {
-    name: "Deep: red on the last step stays at build until the tree changes",
-    start: questState({ node: "plan" }),
-    moves: [
-      { event: { on: "approved" }, prepare: approve, to: "build" },
-      { ...stopTo("verify"), prepare: tick(2) },
-      red("build", "f1"),
-      { ...stopTo("build"), effects: [] },
+      { event: { on: "edited" }, to: "build" },
+      { ...stopTo("verify"), prepare: worked },
+      joinTo("ready"),
     ],
   },
   {
@@ -374,7 +331,7 @@ describe("step", () => {
   );
 
   test("interrupted changes nothing but the node", () => {
-    const s = at("verify", { attempts: SPENT, plan: { ...PLAN, stops: 1 }, depth: "deep" });
+    const s = at("verify", { attempts: SPENT, reopened: 2 });
     const result = step(s, { on: "interrupted" }, cfg);
     expect(result.state).toEqual({ ...s, node: "build" });
     expect(result.effects).toEqual([]);

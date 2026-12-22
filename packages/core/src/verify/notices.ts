@@ -9,7 +9,6 @@ import type { RunnerParts } from "../runtime/module";
 import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
 
 const REASON_CHARS = 300;
-const STEP_CHARS = 200;
 const ASKED_TAIL_LINES = 20;
 
 type Render<N = Notice> = (state: QuestState, event: Event) => N;
@@ -64,19 +63,6 @@ export function createNotices(config: Config): Notices {
       const tail = tailOf(receiptOn(state, join.tree), FAILURE_LINES);
       const close = "Fix these, or tell the user why not.";
       return { label: head, text: [head, tail, close].join("\n\n") };
-    },
-    step: (state) => {
-      const steps = state.plan?.steps ?? [];
-      const at = steps.findIndex((step) => !step.done);
-      const next = `next: ${cut(steps[at]?.text ?? "", STEP_CHARS)}`;
-      if (at < 1) {
-        const none = "step 1 of the plan is not ticked yet";
-        return { label: `OMH ✓ checked, but ${none}`, text: dotted("Checked ✓", none, next) };
-      }
-      return {
-        label: `OMH ✓ step ${at} of ${steps.length} checked`,
-        text: dotted(`Step ${at} checked ✓`, next),
-      };
     },
   };
 }

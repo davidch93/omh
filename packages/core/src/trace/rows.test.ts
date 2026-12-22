@@ -6,7 +6,6 @@ import { doneRow, TraceRowSchema, totalsOf, transitionRow } from "./rows";
 
 /** Started at 1 s, with a first edit and two runs' tool time. */
 const WORKED = questState({
-  depth: "deep",
   budget: { ...questState().budget, tokens: 52_000, usd: 0.4 },
   stats: {
     startedAt: 1_000,
@@ -42,7 +41,6 @@ test.each<[string, Event, { tree?: string; failure?: string }]>([
     on,
     to,
     note,
-    depth: "deep",
     ...totalsOf(WORKED),
     ...carried,
   });
@@ -55,7 +53,6 @@ test("a done row carries the totals and the first edit", () => {
     session: "s1",
     quest: 1,
     outcome: "shipped",
-    depth: "deep",
     wall_ms: 89_000,
     tokens: 52_000,
     usd: 0.4,

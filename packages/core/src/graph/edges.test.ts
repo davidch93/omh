@@ -21,15 +21,6 @@ const red = joined({ check: "fail", failure: "f1" });
 const green = joined();
 const spent = { attempts: { fix: 3, lastFailure: "f0" } };
 const judged = { lastJoin: { tree: "t1", check: "fail", toolCalls: 0 } } as const;
-const plan = (done: boolean) => ({
-  plan: {
-    file: "/home/me/.opencode/plan/fix-login.md",
-    inTree: false,
-    steps: [{ text: "Fix it", done }],
-    approved: true,
-    stops: 0,
-  },
-});
 
 /** In table order: an input that takes the edge, and one that does not. */
 const CASES: { edge: string; select: Input; miss: Input }[] = [
@@ -41,7 +32,10 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
   {
     edge: "build idle → done: stops on the tree it pushed",
     select: { state: at("build", { shippedTree: "t1" }), event: idle() },
-    miss: { state: at("build", { shippedTree: "t1", ...plan(false) }), event: idle() },
+    miss: {
+      state: at("build", { shippedTree: "t1" }),
+      event: idle({ background: { reports: 1, shells: 0 } }),
+    },
   },
   {
     edge: "build idle → build: stops on a tree OMH already judged",
@@ -71,11 +65,6 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
     edge: "verify interrupted → build: you interrupt",
     select: { state: at("verify"), event: { on: "interrupted" } },
     miss: { state: at("ready"), event: { on: "interrupted" } },
-  },
-  {
-    edge: "verify joined → build: green, plan steps left",
-    select: { state: at("verify", plan(false)), event: green },
-    miss: { state: at("verify", plan(true)), event: green },
   },
   {
     edge: "verify joined → ready: green",

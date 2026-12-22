@@ -20,9 +20,6 @@ export const QUEST_LIMITS = {
   tailChars: 4_096,
   followUps: 5,
   followUpChars: 1_000,
-  found: 10,
-  foundChars: 500,
-  anchors: 10,
   /** Per review. The Critic's `submit` schema shares both, so every review it returns fits. */
   defects: 20,
   whyChars: 400,
@@ -72,21 +69,6 @@ export const ReviewSchema = z.object({
 });
 export type Review = z.infer<typeof ReviewSchema>;
 
-export const PlanSchema = z.object({
-  /** Absolute. */
-  file: z.string().min(1),
-  /** The file sits in the work tree, so every tree hash and diff leaves it out. */
-  inTree: z.boolean(),
-  /** A file with no step is no plan. */
-  steps: z
-    .array(z.object({ text: z.string().min(1), accept: z.string().optional(), done: z.boolean() }))
-    .min(1),
-  approved: z.boolean(),
-  /** `verify → build` step loops, which `plan.maxStopsPerStep` bounds when no step is ticked. */
-  stops: Count,
-});
-export type Plan = z.infer<typeof PlanSchema>;
-
 /** One session's usage as the host last reported it: running totals since the session opened. */
 const UsageTotalsSchema = z.object({
   input: Count,
@@ -105,8 +87,6 @@ export const QuestStateSchema = z.object({
   /** The quest's first prompt, verbatim. */
   ask: z.string(),
   followUps: z.array(z.string().max(QUEST_LIMITS.followUpChars)).max(QUEST_LIMITS.followUps),
-  /** `deep` from a plan's approval on (#29), and `direct` without one. */
-  depth: z.enum(["direct", "deep"]),
   node: NodeSchema,
   startTree: Tree,
   /** The tree that went green on entering `ready`. */
@@ -115,7 +95,7 @@ export const QuestStateSchema = z.object({
   shippedTree: Tree.optional(),
   /** The work tree at that push, when all it holds beyond the commit was there before the quest. */
   shippedWork: Tree.optional(),
-  /** Whatever its verdict: a stop with nothing new since it is not verified again (`judged`). */
+  /** Whatever its verdict. A stop on the tree of a red one is not verified again (`judged`). */
   lastJoin: z
     .object({
       tree: Tree,
@@ -131,22 +111,11 @@ export const QuestStateSchema = z.object({
   shells: Count,
   /** Times the quest left `ready` for more work with no word from the user in between. */
   reopened: Count,
-  plan: PlanSchema.optional(),
   outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
   receipts: z.array(ReceiptSchema).max(QUEST_LIMITS.receipts),
   reviews: z.array(ReviewSchema),
   /** The escalation ladder of the current red streak. Every green resets it. */
   attempts: z.object({ fix: Count, lastFailure: z.string().optional() }),
-  /** One entry per Scout session, so a Scout's later stop replaces its own. */
-  found: z
-    .array(
-      z.object({
-        session: z.string().min(1),
-        text: z.string().max(QUEST_LIMITS.foundChars),
-        anchors: z.array(z.string().min(1)).max(QUEST_LIMITS.anchors),
-      })
-    )
-    .max(QUEST_LIMITS.found),
   budget: z.object({
     /** Non-cached input plus output. Cache reads count only in USD. */
     tokens: Count,
@@ -205,7 +174,6 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     quest: 1,
     ask: start.ask,
     followUps: [],
-    depth: "direct",
     node: start.node,
     startTree: start.tree,
     receipts: [],
@@ -213,7 +181,6 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     attempts: { fix: 0 },
     shells: 0,
     reopened: 0,
-    found: [],
     budget: { tokens: 0, usd: 0, seen: { [session]: start.spent } },
     stats: {
       startedAt: start.at,

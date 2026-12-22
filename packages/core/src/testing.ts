@@ -121,18 +121,9 @@ export function stubParts(): RunnerParts {
     ],
   });
   return {
-    prepare: [],
     facts: async () => ({ kind: "ok", stop: stopFacts() }),
-    effects: {
-      verify: async () => joinFacts(),
-      pinPlan: async () => {},
-    },
-    notices: {
-      verifying: notice("verifying"),
-      green: notice("green"),
-      red: notice("red"),
-      step: notice("step"),
-    },
+    effects: { verify: async () => joinFacts() },
+    notices: { verifying: notice("verifying"), green: notice("green"), red: notice("red") },
     questions: { escalation: question("escalation") },
   };
 }

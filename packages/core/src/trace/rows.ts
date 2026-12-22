@@ -100,8 +100,6 @@ const TransitionRowSchema = rowOf("transition", {
    * even after the table changes, which an index into `EDGES` would not.
    */
   note: Text,
-  /** After the transition. */
-  depth: QuestStateSchema.shape.depth,
   /** The tree the event carries: the stop's, the join's or the pushed one. */
   tree: Text.optional(),
   /** On `joined`, the join's failure when it has one, so a reader can count a streak's repeats. */
@@ -187,7 +185,7 @@ const ReviewRowSchema = rowOf("review", {
 });
 
 /** Each effect's kind. The runner writes `effect.kind`, so tsc refuses an effect this misses. */
-const EFFECTS = ["verify", "notice", "ask", "pinPlan"] as const satisfies readonly Effect["kind"][];
+const EFFECTS = ["verify", "notice", "ask"] as const satisfies readonly Effect["kind"][];
 
 /**
  * The runner could not compute a stop's facts, so it took no step, or an effect it ran after a
@@ -204,7 +202,6 @@ const FaultRowSchema = rowOf("fault", {
 /** The quest's end, from `state.stats` and `state.budget`. */
 const DoneRowSchema = rowOf("done", {
   outcome: QuestStateSchema.shape.outcome.unwrap(),
-  depth: QuestStateSchema.shape.depth,
   /**
    * From the quest's start to the end of its work: the move into `done`, or the move into `ready`
    * when the quest was closed there, so the user's time away never counts.
@@ -255,7 +252,7 @@ export function transitionRow(
   event: Event,
   ts: number
 ): EntryOf<"transition"> {
-  const { session, quest, depth } = state;
+  const { session, quest } = state;
   const { from, on, to, note } = edge;
   const row: EntryOf<"transition"> = {
     kind: "transition",
@@ -266,7 +263,6 @@ export function transitionRow(
     on,
     to,
     note,
-    depth,
     ...totalsOf(state),
   };
   const tree = treeOf(event);
@@ -298,7 +294,6 @@ export function doneRow(
     session: state.session,
     quest: state.quest,
     outcome,
-    depth: state.depth,
     wall_ms: Math.max(0, end - startedAt),
     ...totalsOf(state),
   };
