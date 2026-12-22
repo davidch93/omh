@@ -4,8 +4,8 @@ import type { Log } from "./debug";
 
 /**
  * `fn`'s result, or `fallback` once `fn` throws, with the error logged: an exception inside OMH never
- * reaches the host (rule 7). A throw from the idle hook would fail the user's run, one from the
- * context hook the request, and one from the compaction hook the compaction.
+ * reaches the host (rule 7). A throw from the idle hook would fail the user's run, and one from the
+ * context hook the request.
  */
 export async function withHostSafety<T>(
   log: Log,

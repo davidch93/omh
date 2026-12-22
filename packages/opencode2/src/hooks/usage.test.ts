@@ -36,11 +36,9 @@ describe("usage", () => {
   test("read a session's parent once, since it never changes", async () => {
     const { stub, host } = stubHost({ sessions });
     await host.onUsage(async () => {});
-    await host.onContext((req) => req);
     stub.emit(usage("ses_1", 100));
     stub.emit(usage("ses_1", 200));
     await stub.settle();
-    await stub.fire("session:context", { sessionID: "ses_1", messages: [], tools: {} });
     expect(stub.callsOf("session.get")).toHaveLength(1);
   });
 

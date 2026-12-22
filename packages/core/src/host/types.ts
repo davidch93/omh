@@ -63,7 +63,7 @@ export type UserPrompt = z.infer<typeof UserPromptSchema>;
 
 /**
  * A session stopped, possibly with jobs still running. Each job's end wakes the session again. A
- * Scout's stop comes here too, its session carrying `parentID`: `lastReply` reads its findings.
+ * Scout's stop comes here too, its session carrying `parentID`.
  */
 export const IdleSchema = z.object({
   session: SessionRefSchema,
@@ -166,47 +166,6 @@ export const ToolChangeSchema = z.object({
 });
 export type ToolChange = z.infer<typeof ToolChangeSchema>;
 
-const EntryBase = z.object({
-  /** The adapter's handle for writing the entry back. */
-  id: z.string().min(1),
-  /**
-   * How many model responses the request holds up to this entry: a tool output counts the response
-   * that called it, and a user entry the responses before it. One prompt can run hundreds of steps,
-   * so age is counted in steps, not prompts (#7).
-   */
-  step: z.number().int().nonnegative(),
-});
-
-export const ContextEntrySchema = z.discriminatedUnion("kind", [
-  EntryBase.extend({ kind: z.literal("user"), text: z.string() }),
-  EntryBase.extend({ kind: z.literal("assistant"), text: z.string() }),
-  EntryBase.extend({
-    kind: z.literal("tool"),
-    /** The `ToolCall.id` this output answers. */
-    callId: HostId,
-    /** The `ToolCall.kind` of that call. */
-    callKind: ToolKindSchema,
-    tool: z.string().min(1),
-    output: z.string(),
-  }),
-  EntryBase.extend({ kind: z.literal("reasoning"), text: z.string() }),
-]);
-export type ContextEntry = z.infer<typeof ContextEntrySchema>;
-
-/**
- * One model request, oldest entry first. It ends on the user's prompt or a tool output, except the
- * request an agent's step limit forces, which ends on the host's own text, with tools withdrawn.
- * A handler may replace a tool entry's output and drop reasoning entries, oldest first; the adapter
- * writes that back, and leaves everything else as the host built it. A reasoning entry is signed by
- * the provider, and recent Claude models bind it to every entry before it as the request that wrote
- * it sent them: once an output before it differs from that, the entry has to go (#7).
- */
-export const ModelRequestSchema = z.object({
-  session: SessionRefSchema,
-  entries: z.array(ContextEntrySchema),
-});
-export type ModelRequest = z.infer<typeof ModelRequestSchema>;
-
 /** The session's totals after a model request. */
 export const UsageUpdateSchema = Spent.extend({ session: SessionRefSchema });
 export type UsageUpdate = z.infer<typeof UsageUpdateSchema>;
@@ -237,12 +196,6 @@ export type Notice = z.infer<typeof NoticeSchema>;
 
 export const GoalSchema = z.object({ text: z.string() });
 export type Goal = z.infer<typeof GoalSchema>;
-
-/** The key of each pinned entry OMH writes, kept by the host across compaction, revert and fork. */
-export const PIN = { plan: "omh.plan", card: "omh.card" } as const;
-
-export const PinKeySchema = z.enum(PIN);
-export type PinKey = z.infer<typeof PinKeySchema>;
 
 /**
  * A shell allowlist names commands by their first words, such as `git log`, and denies the rest. A
@@ -289,13 +242,6 @@ export const AgentDefSchema = z.object({
   permissions: PermissionsSchema.optional(),
 });
 export type AgentDef = z.infer<typeof AgentDefSchema>;
-
-/** `name` is typed without its slash: `map` for `/map`. */
-export const CommandSchema = z.object({
-  name: z.string().regex(/^[a-z][a-z0-9-]*$/),
-  description: z.string().min(1),
-});
-export type Command = z.infer<typeof CommandSchema>;
 
 /** `exitCode` is `null` when the run timed out, was aborted or never started. */
 export const ExecResultSchema = z.object({

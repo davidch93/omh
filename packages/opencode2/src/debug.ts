@@ -59,8 +59,6 @@ export async function observeHooks(host: HostPort, stop: () => Promise<void>): P
     () => host.onToolBefore(async () => undefined),
     () => host.onToolAfter(async () => {}),
     () => host.onIdle(async () => {}),
-    () => host.onContext((request) => request),
-    () => host.onCompaction(async () => {}),
     () => host.onUsage(async () => {}),
   ];
   try {

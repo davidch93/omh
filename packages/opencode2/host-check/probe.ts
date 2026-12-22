@@ -7,7 +7,6 @@ export const PROBE = {
   scoutName: "Probe — Scout",
   readTool: "probe_symbols",
   readOutput: "probe-symbols-read",
-  commandReply: "OMH host check replied:",
   refuseMarker: "probe-refuse-me",
   refusal: "OMH host check: refused by onToolBefore.",
   scheduleRefusal: "OMH host check: refused an automation.",
@@ -26,10 +25,6 @@ export const PROBE = {
   holdMs: 1_500,
   heldNotice: "probe-held-text",
   reviewMarker: "probe-review-first",
-  secret: "probe-secret-output",
-  masked: "[masked by the host check]",
-  pin: "probe-pinned-text",
-  pinAfterCompaction: "probe-pinned-after-compaction",
   helperPrompt: "probe-helper-prompt",
   shellHelperPrompt: "probe-shell-helper-prompt",
   /** A second model of the config's, which gives it to `explore`. Sessions run on the first. */

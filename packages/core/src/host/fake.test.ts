@@ -6,10 +6,7 @@ import {
   AGENT,
   type AgentDef,
   type Answer,
-  type ContextEntry,
   type HelperOptions,
-  type ModelRequest,
-  PIN,
   type ToolCall,
   type ToolResult,
 } from "./types";
@@ -47,9 +44,9 @@ const nothing = { reports: 0, shells: 0 };
 const stop = { session, agent: AGENT.conductor, background: nothing };
 const notice = { label: "OMH ✓ check passed", text: "The check passed on this tree." };
 const question = {
-  text: "Budget spent. Extend it?",
+  text: "The check still fails. Keep fixing?",
   options: [
-    { id: "extend", label: "Extend by 50%" },
+    { id: "continue", label: "Keep fixing" },
     { id: "stop", label: "Stop here" },
   ],
 };
@@ -72,9 +69,6 @@ describe("inbound hooks", () => {
     await host.onIdle(async (idle) => {
       seen.push(`idle again ${idle.session.id}`);
     });
-    await host.onCompaction(async (s) => {
-      seen.push(`compaction ${s.id}`);
-    });
     await host.onUsage(async (usage) => {
       seen.push(`usage ${usage.input}+${usage.output}`);
     });
@@ -88,7 +82,6 @@ describe("inbound hooks", () => {
       agent: AGENT.explore,
       background: { reports: 2, shells: 1 },
     });
-    await driver.emitCompaction(session);
     await driver.emitUsage({ session, input: 120, cacheRead: 900, output: 40, usd: 0.02 });
 
     expect(seen).toEqual([
@@ -97,7 +90,6 @@ describe("inbound hooks", () => {
       "idle s2 (explore)",
       "awaiting 2 reports, 1 shell running",
       "idle again s2",
-      "compaction s1",
       "usage 120+40",
     ]);
   });
@@ -326,160 +318,6 @@ describe("inbound hooks", () => {
     await expect(driver.emitToolBefore(other)).rejects.toThrow("boom");
   });
 
-  test("emitContext hands each handler the last one's result", async () => {
-    const { host, driver } = createFakeHost();
-    const request: ModelRequest = {
-      session,
-      entries: [
-        { id: "e1", step: 0, kind: "user", text: "fix it" },
-        { id: "e2", step: 1, kind: "reasoning", text: "thinking" },
-        {
-          id: "e3",
-          step: 1,
-          kind: "tool",
-          callId: "call-1",
-          callKind: "read",
-          tool: "read",
-          output: "long output",
-        },
-        { id: "e4", step: 1, kind: "user", text: "and now?" },
-      ],
-    };
-
-    expect(driver.emitContext(request)).toEqual(request);
-
-    await host.onContext((r) => ({
-      ...r,
-      entries: r.entries.filter((entry) => entry.kind !== "reasoning"),
-    }));
-    await host.onContext((r) => ({
-      ...r,
-      entries: r.entries.map((entry) =>
-        entry.kind === "tool" ? { ...entry, output: `[masked, step ${entry.step}]` } : entry
-      ),
-    }));
-
-    expect(driver.emitContext(request).entries).toEqual([
-      { id: "e1", step: 0, kind: "user", text: "fix it" },
-      {
-        id: "e3",
-        step: 1,
-        kind: "tool",
-        callId: "call-1",
-        callKind: "read",
-        tool: "read",
-        output: "[masked, step 1]",
-      },
-      { id: "e4", step: 1, kind: "user", text: "and now?" },
-    ]);
-  });
-
-  const user = { id: "e1", step: 0, kind: "user", text: "fix it" } satisfies ContextEntry;
-  const tool = {
-    id: "e2",
-    step: 1,
-    kind: "tool",
-    callId: "call-1",
-    callKind: "shell",
-    tool: "shell",
-    output: "long output",
-  } satisfies ContextEntry;
-  const rewrites: Record<string, (entries: ContextEntry[]) => ContextEntry[]> = {
-    "adds an entry": (entries) => [...entries, { ...user, id: "e3", text: "[2 outputs masked]" }],
-    "moves an entry": () => [tool, user],
-    "points a tool entry at another call": () => [user, { ...tool, callId: "call-2" }],
-    "gives a tool entry another kind of call": () => [user, { ...tool, callKind: "read" }],
-    "moves an entry to another step": () => [user, { ...tool, step: 2 }],
-  };
-
-  test.each(Object.entries(rewrites))(
-    "a context handler that %s throws, since the adapter cannot write it back",
-    async (_, rewrite) => {
-      const { host, driver } = createFakeHost();
-      await host.onContext((request) => ({ ...request, entries: rewrite(request.entries) }));
-
-      expect(() => driver.emitContext({ session, entries: [user, tool] })).toThrow(
-        "added, moved or reshaped"
-      );
-    }
-  );
-
-  const history: ContextEntry[] = [
-    { id: "u1", step: 0, kind: "user", text: "fix it" },
-    { id: "r1", step: 1, kind: "reasoning", text: "read the test first" },
-    {
-      id: "t1",
-      step: 1,
-      kind: "tool",
-      callId: "call-1",
-      callKind: "shell",
-      tool: "shell",
-      output: "1 fail",
-    },
-    { id: "a1", step: 2, kind: "assistant", text: "fixed" },
-    { id: "u2", step: 2, kind: "user", text: "and now?" },
-    { id: "r2", step: 3, kind: "reasoning", text: "run it again" },
-    {
-      id: "t2",
-      step: 3,
-      kind: "tool",
-      callId: "call-2",
-      callKind: "shell",
-      tool: "shell",
-      output: "0 fail",
-    },
-  ];
-  const without =
-    (...ids: string[]) =>
-    (entries: ContextEntry[]) =>
-      entries.filter((entry) => !ids.includes(entry.id));
-  const breaks: Record<string, [(entries: ContextEntry[]) => ContextEntry[], string]> = {
-    "drops a tool output": [without("t1"), 'dropped tool entry "t1": only reasoning can go'],
-    "drops a user message": [without("u2"), 'dropped user entry "u2"'],
-    "drops the agent's reply": [without("a1"), 'dropped assistant entry "a1"'],
-    "drops newer reasoning but keeps older": [without("r2"), 'dropped reasoning entry "r2"'],
-    "changes reasoning": [
-      (entries) => entries.map((e) => (e.kind === "reasoning" ? { ...e, text: "[cut]" } : e)),
-      'changed reasoning entry "r1"',
-    ],
-    "changes a user message": [
-      (entries) => entries.map((e) => (e.id === "u1" ? { ...e, text: "[cut]" } : e)),
-      'changed user entry "u1": only a tool output can change',
-    ],
-    "changes the agent's reply": [
-      (entries) => entries.map((e) => (e.id === "a1" ? { ...e, text: "[cut]" } : e)),
-      'changed assistant entry "a1"',
-    ],
-  };
-
-  test.each(Object.entries(breaks))(
-    "a context handler that %s throws, since the request would break",
-    async (_, [rewrite, message]) => {
-      const { host, driver } = createFakeHost();
-      await host.onContext((request) => ({ ...request, entries: rewrite(request.entries) }));
-
-      expect(() => driver.emitContext({ session, entries: history })).toThrow(message);
-    }
-  );
-
-  test("a context handler may mask any output and drop reasoning, oldest first", async () => {
-    const { host, driver } = createFakeHost();
-    await host.onContext((request) => ({
-      ...request,
-      entries: request.entries
-        .filter((entry) => entry.kind !== "reasoning" || entry.step > 1)
-        .map((entry) => (entry.kind === "tool" ? { ...entry, output: "[masked]" } : entry)),
-    }));
-
-    const entries = driver.emitContext({ session, entries: history }).entries;
-
-    expect(entries.map((entry) => entry.id)).toEqual(["u1", "t1", "a1", "u2", "r2", "t2"]);
-    expect(entries.filter((entry) => entry.kind === "tool").map((entry) => entry.output)).toEqual([
-      "[masked]",
-      "[masked]",
-    ]);
-  });
-
   test("a release removes its handler, and a second release does nothing", async () => {
     const { host, driver } = createFakeHost();
     let idles = 0;
@@ -505,8 +343,6 @@ describe("outbound calls", () => {
       createHelper: () => ({ submits: [{ ok: true }] }),
     });
     const signal = neverAborts();
-    const command = { name: "map", description: "Draw the quest graph" };
-    const runMap = async () => "the graph";
     const critic: AgentDef = { id: AGENT.critic, mode: "internal", permissions: { edit: "deny" } };
     const toScout = (agent: AgentDef) => agent;
     const review: HelperOptions<{ ok: boolean }> = {
@@ -521,29 +357,20 @@ describe("outbound calls", () => {
     const run = { cwd: "/repo", timeoutMs: 60_000, signal, session };
 
     await host.onIdle(async () => {});
-    await host.registerCommand(command, runMap);
     await host.registerAgent(critic);
     await host.transformAgent(AGENT.explore, toScout);
     await host.postNotice(session, notice);
-    await host.setPinned(session, PIN.plan, "# Plan");
-    await host.clearPinned(session, PIN.card);
     await host.ask(session, question, { signal });
-    await host.interrupt(session);
     await host.createHelper(review);
     await host.exec("bun run check", run);
     await host.hasOpenQuestion(session);
     await host.activeGoal(session);
-    await host.lastReply(session);
 
     expect(driver.calls).toEqual([
-      { method: "registerCommand", args: [command, runMap] },
       { method: "registerAgent", args: [critic] },
       { method: "transformAgent", args: [AGENT.explore, toScout] },
       { method: "postNotice", args: [session, notice] },
-      { method: "setPinned", args: [session, PIN.plan, "# Plan"] },
-      { method: "clearPinned", args: [session, PIN.card] },
       { method: "ask", args: [session, question, { signal }] },
-      { method: "interrupt", args: [session] },
       { method: "createHelper", args: [review] },
       { method: "exec", args: ["bun run check", run] },
     ]);
@@ -622,9 +449,9 @@ describe("ask", () => {
 
     const asked = host.ask(session, question, { signal: neverAborts() });
     expect(await host.hasOpenQuestion(session)).toBe(true);
-    answer({ kind: "option", id: "extend" });
+    answer({ kind: "option", id: "continue" });
 
-    expect(await asked).toEqual({ kind: "option", id: "extend" });
+    expect(await asked).toEqual({ kind: "option", id: "continue" });
     expect(await host.hasOpenQuestion(session)).toBe(false);
   });
 
@@ -647,27 +474,20 @@ describe("ask", () => {
     );
   });
 
-  test("a question the agent asked counts as open, and a goal and a reply can be set", async () => {
+  test("a question the agent asked counts as open, and a goal can be set", async () => {
     const { host, driver } = createFakeHost();
-    const scout = { id: "s2", parentID: "s1" };
-
-    expect(await host.lastReply(scout)).toBe("");
 
     driver.setOpenQuestion(session, true);
     driver.setGoal(session, { text: "ship the release" });
-    driver.setReply(scout, "src/a.ts:3 parses the plan");
 
     expect(await host.hasOpenQuestion(session)).toBe(true);
     expect(await host.activeGoal(session)).toEqual({ text: "ship the release" });
-    expect(await host.lastReply(scout)).toBe("src/a.ts:3 parses the plan");
 
     driver.setOpenQuestion(session, false);
     driver.setGoal(session, undefined);
-    driver.setReply(scout, "");
 
     expect(await host.hasOpenQuestion(session)).toBe(false);
     expect(await host.activeGoal(session)).toBeUndefined();
-    expect(await host.lastReply(scout)).toBe("");
   });
 });
 
@@ -767,33 +587,15 @@ describe("agents and commands", () => {
     expect(driver.agent(AGENT.explore, explore)).toEqual({ ...explore, name: "second" });
   });
 
-  test("a live command or agent registered twice is refused, as a leaked reload would be", async () => {
+  test("a live agent registered twice is refused, as a leaked reload would be", async () => {
     const { host, driver } = createFakeHost();
-    const map = { name: "map", description: "Draw the quest graph" };
     const critic: AgentDef = { id: AGENT.critic, mode: "internal" };
 
-    await host.registerCommand(map, async () => "the graph");
     await host.registerAgent(critic);
 
-    await expect(host.registerCommand(map, async () => "again")).rejects.toThrow(
-      "/map is already registered"
-    );
     await expect(host.registerAgent(critic)).rejects.toThrow(
       'agent "critic" is already registered'
     );
-    expect(driver.live()).toMatchObject({ registerCommand: 1, registerAgent: 1 });
-  });
-
-  test("runCommand runs the live command with its arguments, and returns its reply", async () => {
-    const { host, driver } = createFakeHost();
-    await host.registerCommand(
-      { name: "review", description: "Ask for a review" },
-      async (s, a) => `review for ${s.id}: ${a}`
-    );
-
-    const reply = await driver.runCommand(session, "review", "--now");
-
-    expect(reply).toBe("review for s1: --now");
-    await expect(driver.runCommand(session, "map")).rejects.toThrow("no live command /map");
+    expect(driver.live()).toMatchObject({ registerAgent: 1 });
   });
 });

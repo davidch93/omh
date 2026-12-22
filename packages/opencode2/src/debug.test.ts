@@ -62,8 +62,6 @@ test("debug mode holds every inbound hook, and its cleanup releases them, then s
     "shell:create.before": 1,
     "tool:execute.after": 1,
     "session:experimental.idle": 1,
-    "session:context": 1,
-    "session:compaction": 1,
     events: 1,
   });
   await cleanup();
@@ -76,7 +74,7 @@ test("a hook the host refuses releases what debug mode held, and stops OMH", asy
   let stopped = false;
   const refusing = {
     ...host,
-    onCompaction: async () => {
+    onUsage: async () => {
       throw new Error("refused");
     },
   };

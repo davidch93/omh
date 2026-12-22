@@ -260,13 +260,7 @@ test("start, stop, then start again leaves exactly one live registration of each
       await host.onToolBefore(async () => {});
       await host.onToolAfter(async () => {});
       await host.onIdle(async () => {});
-      await host.onContext((request) => request);
-      await host.onCompaction(async () => {});
       await host.onUsage(async () => {});
-      await host.registerCommand(
-        { name: "map", description: "Draw the quest graph" },
-        async () => "the graph"
-      );
       await host.registerAgent({ id: AGENT.conductor, mode: "primary" });
       await host.transformAgent(AGENT.explore, (agent) => agent);
     },
@@ -274,7 +268,7 @@ test("start, stop, then start again leaves exactly one live registration of each
   const { host, driver } = createFakeHost();
 
   await (await start(host, { directory: repo.path }, [everything]))();
-  expect(Object.values(driver.live())).toEqual(Array(10).fill(0));
+  expect(Object.values(driver.live())).toEqual(Array(7).fill(0));
 
   await start(host, { directory: repo.path }, [everything]);
 
@@ -284,10 +278,7 @@ test("start, stop, then start again leaves exactly one live registration of each
     onToolBefore: 1,
     onToolAfter: 2,
     onIdle: 2,
-    onContext: 1,
-    onCompaction: 1,
     onUsage: 1,
-    registerCommand: 1,
     registerAgent: 1,
     transformAgent: 1,
   });
@@ -306,9 +297,9 @@ test("OMH's own modules register the Conductor, the Scouts and the Critic, and n
 
   const names = [CAST.conductor.name, CAST.scout.name, CAST.critic.name];
   expect([conductor?.name, scout?.name, critic?.name]).toEqual(names);
-  // Agents and commands are all a start registers. A tool would take another call, as a helper's
-  // `submit` does, which lives in the helper's own session.
-  const registrations = ["registerAgent", "transformAgent", "registerCommand"];
+  // Agents are all a start registers. A tool would take another call, as a helper's `submit` does,
+  // which lives in the helper's own session.
+  const registrations = ["registerAgent", "transformAgent"];
   expect(calls.filter((method) => !registrations.includes(method))).toEqual([]);
 });
 
@@ -799,7 +790,7 @@ test("outside a git repo nothing registers, and stop resolves", async () => {
   await stop();
 
   expect(log).toEqual([]);
-  expect(Object.values(driver.live())).toEqual(Array(10).fill(0));
+  expect(Object.values(driver.live())).toEqual(Array(7).fill(0));
 });
 
 test("invalid options reject outside a git repo too", async () => {
