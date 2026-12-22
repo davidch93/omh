@@ -487,7 +487,7 @@ export const CHECKS: readonly Check[] = [
   },
   {
     // Left to the host, a helper runs on the config's model, or on one that the host picks (#119).
-    name: "createHelper: a helper given no model runs on its parent's, and on the one the config gives its agent over that, and its result says which (#119)",
+    name: "createHelper: a helper runs on the model and level it is given, else on the one the config gives its agent, else on its parent's, and its result says which (#119)",
     run: async (env) => {
       const helperOn = async (check: string, parentsModel: string) => {
         env.model.script(
@@ -503,7 +503,9 @@ export const CHECKS: readonly Check[] = [
         const { result } = await env.waitFor(isEnd, since, 40_000);
         const parent = firstWithTools(env, check).model;
         expect(parent === parentsModel, `the parent ran on ${parent}, not ${parentsModel}`);
-        const ran = `probe/${env.model.requests(PROBE.helperPrompt).at(-1)?.model}`;
+        const request = env.model.requests(PROBE.helperPrompt).at(-1);
+        const level = request?.raw.includes(PROBE.level) ? `#${PROBE.level}` : "";
+        const ran = `probe/${request?.model}${level}`;
         const { model: said } = result as { model?: string };
         expect(said === ran, `it ran on ${ran}, and its result says ${said}`);
         return ran;
@@ -513,6 +515,8 @@ export const CHECKS: readonly Check[] = [
       expect(followed === other, `beside its parent it ran on ${followed}`);
       const own = await helperOn("check:helper-agent-model", "probe-model");
       expect(own === other, `with a model in the config it ran on ${own}`);
+      const given = await helperOn("check:helper-level", "probe-model");
+      expect(given === `${other}#${PROBE.level}`, `given a model and a level it ran on ${given}`);
     },
   },
   {

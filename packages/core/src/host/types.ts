@@ -333,7 +333,10 @@ export interface HelperOptions<T> {
   agent: AgentId;
   /** The helper's first message. */
   prompt: string;
-  /** Left out, it is the one the user's config gives the agent, else that of the parent's last reply. */
+  /**
+   * `provider/model`, with `#level` after it for an effort level. Left out, it is the one the user's
+   * config gives the agent, else that of the parent's last reply, at the model's default level.
+   */
   model?: string;
   permissions: HelperPermissions;
   /**
@@ -355,6 +358,6 @@ export type HelperResult<T> = (
   | { kind: "aborted" }
   | { kind: "failed"; reason: string }
 ) & {
-  /** What it ran on: `provider/model`, or `provider/model#level`. Absent when it had none to run on. */
+  /** What it ran on, written as `HelperOptions.model` is. Absent when it had none to run on. */
   model?: string;
 };

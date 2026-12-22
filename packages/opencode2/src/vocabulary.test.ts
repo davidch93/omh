@@ -4,6 +4,7 @@ import {
   callId,
   countJobs,
   kindOf,
+  modelName,
   modelRef,
   patchPaths,
   type ToolSite,
@@ -181,15 +182,17 @@ describe("a tool result", () => {
   });
 });
 
-test("a model is `provider/model`, and the model id may hold a slash", () => {
-  expect(modelRef("anthropic/claude-sonnet-5-5")).toEqual({
-    providerID: "anthropic",
-    id: "claude-sonnet-5-5",
-  });
-  expect(modelRef("openrouter/meta/llama")).toEqual({ providerID: "openrouter", id: "meta/llama" });
-  expect(modelRef("sonnet")).toBeUndefined();
-  expect(modelRef("/x")).toBeUndefined();
-  expect(modelRef("x/")).toBeUndefined();
+test.each([
+  ["anthropic/claude-sonnet-5-5", { providerID: "anthropic", id: "claude-sonnet-5-5" }],
+  ["openrouter/meta/llama", { providerID: "openrouter", id: "meta/llama" }],
+  ["openrouter/meta/llama#high", { providerID: "openrouter", id: "meta/llama", variant: "high" }],
+])("%s is a model, and is written back the same", (name, ref) => {
+  expect(modelRef(name)).toEqual(ref);
+  expect(modelName(ref)).toBe(name);
+});
+
+test.each(["sonnet", "/x", "x/", "x/#high", "x/y#"])("%s is no model", (name) => {
+  expect(modelRef(name)).toBeUndefined();
 });
 
 test("the stopped session's own shells are shells; every other job brings a report", () => {

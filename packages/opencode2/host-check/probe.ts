@@ -34,6 +34,8 @@ export const PROBE = {
   shellHelperPrompt: "probe-shell-helper-prompt",
   /** A second model of the config's, which gives it to `explore`. Sessions run on the first. */
   otherModel: "probe-other",
+  /** The second model's one effort level. Its requests hold this word. */
+  level: "probe-level",
 } as const;
 
 /** What one port call saw, as the probe writes it. */
