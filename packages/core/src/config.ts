@@ -58,7 +58,6 @@ export const ConfigSchema = z.strictObject({
   flags: section({
     // The reviews before a push (#20, #17).
     critic: flag(true),
-    budget: flag(true),
   }),
 });
 export type Config = z.infer<typeof ConfigSchema>;

@@ -12,7 +12,7 @@ const DEFAULTS: Config = {
   critic: { timeoutMs: 360_000 },
   scout: {},
   ship: { patterns: [] },
-  flags: { critic: true, budget: true },
+  flags: { critic: true },
 };
 
 function errorOf(options: unknown): string {
@@ -47,6 +47,12 @@ describe("parseConfig", () => {
   test("an unknown key is refused by name, so a typo never passes for a default", () => {
     expect(errorOf({ checkTimeout: 5_000, fix: { rounds: 2 } })).toMatchInlineSnapshot(
       `"OMH options are invalid: fix.rounds: not an OMH option; checkTimeout: not an OMH option"`
+    );
+  });
+
+  test("an option that went is refused by name, as any unknown key is", () => {
+    expect(errorOf({ flags: { budget: false } })).toMatchInlineSnapshot(
+      `"OMH options are invalid: flags.budget: not an OMH option"`
     );
   });
 

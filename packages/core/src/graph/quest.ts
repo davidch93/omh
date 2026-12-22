@@ -151,10 +151,6 @@ export const QuestStateSchema = z.object({
     /** Non-cached input plus output. Cache reads count only in USD. */
     tokens: Count,
     usd: z.number().nonnegative(),
-    /** Each run's time, from its start to its stop, so a quest waiting on the user spends none. */
-    ms: z.number().nonnegative(),
-    warned: z.boolean(),
-    extended: Count,
     /**
      * By session id, the totals the next report is measured from, so only its difference is booked.
      * The quest's own session starts at what it had spent before the quest, a helper's at nothing.
@@ -218,14 +214,7 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     shells: 0,
     reopened: 0,
     found: [],
-    budget: {
-      tokens: 0,
-      usd: 0,
-      ms: 0,
-      warned: false,
-      extended: 0,
-      seen: { [session]: start.spent },
-    },
+    budget: { tokens: 0, usd: 0, seen: { [session]: start.spent } },
     stats: {
       startedAt: start.at,
       toolCalls: 0,

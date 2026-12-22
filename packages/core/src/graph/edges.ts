@@ -1,20 +1,11 @@
 // Every route a quest can take. The runtime, the tests, the trace and the Mermaid export all read
 // this table, and nothing else routes (invariant 3). Within one `from` and `on`, the first edge
-// whose flag is on and whose guard passes wins, so order matters.
+// whose guard passes wins, so order matters.
 import { green, judged, pending, planDone, progressed, shipped } from "./guards";
-import type { Edge, Effect, Node, NoticeTemplate, QuestionKind } from "./types";
+import type { Edge, Effect, NoticeTemplate, QuestionKind } from "./types";
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
 const ask = (question: QuestionKind): Effect => ({ kind: "ask", question });
-/** At 100% of a budget (#26), wherever the Conductor or OMH is at work. */
-const budgetSpent = (from: Node): Edge => ({
-  from,
-  on: "budget",
-  to: "ask",
-  flag: "budget",
-  effects: [ask("budget")],
-  note: "budget spent",
-});
 
 export const EDGES: readonly Edge[] = [
   {
@@ -24,7 +15,6 @@ export const EDGES: readonly Edge[] = [
     effects: [{ kind: "pinPlan" }],
     note: "you switch to the Conductor = approved",
   },
-  budgetSpent("build"),
   // The ship guard let this work go out, on a pass or the user's yes (#19). Verifying it again would
   // cost a turn of the Conductor, for a notice about work it has already pushed. After a yes to a
   // red check, that notice would ask it to fix what the user just accepted (#58).
@@ -61,7 +51,6 @@ export const EDGES: readonly Edge[] = [
     outcome: "no-change",
     note: "stops, no change",
   },
-  budgetSpent("verify"),
   { from: "verify", on: "interrupted", to: "build", bounded: "user", note: "you interrupt" },
   {
     from: "verify",

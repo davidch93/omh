@@ -113,7 +113,6 @@ const ENTRIES: TraceEntry[] = [
     ms: 9,
     tree: "t1",
   },
-  { kind: "budget", ...at, level: "warn", tokens: 1_600_000, usd: 16 },
   { kind: "fault", ...at, node: "build", during: "facts", reason: "git write-tree: timed out" },
   { kind: "fault", ...at, node: "verify", during: "verify", reason: "check runner threw" },
   {
@@ -195,7 +194,6 @@ test("a line is one JSON object, with the shared fields first and detail last", 
     {"v":1,"kind":"ship","ts":1000,"session":"s1","quest":1,"command":"git push","verdict":"refused","reason":"git failed"}
     {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"fix","blocking":1,"minor":2,"ms":45000,"tree":"t1","from":"t0","model":"critic-model"}
     {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"error","blocking":0,"minor":0,"ms":9,"tree":"t1"}
-    {"v":1,"kind":"budget","ts":1000,"session":"s1","quest":1,"level":"warn","tokens":1600000,"usd":16}
     {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"build","during":"facts","reason":"git write-tree: timed out"}
     {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"verify","during":"verify","reason":"check runner threw"}
     {"v":1,"kind":"done","ts":1000,"session":"s1","quest":1,"outcome":"shipped","depth":"deep","wall_ms":300000,"tokens":90000,"usd":0.4,"tool_calls":55,"edit_calls":4,"tool_ms":42000,"steps":30,"first_edit_ms":60000,"detail":"closed by a stop on the tree it pushed"}
@@ -224,12 +222,12 @@ test.each([
 
 test("an entry that breaks the schema is a failure that names the field, and writes nothing", async () => {
   await using dir = await tempDir();
-  const broken = { ...first("budget"), usd: Number.NaN };
+  const broken = { ...first("request"), usd: Number.NaN };
 
   // A rejection here would let a push past the ship guard, which writes before it refuses.
   expect(await createTrace(dir.path).append(broken)).toEqual({
     kind: "failed",
-    reason: expect.stringMatching(/^a budget row breaks the schema: usd: /),
+    reason: expect.stringMatching(/^a request row breaks the schema: usd: /),
   });
 
   expect(await rowsOf(dir.path)).toEqual([]);
@@ -353,32 +351,30 @@ test("two processes appending 1,000 rows each at once give 2,000 whole lines", a
 test("read keeps the rows of a session, a quest or a time, in file order", async () => {
   await using dir = await tempDir();
   const trace = createTrace(dir.path);
-  const budget = (session: string, quest: number, ts: number): TraceEntry => ({
-    kind: "budget",
+  const prompt = (session: string, quest: number, ts: number): TraceEntry => ({
+    kind: "prompt",
     ts,
     session,
     quest,
-    level: "warn",
-    tokens: ts,
-    usd: 1,
+    node: "build",
   });
   const entries = [
-    budget("s1", 1, 10),
-    budget("s2", 1, 20),
-    budget("s1", 2, 30),
-    budget("s1", 1, 40),
+    prompt("s1", 1, 10),
+    prompt("s2", 1, 20),
+    prompt("s1", 2, 30),
+    prompt("s1", 1, 40),
   ];
   for (const entry of entries) await trace.append(entry);
-  const tokens = async (filter: Parameters<typeof trace.read>[0]) => {
+  const times = async (filter: Parameters<typeof trace.read>[0]) => {
     const read = await trace.read(filter);
-    return read.kind === "ok" ? read.rows.map((r) => (r.kind === "budget" ? r.tokens : 0)) : [];
+    return read.kind === "ok" ? read.rows.map((row) => row.ts) : [];
   };
 
-  expect(await tokens({})).toEqual([10, 20, 30, 40]);
-  expect(await tokens({ session: "s1" })).toEqual([10, 30, 40]);
-  expect(await tokens({ session: "s1", quest: 1 })).toEqual([10, 40]);
-  expect(await tokens({ since: 30 })).toEqual([30, 40]);
-  expect(await tokens({ session: "s1", quest: 1, since: 11 })).toEqual([40]);
+  expect(await times({})).toEqual([10, 20, 30, 40]);
+  expect(await times({ session: "s1" })).toEqual([10, 30, 40]);
+  expect(await times({ session: "s1", quest: 1 })).toEqual([10, 40]);
+  expect(await times({ since: 30 })).toEqual([30, 40]);
+  expect(await times({ session: "s1", quest: 1, since: 11 })).toEqual([40]);
 });
 
 test("read skips each line that is no row and counts it, whatever the filter", async () => {

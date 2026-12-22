@@ -15,7 +15,7 @@ export interface Step {
 }
 
 /**
- * Takes the first edge from the quest's node on `event` whose flag is on and whose guard passes.
+ * Takes the first edge from the quest's node on `event` whose guard passes.
  * With none, the quest stays and no effect runs. A push's tree is stored either way.
  */
 export function step(s: QuestState, event: Event, cfg: Config): Step {
@@ -32,7 +32,6 @@ export const firstNode = (isPlanAgent: boolean): "plan" | "build" =>
   isPlanAgent ? "plan" : "build";
 
 function admits(edge: Edge, s: QuestState, event: Event, cfg: Config): boolean {
-  if (edge.flag !== undefined && !cfg.flags[edge.flag]) return false;
   // `step` offers an edge only the event it is on, so the guard gets the event it was written for.
   const when = edge.when as Guard<Event> | undefined;
   return when?.(s, event, cfg) ?? true;
@@ -68,11 +67,9 @@ function attempts(s: QuestState, edge: Edge, join: Join | undefined): QuestState
   return join && green(join) ? { fix: 0 } : s.attempts;
 }
 
-/** To the budget question, `continue` extends the budget by half (#26). */
+/** To the escalation, `continue` gives fresh rounds. */
 function leaveAsk(s: QuestState, event: Event): QuestState {
   const { question, ...rest } = s;
-  if (event.on !== "answered" || event.answer !== "continue") return rest;
-  if (question === "escalation") return freshRounds(rest);
-  if (question !== "budget") return rest;
-  return { ...rest, budget: { ...s.budget, extended: s.budget.extended + 1, warned: false } };
+  const goesOn = event.on === "answered" && event.answer === "continue";
+  return goesOn && question === "escalation" ? freshRounds(rest) : rest;
 }

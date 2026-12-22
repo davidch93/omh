@@ -39,7 +39,7 @@ function rowOf<K extends string, S extends z.ZodRawShape>(kind: K, shape: S) {
  * its `request` row comes later in the file.
  */
 const totals = {
-  /** Non-cached input plus output, as the budget counts them. */
+  /** Non-cached input plus output, as the meter counts them. */
   tokens: Count,
   usd: Usd,
   /** The Conductor's tool calls. */
@@ -186,13 +186,6 @@ const ReviewRowSchema = rowOf("review", {
   model: Text.optional(),
 });
 
-const BudgetRowSchema = rowOf("budget", {
-  level: z.enum(["warn", "stop"]),
-  /** The quest's totals, as the budget counts them. */
-  tokens: Count,
-  usd: Usd,
-});
-
 /** Each effect's kind. The runner writes `effect.kind`, so tsc refuses an effect this misses. */
 const EFFECTS = ["verify", "notice", "ask", "pinPlan"] as const satisfies readonly Effect["kind"][];
 
@@ -231,7 +224,6 @@ export const TraceRowSchema = z.discriminatedUnion("kind", [
   ReceiptRowSchema,
   ShipRowSchema,
   ReviewRowSchema,
-  BudgetRowSchema,
   FaultRowSchema,
   DoneRowSchema,
 ]);

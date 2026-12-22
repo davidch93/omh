@@ -14,13 +14,12 @@ export const EventNameSchema = z.enum([
   "edited",
   "shipped",
   "answered",
-  "budget",
   "interrupted",
 ]);
 export type EventName = z.infer<typeof EventNameSchema>;
 
 /** A question OMH asks the user at `ask`. The edge into `ask` stores it until the quest leaves. */
-export const QuestionKindSchema = z.enum(["escalation", "budget"]);
+export const QuestionKindSchema = z.enum(["escalation"]);
 export type QuestionKind = z.infer<typeof QuestionKindSchema>;
 
 /** `unverified` when the project has no check that OMH can run. */
@@ -91,8 +90,6 @@ interface EdgeOn<E extends EventName> {
   on: E;
   to: Node;
   when?: Guard<EventOf<E>>;
-  /** Skipped while its flag is off. */
-  flag?: keyof Config["flags"];
   /**
    * What stops a loop through `verify` back to `build`: the counter it spends, or `user` on
    * `interrupted`, which takes an interrupt each time (#13).
