@@ -154,7 +154,7 @@ A check finds what your tests look for. With `flags.critic` on, OMH also has a s
 - **It opens the issue or PR your prompt names**, with your own `gh`. Without `gh`, or for a task kept elsewhere, paste the text into the prompt: the Critic can't judge a change against a task it can't read.
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. So it can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a rebase, or an amended commit that was already pushed, it is the whole branch again.
 - **A blocking defect refuses the push.** The Conductor fixes it, or tells you why not. A new commit then goes out on the check alone. For the same commit, OMH asks you.
-- **Minor defects don't hold the push.** The Conductor reads them with the push's result, or after the blocking ones in a refusal. Either way it is told to tell you and to fix none unless you ask: nothing would review the fix.
+- **Minor defects don't hold the push, and you decide on them.** Whether the push goes out or a blocking defect refuses it, the Conductor is told to report them and to fix none unless you ask. A line from OMH gives their number, so you can tell if it leaves them out.
 - **A review that fails or runs out of time doesn't hold it either.** A line says that none came back, and the quest gets no other.
 
 On a strong model, a review takes about 15 to 45 seconds.
