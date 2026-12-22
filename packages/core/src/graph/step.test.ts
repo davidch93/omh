@@ -99,8 +99,15 @@ const SCENARIOS: Scenario[] = [
     moves: [
       stopTo("verify"),
       { ...red("build", "f1"), state: { attempts: { fix: 1, lastFailure: "f1" } } },
-      stopTo("verify", { tree: "t2" }),
-      { ...joinTo("ready", { tree: "t2" }), state: { readyTree: "t2", attempts: { fix: 0 } } },
+      fixed("t2"),
+      {
+        ...joinTo("ready", { tree: "t2" }),
+        state: {
+          readyTree: "t2",
+          lastJoin: { tree: "t2", check: "pass", toolCalls: 1 },
+          attempts: { fix: 0 },
+        },
+      },
     ],
   },
   {

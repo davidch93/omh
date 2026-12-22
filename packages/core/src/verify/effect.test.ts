@@ -46,7 +46,7 @@ describe("failureSignature", () => {
 });
 
 describe("joinOf", () => {
-  const ran = (exit: number, tail = ""): Ensured => {
+  const ran = (exit: number | null, tail = ""): Ensured => {
     const receipt: Receipt = { command: CHECK, exit, tree: "t1", tail, ms: 1, at: 0, by: "omh" };
     return { kind: "receipt", receipt, ran: true };
   };
@@ -64,6 +64,10 @@ describe("joinOf", () => {
       check: "unverified",
       ranCheck: false,
     });
+  });
+
+  test("a run that did not finish is a failure, not a missing check", () => {
+    expect(joinOf("t1", ran(null))).toMatchObject({ check: "fail", failure: failureSignature("") });
   });
 
   test("on a receipt the stop found, says that OMH ran no check", () => {
