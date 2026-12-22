@@ -178,7 +178,10 @@ function scriptOf(lines: readonly string[]): string[] {
     const text = line.trim().replace(/^\$[ \t]+/, "");
     const last = script.at(-1);
     if (last !== undefined && CONTINUES.test(last)) {
-      script[script.length - 1] = withoutComment(`${last.replace(/\s*\\$/, "")} ${text}`);
+      const start = last.replace(/\s*\\$/, "");
+      // After an `&&`, a `> ` is the shell's own prompt. As a redirection it would run nothing and pass.
+      const rest = start.endsWith("&&") ? text.replace(/^>[ \t]+/, "") : text;
+      script[script.length - 1] = withoutComment(`${start} ${rest}`);
     } else if (text !== "" && !text.startsWith("#")) {
       script.push(withoutComment(text));
     }
