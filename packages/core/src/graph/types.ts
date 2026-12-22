@@ -35,7 +35,7 @@ export interface StopFacts {
   /** `step` stores the first `QUEST_LIMITS.guardFlags` at every stop (#18). */
   guardFlags: GuardFlag[];
   needsReview: boolean;
-  /** `"ask"`: the review cap is spent, so no Critic runs and the ship guard asks the user (#17). */
+  /** `"ask"`: the review cap is spent, so no Critic runs. */
   reviewCovers: boolean | "ask";
   /** A form is open outside a tool call. */
   asking: boolean;

@@ -82,6 +82,8 @@ export const ReviewSchema = z.object({
   /** Code derives it: `fix` when a defect blocks. An `error` review covers no tree. */
   verdict: z.enum(["ship", "fix", "error"]),
   defects: z.array(DefectSchema).max(QUEST_LIMITS.defects),
+  /** The commit went out in spite of a `fix`, which takes the user's yes, so its defects are settled. */
+  overruled: z.literal(true).optional(),
 });
 export type Review = z.infer<typeof ReviewSchema>;
 

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { DiffStat } from "../git";
+import type { Review } from "../graph/quest";
 import { questState } from "../testing";
 import { renderChecklist } from "./checklist";
 
@@ -147,5 +148,33 @@ test("a change from another tree than the quest's start says that some of it may
       "This is all that the push would publish. Some of it may be from before the ask, so don't report a part only because the ask doesn't name it.",
       "## The ask",
     ]
+  `);
+});
+
+test("after a refusal, it starts with the blocking defects and what changed since, and the rest is as before", () => {
+  const refused: Review = {
+    tree: "r1",
+    verdict: "fix",
+    defects: [
+      { path: "src/sum.ts", line: 4, severity: "blocking", why: "Counts\nthe first row twice." },
+      { path: "README.md", line: 9, severity: "minor", why: "Names the old flag." },
+      { path: "src/avg.ts", line: 2, severity: "blocking", why: "Divides by 0." },
+    ],
+  };
+  const sections = (reviews: Review[]) =>
+    renderChecklist(questState({ reviews }), change, "").split("\n\n## ");
+
+  const [title, last, ...rest] = sections([refused]);
+
+  expect([title, ...rest]).toEqual(sections([]));
+  expect(last).toMatchInlineSnapshot(`
+    "The last review
+
+    It read tree r1 and refused the push over these defects:
+
+    - src/sum.ts:4 Counts the first row twice.
+    - src/avg.ts:2 Divides by 0.
+
+    \`git diff r1 t1\` shows what changed since, and after a rebase also what others merged. Check first that each defect is closed, in every place it holds and by every way to reach it, and report it again where it is not. Report a minor defect only in what changed since."
   `);
 });

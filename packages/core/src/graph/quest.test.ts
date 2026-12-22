@@ -54,6 +54,7 @@ const FULL = questState({
       tree: "t1",
       verdict: "fix",
       defects: [{ path: "src/login.ts", line: 12, severity: "blocking", why: "Drops the flag" }],
+      overruled: true,
     },
   ],
   forceReview: true,

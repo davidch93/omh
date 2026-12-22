@@ -46,7 +46,7 @@ test("minor defects are listed for the Conductor in the Critic's order, and coun
     "OMH: the Critic read the commit you're pushing and found nothing that blocks it, and 1 minor defect:
     - README.md:12 Names the old flag.
 
-    Tell the user about it, and don't fix it unless they ask: OMH reviews a quest once, so nothing would review the fix."
+    Tell the user about it, and don't fix it unless they ask: OMH reviews again only after a refusal, so nothing would review the fix."
     ,
     }
   `);
@@ -58,7 +58,7 @@ test("minor defects are listed for the Conductor in the Critic's order, and coun
     - src/b.ts:40 Prints a failed write and goes on.
     - README.md:12 Names the old flag.
 
-    Tell the user about them, and fix none unless they ask: OMH reviews a quest once, so nothing would review the fix."
+    Tell the user about them, and fix none unless they ask: OMH reviews again only after a refusal, so nothing would review the fix."
     ,
     }
   `);

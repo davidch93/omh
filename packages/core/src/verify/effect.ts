@@ -1,5 +1,5 @@
-// The `verify` effect: the project's check, and from #17 the Critic beside it, as one join. One
-// result takes one edge, so one fix round answers both.
+// The `verify` effect: the project's check, and the Critic beside it should a stop ask for a review,
+// as one join. One result takes one edge, so one fix round answers both.
 import { createHash } from "node:crypto";
 import type { Ensured, EnsureReceipt } from "../gate/receipts";
 import type { Receipt, Review } from "../graph/quest";

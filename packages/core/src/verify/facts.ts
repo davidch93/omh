@@ -34,8 +34,7 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
       stop: {
         tree,
         changed: tree !== state.startTree,
-        // No stop asks for a review: the quest's one comes before its first push (#20). #17 would
-        // wire in the Sorting Hat's rules, and #18 its guards.
+        // No stop asks for a review: the ship guard does, before a push (#20, #17).
         guardFlags: [],
         needsReview: false,
         reviewCovers: false,

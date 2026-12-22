@@ -46,7 +46,7 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
     const blocking = plural(defectLines(review, "blocking").length, "blocking defect");
     return {
       label: `OMH ✗ the Critic read ${commit} and found ${blocking} and ${also}`,
-      // It gives no reason, since nothing would review the fix that the refusal asks for either.
+      // It leaves out the reason below, since OMH can review the commit after a refusal.
       text: `OMH: the Critic also found ${also} in the commit you're pushing:\n${told}.`,
     };
   }
@@ -54,8 +54,8 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
   return {
     label: `OMH ✓ the Critic read ${commit} and found ${found}`,
     text:
-      `OMH: the Critic read the commit you're pushing and found ${found}:\n${told}: OMH reviews a ` +
-      "quest once, so nothing would review the fix.",
+      `OMH: the Critic read the commit you're pushing and found ${found}:\n${told}: OMH reviews ` +
+      "again only after a refusal, so nothing would review the fix.",
   };
 }
 

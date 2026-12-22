@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Config } from "../config";
 import { configOf, joinFacts, questState, stopFacts } from "../testing";
-import { type GuardFlag, QUEST_LIMITS, type QuestState } from "./quest";
+import { type GuardFlag, QUEST_LIMITS, type QuestState, type Review } from "./quest";
 import { firstNode, step } from "./step";
 import type { Effect, Event, Join, Node, NoticeTemplate, StopFacts } from "./types";
 
@@ -463,6 +463,19 @@ describe("step", () => {
     }));
     const { state } = step(at("build"), idle({ guardFlags: flags }), cfg);
     expect(state.guardFlags).toEqual(flags.slice(0, QUEST_LIMITS.guardFlags));
+  });
+
+  test("a push overrules the review that refused its tree, and no other", () => {
+    const refused: Review = { tree: "t1", verdict: "fix", defects: [] };
+    const passed: Review = { tree: "t2", verdict: "ship", defects: [] };
+    const s = questState({ reviews: [refused, passed] });
+    const pushOf = (state: QuestState, tree: string) =>
+      step(state, { on: "shipped", tree }, configOf()).state;
+
+    expect(pushOf(s, "t2").reviews).toEqual([refused, passed]);
+    const reviews: Review[] = [{ ...refused, overruled: true }, passed];
+    expect(pushOf(s, "t1").reviews).toEqual(reviews);
+    expect(pushOf(pushOf(s, "t1"), "t3").reviews).toEqual(reviews);
   });
 
   test("interrupted changes nothing but the node", () => {
