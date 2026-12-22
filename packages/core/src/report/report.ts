@@ -193,7 +193,7 @@ function covered(spans: readonly Span[]): number {
 }
 
 /** Where the Conductor or OMH is at work, so a prompt can come in the middle of it. */
-const AT_WORK: ReadonlySet<string> = new Set(["build", "verify", "diagnose"]);
+const AT_WORK: ReadonlySet<string> = new Set(["build", "verify"]);
 
 /** The quest's waits on the user, each from its row just before the user's answer. */
 function waitsIn(rows: readonly TraceRow[]): Span[] {

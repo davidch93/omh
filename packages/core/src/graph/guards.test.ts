@@ -16,15 +16,11 @@ const RECEIPT: Receipt = {
 
 describe("green", () => {
   test.each([
-    { check: "pass", critic: "ship", green: true },
-    { check: "pass", critic: "skipped", green: true },
-    { check: "unverified", critic: "skipped", green: true },
-    { check: "pass", critic: "error", green: true },
-    { check: "fail", critic: "ship", green: false },
-    { check: "pass", critic: "fix", green: false },
-    { check: "unverified", critic: "fix", green: false },
-  ] as const)("check $check, Critic $critic: $green", ({ check, critic, green: expected }) => {
-    expect(green(joinFacts({ check, critic }))).toBe(expected);
+    { check: "pass", green: true },
+    { check: "unverified", green: true },
+    { check: "fail", green: false },
+  ] as const)("check $check: $green", ({ check, green: expected }) => {
+    expect(green(joinFacts({ check }))).toBe(expected);
   });
 });
 
@@ -61,8 +57,8 @@ describe("judged", () => {
     stops: 1,
   });
 
-  const join = (check: Join["check"], critic: Join["critic"] = "skipped"): Partial<QuestState> => ({
-    lastJoin: { tree: "t1", check, critic, toolCalls: 4 },
+  const join = (check: Join["check"]): Partial<QuestState> => ({
+    lastJoin: { tree: "t1", check, toolCalls: 4 },
   });
   /** The Conductor ran a tool after the join. */
   const worked = { stats: { ...questState().stats, toolCalls: 5 } };
@@ -87,16 +83,6 @@ describe("judged", () => {
     {
       name: "red, and the check passed since on another tree",
       state: { ...join("fail"), receipts: [{ ...RECEIPT, tree: "t2" }] },
-      judged: true,
-    },
-    {
-      name: "the Critic's red beside a pass",
-      state: { ...join("pass", "fix"), ...passed },
-      judged: true,
-    },
-    {
-      name: "both red, and the check passed since: the defects stand",
-      state: { ...join("fail", "fix"), ...passed },
       judged: true,
     },
     {
@@ -146,7 +132,7 @@ describe("progressed", () => {
     { name: "the same failure", fix: 1, last: "f1", failure: "f1", progressed: false },
     { name: "no signature twice", fix: 1, last: undefined, failure: undefined, progressed: false },
   ])("$name: $progressed", ({ fix, last, failure, progressed: expected }) => {
-    const s = questState({ attempts: { fix, diagnosed: false, lastFailure: last } });
+    const s = questState({ attempts: { fix, lastFailure: last } });
     const join = joinFacts(failure === undefined ? { check: "fail" } : { check: "fail", failure });
     expect(progressed(s, join)).toBe(expected);
   });

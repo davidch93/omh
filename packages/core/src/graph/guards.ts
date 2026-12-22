@@ -3,12 +3,8 @@ import type { Config } from "../config";
 import { passing, type QuestState } from "./quest";
 import type { Join, StopFacts } from "./types";
 
-/**
- * The check did not fail and the Critic asked for no fix. A missing check, which the ship guard asks
- * the user about (#19), still counts, and so does a Critic `error`.
- */
-export const green = (join: Pick<Join, "check" | "critic">): boolean =>
-  join.check !== "fail" && join.critic !== "fix";
+/** A missing check counts too: the ship guard asks the user about it before a push (#19). */
+export const green = (join: Pick<Join, "check">): boolean => join.check !== "fail";
 
 /**
  * The stop is not the end of the work: a question waits on its answer, a `/goal` drives another
@@ -37,9 +33,9 @@ export const shipped = (s: QuestState, tree: string): boolean =>
  * OMH has judged this very tree, and another verify would only repeat its verdict. Two things change
  * a verdict and no tree, and neither costs a run:
  * - The plan is done since a green that left steps: the ticks are in the plan file, and that tree
- *   still needs its review and `ready`.
+ *   still needs its `ready`.
  * - The check has passed since it failed: the fix was outside the tree, such as an install, or the
- *   failure was a flaky one. The Critic's defects stand until the tree changes.
+ *   failure was a flaky one.
  */
 export function judged(s: QuestState, stop: StopFacts, cfg: Config): boolean {
   const last = s.lastJoin;
@@ -47,12 +43,8 @@ export function judged(s: QuestState, stop: StopFacts, cfg: Config): boolean {
   const same = last.tree === stop.tree;
   if (green(last)) return (same || untouched(s, stop.background)) && !planDone(s, cfg);
   // A red on a tree that moved is judged again even so: a fixer that fails leaves its fix behind.
-  return same && (last.critic === "fix" || passing(s, stop.tree) === undefined);
+  return same && passing(s, stop.tree) === undefined;
 }
-
-/** The diff needs a review that no earlier one covers, and the plan is done. */
-export const reviewDue = (s: QuestState, stop: StopFacts, cfg: Config): boolean =>
-  stop.needsReview && stop.reviewCovers === false && planDone(s, cfg);
 
 /** The streak's first red, or a failure unlike the last one. */
 export const progressed = (s: QuestState, join: Join): boolean =>

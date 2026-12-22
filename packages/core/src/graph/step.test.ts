@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Config } from "../config";
 import { configOf, joinFacts, questState, stopFacts } from "../testing";
-import { type GuardFlag, QUEST_LIMITS, type QuestState } from "./quest";
+import type { QuestState } from "./quest";
 import { firstNode, step } from "./step";
 import type { Effect, Event, Join, Node, NoticeTemplate, StopFacts } from "./types";
 
@@ -65,9 +65,8 @@ const worked = (s: QuestState): QuestState => ({
 const fixed = (tree: string): Move => ({ ...stopTo("verify", { tree }), prepare: worked });
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
-const ESCALATE = configOf({ flags: { escalate: true } });
-/** The ladder after a diagnosis and the red that followed it. */
-const SPENT = { fix: 3, diagnosed: true, lastFailure: "f5" };
+/** The ladder once it has asked the user. */
+const SPENT = { fix: 3, lastFailure: "f5" };
 const keepFixing: Move = { event: { on: "answered", answer: "continue" }, to: "build" };
 const PLAN = {
   file: "/home/me/.opencode/plan/fix-login.md",
@@ -90,21 +89,17 @@ const SCENARIOS: Scenario[] = [
   {
     name: "Direct: build → verify → ready → done",
     moves: [
-      { ...stopTo("verify"), effects: [notice("verifying"), { kind: "verify", critic: false }] },
+      { ...stopTo("verify"), effects: [notice("verifying"), { kind: "verify" }] },
       { ...joinTo("ready"), state: { readyTree: "t1", depth: "direct" } },
       { event: { on: "shipped", tree: "t1" }, to: "done", state: { outcome: "shipped" } },
     ],
   },
   {
-    name: "Standard: red, then green",
+    name: "Red, then green",
     moves: [
-      {
-        ...stopTo("verify", { needsReview: true }),
-        state: { depth: "standard" },
-        effects: [notice("verifying"), { kind: "verify", critic: true }],
-      },
+      stopTo("verify"),
       { ...red("build", "f1"), state: { attempts: { fix: 1, lastFailure: "f1" } } },
-      stopTo("verify", { tree: "t2", needsReview: true, reviewCovers: true }),
+      stopTo("verify", { tree: "t2" }),
       { ...joinTo("ready", { tree: "t2" }), state: { readyTree: "t2", attempts: { fix: 0 } } },
     ],
   },
@@ -140,35 +135,17 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "Critic-only red: the first red goes back to build",
-    moves: [
-      stopTo("verify", { needsReview: true }),
-      { ...joinTo("build", { critic: "fix", failure: "d1" }), state: { attempts: { fix: 1 } } },
-    ],
-  },
-  {
-    name: "Spent cap: 4 reds → diagnose → build → red → ask → stop → done",
-    cfg: ESCALATE,
+    name: "Spent cap: 4 reds → ask → stop → done",
     moves: [
       stopTo("verify"),
       red("build", "f1"),
       fixed("t2"),
       red("build", "f2", "t2"),
       fixed("t3"),
-      { ...red("build", "f3", "t3"), state: { attempts: { fix: 3, diagnosed: false } } },
+      { ...red("build", "f3", "t3"), state: { attempts: { fix: 3 } } },
       fixed("t4"),
       {
-        ...red("diagnose", "f4", "t4"),
-        state: { attempts: { fix: 3, diagnosed: true } },
-        effects: [notice("diagnosing"), { kind: "diagnose" }],
-      },
-      {
-        ...joinTo("build", { check: "unverified", critic: "ship", tree: "t4" }),
-        effects: [notice("diagnosis")],
-      },
-      fixed("t5"),
-      {
-        ...red("ask", "f5", "t5"),
+        ...red("ask", "f4", "t4"),
         state: { question: "escalation" },
         effects: [{ kind: "ask", question: "escalation" }],
       },
@@ -178,9 +155,8 @@ const SCENARIOS: Scenario[] = [
   {
     name: "Keep fixing buys a round even on the failure the user saw, and a repeat cuts the rest short",
     start: questState({ node: "ask", question: "escalation", attempts: SPENT, reopened: 3 }),
-    cfg: ESCALATE,
     moves: [
-      { ...keepFixing, state: { attempts: { fix: 0, diagnosed: true }, reopened: 0 } },
+      { ...keepFixing, state: { attempts: { fix: 0 }, reopened: 0 } },
       stopTo("verify"),
       { ...red("build", "f5"), state: { attempts: { fix: 1, lastFailure: "f5" } } },
       fixed("t2"),
@@ -188,9 +164,9 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "Keep fixing: once the fresh rounds are spent, the next red asks again, with no diagnosis",
+    name: "Keep fixing: once the fresh rounds are spent, the next red asks again",
     start: questState({ node: "ask", question: "escalation", attempts: SPENT }),
-    cfg: configOf({ fix: { maxRounds: 2 }, flags: { escalate: true } }),
+    cfg: configOf({ fix: { maxRounds: 2 } }),
     moves: [
       keepFixing,
       stopTo("verify"),
@@ -202,18 +178,12 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "No progress: the same failure twice skips to diagnose, and a new failure after it gets the rounds left",
-    cfg: ESCALATE,
+    name: "No progress: the same failure twice asks, with rounds left",
     moves: [
       stopTo("verify"),
       red("build", "f1"),
       fixed("t2"),
-      { ...red("diagnose", "f1", "t2"), state: { attempts: { fix: 1, diagnosed: true } } },
-      joinTo("build", { check: "unverified", critic: "ship", tree: "t2" }),
-      fixed("t3"),
-      { ...red("build", "f2", "t3"), state: { attempts: { fix: 2, lastFailure: "f2" } } },
-      fixed("t4"),
-      red("ask", "f2", "t4"),
+      { ...red("ask", "f1", "t2"), state: { attempts: { fix: 1 }, question: "escalation" } },
     ],
   },
   {
@@ -228,24 +198,12 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "Diagnosed, and the Conductor stops on that tree: the diagnosis is no verdict, so it stays",
-    cfg: ESCALATE,
-    moves: [
-      stopTo("verify"),
-      red("build", "f1"),
-      fixed("t2"),
-      red("diagnose", "f1", "t2"),
-      joinTo("build", { check: "unverified", critic: "ship", tree: "t2" }),
-      { ...stopTo("build", { tree: "t2" }), effects: [] },
-    ],
-  },
-  {
     name: "Keep fixing, then a stop with no change: nothing is asked or verified",
     start: questState({
       node: "ask",
       question: "escalation",
       attempts: SPENT,
-      lastJoin: { tree: "t1", check: "fail", critic: "skipped", toolCalls: 0 },
+      lastJoin: { tree: "t1", check: "fail", toolCalls: 0 },
     }),
     moves: [keepFixing, { ...stopTo("build"), effects: [] }],
   },
@@ -259,23 +217,18 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "Deep: verify per step, the Critic and ready only after the last tick",
+    name: "Deep: verify per step, and ready only after the last tick",
     start: questState({ node: "plan" }),
     moves: [
       { event: { on: "approved" }, prepare: approve, to: "build", effects: [{ kind: "pinPlan" }] },
       {
-        ...stopTo("verify", { needsReview: true }),
+        ...stopTo("verify"),
         prepare: tick(1),
-        state: { depth: "deep" },
-        effects: [notice("verifying"), { kind: "verify", critic: false }],
+        effects: [notice("verifying"), { kind: "verify" }],
       },
       { ...joinTo("build"), state: { plan: { stops: 1 } }, effects: [notice("step")] },
-      {
-        ...stopTo("verify", { needsReview: true }),
-        prepare: tick(2),
-        effects: [notice("verifying"), { kind: "verify", critic: true }],
-      },
-      { ...joinTo("ready", { critic: "ship" }), state: { depth: "deep" } },
+      { ...stopTo("verify"), prepare: tick(2) },
+      { ...joinTo("ready"), state: { depth: "deep" } },
     ],
   },
   {
@@ -288,7 +241,7 @@ const SCENARIOS: Scenario[] = [
       joinTo("build"),
       fixed("t2"),
       { ...joinTo("build", { tree: "t2" }), state: { plan: { stops: 2 } } },
-      // The cap ends the plan, so the same tree is due its review and `ready`.
+      // The cap ends the plan, so the same tree is due its `ready`.
       fixed("t2"),
       joinTo("ready", { tree: "t2" }),
     ],
@@ -380,7 +333,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: "Interrupted at verify: back to build with no round spent, then verify again",
-    start: questState({ attempts: { fix: 1, diagnosed: false, lastFailure: "f1" } }),
+    start: questState({ attempts: { fix: 1, lastFailure: "f1" } }),
     moves: [
       stopTo("verify"),
       {
@@ -390,27 +343,6 @@ const SCENARIOS: Scenario[] = [
       },
       stopTo("verify"),
     ],
-  },
-  {
-    name: "Interrupted at diagnose: the diagnosis still counts",
-    start: questState({ attempts: { fix: 3, diagnosed: false, lastFailure: "f3" } }),
-    cfg: ESCALATE,
-    moves: [
-      stopTo("verify"),
-      red("diagnose", "f4"),
-      {
-        event: { on: "interrupted" },
-        to: "build",
-        state: { attempts: { fix: 3, diagnosed: true } },
-      },
-      fixed("t2"),
-      red("ask", "f5", "t2"),
-    ],
-  },
-  {
-    name: "With escalate off, the default, a spent cap goes straight to ask",
-    start: questState({ attempts: { fix: 3, diagnosed: false, lastFailure: "f3" } }),
-    moves: [stopTo("verify"), red("ask", "f4")],
   },
 ];
 
@@ -440,54 +372,22 @@ describe("step", () => {
     expect(names).toEqual(["idle", "joined", "answered", "shipped"]);
   });
 
-  test("an event with no edge from the node leaves the state as it was", () => {
-    const s = at("verify");
-    const result = step(s, { on: "edited" }, cfg);
-    expect(result).toEqual({ state: s, effects: [] });
-    expect(result.state).toBe(s);
-  });
-
-  test("a second idle while verify runs takes no edge, and stores its guard flags", () => {
-    const flag: GuardFlag = { kind: "test-skipped", path: "a.test.ts", detail: "+1 skip" };
-    const result = step(at("verify"), idle({ guardFlags: [flag] }), cfg);
-    expect(result.edge).toBeUndefined();
-    expect(result.effects).toEqual([]);
-    expect(result.state).toMatchObject({ node: "verify", guardFlags: [flag] });
-  });
-
-  test(`a stop keeps its first ${QUEST_LIMITS.guardFlags} guard flags`, () => {
-    const flags = Array.from({ length: 25 }, (_, i) => ({
-      kind: "test-deleted" as const,
-      path: `t${i}.test.ts`,
-      detail: "deleted",
-    }));
-    const { state } = step(at("build"), idle({ guardFlags: flags }), cfg);
-    expect(state.guardFlags).toEqual(flags.slice(0, QUEST_LIMITS.guardFlags));
-  });
+  // The second is a stop while the check of the last one still runs.
+  test.each([{ on: "edited" } as const, idle()])(
+    "$on at verify leaves the state as it was",
+    (event) => {
+      const s = at("verify");
+      const result = step(s, event, cfg);
+      expect(result).toEqual({ state: s, effects: [] });
+      expect(result.state).toBe(s);
+    }
+  );
 
   test("interrupted changes nothing but the node", () => {
-    const s = at("diagnose", {
-      attempts: { fix: 3, diagnosed: true, lastFailure: "f4" },
-      plan: { ...PLAN, stops: 1 },
-      depth: "standard",
-    });
+    const s = at("verify", { attempts: SPENT, plan: { ...PLAN, stops: 1 }, depth: "deep" });
     const result = step(s, { on: "interrupted" }, cfg);
     expect(result.state).toEqual({ ...s, node: "build" });
     expect(result.effects).toEqual([]);
-  });
-
-  test("a diagnosis's join resets no round, even when it reads green", () => {
-    const attempts = { fix: 3, diagnosed: true, lastFailure: "f4" };
-    const join = joinFacts({ check: "unverified", critic: "ship" });
-    const { state } = step(at("diagnose", { attempts }), { on: "joined", join }, cfg);
-    expect(state.attempts).toEqual(attempts);
-  });
-
-  test("depth never falls", () => {
-    const quiet = idle({ needsReview: false });
-    expect(step(at("build", { depth: "standard" }), quiet, cfg).state.depth).toBe("standard");
-    const review = idle({ needsReview: true });
-    expect(step(at("build", { depth: "deep" }), review, cfg).state.depth).toBe("deep");
   });
 
   test.each([
@@ -503,12 +403,9 @@ describe("step", () => {
     expect(state.budget.extended).toBe(extended);
   });
 
-  const failed = { on: "joined", join: joinFacts({ critic: "error" }) } as const;
   test.each([
     { node: "build", event: { on: "budget" }, question: "budget" },
     { node: "verify", event: { on: "budget" }, question: "budget" },
-    { node: "diagnose", event: { on: "budget" }, question: "budget" },
-    { node: "diagnose", event: failed, question: "escalation" },
   ] as const)("$node → ask records the $question question", ({ node, event, question }) => {
     const { state, effects } = step(at(node), event, cfg);
     expect(state).toMatchObject({ node: "ask", question });

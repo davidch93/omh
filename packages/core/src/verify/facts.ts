@@ -34,10 +34,6 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
       stop: {
         tree,
         changed: tree !== state.startTree,
-        // No stop asks for a review: the ship guard does, before a push (#20, #17).
-        guardFlags: [],
-        needsReview: false,
-        reviewCovers: false,
         ...waits,
       },
     };

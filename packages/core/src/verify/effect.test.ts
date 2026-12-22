@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Ensured, receipts } from "../gate/receipts";
-import type { Defect, Receipt, Review } from "../graph/quest";
+import type { Receipt } from "../graph/quest";
 import { AGENT } from "../host/types";
 import { wire } from "../plugin";
 import {
@@ -50,70 +50,25 @@ describe("joinOf", () => {
     const receipt: Receipt = { command: CHECK, exit, tree: "t1", tail, ms: 1, at: 0, by: "omh" };
     return { kind: "receipt", receipt, ran: true };
   };
-  const checks = {
-    pass: ran(0),
-    fail: ran(1, "1 fail"),
-    unverified: { kind: "unverified" },
-  } as const;
-  const defect = (overrides: Partial<Defect> = {}): Defect => ({
-    path: "src/a.ts",
-    line: 12,
-    severity: "blocking",
-    why: "drops the last row",
-    ...overrides,
-  });
-  const reviews: Record<string, Review | undefined> = {
-    ship: { tree: "t1", verdict: "ship", defects: [defect({ severity: "minor" })] },
-    fix: { tree: "t1", verdict: "fix", defects: [defect()] },
-    error: { tree: "t1", verdict: "error", defects: [] },
-    skipped: undefined,
-  };
-  const byCheck = joinOf("t1", checks.fail).failure;
-  const byCritic = joinOf("t1", checks.pass, reviews.fix).failure;
 
-  test.each([
-    { check: "pass", critic: "ship", failure: undefined },
-    { check: "pass", critic: "fix", failure: byCritic },
-    { check: "pass", critic: "error", failure: undefined },
-    { check: "pass", critic: "skipped", failure: undefined },
-    { check: "fail", critic: "ship", failure: byCheck },
-    { check: "fail", critic: "fix", failure: byCheck },
-    { check: "fail", critic: "error", failure: byCheck },
-    { check: "fail", critic: "skipped", failure: byCheck },
-    { check: "unverified", critic: "ship", failure: undefined },
-    { check: "unverified", critic: "fix", failure: byCritic },
-    { check: "unverified", critic: "error", failure: undefined },
-    { check: "unverified", critic: "skipped", failure: undefined },
-  ] as const)("check $check, Critic $critic", ({ check, critic, failure }) => {
-    expect(joinOf("t1", checks[check], reviews[critic])).toEqual({
+  test("a pass, a failure with its signature, and no check", () => {
+    expect(joinOf("t1", ran(0))).toEqual({ tree: "t1", check: "pass", ranCheck: true });
+    expect(joinOf("t1", ran(1, "1 fail"))).toEqual({
       tree: "t1",
-      check,
-      critic,
-      ranCheck: check !== "unverified",
-      ...(failure === undefined ? {} : { failure }),
+      check: "fail",
+      ranCheck: true,
+      failure: failureSignature("1 fail"),
+    });
+    expect(joinOf("t1", { kind: "unverified" })).toEqual({
+      tree: "t1",
+      check: "unverified",
+      ranCheck: false,
     });
   });
 
   test("on a receipt the stop found, says that OMH ran no check", () => {
     const found = { ...ran(0), ran: false } as Ensured;
-    expect(joinOf("t1", found)).toEqual({ ...joinOf("t1", checks.pass), ranCheck: false });
-  });
-
-  test("the check's failure and the Critic's differ, and neither is empty", () => {
-    expect(byCheck).toMatch(/^[0-9a-f]{16}$/);
-    expect(byCritic).toMatch(/^[0-9a-f]{16}$/);
-    expect(byCheck).not.toBe(byCritic);
-  });
-
-  test("a Critic's failure is its blocking defects, in any order and on any line", () => {
-    const failureOf = (...defects: Defect[]) =>
-      joinOf("t1", checks.pass, { tree: "t1", verdict: "fix", defects }).failure;
-    const other = defect({ path: "src/b.ts", why: "leaks the handle" });
-    const minor = defect({ severity: "minor", why: "a long name" });
-
-    const first = failureOf(defect(), other);
-    expect(failureOf(minor, other, defect({ line: 40 }))).toBe(first);
-    expect(failureOf(defect())).not.toBe(first);
+    expect(joinOf("t1", found)).toEqual({ tree: "t1", check: "pass", ranCheck: false });
   });
 });
 
@@ -332,26 +287,4 @@ test("a repeated failure asks the user, and after Keep fixing a stop with no cha
 
   expect(felt(omh)).toEqual(asked);
   expect(await quest(omh)).toMatchObject({ node: "build", attempts: { fix: 0 } });
-});
-
-test("with escalate on, a red on the 4th round posts diagnosing, not red", async () => {
-  let run = 0;
-  const names = ["one", "two", "three", "four"];
-  await using omh = await questing(() => ({ exitCode: 1, output: `fail: ${names[run++]}\n` }), {
-    options: { flags: { escalate: true } },
-  });
-  for (const text of ["second", "third", "fourth"]) {
-    await stop(omh);
-    await change(omh, text);
-  }
-
-  await stop(omh);
-
-  const notices = felt(omh).filter((call) => call !== "exec" && call !== VERIFYING);
-  expect(notices).toEqual([
-    red(1),
-    red(2),
-    red(3),
-    "OMH ▸ Fix rounds spent: the Critic is diagnosing",
-  ]);
 });

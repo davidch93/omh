@@ -29,7 +29,6 @@ test("the checklist holds the ask verbatim, then what code knows about the chang
       approved: true,
       stops: 0,
     },
-    guardFlags: [{ kind: "test-skipped", path: "src/sum.test.ts", detail: "test.skip added" }],
     receipts: [{ command: "check", exit: 0, tree: "t1", tail: "", ms: 0, at: 0, by: "omh" }],
   });
 
@@ -57,10 +56,6 @@ test("the checklist holds the ask verbatim, then what code knows about the chang
     ## The plan's acceptance checks
 
     - sum([]) returns 0
-
-    ## Guard flags
-
-    - test-skipped in src/sum.test.ts: test.skip added
 
     ## The project's check
 

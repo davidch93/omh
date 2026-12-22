@@ -34,7 +34,6 @@ Every option may be left out, and an object given in part keeps the defaults of 
 | `review.maxPerQuest`   | `2`      | The most reviews a quest gets. With `1`, the commit after a refusal goes out on the check alone.                                                                                                              |
 | `ship.patterns`        | `[]`     | More commands that ship, such as `npm publish`, held to the same rule as `git push`, `gh pr create` and `glab mr create`. A single word, such as `./deploy.sh`, counts only as a command's first.             |
 | `flags.budget`         | `true`   | Adds up each quest's tokens and cost for the totals in the [trace](files.md). It sets no limit yet.                                                                                                           |
-| `flags.escalate`       | `false`  | **Leave it off.** It sends a spent fix loop to the Critic for a diagnosis, which is not built yet, so the quest would stop there with no question (#22).                                                      |
 | `plan.maxStopsPerStep` | `3`      | Nothing yet: it is for plans (#30).                                                                                                                                                                           |
 
 ### Turn a flag off

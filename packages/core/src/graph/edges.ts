@@ -37,7 +37,7 @@ export const EDGES: readonly Edge[] = [
     note: "stops on the tree it pushed",
   },
   // The Conductor may answer a red by telling the user why not, which stops on the same tree.
-  // Verifying that again would repeat the failure, and escalate while the user reads the reply.
+  // Verifying that again would repeat the failure, and ask while the user reads the reply.
   {
     from: "build",
     on: "idle",
@@ -89,34 +89,7 @@ export const EDGES: readonly Edge[] = [
     effects: [notice("red")],
     note: "red, rounds left, progress made",
   },
-  {
-    from: "verify",
-    on: "joined",
-    to: "diagnose",
-    when: (s) => !s.attempts.diagnosed,
-    flag: "escalate",
-    effects: [notice("diagnosing")],
-    note: "rounds spent or no progress",
-  },
   { from: "verify", on: "joined", to: "ask", effects: [ask("escalation")], note: "still red" },
-  budgetSpent("diagnose"),
-  { from: "diagnose", on: "interrupted", to: "build", bounded: "user", note: "you interrupt" },
-  {
-    from: "diagnose",
-    on: "joined",
-    to: "ask",
-    when: (_, { join }) => join.critic === "error",
-    effects: [ask("escalation")],
-    note: "diagnosis failed",
-  },
-  {
-    from: "diagnose",
-    on: "joined",
-    to: "build",
-    bounded: "diagnose",
-    effects: [notice("diagnosis")],
-    note: "one more fix",
-  },
   // The `green` notice continues the run, so with no cap a Conductor that works on after each one
   // would loop without the user. Past it, the quest waits at `ready` for their next prompt.
   {

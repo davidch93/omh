@@ -3,8 +3,8 @@ import type { Config } from "../config";
 import { EDGES } from "./edges";
 import { green } from "./guards";
 import { ENTRY } from "./nodes";
-import { freshRounds, QUEST_LIMITS, type QuestState } from "./quest";
-import type { Edge, Effect, Event, Guard, Join, StopFacts } from "./types";
+import { freshRounds, type QuestState } from "./quest";
+import type { Edge, Effect, Event, Guard, Join } from "./types";
 
 export interface Step {
   /** `s` itself when the event changes nothing. */
@@ -17,8 +17,7 @@ export interface Step {
 
 /**
  * Takes the first edge from the quest's node on `event` whose flag is on and whose guard passes.
- * With none, the quest stays and no effect runs. A stop's guard flags and a push's tree are stored
- * either way.
+ * With none, the quest stays and no effect runs. A push's tree is stored either way.
  */
 export function step(s: QuestState, event: Event, cfg: Config): Step {
   const before = remember(s, event);
@@ -27,8 +26,7 @@ export function step(s: QuestState, event: Event, cfg: Config): Step {
   );
   if (edge === undefined) return { state: before, effects: [] };
   const state = transition(before, edge, event);
-  const entry = ENTRY[edge.to]?.(state, event, cfg) ?? [];
-  return { state, effects: [...(edge.effects ?? []), ...entry], edge };
+  return { state, effects: [...(edge.effects ?? []), ...(ENTRY[edge.to] ?? [])], edge };
 }
 
 /** The node a quest starts at (`QuestStart.node`). */
@@ -43,21 +41,19 @@ function admits(edge: Edge, s: QuestState, event: Event, cfg: Config): boolean {
 }
 
 function remember(s: QuestState, event: Event): QuestState {
-  if (event.on === "shipped") return { ...s, shippedTree: event.tree, shippedWork: event.work };
-  if (event.on !== "idle") return s;
-  return { ...s, guardFlags: event.stop.guardFlags.slice(0, QUEST_LIMITS.guardFlags) };
+  if (event.on !== "shipped") return s;
+  return { ...s, shippedTree: event.tree, shippedWork: event.work };
 }
 
 /** Moves the quest along `edge`, and the counters with it. `interrupted` moves none. */
 function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   const join = event.on === "joined" ? event.join : undefined;
-  const entry = edge.to === "verify" && event.on === "idle" ? enterVerify(s, event.stop) : {};
-  const next: QuestState = { ...s, ...entry, node: edge.to, attempts: attempts(s, edge, join) };
+  const next: QuestState = { ...s, node: edge.to, attempts: attempts(s, edge, join) };
+  if (edge.to === "verify" && event.on === "idle") next.shells = event.stop.background.shells;
   if (edge.bounded === "steps" && s.plan) next.plan = { ...s.plan, stops: s.plan.stops + 1 };
   if (edge.to === "ready" && join) next.readyTree = join.tree;
-  if (join && edge.from === "verify") {
-    const { tree, check, critic } = join;
-    next.lastJoin = { tree, check, critic, toolCalls: s.stats.toolCalls };
+  if (join) {
+    next.lastJoin = { tree: join.tree, check: join.check, toolCalls: s.stats.toolCalls };
   }
   if (edge.bounded === "reopened") next.reopened = s.reopened + 1;
   if (edge.outcome) next.outcome = edge.outcome;
@@ -68,23 +64,10 @@ function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   return next;
 }
 
-function enterVerify(s: QuestState, stop: StopFacts): Pick<QuestState, "depth" | "shells"> {
-  // Depth rises to `standard` here, never falls, and is set to `deep` at plan approval (#29).
-  const depth = stop.needsReview && s.depth === "direct" ? "standard" : s.depth;
-  return { depth, shells: stop.background.shells };
-}
-
-/**
- * The escalation ladder. A fix round spends one, entering `diagnose` spends the one diagnosis, and
- * a green from `verify` resets it, so each red streak gets its own. A diagnosis's join is no green.
- */
+/** The escalation ladder: a red sent back spends a round, and a green gives them all back. */
 function attempts(s: QuestState, edge: Edge, join: Join | undefined): QuestState["attempts"] {
-  if (edge.bounded === "fix") {
-    return { ...s.attempts, fix: s.attempts.fix + 1, lastFailure: join?.failure };
-  }
-  if (edge.to === "diagnose") return { ...s.attempts, diagnosed: true };
-  if (edge.from === "verify" && join && green(join)) return { fix: 0, diagnosed: false };
-  return s.attempts;
+  if (edge.bounded === "fix") return { fix: s.attempts.fix + 1, lastFailure: join?.failure };
+  return join && green(join) ? { fix: 0 } : s.attempts;
 }
 
 /** To the budget question, `continue` extends the budget by half (#26). */

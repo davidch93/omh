@@ -3,7 +3,7 @@ import { createFakeHost } from "../testing";
 import { answeredNotice, type ChoiceQuestion, choiceOf, createAsks } from "./ask";
 
 const QUESTION: ChoiceQuestion = {
-  text: "3 fix rounds spent and a diagnosis tried. The check still fails:\nFAIL src/login.test.ts",
+  text: "Still red after 3 fix rounds. The check fails:\nFAIL src/login.test.ts",
   options: [
     { id: "continue", label: "Keep fixing" },
     { id: "stop", label: "Stop here" },
@@ -25,7 +25,7 @@ test("the notice names the choice in its label, and gives the Conductor the ques
       "text": 
     "OMH asked the user:
 
-    3 fix rounds spent and a diagnosis tried. The check still fails:
+    Still red after 3 fix rounds. The check fails:
     FAIL src/login.test.ts
 
     They chose: Keep fixing"

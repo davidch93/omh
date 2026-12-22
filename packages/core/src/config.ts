@@ -56,8 +56,6 @@ export const ConfigSchema = z.strictObject({
    */
   ship: section({ patterns: z.array(z.string().min(1)).default(() => []) }),
   flags: section({
-    // The diagnosis is not built yet (#22).
-    escalate: flag(false),
     // The reviews before a push (#20, #17).
     critic: flag(true),
     budget: flag(true),
