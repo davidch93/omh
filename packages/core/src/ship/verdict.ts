@@ -89,8 +89,8 @@ export function reviewing(tree: string, check: string | undefined): Notice {
  * For a push whose check OMH ran, when it failed, beside the review that held it if one did. The
  * Conductor has not seen this failure, so it gets a turn to fix it. The same commit pushed again is a
  * question, and the refusal says so only for a user who has already said to push (#102), since the
- * user says yes to nearly every question. Beside a blocking defect, which the user has not seen
- * either, the review's way on is the only one.
+ * user says yes to nearly every question. Beside a blocking defect, which is news to the user, it
+ * leaves that out.
  */
 export function failedCheck(check: string, run: Receipt, review?: Review): ShipVerdict {
   const failed =
