@@ -114,20 +114,27 @@ export const unreviewed: ShipVerdict = refuse(
 );
 
 /**
- * `verdict`, once the review that held the push is back. Its blocking defects refuse the push, with
- * every defect listed, since the Conductor has seen none of them and gets a turn to fix them. A push
- * refused for another reason says both at once. The same commit pushed again is a question.
+ * `verdict`, once the review that held the push is back. Its blocking defects refuse the push, since
+ * the Conductor has seen none of them and gets a turn to fix them. The minor ones come last and are
+ * the user's to decide on, or the fix grows by changes that nobody asked for (#118). A push refused
+ * for another reason says both at once. The same commit pushed again is a question.
  */
 export function afterReview(verdict: ShipVerdict, review: Review): ShipVerdict {
   if (review.verdict !== "fix") return verdict;
   const blocking = defectLines(review, "blocking");
   const minor = defectLines(review, "minor");
-  const reason = [
+  const paragraphs = [
     `OMH: the Critic read ${commitOf(review.tree)} and found ` +
       `${plural(blocking.length, "blocking defect")}:\n${bullets(blocking)}`,
-    ...(minor.length > 0 ? [`Minor:\n${bullets(minor)}`] : []),
-    "Fix these, or tell the user why not, then push again.",
-  ].join("\n\n");
+    `Fix ${them(blocking)}, or tell the user why not, then push again.`,
+  ];
+  if (minor.length > 0) {
+    paragraphs.push(
+      `The Critic also found ${plural(minor.length, "minor defect")}. Tell the user about ` +
+        `${them(minor)}, and don't fix ${them(minor)} unless they ask:\n${bullets(minor)}`
+    );
+  }
+  const reason = paragraphs.join("\n\n");
   if (verdict.kind !== "refuse") return refuse("review", reason);
   return { ...verdict, reason: `${verdict.reason}\n\n${reason}` };
 }
@@ -322,6 +329,9 @@ const changesIn = ({ quest, earlier }: LeftOut) =>
 const ended = ({ exit }: Receipt, failed: string) => (exit === null ? "did not finish" : failed);
 
 const lastLine = ({ tail }: Receipt) => cut(lastLines(tail, 1), EVIDENCE_CHARS) || "no output";
+
+/** For what the text has just counted. */
+const them = ({ length }: readonly string[]) => (length === 1 ? "it" : "them");
 
 const listed = (paths: string[]) => cut(paths.join(", "), EVIDENCE_CHARS);
 
