@@ -291,7 +291,7 @@ export function withFollowUp(s: QuestState, text: string): QuestState {
 export const freshRounds = (s: QuestState): QuestState => ({
   ...s,
   reopened: 0,
-  attempts: { ...s.attempts, fix: 0 },
+  attempts: { fix: 0 },
 });
 
 /**
