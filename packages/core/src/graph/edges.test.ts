@@ -4,7 +4,7 @@ import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { EDGES } from "./edges";
 import type { QuestState } from "./quest";
 import { step } from "./step";
-import type { Edge, Event, Join, Node, StopFacts } from "./types";
+import { type Edge, type Event, type Join, type Node, NodeSchema, type StopFacts } from "./types";
 
 interface Input {
   state: QuestState;
@@ -150,5 +150,56 @@ describe("EDGES", () => {
   test.each(CASES.map((c, index) => ({ ...c, index })))("$edge", ({ select, miss, index }) => {
     expect(taken(select)).toBe(EDGES[index]);
     expect(taken(miss)).not.toBe(EDGES[index]);
+  });
+});
+
+/** `from`, and every node the edges lead on to from it. */
+function reached(edges: readonly Edge[], from: Node): Set<Node> {
+  const seen = new Set([from]);
+  // A set also visits what is added to it meanwhile.
+  for (const node of seen) {
+    for (const edge of edges) if (edge.from === node) seen.add(edge.to);
+  }
+  return seen;
+}
+
+/** The nodes that a quest could never end from. */
+const trapped = (edges: readonly Edge[]) =>
+  NodeSchema.options.filter((node) => !reached(edges, node).has("done"));
+
+/**
+ * The edges that a quest takes with no cap and no user: none declares `bounded`, and none is on an
+ * event that only the user raises. An edge from a node to itself counts only with an effect: without
+ * one nothing is posted, so the run ends there.
+ */
+const unattended = (edges: readonly Edge[]) =>
+  edges
+    .filter((e) => e.bounded === undefined && e.on !== "approved" && e.on !== "answered")
+    .filter((e) => e.from !== e.to || (e.effects?.length ?? 0) > 0);
+
+/** The nodes that the edges lead back to. */
+const looping = (edges: readonly Edge[]) =>
+  NodeSchema.options.filter((node) =>
+    edges.some((e) => e.from === node && reached(edges, e.to).has(node))
+  );
+
+// Each rule is also run on a table broken on purpose, so that it can't pass by finding nothing.
+describe("invariant 5: every loop has a cap and an exit", () => {
+  test("no trap: a quest can end from every node", () => {
+    const noWayOutOfAsk = EDGES.filter((e) => e.from !== "ask");
+
+    expect(trapped(EDGES)).toEqual([]);
+    expect(trapped(noWayOutOfAsk)).toEqual(["ask"]);
+  });
+
+  test("no unbounded loop: without the capped edges and the user's, no edge leads back", () => {
+    // The loop that a real model went round 19 times in 6 minutes, before the edge had its cap (#56).
+    const uncapped = EDGES.map(
+      (e): Edge =>
+        e.bounded === "reopened" ? { from: e.from, on: "edited", to: e.to, note: e.note } : e
+    );
+
+    expect(looping(unattended(EDGES))).toEqual([]);
+    expect(looping(unattended(uncapped))).toEqual(["build", "verify", "ready"]);
   });
 });
