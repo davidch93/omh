@@ -24,7 +24,7 @@ That is one check: any other that your `AGENTS.md` asks for is up to the agent. 
 
 **What it doesn't claim:** better or faster work. In a pilot of four tasks, OMH took about as long as OpenCode alone and wasn't shown to do better work. The guarantee is only as good as your check.
 
-**The Critic finds what a check can't, but not everything.** It [reads each change](docs/reference/configuration.md#the-critic) before a task's first push, and refuses the push over a blocking defect. In a field trial of 48 tasks in three private repos, it refused four pushes, each over a real defect, while OMH's own run of the check found none. How much it finds depends on the model: on six commits of real work with seven known defects, one strong model named four in a single review, and another none. It runs on the Conductor's model and spends its tokens, unless you [pick another](docs/reference/configuration.md#pick-the-critics-model) or turn it off.
+**The Critic finds what a check can't, but not everything.** It [reads each change](docs/reference/configuration.md#the-critic) before a task's first push, and refuses the push over a blocking defect. In the later part of a field trial, 48 tasks in three private repos, it refused four pushes, each over a real defect, while OMH's own run of the check found none. In the earlier part, one of its three refusals was wrong. How much it finds depends on the model: on six commits of real work with seven known defects, one strong model named four in a single review, and another none. It runs on the Conductor's model and spends its tokens, unless you [pick another](docs/reference/configuration.md#pick-the-critics-model) or turn it off.
 
 ## Install
 
