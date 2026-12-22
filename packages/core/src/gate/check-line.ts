@@ -86,12 +86,24 @@ export function countedRun(
 
 /** `line` as `formOf` judges it, without the prefix that OMH adds by itself. */
 function judged(line: string, check: string, options: MatchOptions): CountedRun | undefined {
-  const rest = line.replace(PREFIX, "");
-  const form = formOf(rest, check, options);
-  if (form === false) return undefined;
+  const typed = line.replace(PREFIX, "");
+  const rest = withoutCd(normalize(typed), check, options);
+  const form = rest !== undefined && formOf(rest, typed, check, options.checkMatch);
+  if (!form) return undefined;
   const alone = checkAlone(rest, form);
   // A shell without the option fails the prefix itself, which `plain` would take for the check.
-  return { form: form === "plain" && rest !== line ? "piped" : form, check: alone };
+  return { form: form === "plain" && typed !== line ? "piped" : form, check: alone };
+}
+
+/**
+ * `line` without a `cd` into the root before the check, or `undefined` when the `cd` leads elsewhere.
+ * One that the check itself starts with, as in `cd web && npm test`, stays (#115).
+ */
+function withoutCd(line: string, check: string, options: MatchOptions): string | undefined {
+  const cd = CD.exec(line);
+  if (cd === null || isCheck(unpiped(line), check, options.checkMatch)) return line;
+  const dir = resolve(options.cwd, cd[1] ?? cd[2] ?? cd[3] ?? "");
+  return dir === options.cwd || dir === options.root ? line.slice(cd[0].length) : undefined;
 }
 
 /**
@@ -157,30 +169,27 @@ function lastGit(line: string): GitCommand | undefined {
 }
 
 /**
- * How `command` runs the check, if its exit code can speak for it. `plain` and `piped` are `[cd <root>
- * &&] <check> [2>&1] [>/dev/null]`, with `;` or a newline in place of `&&` too, then for `piped`, one
- * pipe into `tail` with at most a line or byte count. `last` is what `endsInCheck` accepts.
- * `checkMatch`, a regular expression, must match the whole command, and accepts none of `|`, `;`, `&`,
- * a backtick, `$(` or `sh -c`.
+ * How a line runs the check, if its exit code can speak for it. `rest` is what `withoutCd` gives of
+ * the line as `typed`. `plain` and `piped` are `[cd <root> &&] <check> [2>&1] [>/dev/null]`, with `;`
+ * or a newline in place of `&&` too, then for `piped`, one pipe into `tail` with at most a line or
+ * byte count. `last` is what `endsInCheck` accepts. `checkMatch`, a regular expression, must match the
+ * whole command, and accepts none of `|`, `;`, `&`, a backtick, `$(` or `sh -c`.
  */
-function formOf(command: string, check: string, options: MatchOptions): Form | false {
-  let rest = normalize(command);
-  const cd = CD.exec(rest);
-  if (cd) {
-    const dir = resolve(options.cwd, cd[1] ?? cd[2] ?? cd[3] ?? "");
-    if (dir !== options.cwd && dir !== options.root) return false;
-    rest = rest.slice(cd[0].length);
-  }
-  if (isCheck(unpiped(rest), check, options.checkMatch)) return TAIL.test(rest) ? "piped" : "plain";
+function formOf(
+  rest: string,
+  typed: string,
+  check: string,
+  checkMatch: string | undefined
+): Form | false {
+  if (isCheck(unpiped(rest), check, checkMatch)) return TAIL.test(rest) ? "piped" : "plain";
   // `rest` has lost the spaces that tell a heredoc's end from its body.
-  return readsWhole(command) && endsInCheck(rest, check, options.checkMatch) ? "last" : false;
+  return readsWhole(typed) && endsInCheck(rest, check, checkMatch) ? "last" : false;
 }
 
-/** The check in a line that `formOf` gives `form`. */
-function checkAlone(line: string, form: Form): string {
-  const alone = normalize(line).replace(CD, "");
-  if (form !== "last") return unpiped(alone);
-  return unpiped(normalize(lastPipeline(partsOf(alone))[0]?.text ?? alone));
+/** The check in what `withoutCd` gives of a line that `formOf` gives `form`. */
+function checkAlone(rest: string, form: Form): string {
+  if (form !== "last") return unpiped(rest);
+  return unpiped(normalize(lastPipeline(partsOf(rest))[0]?.text ?? rest));
 }
 
 /**
