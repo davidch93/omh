@@ -100,17 +100,6 @@ test("a helper's report books into its parent's quest, from its own totals, and 
   expect(await omh.ctx.runner.read("h1")).toBeUndefined();
 });
 
-test("with the budget flag off, the steps and the rows are still kept, and no budget is", async () => {
-  await using omh = await questing({ now: () => 7, options: { flags: { budget: false } } });
-
-  await omh.driver.emitUsage(FIRST);
-  await omh.driver.emitUsage(SECOND);
-  await omh.driver.emitUsage(SECOND);
-
-  expect(await bookedBy(omh)).toEqual({ tokens: 0, usd: 0, steps: 2 });
-  expect(await requests(omh)).toEqual([FIRST_ROW, SECOND_ROW]);
-});
-
 test("a request reported after the quest's end is that quest's row, and not the next one's", async () => {
   const stop = stopFacts({ changed: false });
   const parts = () => ({ ...stubParts(), facts: async () => ({ kind: "ok", stop }) as const });
@@ -119,7 +108,8 @@ test("a request reported after the quest's end is that quest's row, and not the 
   await omh.driver.emitIdle(conductorIdle());
   // The host reports a run's last request after its stop.
   await omh.driver.emitUsage(SECOND);
-  expect((await omh.rows()).slice(-2)).toMatchObject([{ kind: "done", steps: 1 }, SECOND_ROW]);
+  const done = { kind: "done", steps: 1, tokens: 9_100, usd: 0.25 };
+  expect((await omh.rows()).slice(-2)).toMatchObject([done, SECOND_ROW]);
 
   await omh.driver.emitUserPrompt(userPrompt("Now fix the docs", { spent: spentBy(SECOND) }));
   await omh.driver.emitUsage(THIRD);

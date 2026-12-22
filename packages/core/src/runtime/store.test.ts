@@ -19,12 +19,12 @@ const STATE = questState({
   budget: {
     tokens: 10,
     usd: 0.01,
-    ms: 20,
-    warned: false,
-    extended: 0,
     seen: { s1: { input: 8, cacheRead: 100, output: 2, usd: 0.01 } },
   },
 });
+
+const without = (value: object, ...keys: string[]) =>
+  Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
 
 async function writeRun(dir: string, name: string, text: string): Promise<void> {
   await mkdir(runsOf(dir), { recursive: true });
@@ -146,6 +146,22 @@ test("a state that v0.1.7 saved loads, without the fields that went since", asyn
 
   expect(await createStore(dir.path).load("s1")).toEqual(state);
 });
+
+test.each(["build", "ready"])(
+  "a run file that v0.2.0 wrote for a quest at %s loads, without the fields that went since",
+  async (node) => {
+    await using dir = await tempDir();
+    const text = await readFile(join(import.meta.dir, "fixture", `v0.2.0-${node}.json`), "utf8");
+    await writeRun(dir.path, "s1.json", text);
+    const saved = JSON.parse(text);
+    expect(saved).toMatchObject({ node, budget: { ms: 0, warned: false, extended: 0 } });
+
+    const state = await createStore(dir.path).load("s1");
+
+    expect(state).toEqual({ ...saved, budget: without(saved.budget, "ms", "warned", "extended") });
+    expect(await listRuns(dir.path)).toEqual(["s1.json"]);
+  }
+);
 
 test("a session id cannot name a path outside runs/", async () => {
   await using dir = await tempDir();

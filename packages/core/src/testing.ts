@@ -133,7 +133,7 @@ export function stubParts(): RunnerParts {
       red: notice("red"),
       step: notice("step"),
     },
-    questions: { escalation: question("escalation"), budget: question("budget") },
+    questions: { escalation: question("escalation") },
   };
 }
 

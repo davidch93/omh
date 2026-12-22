@@ -1,13 +1,12 @@
-// The Time-Turner's bookkeeping (#59): the host reports what each session has spent so far, and the
-// quest books its own share, with a `request` row for each report. The limits, the warning and the
-// stop are #26's.
+// The meter (#59): the host reports what each session has spent so far, and the quest books its own
+// share, with a `request` row for each report. It sets no limit.
 import { NOTHING_SPENT, type QuestState, type UsageTotals } from "./graph/quest";
 import type { OmhModule } from "./runtime/module";
 import type { TraceEntry } from "./trace/rows";
 
 export const budget: OmhModule = {
   name: "budget",
-  register: ({ host, runner, config, trace, now }) =>
+  register: ({ host, runner, trace, now }) =>
     host.onUsage(async ({ session: { id, parentID }, ...totals }) => {
       const ts = now();
       // What a helper spends belongs to its parent's quest.
@@ -20,7 +19,7 @@ export const budget: OmhModule = {
         row = { kind: "request", ts, session, quest: s.quest, ...rest, cache_read };
         if (id !== session) row.helper = id;
         const seen = { ...s.budget.seen, [id]: totals };
-        return booked({ ...s, budget: { ...s.budget, seen } }, id, spent, config.flags.budget);
+        return booked({ ...s, budget: { ...s.budget, seen } }, id, spent);
       });
       if (row !== undefined) await trace.append(row);
     }),
@@ -40,13 +39,12 @@ function since(seen: UsageTotals, totals: UsageTotals): UsageTotals | undefined 
   return spent.input + spent.cacheRead + spent.output > 0 ? spent : undefined;
 }
 
-/** The steps are the trace's, so they are kept with `metered`, the budget's flag, off too. */
-function booked(s: QuestState, by: string, spent: UsageTotals, metered: boolean): QuestState {
+function booked(s: QuestState, by: string, spent: UsageTotals): QuestState {
   const { budget, stats } = s;
   const tokens = budget.tokens + spent.input + spent.output;
   return {
     ...s,
-    budget: metered ? { ...budget, tokens, usd: budget.usd + spent.usd } : budget,
+    budget: { ...budget, tokens, usd: budget.usd + spent.usd },
     // A helper's request is no step of the Conductor's.
     stats: by === s.session ? { ...stats, steps: stats.steps + 1 } : stats,
   };

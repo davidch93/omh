@@ -51,7 +51,7 @@ export interface FeatureContext {
 }
 
 export interface ModuleContext extends FeatureContext {
-  /** The only writer of quest state (rule 4): read and update it, and raise `shipped` or `budget`. */
+  /** The only writer of quest state (rule 4): read and update it, and raise `shipped`. */
   runner: Runner;
 }
 
@@ -62,10 +62,10 @@ export interface OmhModule {
 }
 
 /**
- * What a feature raises: a push the ship guard passed (#19), and a spent budget (#26). The runner
- * raises every other event itself, so none skips the facts, the ask registry or a dropped join.
+ * What a feature raises: a push the ship guard passed (#19). The runner raises every other event
+ * itself, so none skips the facts, the ask registry or a dropped join.
  */
-export type Raised = EventOf<"shipped"> | EventOf<"budget">;
+export type Raised = EventOf<"shipped">;
 
 export interface Moved {
   /** The edge `step` took, if any. */

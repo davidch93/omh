@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { scopeHost } from "../host/scope";
 import { AGENT } from "../host/types";
@@ -205,7 +205,7 @@ test("dispatch resolves with the edge step took, and with none when nothing move
   expect(await quest(omh)).toMatchObject({ node: "done", outcome: "shipped" });
 });
 
-test("a feature raises only shipped and budget, so no join, stop or answer skips the runner", () => {
+test("a feature raises only shipped, so no join, stop or answer skips the runner", () => {
   const raise = (runner: Runner) => {
     // @ts-expect-error The runner dispatches a join itself, and drops one whose stop was interrupted.
     void runner.dispatch("s1", { on: "joined", join: joinFacts() });
@@ -213,7 +213,6 @@ test("a feature raises only shipped and budget, so no join, stop or answer skips
     void runner.dispatch("s1", idle);
     // @ts-expect-error The runner answers, from the question it asked or the user's next prompt.
     void runner.dispatch("s1", { on: "answered", answer: "stop" });
-    void runner.dispatch("s1", { on: "budget" });
     void runner.dispatch("s1", { on: "shipped", tree: "t1" });
   };
   expect(raise).toBeFunction();
@@ -415,18 +414,6 @@ test("stop at the escalation ends the quest as abandoned, and posts the choice o
   `);
 });
 
-test("stop at the budget's question posts nothing: no turn waits to read it", async () => {
-  await using omh = await questing({
-    options: { flags: { budget: true } },
-    script: { ask: () => ({ kind: "option", id: "stop" }) },
-  });
-
-  await (await omh.ctx.runner.dispatch("s1", { on: "budget" })).settled;
-
-  expect(await quest(omh)).toMatchObject({ node: "done", outcome: "abandoned" });
-  expect(notices(omh)).toEqual([]);
-});
-
 test("a text answer counts as continue, and its notice carries the text", async () => {
   await using omh = await asking({ ask: () => ({ kind: "text", text: "Try the other parser" }) });
 
@@ -535,6 +522,22 @@ test("resume at verify takes interrupted, runs no effect, and the next stop veri
   expect(
     rows.flatMap((row) => (row.kind === "transition" ? [`${row.from} -${row.on}-> ${row.to}`] : []))
   ).toEqual(["verify -interrupted-> build", "build -idle-> verify", "verify -joined-> ready"]);
+});
+
+test.each([
+  { node: "build", moved: ["build -idle-> verify", "verify -joined-> ready"] },
+  { node: "ready", moved: ["ready -shipped-> done"] },
+])("a quest that v0.2.0 left at $node goes on from its run file", async ({ node, moved }) => {
+  await using omh = await startOnFake();
+  const runs = join(omh.repo.path, ".git", "omh", "runs");
+  await mkdir(runs, { recursive: true });
+  await copyFile(join(import.meta.dir, "fixture", `v0.2.0-${node}.json`), join(runs, "s1.json"));
+
+  if (node === "build") await omh.driver.emitIdle(conductorIdle());
+  else await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: "t1" });
+
+  expect(await moves(omh)).toEqual([...moved]);
+  expect(await readdir(runs)).toEqual(["s1.json"]);
 });
 
 test("with a trace that cannot be written, every move, effect and save happens as with a working one", async () => {

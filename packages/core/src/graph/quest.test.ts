@@ -65,9 +65,6 @@ const FULL = questState({
   budget: {
     tokens: 120_000,
     usd: 1.25,
-    ms: 300_000,
-    warned: true,
-    extended: 1,
     seen: {
       s1: SPENT,
       "critic-1": { input: 20_000, cacheRead: 0, output: 1_500, usd: 0.1 },
@@ -114,7 +111,6 @@ describe("QuestStateSchema", () => {
     ["attempts", "fix"],
     ["plan", "stops"],
     ["budget", "tokens"],
-    ["budget", "extended"],
     ["budget", "seen", "s1", "input"],
     ["stats", "toolCalls"],
     ["stats", "toolMs"],

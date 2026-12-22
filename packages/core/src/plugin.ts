@@ -51,15 +51,10 @@ export const MODULES: readonly OmhModule[] = [
 ];
 
 /**
- * What the features give the runner. A piece no feature has built yet throws when a quest reaches
- * it, and the runner writes a `fault` row: the budget question (#26), which nothing raises yet. #29
- * and #30 add the plan's `prepare` steps and `pinPlan`, which does nothing while no quest holds a
- * plan.
+ * What the features give the runner. #29 and #30 add the plan's `prepare` steps and `pinPlan`, which
+ * does nothing while no quest holds a plan.
  */
 export function wire(ctx: FeatureContext): RunnerParts {
-  const missing = (what: string) => (): never => {
-    throw new Error(`OMH has no ${what} yet`);
-  };
   return {
     prepare: [],
     facts: createFacts(ctx),
@@ -68,7 +63,7 @@ export function wire(ctx: FeatureContext): RunnerParts {
       pinPlan: async () => {},
     },
     notices: createNotices(ctx.config),
-    questions: { escalation: createEscalation(ctx.config), budget: missing("budget question") },
+    questions: { escalation: createEscalation(ctx.config) },
   };
 }
 

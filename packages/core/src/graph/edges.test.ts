@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import type { Config } from "../config";
 import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { EDGES } from "./edges";
 import type { QuestState } from "./quest";
@@ -9,12 +8,11 @@ import { type Edge, type Event, type Join, type Node, NodeSchema, type StopFacts
 interface Input {
   state: QuestState;
   event: Event;
-  cfg?: Config;
 }
 
 const at = (node: Node, overrides: Partial<QuestState> = {}) => questState({ node, ...overrides });
 const label = (e: Edge) => `${e.from} ${e.on} → ${e.to}: ${e.note}`;
-const taken = ({ state, event, cfg = configOf() }: Input) => step(state, event, cfg).edge;
+const taken = ({ state, event }: Input) => step(state, event, configOf()).edge;
 
 const idle = (stop: Partial<StopFacts> = {}): Event => ({ on: "idle", stop: stopFacts(stop) });
 const joined = (join: Partial<Join> = {}): Event => ({ on: "joined", join: joinFacts(join) });
@@ -32,7 +30,6 @@ const plan = (done: boolean) => ({
     stops: 0,
   },
 });
-const budgetOff = configOf({ flags: { budget: false } });
 
 /** In table order: an input that takes the edge, and one that does not. */
 const CASES: { edge: string; select: Input; miss: Input }[] = [
@@ -40,11 +37,6 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
     edge: "plan approved → build: you switch to the Conductor = approved",
     select: { state: at("plan"), event: { on: "approved" } },
     miss: { state: at("build"), event: { on: "approved" } },
-  },
-  {
-    edge: "build budget → ask: budget spent",
-    select: { state: at("build"), event: { on: "budget" } },
-    miss: { state: at("build"), event: { on: "budget" }, cfg: budgetOff },
   },
   {
     edge: "build idle → done: stops on the tree it pushed",
@@ -74,11 +66,6 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
       state: at("build"),
       event: idle({ changed: false, goalActive: true }),
     },
-  },
-  {
-    edge: "verify budget → ask: budget spent",
-    select: { state: at("verify"), event: { on: "budget" } },
-    miss: { state: at("verify"), event: { on: "budget" }, cfg: budgetOff },
   },
   {
     edge: "verify interrupted → build: you interrupt",

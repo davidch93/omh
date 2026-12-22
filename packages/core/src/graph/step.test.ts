@@ -299,23 +299,6 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "Budget: ask on budget, then continue extends it",
-    start: questState({ budget: { ...questState().budget, warned: true } }),
-    moves: [
-      {
-        event: { on: "budget" },
-        to: "ask",
-        state: { question: "budget" },
-        effects: [{ kind: "ask", question: "budget" }],
-      },
-      {
-        event: { on: "answered", answer: "continue" },
-        to: "build",
-        state: { budget: { extended: 1, warned: false } },
-      },
-    ],
-  },
-  {
     name: "Scouts running hold build, changed tree or not, and a shell left running does not",
     moves: [
       { ...stopTo("build", { background: { reports: 1, shells: 0 } }), effects: [] },
@@ -398,31 +381,19 @@ describe("step", () => {
   });
 
   test.each([
-    { kind: "escalation", answer: "continue", attempts: { fix: 0 }, extended: 0 },
-    { kind: "escalation", answer: "stop", attempts: SPENT, extended: 0 },
-    { kind: "budget", answer: "continue", attempts: SPENT, extended: 1 },
-    { kind: "budget", answer: "stop", attempts: SPENT, extended: 0 },
-  ] as const)("leaving ask clears its question ($kind, $answer)", (leaving) => {
-    const { kind, answer, attempts, extended } = leaving;
-    const s = at("ask", { question: kind, attempts: SPENT });
+    { answer: "continue", attempts: { fix: 0 } },
+    { answer: "stop", attempts: SPENT },
+  ] as const)("leaving ask clears its question ($answer)", ({ answer, attempts }) => {
+    const s = at("ask", { question: "escalation", attempts: SPENT });
     const { state } = step(s, { on: "answered", answer }, cfg);
     expect("question" in state).toBe(false);
     expect(state.attempts).toEqual(attempts);
-    expect(state.budget.extended).toBe(extended);
   });
 
-  test.each([
-    { node: "build", event: { on: "budget" }, question: "budget" },
-    { node: "verify", event: { on: "budget" }, question: "budget" },
-  ] as const)("$node → ask records the $question question", ({ node, event, question }) => {
-    const { state, effects } = step(at(node), event, cfg);
-    expect(state).toMatchObject({ node: "ask", question });
-    expect(effects).toEqual([{ kind: "ask", question }]);
-  });
-
-  test("an answer with no question stored still leaves ask, and extends nothing", () => {
-    const { state } = step(at("ask"), { on: "answered", answer: "continue" }, cfg);
-    expect(state).toMatchObject({ node: "build", budget: { extended: 0 } });
+  test("an answer with no question stored still leaves ask, with the rounds as they were", () => {
+    const s = at("ask", { attempts: SPENT });
+    const { state } = step(s, { on: "answered", answer: "continue" }, cfg);
+    expect(state).toMatchObject({ node: "build", attempts: SPENT });
   });
 
   test.each([

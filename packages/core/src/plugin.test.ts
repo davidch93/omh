@@ -703,15 +703,7 @@ test("each module's trace writes to OMH's directory", async () => {
       },
     },
   ]);
-  const row = {
-    kind: "budget",
-    ts: 1,
-    session: "s1",
-    quest: 1,
-    level: "warn",
-    tokens: 9,
-    usd: 0,
-  } as const;
+  const row = { kind: "prompt", ts: 1, session: "s1", quest: 1, node: "build" } as const;
 
   await ctx?.trace.append(row);
   await stop();
