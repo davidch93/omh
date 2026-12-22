@@ -109,7 +109,7 @@ The first prints `ok`, then `declined` with the rule `red`, with a `refused` bef
 | Line          | Shows                                                                 |
 | ------------- | --------------------------------------------------------------------- |
 | `prompt`      | the session and the message id                                        |
-| `context`     | one per model request, with the number of messages sent               |
+| `context`     | one per model request during a review, with the number of messages    |
 | `tool.before` | the tool and the call id, `<message id>/<call id>`                    |
 | `evaluate`    | a permission OpenCode checks: the agent and the action                |
 | `tool.after`  | the same call id, and the exit code of a shell run (`null` otherwise) |
