@@ -410,6 +410,18 @@ describe("a run of the check that gives no receipt", () => {
       )
     );
   });
+
+  test("in a form that does not count, writes a form row for a check of two commands, and none for a part of it", async () => {
+    const check = "bun run lint && bun run check";
+    await using omh = await questing({ options: { check } });
+    await ran(omh, shell(omh, `${check}; echo done`));
+    await ran(omh, shell(omh, "bun run lint"));
+    await ran(omh, shell(omh, "bun run lint; bun run check"));
+
+    expect(await receiptRows(omh)).toMatchObject([
+      { command: `${check}; echo done`, counted: false, reason: "form" },
+    ]);
+  });
 });
 
 const effectOf = (omh: Started, signal = new AbortController().signal) => ({

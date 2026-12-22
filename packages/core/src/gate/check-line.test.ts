@@ -8,6 +8,10 @@ import { countedRun } from "./check-line";
 const CHECK = "bun run check";
 const repo = { cwd: "/repo", root: "/repo" };
 
+/** `line` with a check of two commands. It counts wherever a check of one does, and nowhere else (#115). */
+const JOINT = "./lint && ./check";
+const joint = (line: string) => line.replaceAll("./check", JOINT);
+
 /** The shells of `hasPipefail` that this machine has. */
 const shells = ["bash", "zsh", "ksh"].filter((shell) => Bun.which(shell) !== null);
 
@@ -30,6 +34,7 @@ test.each([
   ["cd web && npm test 2>&1 | tail -20", "piped"],
   ["set -o pipefail; cd web && npm test | tail", "piped"],
   ["cd /repo && cd web && npm test", "plain"],
+  ["bun gen; cd web && npm test 2>&1 | grep fail", "last"],
 ] as const)("a check that starts with a cd of its own counts in %j, as %s", (line, form) => {
   const check = "cd web && npm test";
   expect(countedRun(line, check, repo)).toEqual({ form, check });
@@ -37,12 +42,40 @@ test.each([
   expect(countedRun(line, "npm test", repo)).toBeUndefined();
 });
 
-test.each(["cd api && npm test", "npm test", "cd web; npm test"])(
+test.each(["cd api && npm test", "npm test", "cd web; npm test", "cd api; cd web && npm test"])(
   "a check that starts with a cd of its own does not count in %j",
   (line) => {
     expect(countedRun(line, "cd web && npm test", repo)).toBeUndefined();
   }
 );
+
+test.each([
+  "./lint &&\n./check",
+  "./lint && # style\n  ./check | tail -5",
+  "./lint && \\\n  ./check 2>&1 | tail -5",
+  "./lint \\\n  && ./check",
+])("a check of two commands counts over two lines, as in %j", (line) => {
+  expect(countedRun(line, JOINT, repo)).toEqual({ form: "last", check: JOINT });
+});
+
+test.each([
+  "./check",
+  "./lint",
+  "./check && ./lint",
+  "./lint; ./check",
+  "./lint\n./check",
+  "./lint || ./check",
+  "./lint & ./check",
+  "./lint | ./check",
+  "./lint && echo a && ./check",
+  "./lint && ./check --fast",
+  "./lint --fix && ./check",
+  "./lint | tail -5 && ./check",
+  "! ./lint && ./check",
+  "echo a | ./lint && ./check",
+])("a check of two commands does not count in %j", (line) => {
+  expect(countedRun(line, JOINT, repo)).toBeUndefined();
+});
 
 describe("countedRun", () => {
   test.each([
@@ -116,6 +149,7 @@ describe("countedRun", () => {
 
   test.each(LAST)("%j counts as a line that ends in the check", (line) => {
     expect(countedRun(line, "./check", repo)).toEqual({ form: "last", check: "./check" });
+    expect(countedRun(joint(line), JOINT, repo)).toEqual({ form: "last", check: JOINT });
   });
 
   test.each([
@@ -173,26 +207,32 @@ describe("countedRun", () => {
     ["it is not the check", "cat <<EOF\n./check\nEOF"],
   ])("when %s, the line does not count: %j", (_, line) => {
     expect(countedRun(line, "./check", repo)).toBeUndefined();
+    expect(countedRun(joint(line), JOINT, repo)).toBeUndefined();
   });
 
   test.each(shells)(
     "under pipefail, %s exits 0 for a line that counts only if the check passed",
     async (shell) => {
-      await using dir = await tempDir();
-      const exits = async (line: string, exit: number) => {
-        await writeFile(join(dir.path, "a.xml"), "<v>1</v>\n");
-        await writeFile(join(dir.path, "check"), `#!/bin/sh\necho BUILD\nexit ${exit}\n`);
-        await chmod(join(dir.path, "check"), 0o755);
-        const ran = await run([shell, "-c", `set -o pipefail; ${line}`], {
-          cwd: dir.path,
-          timeoutMs: 10_000,
-        });
-        return ran.exitCode;
+      /** Those of `lines` that exit 0, beside a `check` and a `lint` that exit as given. */
+      const passing = async (lines: string[], check: number, lint: number) => {
+        await using dir = await tempDir();
+        for (const [name, exit] of Object.entries({ check, lint })) {
+          await writeFile(join(dir.path, name), `#!/bin/sh\necho BUILD\nexit ${exit}\n`);
+          await chmod(join(dir.path, name), 0o755);
+        }
+        const passed: string[] = [];
+        for (const line of lines) {
+          await writeFile(join(dir.path, "a.xml"), "<v>1</v>\n");
+          const typed = [shell, "-c", `set -o pipefail; ${line}`];
+          const ran = await run(typed, { cwd: dir.path, timeoutMs: 10_000 });
+          if (ran.exitCode === 0) passed.push(line);
+        }
+        return passed;
       };
-      for (const line of LAST) {
-        expect([line, await exits(line, 0)]).toEqual([line, 0]);
-        expect([line, await exits(line, 3)]).not.toEqual([line, 0]);
-      }
+      const two = LAST.map(joint);
+      const lines = [...LAST, ...two];
+      const all = [passing(lines, 0, 0), passing(lines, 3, 0), passing(two, 0, 3)];
+      expect(await Promise.all(all)).toEqual([lines, [], []]);
     }
   );
 
@@ -289,12 +329,10 @@ describe("git commands after the check", () => {
   ] as const;
 
   test.each(JOINED)("%j counts, and runs as %j", (line, joined) => {
-    expect(countedRun(line, "./check", repo)).toEqual({
-      form: "last",
-      check: "./check",
-      joined,
-      records: false,
-    });
+    const run = { form: "last", records: false } as const;
+    expect(countedRun(line, "./check", repo)).toEqual({ ...run, check: "./check", joined });
+    const two = countedRun(joint(line), JOINT, repo);
+    expect(two).toEqual({ ...run, check: JOINT, joined: joint(joined) });
   });
 
   test.each(RECORDING)("%j counts as a line that records, and runs as %j", (line, joined) => {
@@ -355,6 +393,7 @@ describe("git commands after the check", () => {
     ["a failed pipe would skip it", "./check; git show nope | tail -1 && git commit -am x"],
   ])("when %s, the line does not count: %j", (_, line) => {
     expect(countedRun(line, "./check", repo)).toBeUndefined();
+    expect(countedRun(joint(line), JOINT, repo)).toBeUndefined();
   });
 
   /** Runs `line` in a new repo, beside a check that ends in `exit`, and reads what it left. */
