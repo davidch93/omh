@@ -90,6 +90,11 @@ test.each([
     "uv run ruff check . && uv run pytest",
   ],
   [
+    "a command, without the redirection a trailing backslash continues it onto",
+    `## Checks\n\n${fence}sh\nnpm test \\\n  > /dev/null\n${fence}\n`,
+    "npm test",
+  ],
+  [
     "a command, without the comment after it",
     `## Checks\n\n${fence}sh\nbun run check   # what CI runs\n${fence}\n`,
     "bun run check",
@@ -251,6 +256,8 @@ describe("a section of several commands (#115)", () => {
     ["ends in && and a comment", ["npm run lint && # style", "# then", "npm test  # all"]],
     ["ends in && and a backslash", ["npm run lint && \\", "  npm test"]],
     ["ends in a backslash, before &&", ["npm run lint \\", "  && npm test"]],
+    ["ends in &&, and the last is behind the shell's prompt", ["$ npm run lint &&", "> npm test"]],
+    ["ends in && and a backslash, before that prompt", ["$ npm run lint && \\", "> npm test"]],
   ])("is one check when each line but the last %s", async (_, lines) => {
     expect(await checkOf(`## Checks\n\n${block(...lines)}`)).toBe("npm run lint && npm test");
   });
