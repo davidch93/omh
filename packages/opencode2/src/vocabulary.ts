@@ -96,6 +96,11 @@ export function modelRef(model: string): ModelRef | undefined {
   return { providerID: model.slice(0, slash), id: model.slice(slash + 1) };
 }
 
+/** A model in OMH's words: `provider/model`, with `#level` after it for an effort level. */
+export function modelName(ref: Omit<ModelRef, "variant"> & { variant?: string | undefined }) {
+  return `${ref.providerID}/${ref.id}${ref.variant ? `#${ref.variant}` : ""}`;
+}
+
 export const DEFAULT_SHELL_TIMEOUT_MS = 120_000;
 
 const ShellArgsSchema = z.looseObject({

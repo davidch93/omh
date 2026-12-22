@@ -82,7 +82,8 @@ test.each([
   ["ship", [minor], { blocking: 0, minor: 1 }],
   ["ship", [], { blocking: 0, minor: 0 }],
 ] as const)("the verdict is %s for %j, and goes to the trace", async (verdict, defects, counts) => {
-  const { omh, request } = await reviewing(() => ({ submits: [{ defects }] }));
+  const model = "the/conductors";
+  const { omh, request } = await reviewing(() => ({ submits: [{ defects }], model }));
   await using _ = omh;
 
   expect(await runCritic(omh.ctx, request)).toEqual({
@@ -104,6 +105,7 @@ test.each([
     ms: 500,
     tree: request.tree,
     from: request.state.startTree,
+    model,
   });
 });
 
@@ -131,7 +133,7 @@ test.each<[string, FakeHelper, string]>([
 });
 
 test("a change git cannot read gives the verdict error, with no helper", async () => {
-  const { omh, request } = await reviewing(() => ({}));
+  const { omh, request } = await reviewing(() => ({}), { critic: { model: "some/model" } });
   await using _ = omh;
 
   const change = { kind: "failed", reason: "bad object" } as const;
@@ -139,7 +141,9 @@ test("a change git cannot read gives the verdict error, with no helper", async (
 
   expect(reviewed).toMatchObject({ review: { verdict: "error" }, failure: "bad object" });
   expect(helpers(omh)).toEqual([]);
-  expect((await omh.rows())[0]).not.toHaveProperty("from");
+  const [row] = await omh.rows();
+  expect(row).not.toHaveProperty("from");
+  expect(row).not.toHaveProperty("model");
 });
 
 test("aborted before or while the helper runs, it leaves no row", async () => {

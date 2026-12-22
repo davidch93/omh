@@ -8,7 +8,7 @@ import type { Log } from "./debug";
 import { agentRules, type Rule, refusal } from "./rules";
 import { describe, withHostSafety } from "./safety";
 import { both, once, released, shared } from "./shared";
-import { modelRef } from "./vocabulary";
+import { modelName, modelRef } from "./vocabulary";
 
 type HostAgent = ReturnType<AgentEditor["list"]>[number];
 type Transform = { id: AgentId; fn: (agent: AgentDef) => AgentDef };
@@ -169,7 +169,7 @@ function readHostAgent(id: AgentId, agent: HostAgent): AgentDef {
     mode,
     ...(agent.name ? { name: agent.name } : {}),
     ...(color ? { color: agent.color as string } : {}),
-    ...(agent.model ? { model: `${agent.model.providerID}/${agent.model.id}` } : {}),
+    ...(agent.model ? { model: modelName(agent.model) } : {}),
   };
 }
 

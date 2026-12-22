@@ -133,7 +133,7 @@ export const CHECKS: readonly Check[] = [
       expect(held > timeout, `the helper ran for ${held} ms, not past the ${timeout} ms timeout`);
       const result = JSON.stringify(helper.result);
       expect(
-        result === '{"kind":"submitted","value":{"verdict":"ship"}}',
+        result === '{"kind":"submitted","value":{"verdict":"ship"},"model":"probe/probe-model"}',
         `the helper ended ${result}`
       );
       const { exitCode } = after.result as { exitCode: unknown };
@@ -468,7 +468,7 @@ export const CHECKS: readonly Check[] = [
       );
       const result = JSON.stringify(helper.result);
       expect(
-        result === '{"kind":"submitted","value":{"verdict":"ship"}}',
+        result === '{"kind":"submitted","value":{"verdict":"ship"},"model":"probe/probe-model"}',
         `the helper ended ${result}`
       );
       const [first] = env.model.requests(PROBE.helperPrompt);
@@ -487,7 +487,7 @@ export const CHECKS: readonly Check[] = [
   },
   {
     // Left to the host, a helper runs on the config's model, or on one that the host picks (#119).
-    name: "createHelper: a helper given no model runs on its parent's, and on the one the config gives its agent over that (#119)",
+    name: "createHelper: a helper given no model runs on its parent's, and on the one the config gives its agent over that, and its result says which (#119)",
     run: async (env) => {
       const helperOn = async (check: string, parentsModel: string) => {
         env.model.script(
@@ -499,15 +499,20 @@ export const CHECKS: readonly Check[] = [
         await env.client.session.switchModel({ sessionID: session, model });
         const since = Date.now();
         await env.client.session.prompt({ sessionID: session, text: check });
-        await env.waitFor((r) => r.event === "helper" && r.session === session, since, 40_000);
+        const isEnd = (r: Row) => r.event === "helper" && r.session === session;
+        const { result } = await env.waitFor(isEnd, since, 40_000);
         const parent = firstWithTools(env, check).model;
         expect(parent === parentsModel, `the parent ran on ${parent}, not ${parentsModel}`);
-        return env.model.requests(PROBE.helperPrompt).at(-1)?.model;
+        const ran = `probe/${env.model.requests(PROBE.helperPrompt).at(-1)?.model}`;
+        const { model: said } = result as { model?: string };
+        expect(said === ran, `it ran on ${ran}, and its result says ${said}`);
+        return ran;
       };
+      const other = `probe/${PROBE.otherModel}`;
       const followed = await helperOn("check:helper-model", PROBE.otherModel);
-      expect(followed === PROBE.otherModel, `beside its parent it ran on ${followed}`);
+      expect(followed === other, `beside its parent it ran on ${followed}`);
       const own = await helperOn("check:helper-agent-model", "probe-model");
-      expect(own === PROBE.otherModel, `with a model in the config it ran on ${own}`);
+      expect(own === other, `with a model in the config it ran on ${own}`);
     },
   },
   {
