@@ -41,7 +41,7 @@ export interface Sessions {
   agentOf(facts: SessionFacts): Promise<string>;
   /**
    * A session's ref, asked of the host the first time only, since a parent never changes. The
-   * context, usage and compaction hooks read nothing else, so they cost no host call after that.
+   * usage hook reads nothing else, so it costs no host call after that.
    */
   ref(id: string): Promise<SessionRef>;
   /** Kept past the helper's removal, so a usage report that arrives late still finds the parent. */

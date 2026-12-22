@@ -1,6 +1,6 @@
-// Every route a quest can take. The runtime, the tests, the trace and the Mermaid export all read
-// this table, and nothing else routes (invariant 3). Within one `from` and `on`, the first edge
-// whose guard passes wins, so order matters.
+// Every route a quest can take. The runtime, the tests and the trace all read this table, and
+// nothing else routes (invariant 3). Within one `from` and `on`, the first edge whose guard passes
+// wins, so order matters.
 import { green, judged, pending, progressed, shipped } from "./guards";
 import type { Edge, Effect, NoticeTemplate, QuestionKind } from "./types";
 

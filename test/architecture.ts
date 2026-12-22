@@ -32,8 +32,6 @@ const LAYERS = [
       "ship",
       "review",
       "verify",
-      "context",
-      "plan",
       "conductor",
       "scouts",
       "readonly",

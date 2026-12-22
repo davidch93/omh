@@ -21,8 +21,8 @@ const rule = (effect: Rule["effect"], action: string, resource = "*"): Rule => (
 });
 
 /**
- * Appended after an agent's own rules, so OMH's come last and win. A field left out adds no rule:
- * the plan agent keeps the host's `edit` rule for its plan file (#29).
+ * Appended after an agent's own rules, so OMH's come last and win. A field left out adds no rule,
+ * so there the agent's own stay.
  */
 export function agentRules(permissions: Permissions): Rule[] {
   const rules: Rule[] = [];
