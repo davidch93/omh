@@ -25,6 +25,25 @@ test.each([
   expect(countedRun(command, check, { cwd: root, root })).toEqual({ form, check });
 });
 
+test.each([
+  ["cd web && npm test", "plain"],
+  ["cd web && npm test 2>&1 | tail -20", "piped"],
+  ["set -o pipefail; cd web && npm test | tail", "piped"],
+  ["cd /repo && cd web && npm test", "plain"],
+] as const)("a check that starts with a cd of its own counts in %j, as %s", (line, form) => {
+  const check = "cd web && npm test";
+  expect(countedRun(line, check, repo)).toEqual({ form, check });
+  // The same `cd` before another check leaves the root.
+  expect(countedRun(line, "npm test", repo)).toBeUndefined();
+});
+
+test.each(["cd api && npm test", "npm test", "cd web; npm test"])(
+  "a check that starts with a cd of its own does not count in %j",
+  (line) => {
+    expect(countedRun(line, "cd web && npm test", repo)).toBeUndefined();
+  }
+);
+
 describe("countedRun", () => {
   test.each([
     [CHECK, "plain"],
