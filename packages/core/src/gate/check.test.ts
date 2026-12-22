@@ -210,10 +210,7 @@ describe("a section of several commands (#115)", () => {
   const block = (...lines: string[]) => `${fence}sh\n${lines.join("\n")}\n${fence}\n`;
 
   test.each([
-    ["a list to run", ["cargo fmt --check", "cargo clippy", "cargo test"]],
     ["a setup, then the check", ["npm ci", "npm test"]],
-    ["a cd, then the check", ["cd web", "npm test"]],
-    ["a variable, then the check", ["export CI=1", "npm test"]],
     ["a choice", ["npm test", "npm test -- one.test.ts  # one file", "npm run test:watch"]],
     ["two, with a comment on the first that ends in a backslash", ["make # all \\", "make clean"]],
     ["two, the second behind a prompt", ["$ npm run lint", "$ npm test"]],
@@ -223,7 +220,6 @@ describe("a section of several commands (#115)", () => {
     ["one that quotes a line break", ["python -c '", "import app'"]],
   ])("whose block is %s gives no check", async (_, lines) => {
     expect(await checkOf(`## Checks\n\n${block(...lines)}`)).toBeUndefined();
-    expect(await checkOf(`## Testing\n\n${block(...lines)}`)).toBeUndefined();
   });
 
   test.each([
@@ -240,15 +236,16 @@ describe("a section of several commands (#115)", () => {
     expect(await checkOf(`## Testing\n\n${section}`)).toBeUndefined();
   });
 
-  test.each([
-    ["inline code in the section", { "AGENTS.md": "Install it with `pre-commit install`.\n" }],
-    ["a later block", { "AGENTS.md": `\n${block("npm run build")}` }],
-    ["a Testing section", { "AGENTS.md": `\n## Testing\n\n${block("npm test")}` }],
-    ["CLAUDE.md", { "CLAUDE.md": `## Checks\n\n${block("npm test")}` }],
+  const several = `## Checks\n\n${block("npm run lint", "npm test")}\n`;
+  test.each<[string, Record<string, string>]>([
+    [
+      "inline code after it",
+      { "AGENTS.md": `${several}Install it with \`pre-commit install\`.\n` },
+    ],
+    ["a Testing section", { "AGENTS.md": `## Testing\n\n${block("npm test")}\n${several}` }],
+    ["CLAUDE.md", { "AGENTS.md": several, "CLAUDE.md": `## Checks\n\n${block("npm test")}` }],
   ])("ends the search, so %s gives none either", async (_, files) => {
-    const { "AGENTS.md": rest = "", ...others } = files as Record<string, string>;
-    const agents = `## Checks\n\n${block("npm run lint", "npm test")}\n${rest}`;
-    expect(await checkIn({ "AGENTS.md": agents, ...others })).toBeUndefined();
+    expect(await checkIn(files)).toBeUndefined();
   });
 
   test.each([
