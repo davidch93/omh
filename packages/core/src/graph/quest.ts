@@ -105,8 +105,8 @@ export const QuestStateSchema = z.object({
   /** The quest's first prompt, verbatim. */
   ask: z.string(),
   followUps: z.array(z.string().max(QUEST_LIMITS.followUpChars)).max(QUEST_LIMITS.followUps),
-  /** `deep` from a plan's approval on (#29), and `direct` without one. Nothing sets `standard`. */
-  depth: z.enum(["direct", "standard", "deep"]),
+  /** `deep` from a plan's approval on (#29), and `direct` without one. */
+  depth: z.enum(["direct", "deep"]),
   node: NodeSchema,
   startTree: Tree,
   /** The tree that went green on entering `ready`. */
