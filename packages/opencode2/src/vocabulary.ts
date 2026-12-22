@@ -82,8 +82,15 @@ export function callId(messageID: string, id: string): string {
   return `${messageID}/${id}`;
 }
 
+/** A model as the host names it. `variant` is its effort level, which OMH's own options can't give. */
+export interface ModelRef {
+  providerID: string;
+  id: string;
+  variant?: string;
+}
+
 /** A model as OMH names it, `provider/model`, as the host names it. The model id may hold a `/`. */
-export function modelRef(model: string): { providerID: string; id: string } | undefined {
+export function modelRef(model: string): ModelRef | undefined {
   const slash = model.indexOf("/");
   if (slash <= 0 || slash === model.length - 1) return undefined;
   return { providerID: model.slice(0, slash), id: model.slice(slash + 1) };

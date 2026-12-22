@@ -4,7 +4,7 @@ import type { HostPort } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { createOpenCodeHost, type HostOptions } from "./host";
 import type { Rule } from "./rules";
-import type { Usage } from "./vocabulary";
+import type { ModelRef, Usage } from "./vocabulary";
 
 // biome-ignore lint/suspicious/noExplicitAny: a hook's payload is the host's to type, per hook.
 type Callback = (payload: any) => unknown;
@@ -24,7 +24,7 @@ export interface StubAgent {
   mode: "subagent" | "primary" | "all";
   hidden: boolean;
   color?: string;
-  model?: { providerID: string; id: string };
+  model?: ModelRef;
   system?: string;
   instructions?: string | { selected: string; unselected: string };
   permissions: Rule[];
@@ -261,6 +261,11 @@ export function createStub(init: StubInit = {}): Stub {
     agent: {
       transform: (callback: Callback) => register("agent.transform", callback),
       list: async () => ({ data: agents().filter((agent) => !agent.hidden) }),
+      get: async ({ agentID }: { agentID: string }) => {
+        const data = agents().find((agent) => agent.id === agentID);
+        if (!data) throw new Error(`no agent ${agentID}`);
+        return { data };
+      },
       reload: async () => {
         record("agent.reload");
       },

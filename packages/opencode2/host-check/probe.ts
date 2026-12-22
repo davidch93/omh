@@ -32,6 +32,8 @@ export const PROBE = {
   pinAfterCompaction: "probe-pinned-after-compaction",
   helperPrompt: "probe-helper-prompt",
   shellHelperPrompt: "probe-shell-helper-prompt",
+  /** A second model of the config's, which gives it to `explore`. Sessions run on the first. */
+  otherModel: "probe-other",
 } as const;
 
 /** What one port call saw, as the probe writes it. */
