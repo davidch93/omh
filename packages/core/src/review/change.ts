@@ -1,5 +1,4 @@
 // The change a review reads: what the push would publish.
-import type { Config } from "../config";
 import {
   type DiffStat,
   diffStat,
@@ -53,7 +52,3 @@ export async function unpublished(
   }
   return change;
 }
-
-/** Too small to be worth a review's time: within both limits. */
-export const isSmall = (stat: DiffStat, { files, lines }: Config["small"]): boolean =>
-  stat.files.length <= files && stat.totalAdded + stat.totalDeleted <= lines;

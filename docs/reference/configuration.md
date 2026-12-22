@@ -21,43 +21,21 @@ Every option may be left out, and an object given in part keeps the defaults of 
 
 ## Options
 
-| Option               | Default  | What it does                                                                                                                                                                                                  |
-| -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`              | none     | The project's check command. Left out, OMH [finds it in `AGENTS.md`](#the-check), which is the better place for it.                                                                                           |
-| `checkMatch`         | none     | A regular expression for other commands that count as a run of the check, such as a wrapper script. It must match the whole command, and no command with a `\|`, `;`, `&`, backtick, `$(` or `sh -c` matches. |
-| `checkTimeoutMs`     | `600000` | How long a run of the check may take, in milliseconds. Past it, the run counts as failed.                                                                                                                     |
-| `fix.maxRounds`      | `3`      | How many times a failing check goes back to the Conductor before OMH asks you. A failure that repeats unchanged asks sooner.                                                                                  |
-| `scout.model`        | none     | The model for Scouts, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                            |
-| `flags.critic`       | `false`  | Has the Critic [review a change](#the-critic) before a quest's first push, and once more after a refusal.                                                                                                     |
-| `critic.model`       | none     | The Critic's model, as `provider/model`. See [Models](#models).                                                                                                                                               |
-| `critic.timeoutMs`   | `360000` | How long a review may take, in milliseconds. Past it, the check alone decides the push.                                                                                                                       |
-| `review.maxPerQuest` | `2`      | The most reviews a quest gets. With `1`, the commit after a refusal goes out on the check alone.                                                                                                              |
-| `small.files`        | `3`      | The most files a change may have and still go out with no review.                                                                                                                                             |
-| `small.lines`        | `100`    | The same in lines, the added and the deleted ones together.                                                                                                                                                   |
-| `ship.patterns`      | `[]`     | More commands that ship, such as `npm publish`, held to the same rule as `git push`, `gh pr create` and `glab mr create`. A single word, such as `./deploy.sh`, counts only as a command's first.             |
-| `flags.budget`       | `true`   | Adds up each quest's tokens and cost for the totals in the [trace](files.md). It sets no limit yet.                                                                                                           |
-| `flags.escalate`     | `false`  | **Leave it off.** It sends a spent fix loop to the Critic for a diagnosis, which is not built yet, so the quest would stop there with no question (#22).                                                      |
-
-### Options that do nothing yet
-
-OMH accepts these so that a config keeps working when their feature lands.
-
-| Option                 | Default   | Waits for                                  |
-| ---------------------- | --------- | ------------------------------------------ |
-| `riskPaths`            | `[]`      | more rules for when to review (#17)        |
-| `guards.testGlobs`     | `[]`      | a look at weakened tests (#18)             |
-| `guards.gateFiles`     | `[]`      | a look at weakened tests (#18)             |
-| `nudge.files`          | `8`       | the hint to plan a wide change first (#17) |
-| `nudge.dirs`           | `2`       | the hint to plan a wide change first (#17) |
-| `plan.maxStopsPerStep` | `3`       | plans (#30)                                |
-| `flags.mask`           | `true`    | masking of old tool output (#24)           |
-| `mask.minChars`        | `2000`    | masking of old tool output (#24)           |
-| `mask.minAgeTurns`     | `10`      | masking of old tool output (#24)           |
-| `mask.batchTurns`      | `20`      | masking of old tool output (#24)           |
-| `flags.card`           | `true`    | the quest card (#25)                       |
-| `budget.tokens`        | `2000000` | budget limits (#26)                        |
-| `budget.usd`           | `20`      | budget limits (#26)                        |
-| `budget.minutes`       | `120`     | budget limits (#26)                        |
+| Option                 | Default  | What it does                                                                                                                                                                                                  |
+| ---------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`                | none     | The project's check command. Left out, OMH [finds it in `AGENTS.md`](#the-check), which is the better place for it.                                                                                           |
+| `checkMatch`           | none     | A regular expression for other commands that count as a run of the check, such as a wrapper script. It must match the whole command, and no command with a `\|`, `;`, `&`, backtick, `$(` or `sh -c` matches. |
+| `checkTimeoutMs`       | `600000` | How long a run of the check may take, in milliseconds. Past it, the run counts as failed.                                                                                                                     |
+| `fix.maxRounds`        | `3`      | How many times a failing check goes back to the Conductor before OMH asks you. A failure that repeats unchanged asks sooner.                                                                                  |
+| `scout.model`          | none     | The model for Scouts, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                            |
+| `flags.critic`         | `true`   | Has the Critic [review a change](#the-critic) before a quest's first push, and once more after a refusal. With `false`, the check alone decides.                                                              |
+| `critic.model`         | none     | The Critic's model, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                              |
+| `critic.timeoutMs`     | `360000` | How long a review may take, in milliseconds. Past it, the check alone decides the push.                                                                                                                       |
+| `review.maxPerQuest`   | `2`      | The most reviews a quest gets. With `1`, the commit after a refusal goes out on the check alone.                                                                                                              |
+| `ship.patterns`        | `[]`     | More commands that ship, such as `npm publish`, held to the same rule as `git push`, `gh pr create` and `glab mr create`. A single word, such as `./deploy.sh`, counts only as a command's first.             |
+| `flags.budget`         | `true`   | Adds up each quest's tokens and cost for the totals in the [trace](files.md). It sets no limit yet.                                                                                                           |
+| `flags.escalate`       | `false`  | **Leave it off.** It sends a spent fix loop to the Critic for a diagnosis, which is not built yet, so the quest would stop there with no question (#22).                                                      |
+| `plan.maxStopsPerStep` | `3`      | Nothing yet: it is for plans (#30).                                                                                                                                                                           |
 
 ### Turn a flag off
 
@@ -143,22 +121,24 @@ Without the last rule such a line is asked about or denied, and `opencode run` w
 
 ## The Critic
 
-A check finds what your tests look for. With `flags.critic` on, OMH also has a second agent, the Critic, read a change before a quest's first push. It gets your prompts and the diff, and can only read. OMH doesn't give it the Conductor's messages, but it can read the Conductor's commit messages and its PR. The push waits for it. When OMH has to run the check too, the two run side by side.
+A check finds what your tests look for. So OMH also has a second agent, the Critic, read each change before a quest's first push, whatever its size. It gets your prompts and the diff, and can only read. OMH doesn't give it the Conductor's messages, but it can read the Conductor's commit messages and its PR. The push waits for it. When OMH has to run the check too, the two run side by side.
+
+A review spends tokens of [the model it runs on](#models). To go by the check alone, turn it off:
 
 ```json
-{ "options": { "flags": { "critic": true }, "critic": { "model": "provider/strong-model" } } }
+{ "options": { "flags": { "critic": false } } }
 ```
 
-- **A quest gets a review at its first push** of a change over `small.files` files or `small.lines` lines. A quest that changed nothing gets none.
+- **A quest gets a review at its first push.** A quest that changed nothing gets none, and neither does a push that publishes nothing new.
 - **The review comes before a question.** When OMH has to ask you about a push, as in a project with no check, the Critic reads the change first, and the question says what came of it. A push from another worktree gets no review, so there your yes sends it out unread.
 - **It opens the issue or PR your prompt names**, with your own `gh`. Without `gh`, or for a task kept elsewhere, paste the text into the prompt: the Critic can't judge a change against a task it can't read.
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. So it can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a rebase, or an amended commit that was already pushed, it is the whole branch again.
 - **A blocking defect refuses the push.** The Conductor fixes it, or tells you why not. When it pushes the same commit again, OMH asks you.
-- **The commit after a refusal is reviewed too**, however small the fix. The Critic checks first that each defect is closed. It can refuse that commit as well. The one after it goes out on the check alone, and the Conductor is told to say that nothing reviewed it. Once you have said yes to a refused commit, the quest gets no other review, even if that push then fails.
+- **The commit after a refusal is reviewed too.** The Critic checks first that each defect is closed. It can refuse that commit as well. The one after it goes out on the check alone, and the Conductor is told to say that nothing reviewed it. Once you have said yes to a refused commit, the quest gets no other review, even if that push then fails.
 - **Minor defects don't hold the push, and you decide on them.** Whether the push goes out or a blocking defect refuses it, the Conductor is told to report them and to fix none unless you ask. A line from OMH gives their number, so you can tell if the Conductor leaves them out. The Critic is asked for 5 at most, the worst first, so a list of 5 may not be all of them.
 - **A review that fails or runs out of time doesn't hold it either.** A line says that none came back, and the quest gets no other.
 
-On a strong model, a review of a small change takes about 10 to 45 seconds. On real work it has taken 1 to 5.5 minutes. The limit is 6, so raise `critic.timeoutMs` if yours run out of time.
+A review of a few lines takes less than a minute, and one of real work about 1 to 2.5. The limit is 6, so raise `critic.timeoutMs` if yours run out of time.
 
 The Critic can be wrong, and it can miss things: a push that it let through is checked, not proven right.
 
@@ -166,7 +146,19 @@ The Critic can be wrong, and it can miss things: a push that it let through is c
 
 - **Conductor**: your OpenCode model, or the one set in `agents.conductor.model` in OpenCode's config.
 - **Scouts**: `scout.model`. They only read and report, so a small, fast model is enough. Scouts are OpenCode's own `explore` agent, so this applies wherever `explore` runs, and a model set in `agents.explore` in OpenCode's config wins over it.
-- **The Critic**: `critic.model`. Left out, it is your OpenCode model. Use a strong one: on six past changes with a known defect, a strong model found all six, and a small, fast one found one.
+- **The Critic**: `critic.model`. Left out, it is the one set in `agents.critic.model` in OpenCode's config, else the model of the Conductor's last reply.
+
+### Pick the Critic's model
+
+**How good a review is depends on the model.** On six past changes in small repos, each with a known defect, a strong model found all six, and a small, fast one found one. On six commits of real work with seven known defects, that same strong model named none, and another strong one named four. So try yours on a commit whose defect you know.
+
+**To set its effort level**, use OpenCode's config and leave `critic.model` out:
+
+```json
+{ "agents": { "critic": { "model": "provider/model#high" } } }
+```
+
+`critic.model` takes no level: with `provider/model#high` there, every review fails, and the push goes out without one. The Conductor's own level isn't passed on, so with neither set a review runs at the model's default.
 
 ## Known limits
 
@@ -177,6 +169,7 @@ The Critic can be wrong, and it can miss things: a push that it let through is c
 - **Outside a git repo OMH does nothing.**
 - **One work tree per session.** OMH watches the one OpenCode was opened in. In another it counts no check run, and each push is a question, so open OpenCode in the worktree you want checked.
 - **The Conductor starts no subagent but Scouts**, so neither `general` nor one of your own. It can't schedule an automation, or start or prompt another session, either: no check or guard sees what is done there.
+- **An agent of your own called `critic` becomes OMH's.** With the Critic on, OpenCode no longer lists yours, it can only read, and its prompt goes into each review. Rename it, or turn the Critic off.
 - **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg`, `git log` and `gh issue view`, with no redirect, variable or `$(…)` and no `find` over the whole disk or home directory, whatever your config allows.
 - **OMH is tested in OpenCode's terminal UI.** In its desktop or web app, a question from OMH may not show ([opencode#68534](https://github.com/anomalyco/opencode/issues/68534)).
 - **Scouts can't use MCP tools yet**, though the Conductor can (#55). The same goes for a tool that another plugin adds, even where your config allows it on `explore`, unless the plugin registers it under a permission that a Scout has, such as `read`. Nor can they run a script (`execute`), even in a project that allows every tool. With OpenCode's `experimental.full_codemode` on they can, and there they may do only what they may outside one.

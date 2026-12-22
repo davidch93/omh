@@ -27,7 +27,7 @@ test("on an OpenCode outside the supported range setup fails before it registers
 
 test("setup starts OMH in the plugin's location, and its cleanup stops it", async () => {
   await using repo = await gitRepo();
-  const stub = createStub({ directory: repo.path, options: { small: { files: 5 } } });
+  const stub = createStub({ directory: repo.path, options: { fix: { maxRounds: 2 } } });
   const stop = await plugin.setup(stub.context);
   expect(typeof stop).toBe("function");
   await stop();
@@ -45,9 +45,9 @@ test("outside a git repo setup registers nothing and resolves", async () => {
 
 test("invalid options reject with one line", async () => {
   await using repo = await gitRepo();
-  const stub = createStub({ directory: repo.path, options: { small: { files: -1 } } });
+  const stub = createStub({ directory: repo.path, options: { fix: { maxRounds: -1 } } });
   const error = await plugin.setup(stub.context).catch((e: Error) => e);
   expect(error).toBeInstanceOf(Error);
   expect((error as Error).message).not.toContain("\n");
-  expect((error as Error).message).toContain("small.files");
+  expect((error as Error).message).toContain("fix.maxRounds");
 });

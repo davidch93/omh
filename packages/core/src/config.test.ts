@@ -6,19 +6,13 @@ import { configOf } from "./testing";
 
 const DEFAULTS: Config = {
   checkTimeoutMs: 600_000,
-  small: { files: 3, lines: 100 },
-  riskPaths: [],
   fix: { maxRounds: 3 },
   review: { maxPerQuest: 2 },
-  nudge: { files: 8, dirs: 2 },
   plan: { maxStopsPerStep: 3 },
   critic: { timeoutMs: 360_000 },
   scout: {},
-  budget: { tokens: 2_000_000, usd: 20, minutes: 120 },
-  mask: { minChars: 2_000, minAgeTurns: 10, batchTurns: 20 },
   ship: { patterns: [] },
-  guards: { testGlobs: [], gateFiles: [] },
-  flags: { escalate: false, critic: false, mask: true, card: true, budget: true },
+  flags: { escalate: false, critic: true, budget: true },
 };
 
 function errorOf(options: unknown): string {
@@ -33,19 +27,20 @@ describe("parseConfig", () => {
   });
 
   test("keeps the defaults a nested object leaves out", () => {
-    const config = configOf({ small: { files: 5 }, flags: { critic: true }, check: "make test" });
+    const critic = { model: "provider/strong" };
+    const config = configOf({ critic, flags: { critic: false }, check: "make test" });
 
     expect(config).toEqual({
       ...DEFAULTS,
       check: "make test",
-      small: { files: 5, lines: 100 },
-      flags: { ...DEFAULTS.flags, critic: true },
+      critic: { ...critic, timeoutMs: 360_000 },
+      flags: { ...DEFAULTS.flags, critic: false },
     });
   });
 
   test("an invalid option gives one error that names the key", () => {
-    expect(errorOf({ small: { files: -1 } })).toMatchInlineSnapshot(
-      `"OMH options are invalid: small.files: Too small: expected number to be >=0"`
+    expect(errorOf({ fix: { maxRounds: -1 } })).toMatchInlineSnapshot(
+      `"OMH options are invalid: fix.maxRounds: Too small: expected number to be >=0"`
     );
   });
 
@@ -55,11 +50,24 @@ describe("parseConfig", () => {
     );
   });
 
+  test.each([
+    ["small", { small: { files: 0, lines: 0 } }],
+    ["riskPaths", { riskPaths: ["**/auth/**"] }],
+    ["nudge", { nudge: { files: 8, dirs: 2 } }],
+    ["guards", { guards: { testGlobs: [], gateFiles: [] } }],
+    ["mask", { mask: { minChars: 2_000, minAgeTurns: 10, batchTurns: 20 } }],
+    ["budget", { budget: { tokens: 2_000_000, usd: 20, minutes: 120 } }],
+    ["flags.mask", { flags: { mask: true } }],
+    ["flags.card", { flags: { card: true } }],
+  ])("%s, an option until v0.2.0, is refused by name, so nobody counts on it", (key, options) => {
+    expect(errorOf(options)).toBe(`OMH options are invalid: ${key}: not an OMH option`);
+  });
+
   test("every wrong key is in the one error", () => {
     expect(
-      errorOf({ check: "", riskPaths: "**/auth/**", flags: { mask: "no" } })
+      errorOf({ check: "", ship: { patterns: "npm publish" }, flags: { critic: "no" } })
     ).toMatchInlineSnapshot(
-      `"OMH options are invalid: check: Too small: expected string to have >=1 characters; riskPaths: Invalid input: expected array, received string; flags.mask: Invalid input: expected boolean, received string"`
+      `"OMH options are invalid: check: Too small: expected string to have >=1 characters; ship.patterns: Invalid input: expected array, received string; flags.critic: Invalid input: expected boolean, received string"`
     );
   });
 

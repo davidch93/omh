@@ -20,11 +20,8 @@ const timeoutMs = (fallback: number) => {
 };
 const count = (fallback: number) => z.number().int().nonnegative().default(fallback);
 const wholePositive = (fallback: number) => z.number().int().positive().default(fallback);
-const positive = (fallback: number) => z.number().positive().default(fallback);
 const flag = (fallback: boolean) => z.boolean().default(fallback);
 const model = z.string().min(1).optional();
-/** Each pattern is added to the feature's built-ins, so the user's list never drops one. */
-const patterns = z.array(z.string().min(1)).default(() => []);
 const section = <Shape extends z.ZodRawShape>(shape: Shape) => {
   const schema = z.strictObject(shape);
   // Each key of a section has a default or may be left out, so `{}` parses to the defaults.
@@ -47,28 +44,22 @@ export const ConfigSchema = z.strictObject({
     .refine(isRegExp, { error: "expected a valid regular expression" })
     .optional(),
   checkTimeoutMs: timeoutMs(600_000),
-  small: section({ files: count(3), lines: count(100) }),
-  riskPaths: patterns,
   fix: section({ maxRounds: count(3) }),
   /** The first review, then one for each commit that follows a refusal (#17). */
   review: section({ maxPerQuest: count(2) }),
-  /** With no plan, a diff over `files` files across at least `dirs` top-level directories. */
-  nudge: section({ files: count(8), dirs: count(2) }),
   plan: section({ maxStopsPerStep: wholePositive(3) }),
   critic: section({ model, timeoutMs: timeoutMs(360_000) }),
   scout: section({ model }),
-  budget: section({ tokens: wholePositive(2_000_000), usd: positive(20), minutes: positive(120) }),
-  mask: section({ minChars: count(2_000), minAgeTurns: count(10), batchTurns: wholePositive(20) }),
-  /** Each names a command that ships by its first words, such as `npm publish`. */
-  ship: section({ patterns }),
-  guards: section({ testGlobs: patterns, gateFiles: patterns }),
+  /**
+   * Each names a command that ships by its first words, such as `npm publish`. They are added to the
+   * built-in ones, so the user's list never drops one.
+   */
+  ship: section({ patterns: z.array(z.string().min(1)).default(() => []) }),
   flags: section({
     // The diagnosis is not built yet (#22).
     escalate: flag(false),
-    // The reviews before a push (#20, #17). On by default with #119.
-    critic: flag(false),
-    mask: flag(true),
-    card: flag(true),
+    // The reviews before a push (#20, #17).
+    critic: flag(true),
     budget: flag(true),
   }),
 });

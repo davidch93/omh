@@ -25,14 +25,19 @@ const CHECK = "bun run check";
 
 /**
  * OMH with the receipts and the ship guard, one commit, and a quest started in `s1`, on a work tree
- * that also holds `uncommitted`.
+ * that also holds `uncommitted`. The Critic is off unless `options` turn it on, so a push waits for
+ * the check alone.
  */
 async function questing(
-  options: StartOptions = {},
+  { options = { check: CHECK }, ...rest }: StartOptions = {},
   uncommitted: Record<string, string> = {}
 ): Promise<Started> {
   const modules = [shipGuard, receipts];
-  const omh = await startOnFake({ modules, options: { check: CHECK }, ...options });
+  const omh = await startOnFake({
+    modules,
+    ...rest,
+    options: { flags: { critic: false }, ...(options as object) },
+  });
   await commit(omh, "a.ts");
   for (const [file, text] of Object.entries(uncommitted)) {
     await writeFile(join(omh.repo.path, file), text);
@@ -224,7 +229,7 @@ describe("a push that names another branch or tag", () => {
    */
   async function branched(): Promise<Started> {
     const omh = await questing({
-      options: { check: CHECK, flags: { critic: true }, small: { files: 0, lines: 0 } },
+      options: { check: CHECK, flags: { critic: true } },
       script: {
         exec: () => ({ exitCode: 0 }),
         createHelper: () => ({ submits: [{ defects: [] }] }),
@@ -903,11 +908,10 @@ describe("the Critic's review before a push", () => {
     createHelper: () => ({ submits: [{ defects }] }),
   });
 
-  /** Commits a change of `files` new files, each of `lines` lines. */
-  async function change(omh: Started, files = 4, lines = 1): Promise<void> {
+  /** Commits a change of `files` files, one line in each. */
+  async function change(omh: Started, files = 4): Promise<void> {
     for (let i = 0; i < files; i++) {
-      const text = Array.from({ length: lines }, () => `// ${randomUUID()}\n`).join("");
-      await writeFile(join(omh.repo.path, `c${i}.ts`), text);
+      await writeFile(join(omh.repo.path, `c${i}.ts`), `// ${randomUUID()}\n`);
       await omh.repo.git("add", `c${i}.ts`);
     }
     await omh.repo.git("commit", "-qm", "change");
@@ -961,13 +965,15 @@ describe("the Critic's review before a push", () => {
   const questions = (omh: Started) =>
     asked(omh).map((call) => (call.method === "ask" ? call.args[1].text : ""));
 
-  test("comes once, at the quest's first push of a change over 3 files or 100 lines", async () => {
-    await using omh = await changed();
+  test("comes once, at the quest's first push, also of one line in one file", async () => {
+    await using omh = await critical();
+    await change(omh, 1);
     const tree = await headOf(omh);
 
     expect(await push(omh)).toEqual(allowed);
 
     expect(helpers(omh)).toHaveLength(1);
+    expect(helpers(omh)[0]?.prompt).toContain("\n1 file, +1 -0\n");
     expect(notices(omh)).toEqual([reviewing(tree, CHECK)]);
     expect(await reviews(omh)).toEqual([{ tree, verdict: "ship", defects: [] }]);
     expect((await omh.rows()).filter((row) => row.kind === "review")).toMatchObject([
@@ -976,26 +982,31 @@ describe("the Critic's review before a push", () => {
     await change(omh);
     expect(await push(omh)).toEqual(allowed);
     expect(helpers(omh)).toHaveLength(1);
-
-    await using long = await critical();
-    await change(long, 1, 101);
-    expect(await push(long)).toEqual(allowed);
-    expect(helpers(long)).toHaveLength(1);
   });
 
-  test("comes neither for 3 files and 100 lines, nor with the flag off", async () => {
-    await using small = await critical();
-    await change(small, 2, 33);
-    await writeFile(join(small.repo.path, "d.ts"), "//\n".repeat(34));
-    await small.repo.git("add", "d.ts");
-    await small.repo.git("commit", "-qm", "d");
-    expect(await push(small)).toEqual(allowed);
-    expect(helpers(small)).toEqual([]);
+  test("comes neither for a push that publishes no change, nor with the flag off", async () => {
+    await using published = await changed();
+    await publish(published, "feat");
+    await published.repo.git("commit", "-q", "--allow-empty", "-m", "empty");
+    expect(await push(published)).toEqual(allowed);
+    expect(helpers(published)).toEqual([]);
 
-    await using off = await critical(found(), {}, { flags: { critic: false } });
-    await change(off);
+    await using off = await changed(found(), {}, { flags: { critic: false } });
     expect(await push(off)).toEqual(allowed);
     expect(helpers(off)).toEqual([]);
+  });
+
+  test("fails, and the push goes by the check, when git cannot show the change", async () => {
+    await using omh = await changed();
+    const published = await omh.repo.git("rev-parse", "refs/remotes/origin/main^{tree}");
+    const [, dir = "", object = ""] = /^(..)(\w+)/.exec(published) ?? [];
+    await rm(join(omh.repo.path, ".git", "objects", dir, object));
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(helpers(omh)).toEqual([]);
+    expect(await reviews(omh)).toMatchObject([{ verdict: "error" }]);
+    expect(notices(omh).at(-1)?.label).toStartWith("OMH ! no review of ");
   });
 
   test("runs beside OMH's run of the check: each has started before the other ends", async () => {
@@ -1237,14 +1248,8 @@ describe("the Critic's review before a push", () => {
     expect(await rules(blocked)).toEqual(["review", rule]);
   });
 
-  test("leaves out the user's earlier files, from its size and from what the Critic reads", async () => {
-    const mine = { "notes.md": "mine\n", "a.ts": "mine too\n" };
-    await using small = await critical(found(), mine);
-    await change(small, 3);
-    await push(small);
-    expect(helpers(small)).toEqual([]);
-
-    await using omh = await changed(found(), mine);
+  test("leaves the user's earlier files out of what the Critic reads", async () => {
+    await using omh = await changed(found(), { "notes.md": "mine\n", "a.ts": "mine too\n" });
     await push(omh);
     const [helper] = helpers(omh);
     expect(helper?.prompt).toContain("\n4 files, +4 -0\n");
