@@ -8,7 +8,6 @@ import {
   partsOf,
   QUOTED,
   readsWhole,
-  splitCommands,
   TAIL,
   wordsOf,
 } from "./commands";
@@ -64,8 +63,8 @@ const UNSAFE = /[|;&`\n]|\$\(|\b(?:ba|z|k|da)?sh -c\b/;
 const STOPS_EARLY = /^-(?!-)\w*[qlLm]|^--(?:quiet|silent|files-with|max-count)/;
 
 /**
- * The run of the check in `line`, if its exit code can speak for it: as `formOf` judges the line, or
- * the line up to the git commands that end it.
+ * The run of the check in `line`, if its exit code can speak for it: in the whole line, or in the line
+ * up to the git commands that end it.
  */
 export function countedRun(
   line: string,
@@ -84,26 +83,34 @@ export function countedRun(
   }
 }
 
-/** `line` as `formOf` judges it, without the prefix that OMH adds by itself. */
+/**
+ * How `line` itself runs the check. `plain` and `piped` are `[cd <root> &&] <check> [2>&1]
+ * [>/dev/null]`, with `;` or a newline in place of that `&&` too, then for `piped`, one pipe into
+ * `tail` with at most a line or byte count. `last` is what `lastRun` reads.
+ */
 function judged(line: string, check: string, options: MatchOptions): CountedRun | undefined {
   const typed = line.replace(PREFIX, "");
-  const rest = withoutCd(normalize(typed), check, options);
-  const form = rest !== undefined && formOf(rest, typed, check, options.checkMatch);
-  if (!form) return undefined;
-  const alone = checkAlone(rest, form);
-  // A shell without the option fails the prefix itself, which `plain` would take for the check.
-  return { form: form === "plain" && typed !== line ? "piped" : form, check: alone };
+  const rest = withoutCd(normalize(typed), options);
+  const alone = unpiped(rest);
+  if (isCheck(alone, check, options.checkMatch)) {
+    // A shell without the option fails the prefix itself, which `plain` would take for the check.
+    const piped = TAIL.test(rest) || typed !== line;
+    return { form: piped ? "piped" : "plain", check: alone };
+  }
+  // `rest` has lost the spaces that tell a heredoc's end from its body.
+  const run = readsWhole(typed) ? lastRun(rest, check, options.checkMatch) : undefined;
+  return run === undefined ? undefined : { form: "last", check: run };
 }
 
 /**
- * `line` without a `cd` into the root before the check, or `undefined` when the `cd` leads elsewhere.
- * One that the check itself starts with, as in `cd web && npm test`, stays (#115).
+ * `line` without a `cd` into the root before the check. One that leads elsewhere stays, for the check
+ * may start with it, as `cd web && npm test` does. Before any other check, `lastRun` refuses it.
  */
-function withoutCd(line: string, check: string, options: MatchOptions): string | undefined {
+function withoutCd(line: string, options: MatchOptions): string {
   const cd = CD.exec(line);
-  if (cd === null || isCheck(unpiped(line), check, options.checkMatch)) return line;
+  if (cd === null) return line;
   const dir = resolve(options.cwd, cd[1] ?? cd[2] ?? cd[3] ?? "");
-  return dir === options.cwd || dir === options.root ? line.slice(cd[0].length) : undefined;
+  return dir === options.cwd || dir === options.root ? line.slice(cd[0].length) : line;
 }
 
 /**
@@ -169,49 +176,47 @@ function lastGit(line: string): GitCommand | undefined {
 }
 
 /**
- * How a line runs the check, if its exit code can speak for it. `rest` is what `withoutCd` gives of
- * the line as `typed`. `plain` and `piped` are `[cd <root> &&] <check> [2>&1] [>/dev/null]`, with `;`
- * or a newline in place of `&&` too, then for `piped`, one pipe into `tail` with at most a line or
- * byte count. `last` is what `endsInCheck` accepts. `checkMatch`, a regular expression, must match the
- * whole command, and accepts none of `|`, `;`, `&`, a backtick, `$(` or `sh -c`.
+ * The run of the check that ends `line`, through filters at most, so that under `pipefail` the line
+ * exits 0 only if the check ran and passed. The filters may not cut the check short or write a file.
+ * What runs before it may edit the project, but not change the shell it runs in, take it as a body, or
+ * still be running beside it.
  */
-function formOf(
-  rest: string,
-  typed: string,
-  check: string,
-  checkMatch: string | undefined
-): Form | false {
-  if (isCheck(unpiped(rest), check, checkMatch)) return TAIL.test(rest) ? "piped" : "plain";
-  // `rest` has lost the spaces that tell a heredoc's end from its body.
-  return readsWhole(typed) && endsInCheck(rest, check, checkMatch) ? "last" : false;
-}
-
-/** The check in what `withoutCd` gives of a line that `formOf` gives `form`. */
-function checkAlone(rest: string, form: Form): string {
-  if (form !== "last") return unpiped(rest);
-  return unpiped(normalize(lastPipeline(partsOf(rest))[0]?.text ?? rest));
+function lastRun(line: string, check: string, checkMatch: string | undefined): string | undefined {
+  const parts = partsOf(line);
+  const [, ...filters] = lastPipeline(parts);
+  const found = runEndingAt(parts, parts.length - 1 - filters.length, check, checkMatch);
+  if (found === undefined) return undefined;
+  const before = parts.slice(0, found.from);
+  const joint = before.at(-1)?.end;
+  const counts =
+    filters.every(({ text }, at) => isFilter(text, at)) &&
+    parts.at(-1)?.end !== "&" &&
+    joint !== "||" &&
+    joint !== "|" &&
+    before.every(({ text, end }) => end !== "&" && end !== "|&" && !changesShell(text)) &&
+    !leavesBodyOpen(before) &&
+    !pipeDecides(before);
+  return counts ? found.run : undefined;
 }
 
 /**
- * Whether the last command of `line` is the check, or the check through filters, so that under
- * `pipefail` the line exits 0 only if the check ran and passed. The filters may not cut the check
- * short or write a file. What runs before it may edit the project, but not change the shell it runs
- * in, take it as a body, or still be running beside it.
+ * The run of the check whose last command is the part `at`, and the part it starts from: the check may
+ * be several commands itself, joined by `&&` (#115).
  */
-function endsInCheck(line: string, check: string, checkMatch: string | undefined): boolean {
-  const parts = partsOf(line);
-  const [run, ...filters] = lastPipeline(parts);
-  const before = parts.slice(0, parts.length - 1 - filters.length);
-  return (
-    run !== undefined &&
-    isCheck(unpiped(normalize(run.text)), check, checkMatch) &&
-    filters.every(({ text }, at) => isFilter(text, at)) &&
-    parts.at(-1)?.end !== "&" &&
-    before.at(-1)?.end !== "||" &&
-    before.every(({ text, end }) => end !== "&" && end !== "|&" && !changesShell(text)) &&
-    !leavesBodyOpen(before) &&
-    !pipeDecides(before)
-  );
+function runEndingAt(
+  parts: Part[],
+  at: number,
+  check: string,
+  checkMatch: string | undefined
+): { from: number; run: string } | undefined {
+  let run = "";
+  for (let from = at; from >= 0; from -= 1) {
+    const command = normalize(parts[from]?.text ?? "");
+    run = from === at ? unpiped(command) : `${command} && ${run}`;
+    if (isCheck(run, check, checkMatch)) return { from, run };
+    if (parts[from - 1]?.end !== "&&") return undefined;
+  }
+  return undefined;
 }
 
 /** A command that starts with one of `words`, past what may stand before it. */
@@ -272,13 +277,16 @@ function isFilter(command: string, at: number): boolean {
 const lastPipeline = (parts: Part[]): Part[] =>
   parts.slice(parts.findLastIndex(({ end }, at) => at < parts.length - 1 && end !== "|") + 1);
 
-/** One of `line`'s commands is the check, in whatever form. */
+/** `line` runs the check, in whatever form. */
 export function runsCheck(line: string, check: string, options: MatchOptions): boolean {
-  return splitCommands(line).some((command) =>
-    isCheck(normalize(command).replace(REDIRECTS, ""), check, options.checkMatch)
-  );
+  const parts = partsOf(line);
+  return parts.some((_, at) => runEndingAt(parts, at, check, options.checkMatch) !== undefined);
 }
 
+/**
+ * `checkMatch`, a regular expression, must match the whole command, and accepts none of `|`, `;`, `&`, a
+ * backtick, `$(` or `sh -c`.
+ */
 function isCheck(command: string, check: string, checkMatch: string | undefined): boolean {
   if (command === normalize(check)) return true;
   if (checkMatch === undefined || UNSAFE.test(command)) return false;
