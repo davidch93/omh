@@ -14,7 +14,7 @@ import {
   type QuestState,
   withFollowUp,
 } from "../graph/quest";
-import { firstNode, freshRounds, step } from "../graph/step";
+import { firstNode, step } from "../graph/step";
 import type { Edge, Event, EventName } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
 import { AGENT, type Idle, PIN, type UserPrompt } from "../host/types";
@@ -212,7 +212,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       effects.closeQuestion(session);
       await apply(state, { on: "answered", answer: "continue" }, stopped);
     } else {
-      await keep(state, freshRounds(withFollowUp(state, prompt.text)), stopped);
+      await keep(state, withFollowUp(state, prompt.text), stopped);
     }
   }
 

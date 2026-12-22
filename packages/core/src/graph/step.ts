@@ -3,7 +3,7 @@ import type { Config } from "../config";
 import { EDGES } from "./edges";
 import { green } from "./guards";
 import { ENTRY } from "./nodes";
-import { QUEST_LIMITS, type QuestState } from "./quest";
+import { freshRounds, QUEST_LIMITS, type QuestState } from "./quest";
 import type { Edge, Effect, Event, Guard, Join, StopFacts } from "./types";
 
 export interface Step {
@@ -86,17 +86,6 @@ function attempts(s: QuestState, edge: Edge, join: Join | undefined): QuestState
   if (edge.from === "verify" && join && green(join)) return { fix: 0, diagnosed: false };
   return s.attempts;
 }
-
-/**
- * What the user's word buys, their prompt as much as `continue` to the escalation question: fresh
- * rounds, still cut short by a repeated failure, but no second diagnosis. The loops are capped
- * because no user is in them, and now one is.
- */
-export const freshRounds = (s: QuestState): QuestState => ({
-  ...s,
-  reopened: 0,
-  attempts: { ...s.attempts, fix: 0 },
-});
 
 /** To the budget question, `continue` extends the budget by half (#26). */
 function leaveAsk(s: QuestState, event: Event): QuestState {

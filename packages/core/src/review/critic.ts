@@ -106,8 +106,8 @@ function failureOf(answer: HelperResult<unknown>, timeoutMs: number): string | u
 export type ReviewOnce = (request: ReviewRequest) => Promise<Reviewed>;
 
 /**
- * Runs a review of the quest, stores it and posts its notice. Two pushes at once, or a push and its PR
- * command, share one.
+ * Runs a review of the quest, stores it and posts its notice. Two pushes at once, or a push and its
+ * PR command, share one.
  */
 export function createReviewOnce(ctx: ModuleContext): ReviewOnce {
   const share = createShare<Reviewed>();
