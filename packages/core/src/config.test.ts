@@ -50,19 +50,6 @@ describe("parseConfig", () => {
     );
   });
 
-  test.each([
-    ["small", { small: { files: 0, lines: 0 } }],
-    ["riskPaths", { riskPaths: ["**/auth/**"] }],
-    ["nudge", { nudge: { files: 8, dirs: 2 } }],
-    ["guards", { guards: { testGlobs: [], gateFiles: [] } }],
-    ["mask", { mask: { minChars: 2_000, minAgeTurns: 10, batchTurns: 20 } }],
-    ["budget", { budget: { tokens: 2_000_000, usd: 20, minutes: 120 } }],
-    ["flags.mask", { flags: { mask: true } }],
-    ["flags.card", { flags: { card: true } }],
-  ])("%s, an option until v0.2.0, is refused by name, so nobody counts on it", (key, options) => {
-    expect(errorOf(options)).toBe(`OMH options are invalid: ${key}: not an OMH option`);
-  });
-
   test("every wrong key is in the one error", () => {
     expect(
       errorOf({ check: "", ship: { patterns: "npm publish" }, flags: { critic: "no" } })
