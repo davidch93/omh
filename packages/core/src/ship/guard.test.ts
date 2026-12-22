@@ -847,7 +847,7 @@ describe("a push the guard asks about", () => {
       {
         "kind": "refused",
         "reason": 
-      "OMH asked the user: No check that OMH can run: set \`check\`, or put one command, alone, as in \`npm test\`, or several joined by \`&&\`, in a shell block under a Checks heading in AGENTS.md. Push unverified?
+      "OMH asked the user: No check that OMH can run: set \`check\`, or give AGENTS.md a Checks section with one command in a shell block, alone, as in \`npm test\`, or several joined by \`&&\`. Push unverified?
 
       They said no. Settle it with them before you push again."
       ,

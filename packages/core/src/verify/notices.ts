@@ -142,9 +142,9 @@ function joinIn(event: Event): Join {
 
 /** For a check that is missing, and for one that OMH won't run, since it could hide a failure. */
 const NO_CHECK =
-  "Tell the user no check ran. For one that OMH can run, they set OMH's `check` option, or put " +
-  "one command, alone, as in `npm test`, or several joined by `&&`, in a shell block under a Checks " +
-  "heading in AGENTS.md";
+  "Tell the user no check ran. For one that OMH can run, they set OMH's `check` option, or give " +
+  "AGENTS.md a Checks section with one command in a shell block, alone, as in `npm test`, or several " +
+  "joined by `&&`";
 
 /** The check's result, then the Critic's when it ran. */
 function verdicts(state: QuestState, join: Join): [check: string, ...critic: string[]] {
