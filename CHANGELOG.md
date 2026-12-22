@@ -2,6 +2,18 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## 0.1.7
+
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.6. No option changed. To upgrade, change the version in the `plugins` entry of your OpenCode config.
+
+- **A list of commands no longer counts as your project's check.** Where the Checks section of `AGENTS.md` gives several, earlier versions ran only the first, such as `npm ci`, and let a push out when that one passed. Now such a section names no check, so a stop ends with "no check it can run" and each push is a question. To fix that, join the commands with `&&`, or put them in a script. The same goes for commands in several blocks or in inline code, and for the other sections that OMH reads.
+- **Nor does a check that can pass when it fails**, such as `npm test; echo done`, `npm test || true` or `npm test | grep fail`, in `AGENTS.md` or in the `check` option. One that ends in `2>&1 | tail -50` still counts: OMH runs it without that end. Earlier versions took the exit code of `tail`, so a push could go out over a failing check. [The configuration page](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#write-it-alone) has the rule.
+- **OMH repeats a check joined by `&&` less often.** The Conductor's own run now counts wherever a run of a single command does, and also when the check starts with a `cd`, as `cd web && npm test` does.
+- **OMH runs the check in the environment of the Conductor's last command**, with the Python or Java you activated before you started OpenCode. Earlier versions used that of OpenCode's server, which another terminal may have started, so the check could fail there and pass for the Conductor.
+- **After a refusal by the Critic, only the blocking defects are to be fixed.** The refusal used to list the minor ones too, and the Conductor often fixed those unasked. Now they come apart from it, with a line that you see, and are yours to decide on.
+- **The Critic is asked for at most 5 minor defects, the worst first**, and for faults in what the code does before wording and missing tests. Earlier versions asked for every one, and got up to 17.
+- **When you have said to push in spite of a failing check, the Conductor knows how.** It is told to push the same commit again, and OMH then asks you. Before, it could take the refusal as final and send you to push by hand. And when the check ran out of time, the question no longer says that it failed.
+
 ## 0.1.6
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.1.5. No option changed. To upgrade, change the version in the `plugins` entry of your OpenCode config.
