@@ -70,7 +70,7 @@ When the agent stops, a line says `OMH ✓ ./check.sh passed on <tree>`. OMH cou
 
 > Commit this and push it.
 
-The push goes out with no question.
+A line says `OMH ▸ the Critic's review of <tree> before the push`, and the push waits for it, for less than a minute here. Then it goes out with no question. If the review names minor defects, a second line gives their number.
 
 ## 5. A check that stays red
 

@@ -2,7 +2,7 @@
 
 # OMH
 
-OMH is an OpenCode 2 plugin that takes a coding agent's work through one graph, declared in code. One agent, the Conductor, does the work its own way, and can send read-only Scouts to look things up. Each time it stops with changes, OMH makes sure your project's check passed on exactly those files. If the check fails, the work goes back with the failure. If it keeps failing, OMH asks you.
+OMH is an OpenCode 2 plugin that takes a coding agent's work through one graph, declared in code. One agent, the Conductor, does the work its own way, and can send read-only Scouts to look things up. Each time it stops with changes, OMH makes sure your project's check passed on exactly those files. If the check fails, the work goes back with the failure. If it keeps failing, OMH asks you. Before the first push, a second agent, the Critic, reads the change.
 
 ```mermaid
 flowchart LR
@@ -12,6 +12,7 @@ flowchart LR
   verify -->|"still fails"| ask(["OMH asks you"])
   ask -->|"keep fixing"| build
   verify -->|passes| ready(["ready · you ask for a push"])
+  ready -->|"the Critic refuses the push"| build
   ready -->|pushed| done(["done"])
 ```
 
@@ -21,7 +22,9 @@ flowchart LR
 
 That is one check: any other that your `AGENTS.md` asks for is up to the agent. OMH reads the agent's commands, so it can't see a push inside a shell script.
 
-**What it doesn't claim:** better or faster work. In a pilot of four tasks, OMH took about as long as OpenCode alone and wasn't shown to do better work. The guarantee is only as good as your check. A second agent, the Critic, can also [review a change](docs/reference/configuration.md#the-critic) before its first push. It is off by default, and has had only small trials. On a strong model, it found the known defect in each of six past changes. On five new tasks in small repos, it refused four of the six pushes it read, each time over a real defect that the check had let through.
+**What it doesn't claim:** better or faster work. In a pilot of four tasks, OMH took about as long as OpenCode alone and wasn't shown to do better work. The guarantee is only as good as your check.
+
+**The Critic finds what a check can't, but not everything.** It [reads each change](docs/reference/configuration.md#the-critic) before a task's first push, and refuses the push over a blocking defect. In a field trial of 48 tasks in three private repos, it refused four pushes, each over a real defect, while OMH's own run of the check found none. How much it finds depends on the model: on six commits of real work with seven known defects, one strong model named four in a single review, and another none. It runs on the Conductor's model and spends its tokens, unless you [pick another](docs/reference/configuration.md#pick-the-critics-model) or turn it off.
 
 ## Install
 
