@@ -6,6 +6,7 @@
 // hide a push from it, and the user can always push from their own terminal.
 import { messageOf } from "../errors";
 import { createCalls } from "../gate/calls";
+import { overrule } from "../graph/quest";
 import { ToolRefusal } from "../host/port";
 import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
 import type { ModuleContext, OmhModule } from "../runtime/module";
@@ -107,6 +108,9 @@ async function decide(
   const { refusal, ...ruling } = await settle(verdict, (question) =>
     ctx.host.ask({ id: session }, question, { signal })
   );
+  if (tree !== undefined && ruling.verdict === "confirmed") {
+    await ctx.runner.update(session, (s) => overrule(s, tree));
+  }
   if (state !== undefined) {
     const { quest } = state;
     const row: EntryOf<"ship"> = {

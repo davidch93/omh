@@ -3,7 +3,7 @@ import type { Config } from "../config";
 import { EDGES } from "./edges";
 import { green } from "./guards";
 import { ENTRY } from "./nodes";
-import { QUEST_LIMITS, type QuestState, type Review } from "./quest";
+import { QUEST_LIMITS, type QuestState } from "./quest";
 import type { Edge, Effect, Event, Guard, Join, StopFacts } from "./types";
 
 export interface Step {
@@ -17,8 +17,8 @@ export interface Step {
 
 /**
  * Takes the first edge from the quest's node on `event` whose flag is on and whose guard passes.
- * With none, the quest stays and no effect runs. A stop's guard flags and what a push sent out are
- * stored either way.
+ * With none, the quest stays and no effect runs. A stop's guard flags and a push's tree are stored
+ * either way.
  */
 export function step(s: QuestState, event: Event, cfg: Config): Step {
   const before = remember(s, event);
@@ -43,18 +43,10 @@ function admits(edge: Edge, s: QuestState, event: Event, cfg: Config): boolean {
 }
 
 function remember(s: QuestState, event: Event): QuestState {
-  if (event.on === "shipped") {
-    const { tree, work } = event;
-    const reviews = s.reviews.map((review) => (review.tree === tree ? sentOut(review) : review));
-    return { ...s, reviews, shippedTree: tree, shippedWork: work };
-  }
+  if (event.on === "shipped") return { ...s, shippedTree: event.tree, shippedWork: event.work };
   if (event.on !== "idle") return s;
   return { ...s, guardFlags: event.stop.guardFlags.slice(0, QUEST_LIMITS.guardFlags) };
 }
-
-/** Kept on the review, since `shippedTree` names only the latest push. */
-const sentOut = (review: Review): Review =>
-  review.verdict === "fix" ? { ...review, overruled: true } : review;
 
 /** Moves the quest along `edge`, and the counters with it. `interrupted` moves none. */
 function transition(s: QuestState, edge: Edge, event: Event): QuestState {

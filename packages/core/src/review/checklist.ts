@@ -2,7 +2,13 @@
 // Conductor's account of the work. Pure.
 import { posix } from "node:path";
 import type { DiffStat, FileStat } from "../git";
-import { type GuardFlag, type QuestState, type Review, receiptOn } from "../graph/quest";
+import {
+  type GuardFlag,
+  openRefusal,
+  type QuestState,
+  type Review,
+  receiptOn,
+} from "../graph/quest";
 import { plural } from "../text";
 import type { Change } from "./change";
 import { bullets, defectLines } from "./notices";
@@ -49,8 +55,7 @@ export function renderChecklist(
   // A prompt held at `ready` asks for work too, and the push may carry it.
   const asked = [...state.followUps, ...(state.held ? [state.held.ask] : [])];
   const followUps = asked.map((text) => tagged("follow-up", text));
-  // A quest is reviewed again only after a refusal.
-  const refusal = state.reviews.at(-1);
+  const refusal = openRefusal(state);
   return [
     `# Review the change from tree ${from} to tree ${tree}`,
     PUSH_COMES_AFTER,

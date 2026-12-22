@@ -3,12 +3,15 @@ import { questState } from "../testing";
 import {
   firstQuest,
   newQuest,
+  openRefusal,
+  overrule,
   passing,
   QUEST_LIMITS,
   type QuestStart,
   type QuestState,
   QuestStateSchema,
   type Receipt,
+  type Review,
 } from "./quest";
 
 const receipt = (tree: string, overrides: Partial<Receipt> = {}): Receipt => ({
@@ -218,3 +221,18 @@ function deepFreeze<T>(value: T): T {
   }
   return value;
 }
+
+describe("a review that refuses its commit", () => {
+  const refused: Review = { tree: "t1", verdict: "fix", defects: [] };
+  const passed: Review = { tree: "t1", verdict: "ship", defects: [] };
+
+  test("is overruled by a yes to its own commit alone, and is open until then", () => {
+    const s = questState({ reviews: [passed, refused] });
+
+    expect(openRefusal(s)).toBe(refused);
+    expect(overrule(s, "t2")).toBe(s);
+    const settled = overrule(s, "t1");
+    expect(settled.reviews).toEqual([passed, { ...refused, overruled: true }]);
+    expect(openRefusal(settled)).toBeUndefined();
+  });
+});
