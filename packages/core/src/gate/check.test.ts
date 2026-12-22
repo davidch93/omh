@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { configOf, shExec, tempDir } from "../testing";
@@ -65,9 +65,19 @@ test.each([
     "make check",
   ],
   [
-    "the block's first command: blank lines, comments and a prompt skipped",
-    `## Checks\n\n${fence}sh\n\n# everything CI runs\n$ uvx prek run --all-files\nuvx prek\n${fence}\n`,
+    "the block's one command: blank lines, comments and a prompt skipped",
+    `## Checks\n\n${fence}sh\n\n# everything CI runs\n$ uvx prek run --all-files\n\n# and no more\n${fence}\n`,
     "uvx prek run --all-files",
+  ],
+  [
+    "a block, past one that is only a comment",
+    `## Checks\n\n${fence}sh\n# see below\n${fence}\n\n${fence}sh\nmake check\n${fence}\n`,
+    "make check",
+  ],
+  [
+    "the first of two blocks with a command each",
+    `## Checks\n\n${fence}sh\nmake check\n${fence}\n\nTo fix the format:\n\n${fence}sh\nmake fix\n${fence}\n`,
+    "make check",
   ],
   [
     "a command a trailing backslash continues",
@@ -86,7 +96,7 @@ test.each([
   ],
   [
     "a command whose comment ends in a backslash, which continues nothing",
-    `## Checks\n\n${fence}sh\nmake check # all of it \\\nmake clean\n${fence}\n`,
+    `## Checks\n\n${fence}sh\nmake check # all of it \\\n\n${fence}\n`,
     "make check",
   ],
   [
@@ -143,8 +153,8 @@ test.each([
   ],
   [
     "the section after an empty Checks section",
-    `## Testing\n\n${fence}sh\nnpm install\nnpm test\n${fence}\n\n## Checks\n\n`,
-    "npm install",
+    `## Testing\n\n${fence}sh\nnpm test\n${fence}\n\n## Checks\n\n`,
+    "npm test",
   ],
   ["a lone command in a shell block", `## Testing\n\n${fence}sh\nmake\n${fence}\n`, "make"],
   ["a tilde fence", "## Checks\n\n~~~\nmake check\n~~~\n", "make check"],
@@ -184,6 +194,41 @@ test.each([
   ],
 ])("AGENTS.md gives no check from code %s", async (_, agents) => {
   expect(await checkOf(agents)).toBeUndefined();
+});
+
+describe("a shell block of several commands (#115)", () => {
+  const block = (...lines: string[]) => `${fence}sh\n${lines.join("\n")}\n${fence}\n`;
+
+  test.each([
+    ["a list to run", ["cargo fmt --check", "cargo clippy", "cargo test"]],
+    ["a setup, then the check", ["npm ci", "npm test"]],
+    ["a cd, then the check", ["cd web", "npm test"]],
+    ["a variable, then the check", ["export CI=1", "npm test"]],
+    ["a choice", ["npm test", "npm test -- one.test.ts  # one file", "npm run test:watch"]],
+    ["two, with a comment on the first that ends in a backslash", ["make # all \\", "make clean"]],
+    ["two, the second behind a prompt", ["$ npm run lint", "$ npm test"]],
+    ["a command, then its output", ["$ npm test", "12 passed"]],
+  ])("that is %s gives no check", async (_, lines) => {
+    expect(await checkOf(`## Checks\n\n${block(...lines)}`)).toBeUndefined();
+    expect(await checkOf(`## Testing\n\n${block(...lines)}`)).toBeUndefined();
+  });
+
+  test.each([
+    ["inline code in the section", { "AGENTS.md": "Install it with `pre-commit install`.\n" }],
+    ["a later block", { "AGENTS.md": `\n${block("npm run build")}` }],
+    ["a Testing section", { "AGENTS.md": `\n## Testing\n\n${block("npm test")}` }],
+    ["CLAUDE.md", { "CLAUDE.md": `## Checks\n\n${block("npm test")}` }],
+  ])("ends the search, so %s gives none either", async (_, files) => {
+    const { "AGENTS.md": rest = "", ...others } = files as Record<string, string>;
+    const agents = `## Checks\n\n${block("npm run lint", "npm test")}\n${rest}`;
+    expect(await checkIn({ "AGENTS.md": agents, ...others })).toBeUndefined();
+  });
+
+  test("that ends each line but the last in && is one check", async () => {
+    expect(await checkOf(`## Checks\n\n${block("npm run lint &&", "npm test")}`)).toBe(
+      "npm run lint &&\nnpm test"
+    );
+  });
 });
 
 /** The check that `line` resolves to from AGENTS.md's Checks block, and as the `check` option. */

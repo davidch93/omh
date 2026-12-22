@@ -218,8 +218,8 @@ function onReceipts(state: QuestState | undefined, tree: string, push: Push): Sh
   if (check === undefined) {
     return ask(
       "no-check",
-      "No check that OMH can run: set `check`, or put one command, alone, as in `npm test`, in a " +
-        "shell block under a Checks heading in AGENTS.md. Push unverified?"
+      "No check that OMH can run: set `check`, or put one command, alone, as in `npm test`, or " +
+        "several joined by `&&`, in a shell block under a Checks heading in AGENTS.md. Push unverified?"
     );
   }
   // The prompt that should have started one found no tree to start from.

@@ -199,7 +199,7 @@ describe("the Critic's review before a push", () => {
       `"The Critic read this commit and found nothing that blocks it, and 1 minor defect. The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?"`
     );
     expect(question(asked(review("error"), [], { check: undefined }))).toMatchInlineSnapshot(
-      `"The Critic's review of this commit did not come back. No check that OMH can run: set \`check\`, or put one command, alone, as in \`npm test\`, in a shell block under a Checks heading in AGENTS.md. Push unverified?"`
+      `"The Critic's review of this commit did not come back. No check that OMH can run: set \`check\`, or put one command, alone, as in \`npm test\`, or several joined by \`&&\`, in a shell block under a Checks heading in AGENTS.md. Push unverified?"`
     );
 
     for (const held of [review("ship", minor), review("error")]) {
@@ -268,7 +268,7 @@ describe("shipCheck", () => {
     expect(judge([], { check: undefined })).toMatchInlineSnapshot(`
       {
         "kind": "ask",
-        "question": "No check that OMH can run: set \`check\`, or put one command, alone, as in \`npm test\`, in a shell block under a Checks heading in AGENTS.md. Push unverified?",
+        "question": "No check that OMH can run: set \`check\`, or put one command, alone, as in \`npm test\`, or several joined by \`&&\`, in a shell block under a Checks heading in AGENTS.md. Push unverified?",
         "rule": "no-check",
       }
     `);
