@@ -1,6 +1,6 @@
 // Runs the effects of an edge the runner took (#15). A notice and a pinned plan run in the session's
-// queue, so the dispatch waits for them. The check, the Critic and a question take long, so they run
-// beside it, and each sends its result back as an event.
+// queue, so the dispatch waits for them. The check and a question take long, so they run beside it, and
+// each sends its result back as an event.
 import type { QuestState } from "../graph/quest";
 import type { Effect, EffectOf, EventOf, Join, QuestionKind } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
@@ -29,7 +29,7 @@ export interface EffectsOptions extends Pick<RunnerParts, "effects" | "notices" 
 export interface Effects {
   /** In order: one in the queue is awaited, a long one is started. Resolves to the long ones. */
   run(ctx: EffectContext, effects: readonly Effect[]): Promise<Promise<void>[]>;
-  /** True once after the session's `verify` or `diagnose` threw: no join will move its quest. */
+  /** True once after the session's `verify` threw: no join will move its quest. */
   takeStalled(session: string): boolean;
   /** Closes the session's open question, if OMH asked one. */
   closeQuestion(session: string): void;
@@ -55,15 +55,13 @@ export function createEffects(options: EffectsOptions): Effects {
     if (notice !== undefined) await host.postNotice({ id: ctx.session }, notice);
   }
 
-  async function join(ctx: EffectContext, effect: EffectOf<"verify" | "diagnose">) {
+  async function join(ctx: EffectContext, effect: EffectOf<"verify">) {
     const long = { ...ctx, update: (fn: (s: QuestState) => QuestState) => update(ctx.session, fn) };
     stalled.delete(ctx.session);
     await guarded(ctx, effect.kind, async () => {
       let result: Join;
       try {
-        result = await (effect.kind === "verify"
-          ? options.effects.verify(effect, long)
-          : options.effects.diagnose(effect, long));
+        result = await options.effects.verify(effect, long);
       } catch (failure) {
         // The quest waits at its node, and the user's next prompt takes it back (`takeStalled`).
         // Not the next stop: the `verifying` notice continues the run, so it would loop on a bug.
@@ -99,7 +97,7 @@ export function createEffects(options: EffectsOptions): Effects {
       const started: Promise<void>[] = [];
       for (const effect of effects) {
         if (dropped(ctx.signal)) break;
-        if (effect.kind === "verify" || effect.kind === "diagnose") {
+        if (effect.kind === "verify") {
           started.push(detach(join(ctx, effect)));
         } else if (effect.kind === "ask") {
           started.push(detach(ask(ctx, effect.question)));

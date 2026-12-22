@@ -2,9 +2,8 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { z } from "zod";
 import { scopeHost } from "../host/scope";
-import { AGENT, type HelperOptions } from "../host/types";
+import { AGENT } from "../host/types";
 import { start } from "../plugin";
 import {
   conductorIdle,
@@ -52,27 +51,28 @@ function withVerify(
   });
 }
 
-const critic = (signal: AbortSignal): HelperOptions<object> => ({
-  parent: s1,
-  agent: AGENT.critic,
-  prompt: "Review the diff",
-  permissions: { edit: "deny", shell: "deny" },
-  submit: { description: "Submit the review", schema: z.object({}), maxInvalid: 2 },
-  timeoutMs: 60_000,
-  signal,
+/** A verify that runs the check through the host, under the effect's signal. */
+const checking = withVerify(async (ctx, signal) => {
+  const run = await ctx.host.exec("bun test", {
+    cwd: ctx.root,
+    timeoutMs: 1_000,
+    signal,
+    session: s1,
+  });
+  return joinFacts({ check: run.exitCode === 0 ? "pass" : "fail" });
 });
 
 test("read sees every update queued before it, and a session with no quest reads and saves nothing", async () => {
   await using omh = await startOnFake();
   const { runner } = omh.ctx;
 
-  await runner.update("s1", (s) => ({ ...s, forceReview: true }));
+  await runner.update("s1", (s) => ({ ...s, reopened: 1 }));
   expect(await runner.read("s1")).toBeUndefined();
   expect(existsSync(join(omh.repo.path, ".git", "omh", "runs"))).toBe(false);
 
   await omh.driver.emitUserPrompt(userPrompt("Fix the failing test"));
-  void runner.update("s1", (s) => ({ ...s, forceReview: true }));
-  expect(await runner.read("s1")).toMatchObject({ forceReview: true });
+  void runner.update("s1", (s) => ({ ...s, reopened: 1 }));
+  expect(await runner.read("s1")).toMatchObject({ reopened: 1 });
 });
 
 test("an update that breaks the schema rejects, keeps the saved state, and the next update saves", async () => {
@@ -84,8 +84,8 @@ test("an update that breaks the schema rejects, keeps the saved state, and the n
 
   await expect(overflowing).rejects.toThrow();
   expect(await runner.read("s1")).toEqual(before);
-  await runner.update("s1", (s) => ({ ...s, forceReview: true }));
-  expect(await runner.read("s1")).toMatchObject({ forceReview: true });
+  await runner.update("s1", (s) => ({ ...s, reopened: 1 }));
+  expect(await runner.read("s1")).toMatchObject({ reopened: 1 });
 });
 
 test.each([
@@ -94,12 +94,12 @@ test.each([
 ])("%s fired together apply in order, and neither loses the other's change", async (_, first) => {
   await using omh = await questing();
   const { runner } = omh.ctx;
-  const update = () => runner.update("s1", (s) => ({ ...s, forceReview: true }));
+  const update = () => runner.update("s1", (s) => ({ ...s, reopened: 1 }));
   const shipped = () => runner.dispatch("s1", { on: "shipped", tree: "t7" });
 
   await Promise.all(first ? [update(), shipped()] : [shipped(), update()]);
 
-  expect(await runner.read("s1")).toMatchObject({ forceReview: true, shippedTree: "t7" });
+  expect(await runner.read("s1")).toMatchObject({ reopened: 1, shippedTree: "t7" });
 });
 
 test("a prepare step's change is seen by step in the same dispatch, and saved", async () => {
@@ -107,20 +107,20 @@ test("a prepare step's change is seen by step in the same dispatch, and saved", 
     ...stubParts(),
     // On a stop, the tree the facts report is the one pushed, so the stop ends the quest.
     prepare: [
-      async (s, on) => (on === "idle" ? { ...s, shippedTree: "t1" } : { ...s, forceReview: true }),
+      async (s, on) => (on === "idle" ? { ...s, shippedTree: "t1" } : { ...s, reopened: 1 }),
     ],
   };
   await using omh = await questing({ parts: () => parts });
 
   const nothing = await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: "t9" });
   expect(nothing.edge).toBeUndefined();
-  expect(await quest(omh)).toMatchObject({ node: "build", forceReview: true });
+  expect(await quest(omh)).toMatchObject({ node: "build", reopened: 1 });
 
   await omh.driver.emitIdle(conductorIdle());
   expect(await quest(omh)).toMatchObject({ node: "done", outcome: "shipped", shippedTree: "t1" });
 });
 
-test.each(["plan", "verify", "diagnose", "ask", "done"] as const)(
+test.each(["plan", "verify", "ask", "done"] as const)(
   "a stop at %s reads no facts and moves nothing",
   async (node) => {
     let facts = 0;
@@ -272,29 +272,20 @@ test("a long verify does not hold up updates from other hooks", async () => {
     },
     { exitCode: 0, output: "", ms: 3 }
   );
-  await omh.ctx.runner.update("s1", (s) => ({ ...s, forceReview: true }));
+  await omh.ctx.runner.update("s1", (s) => ({ ...s, reopened: 1 }));
 
   expect(await quest(omh)).toMatchObject({
     node: "verify",
-    forceReview: true,
+    reopened: 1,
     stats: { toolCalls: 1 },
   });
   gate.resolve();
   await stop;
-  expect(await quest(omh)).toMatchObject({ node: "ready", forceReview: true });
+  expect(await quest(omh)).toMatchObject({ node: "ready", reopened: 1 });
 });
 
 test("a stop resolves only after the verifying notice, the join and the join's notice, in that order", async () => {
-  const parts = withVerify(async (ctx, signal) => {
-    const run = await ctx.host.exec("bun test", {
-      cwd: ctx.root,
-      timeoutMs: 1_000,
-      signal,
-      session: { id: "s1" },
-    });
-    return joinFacts({ check: run.exitCode === 0 ? "pass" : "fail" });
-  });
-  await using omh = await questing({ parts, script: { exec: () => ({ exitCode: 0 }) } });
+  await using omh = await questing({ parts: checking, script: { exec: () => ({ exitCode: 0 }) } });
 
   await omh.driver.emitIdle(conductorIdle());
 
@@ -304,28 +295,16 @@ test("a stop resolves only after the verifying notice, the join and the join's n
   expect(log.slice(-3)).toEqual(["OMH verifying", "exec", "OMH green"]);
 });
 
-/** A verify that runs the check and a Critic together, each hanging until its signal aborts. */
-function hangingVerify(signals: AbortSignal[]): (ctx: FeatureContext) => RunnerParts {
-  return withVerify(async (ctx, signal) => {
-    signals.push(signal);
-    const [run] = await Promise.all([
-      ctx.host.exec("bun test", { cwd: ctx.root, timeoutMs: 1_000, signal, session: { id: "s1" } }),
-      ctx.host.createHelper(critic(signal)),
-    ]);
-    return joinFacts({ check: run.exitCode === 0 ? "pass" : "fail" });
-  });
-}
-
-test("an interrupt during a stop aborts the check and the Critic, posts nothing more, and leaves the quest at build", async () => {
-  const signals: AbortSignal[] = [];
+test("an interrupt during a stop aborts the check, posts nothing more, and leaves the quest at build", async () => {
   const running = Promise.withResolvers<void>();
-  const hang = () => {
-    running.resolve();
-    return new Promise<never>(() => {});
-  };
   await using omh = await questing({
-    parts: hangingVerify(signals),
-    script: { exec: hang, createHelper: hang },
+    parts: checking,
+    script: {
+      exec: () => {
+        running.resolve();
+        return new Promise<never>(() => {});
+      },
+    },
   });
   const interrupt = new AbortController();
 
@@ -334,19 +313,18 @@ test("an interrupt during a stop aborts the check and the Critic, posts nothing 
   interrupt.abort();
   await stop;
 
-  expect(signals.map((signal) => signal.aborted)).toEqual([true]);
-  expect(omh.driver.calls.map((call) => call.method)).toContain("createHelper");
+  const runs = omh.driver.calls.flatMap((call) => (call.method === "exec" ? [call.args[1]] : []));
+  expect(runs.map((run) => run.signal?.aborted)).toEqual([true]);
   expect(notices(omh)).toEqual(["OMH verifying"]);
   expect(await quest(omh)).toMatchObject({ node: "build" });
   expect(await moves(omh)).toEqual(["build -idle-> verify", "verify -interrupted-> build"]);
 });
 
 test("a stop sent right after an interrupt, while the first still settles, comes after interrupted and verifies", async () => {
-  const signals: AbortSignal[] = [];
   const running = Promise.withResolvers<void>();
   let runs = 0;
   await using omh = await questing({
-    parts: hangingVerify(signals),
+    parts: checking,
     script: {
       exec: () => {
         runs += 1;
@@ -354,7 +332,6 @@ test("a stop sent right after an interrupt, while the first still settles, comes
         running.resolve();
         return new Promise<never>(() => {});
       },
-      createHelper: () => ({}),
     },
   });
   const interrupt = new AbortController();
@@ -521,49 +498,44 @@ test("after each move the saved node and the last transition row agree, with the
   });
 });
 
-test.each(["verify", "diagnose"] as const)(
-  "resume at %s takes interrupted, runs no effect, and the next stop verifies again",
-  async (node) => {
-    await using repo = await gitRepo();
-    let effects = 0;
-    const parts = (): RunnerParts => {
-      const stub = stubParts();
-      const counted = async () => {
-        effects += 1;
-        return joinFacts();
-      };
-      return { ...stub, effects: { ...stub.effects, verify: counted, diagnose: counted } };
+test("resume at verify takes interrupted, runs no effect, and the next stop verifies again", async () => {
+  await using repo = await gitRepo();
+  let effects = 0;
+  const parts = (): RunnerParts => {
+    const stub = stubParts();
+    const counted = async () => {
+      effects += 1;
+      return joinFacts();
     };
-    let ctx: ModuleContext | undefined;
-    const probe = {
-      name: "probe",
-      register: (context: ModuleContext) => {
-        ctx = context;
-      },
-    };
-    const old = createFakeHost();
-    const stopOld = await start(old.host, { directory: repo.path }, [probe], parts);
-    await old.driver.emitUserPrompt(userPrompt("Fix it"));
-    await ctx?.runner.update("s1", (s) => ({ ...s, node }));
-    await stopOld();
+    return { ...stub, effects: { ...stub.effects, verify: counted } };
+  };
+  let ctx: ModuleContext | undefined;
+  const probe = {
+    name: "probe",
+    register: (context: ModuleContext) => {
+      ctx = context;
+    },
+  };
+  const old = createFakeHost();
+  const stopOld = await start(old.host, { directory: repo.path }, [probe], parts);
+  await old.driver.emitUserPrompt(userPrompt("Fix it"));
+  await ctx?.runner.update("s1", (s) => ({ ...s, node: "verify" }));
+  await stopOld();
 
-    const next = createFakeHost();
-    const stopNext = await start(next.host, { directory: repo.path }, [probe], parts);
-    expect(await ctx?.runner.read("s1")).toMatchObject({ node: "build" });
-    expect([effects, next.driver.calls.length]).toEqual([0, 0]);
-    await next.driver.emitIdle(conductorIdle());
-    expect(await ctx?.runner.read("s1")).toMatchObject({ node: "ready" });
-    await stopNext();
+  const next = createFakeHost();
+  const stopNext = await start(next.host, { directory: repo.path }, [probe], parts);
+  expect(await ctx?.runner.read("s1")).toMatchObject({ node: "build" });
+  expect([effects, next.driver.calls.length]).toEqual([0, 0]);
+  await next.driver.emitIdle(conductorIdle());
+  expect(await ctx?.runner.read("s1")).toMatchObject({ node: "ready" });
+  await stopNext();
 
-    const read = await createTrace(join(repo.path, ".git", "omh")).read();
-    const rows = read.kind === "ok" ? read.rows : [];
-    expect(
-      rows.flatMap((row) =>
-        row.kind === "transition" ? [`${row.from} -${row.on}-> ${row.to}`] : []
-      )
-    ).toEqual([`${node} -interrupted-> build`, "build -idle-> verify", "verify -joined-> ready"]);
-  }
-);
+  const read = await createTrace(join(repo.path, ".git", "omh")).read();
+  const rows = read.kind === "ok" ? read.rows : [];
+  expect(
+    rows.flatMap((row) => (row.kind === "transition" ? [`${row.from} -${row.on}-> ${row.to}`] : []))
+  ).toEqual(["verify -interrupted-> build", "build -idle-> verify", "verify -joined-> ready"]);
+});
 
 test("with a trace that cannot be written, every move, effect and save happens as with a working one", async () => {
   await using repo = await gitRepo();
@@ -666,26 +638,6 @@ test("a verify that throws leaves the quest at verify until the user's next prom
   ]);
   const faults = (await omh.rows()).filter((row) => row.kind === "fault");
   expect(faults).toMatchObject([{ during: "verify", reason: "the check crashed" }]);
-});
-
-test("a diagnose that throws before it returns a promise is freed by the next prompt too", async () => {
-  const stub = stubParts();
-  const red = async () => joinFacts({ check: "fail", failure: "f1" });
-  // As `wire()`'s pieces do until #22 builds the real one.
-  const crash = (): never => {
-    throw new Error("OMH has no diagnose yet");
-  };
-  await using omh = await questing({
-    options: { fix: { maxRounds: 0 }, flags: { escalate: true } },
-    parts: () => ({ ...stub, effects: { ...stub.effects, verify: red, diagnose: crash } }),
-  });
-
-  await omh.driver.emitIdle(conductorIdle());
-  expect(await quest(omh)).toMatchObject({ node: "diagnose" });
-  await omh.driver.emitUserPrompt(userPrompt("Why did it stop?"));
-
-  expect(await quest(omh)).toMatchObject({ node: "build" });
-  expect((await moves(omh)).at(-1)).toBe("diagnose -interrupted-> build");
 });
 
 test("stop() during a long verify aborts it, resolves only once it settles, and nothing is written after", async () => {

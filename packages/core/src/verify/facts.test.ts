@@ -29,7 +29,7 @@ async function breakTree(repo: GitRepo): Promise<void> {
   await repo.git("init", "-q", "nested");
 }
 
-test("a stop's facts hold the tree as it is, changed since the quest started, with no review due", async () => {
+test("a stop's facts hold the tree as it is, changed since the quest started", async () => {
   await using omh = await startOnFake();
   const facts = createFacts(omh.ctx);
   const startTree = await treeOf(omh.repo.path);
@@ -42,9 +42,6 @@ test("a stop's facts hold the tree as it is, changed since the quest started, wi
     stop: {
       tree: startTree,
       changed: false,
-      guardFlags: [],
-      needsReview: false,
-      reviewCovers: false,
       asking: false,
       goalActive: false,
       background,

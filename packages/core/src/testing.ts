@@ -47,14 +47,11 @@ export function configOf(options: unknown = {}): Config {
   return result.config;
 }
 
-/** A stop on tree `t1`, changed since `t0`, with nothing pending and no review due. */
+/** A stop on tree `t1`, changed since `t0`, with nothing pending. */
 export function stopFacts(overrides: Partial<StopFacts> = {}): StopFacts {
   return {
     tree: "t1",
     changed: true,
-    guardFlags: [],
-    needsReview: false,
-    reviewCovers: false,
     asking: false,
     goalActive: false,
     background: { reports: 0, shells: 0 },
@@ -62,9 +59,9 @@ export function stopFacts(overrides: Partial<StopFacts> = {}): StopFacts {
   };
 }
 
-/** A green join on tree `t1`: the check had passed before the stop, and no Critic ran. */
+/** A green join on tree `t1`: the check had passed before the stop. */
 export function joinFacts(overrides: Partial<Join> = {}): Join {
-  return { tree: "t1", check: "pass", critic: "skipped", ranCheck: false, ...overrides };
+  return { tree: "t1", check: "pass", ranCheck: false, ...overrides };
 }
 
 /** A new empty directory, removed with its contents when its `await using` binding ends. */
@@ -128,7 +125,6 @@ export function stubParts(): RunnerParts {
     facts: async () => ({ kind: "ok", stop: stopFacts() }),
     effects: {
       verify: async () => joinFacts(),
-      diagnose: async () => joinFacts({ check: "unverified", critic: "ship" }),
       pinPlan: async () => {},
     },
     notices: {
@@ -136,8 +132,6 @@ export function stubParts(): RunnerParts {
       green: notice("green"),
       red: notice("red"),
       step: notice("step"),
-      diagnosing: notice("diagnosing"),
-      diagnosis: notice("diagnosis"),
     },
     questions: { escalation: question("escalation"), budget: question("budget") },
   };

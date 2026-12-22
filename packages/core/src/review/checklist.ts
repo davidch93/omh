@@ -2,13 +2,7 @@
 // Conductor's account of the work. Pure.
 import { posix } from "node:path";
 import type { DiffStat, FileStat } from "../git";
-import {
-  type GuardFlag,
-  openRefusal,
-  type QuestState,
-  type Review,
-  receiptOn,
-} from "../graph/quest";
+import { openRefusal, type QuestState, type Review, receiptOn } from "../graph/quest";
 import { plural } from "../text";
 import type { Change } from "./change";
 import { bullets, defectLines } from "./notices";
@@ -64,9 +58,6 @@ export function renderChecklist(
     section("The ask", tagged("ask", state.ask)),
     ...(followUps.length > 0 ? [section("Follow-ups", followUps.join("\n"))] : []),
     ...(checks.length > 0 ? [section("The plan's acceptance checks", checks.join("\n"))] : []),
-    ...(state.guardFlags.length > 0
-      ? [section("Guard flags", state.guardFlags.map(flagLine).join("\n"))]
-      : []),
     section("The project's check", checkStatus(state, tree)),
     section("Diffstat", statLines(stat)),
     section("Diff", diffBlock(from, tree, stat, diff)),
@@ -85,9 +76,6 @@ const section = (title: string, body: string) => `## ${title}\n\n${body}`;
 
 /** Tags, not a code fence: the text may hold backticks of its own. */
 const tagged = (tag: string, text: string) => `<${tag}>\n${text}\n</${tag}>`;
-
-const flagLine = ({ kind, path, detail }: GuardFlag) =>
-  `- ${kind}${path === undefined ? "" : ` in ${path}`}: ${detail}`;
 
 function checkStatus(state: QuestState, tree: string): string {
   const receipt = receiptOn(state, tree);

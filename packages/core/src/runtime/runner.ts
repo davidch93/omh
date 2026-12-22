@@ -101,8 +101,8 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   }
 
   /**
-   * A quest at `verify` or `diagnose` whose work is gone goes back to `build`, as an interrupt takes
-   * it, so the next stop verifies the tree as it is then (#6).
+   * A quest at `verify` whose work is gone goes back to `build`, as an interrupt takes it, so the
+   * next stop verifies the tree as it is then (#6).
    */
   async function resume(state: QuestState | undefined): Promise<QuestState | undefined> {
     if (state === undefined || !LEFT_ON_RESUME.has(state.node)) return state;

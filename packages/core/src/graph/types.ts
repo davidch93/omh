@@ -2,9 +2,9 @@
 // declares. `step.ts` is the reducer, `edges.ts` the table.
 import { z } from "zod";
 import type { Config } from "../config";
-import type { GuardFlag, QuestState } from "./quest";
+import type { QuestState } from "./quest";
 
-export const NodeSchema = z.enum(["plan", "build", "verify", "diagnose", "ready", "ask", "done"]);
+export const NodeSchema = z.enum(["plan", "build", "verify", "ready", "ask", "done"]);
 export type Node = z.infer<typeof NodeSchema>;
 
 export const EventNameSchema = z.enum([
@@ -23,20 +23,14 @@ export type EventName = z.infer<typeof EventNameSchema>;
 export const QuestionKindSchema = z.enum(["escalation", "budget"]);
 export type QuestionKind = z.infer<typeof QuestionKindSchema>;
 
-/** What a join says of the check and of the Critic. The state keeps both (`QuestState.lastJoin`). */
+/** `unverified` when the project has no check that OMH can run. */
 export const CheckResultSchema = z.enum(["pass", "fail", "unverified"]);
-export const CriticResultSchema = z.enum(["ship", "fix", "skipped", "error"]);
 
 /** What the runner reads at a stop, before `step` (`verify/facts.ts`, #21). */
 export interface StopFacts {
   tree: string;
   /** `tree !== state.startTree`. */
   changed: boolean;
-  /** `step` stores the first `QUEST_LIMITS.guardFlags` at every stop (#18). */
-  guardFlags: GuardFlag[];
-  needsReview: boolean;
-  /** `"ask"`: the review cap is spent, so no Critic runs. */
-  reviewCovers: boolean | "ask";
   /** A form is open outside a tool call. */
   asking: boolean;
   goalActive: boolean;
@@ -44,14 +38,13 @@ export interface StopFacts {
   background: { reports: number; shells: number };
 }
 
-/** The result of `verify` or `diagnose`. */
+/** The result of `verify`. */
 export interface Join {
   tree: string;
   check: z.infer<typeof CheckResultSchema>;
-  critic: z.infer<typeof CriticResultSchema>;
   /** OMH ran the check for this join. Else it found a receipt, or there is no check. */
   ranCheck: boolean;
-  /** The check's failure signature, or a hash of the blocking defects when only the Critic is red. */
+  /** On `fail`, the check's failure signature. */
   failure?: string;
 }
 
@@ -77,14 +70,12 @@ type EventMap = {
 export type Event = EventMap[EventName];
 export type EventOf<E extends EventName> = EventMap[E];
 
-export type NoticeTemplate = "verifying" | "green" | "red" | "step" | "diagnosing" | "diagnosis";
+export type NoticeTemplate = "verifying" | "green" | "red" | "step";
 
 /** Run by the runner after the transition is saved (#15). The long ones dispatch an event back. */
 export type Effect =
-  /** The check and, when `critic`, the Critic, together. Then dispatches `joined`. */
-  | { kind: "verify"; critic: boolean }
-  /** The Critic in diagnose mode (#22). Then dispatches `joined`. */
-  | { kind: "diagnose" }
+  /** Runs the check, unless it has its result. Then dispatches `joined`. */
+  | { kind: "verify" }
   | { kind: "notice"; template: NoticeTemplate }
   /** Asks the user, then dispatches `answered`. */
   | { kind: "ask"; question: QuestionKind }
@@ -103,10 +94,10 @@ interface EdgeOn<E extends EventName> {
   /** Skipped while its flag is off. */
   flag?: keyof Config["flags"];
   /**
-   * What stops a loop through `verify` or `diagnose` back to `build`: the counter it spends, or
-   * `user` on `interrupted`, which takes an interrupt each time (#13).
+   * What stops a loop through `verify` back to `build`: the counter it spends, or `user` on
+   * `interrupted`, which takes an interrupt each time (#13).
    */
-  bounded?: "fix" | "steps" | "diagnose" | "reopened" | "user";
+  bounded?: "fix" | "steps" | "reopened" | "user";
   /** Run when the edge is taken, before the target node's entry effects. */
   effects?: readonly Effect[];
   /** How the quest ends, on an edge into `done`. */

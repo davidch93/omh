@@ -123,11 +123,28 @@ test("save refuses a state that breaks the schema, and keeps the previous file",
   await using dir = await tempDir();
   const store = createStore(dir.path);
   await store.save(STATE);
-  const broken = { ...STATE, attempts: { fix: -1, diagnosed: false } } satisfies QuestState;
+  const broken = { ...STATE, attempts: { fix: -1 } } satisfies QuestState;
 
   await expect(store.save(broken)).rejects.toThrow();
 
   expect(await store.load("s1")).toEqual(STATE);
+});
+
+test("a state that v0.1.7 saved loads, without the fields that went since", async () => {
+  await using dir = await tempDir();
+  const lastJoin = { tree: "t1", check: "fail", toolCalls: 4 } as const;
+  const state = { ...STATE, lastJoin, attempts: { fix: 1, lastFailure: "f1" } };
+  const saved = {
+    ...state,
+    lastJoin: { ...lastJoin, critic: "skipped" },
+    attempts: { ...state.attempts, diagnosed: false },
+    guardFlags: [],
+    forceReview: false,
+    nudged: false,
+  };
+  await writeRun(dir.path, "s1.json", JSON.stringify(saved));
+
+  expect(await createStore(dir.path).load("s1")).toEqual(state);
 });
 
 test("a session id cannot name a path outside runs/", async () => {

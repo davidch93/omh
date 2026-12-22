@@ -2,23 +2,19 @@
 // escalation question. Pure: each renders from the state after the move and the event that took the
 // edge. The user sees only a notice's label, and the Conductor only its text (#6).
 import type { Config } from "../config";
-import { reviewDue } from "../graph/guards";
 import { passing, type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
-import { bullets, defectLines } from "../review/notices";
 import type { RunnerParts } from "../runtime/module";
 import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
 
 const REASON_CHARS = 300;
 const STEP_CHARS = 200;
 const ASKED_TAIL_LINES = 20;
-const DEFECTS_SHOWN = 5;
 
 type Render<N = Notice> = (state: QuestState, event: Event) => N;
 
-/** Every notice but `diagnosis`, which #22 builds beside its effect. */
-interface Notices extends Record<Exclude<NoticeTemplate, "verifying" | "diagnosis">, Render> {
+interface Notices extends Record<Exclude<NoticeTemplate, "verifying">, Render> {
   /** `undefined` when there is no wait to explain. */
   verifying: Render<Notice | undefined>;
 }
@@ -27,15 +23,14 @@ export function createNotices(config: Config): Notices {
   const { maxRounds } = config.fix;
   return {
     // Posted during a stop, it continues the run, so it comes only when there is a wait to explain:
-    // a check to run, or a review. `green` is quiet in the other case. Read with the result or,
-    // after an interrupt, with the user's next prompt, so the text says only what OMH started.
+    // a check to run. `green` is quiet in the other case. Read with the result or, after an
+    // interrupt, with the user's next prompt, so the text says only what OMH started.
     verifying: (state, event) => {
       const stop = stopIn(event);
-      const review = reviewDue(state, stop, config);
-      if (!review && passing(state, stop.tree) !== undefined) return undefined;
+      if (passing(state, stop.tree) !== undefined) return undefined;
       const tree = short(stop.tree);
       return {
-        label: `OMH ▸ verifying ${tree}${review ? " with the Critic" : ""}`,
+        label: `OMH ▸ verifying ${tree}`,
         text: `OMH started verifying tree ${tree}.`,
       };
     },
@@ -44,20 +39,19 @@ export function createNotices(config: Config): Notices {
     green: (state, event) => {
       const join = joinIn(event);
       const mark = join.check === "pass" ? "✓" : "!";
-      const [check, ...critic] = verdicts(state, join);
-      const label = `OMH ${mark} ${dotted(check, ...critic)}`;
+      const check = checkResult(state, join);
+      const label = `OMH ${mark} ${check}`;
       const result = `OMH ${mark} ${check}${ranBy(state, join)}`;
       // The pass was there before the stop, from the Conductor's run or from OMH's at a push, so no
       // `verifying` came first and the run may end. The text comes with the user's next prompt, so it
       // gives the result and asks for nothing: they may just have said no to a push.
-      if (join.check === "pass" && !join.ranCheck && join.critic === "skipped") {
+      if (join.check === "pass" && !join.ranCheck) {
         return { label, text: result, quiet: true };
       }
       return {
         label,
         text: dotted(
           result,
-          ...critic,
           ...(join.check === "unverified" ? [NO_CHECK] : []),
           "Push or open a PR if the user asked for one; otherwise tell them it's ready."
         ),
@@ -66,13 +60,10 @@ export function createNotices(config: Config): Notices {
     red: (state, event) => {
       const join = joinIn(event);
       const round = `OMH ✗ round ${state.attempts.fix} of ${maxRounds}`;
-      const head = dotted(round, ...verdicts(state, join));
-      const evidence = [
-        ...(join.check === "fail" ? [tailOf(receiptOn(state, join.tree), FAILURE_LINES)] : []),
-        ...(join.critic === "fix" ? blockingOf(state) : []),
-      ];
+      const head = dotted(round, checkResult(state, join));
+      const tail = tailOf(receiptOn(state, join.tree), FAILURE_LINES);
       const close = "Fix these, or tell the user why not.";
-      return { label: head, text: [head, ...evidence, close].join("\n\n") };
+      return { label: head, text: [head, tail, close].join("\n\n") };
     },
     step: (state) => {
       const steps = state.plan?.steps ?? [];
@@ -86,12 +77,6 @@ export function createNotices(config: Config): Notices {
         label: `OMH ✓ step ${at} of ${steps.length} checked`,
         text: dotted(`Step ${at} checked ✓`, next),
       };
-    },
-    diagnosing: (state) => {
-      const spent = state.attempts.fix >= maxRounds;
-      const why = spent ? "Fix rounds spent" : "The same failure came back";
-      const said = `${why}: the Critic is diagnosing`;
-      return { label: `OMH ▸ ${said}`, text: `${said}.` };
     },
   };
 }
@@ -108,18 +93,17 @@ export const unhashable = (reason: string): Notice => ({
 export function createEscalation(config: Config): RunnerParts["questions"]["escalation"] {
   const { maxRounds } = config.fix;
   return (state) => {
-    const { fix, diagnosed } = state.attempts;
+    const { fix } = state.attempts;
     const receipt = state.lastJoin && receiptOn(state, state.lastJoin.tree);
     const evidence =
       receipt && receipt.exit !== 0
         ? [`${outcomeOf(receipt)}:`, tailOf(receipt, ASKED_TAIL_LINES)]
-        : blockingOf(state);
+        : [];
     return {
       text: [
-        `Still red after ${plural(fix, "fix round")}${diagnosed ? ", and the one diagnosis is spent" : ""}.`,
+        `Still red after ${plural(fix, "fix round")}.`,
         ...evidence,
-        `Keep fixing allows up to ${plural(maxRounds, "more round")}, fewer if a failure repeats` +
-          `${diagnosed ? ", and no second diagnosis" : ""}.`,
+        `Keep fixing allows up to ${plural(maxRounds, "more round")}, fewer if a failure repeats.`,
       ].join("\n\n"),
       options: [
         { id: "continue", label: "Keep fixing" },
@@ -146,18 +130,6 @@ const NO_CHECK =
   "AGENTS.md a Checks section with one command in a shell block, alone, as in `npm test`, or several " +
   "joined by `&&`";
 
-/** The check's result, then the Critic's when it ran. */
-function verdicts(state: QuestState, join: Join): [check: string, ...critic: string[]] {
-  const check = checkResult(state, join);
-  if (join.critic === "skipped") return [check];
-  if (join.critic === "error") return [check, "Critic: no verdict"];
-  const defects = state.reviews.at(-1)?.defects ?? [];
-  const blocking = defects.filter((defect) => defect.severity === "blocking").length;
-  if (join.critic === "fix") return [check, `Critic: fix, ${blocking} blocking`];
-  const minor = defects.length - blocking;
-  return [check, minor > 0 ? `Critic: ship, ${minor} minor (kept for the PR)` : "Critic: ship"];
-}
-
 /** Names the command the result rests on, so a check that OMH read wrong shows at the first stop. */
 function checkResult(state: QuestState, join: Join): string {
   if (join.check === "unverified")
@@ -182,16 +154,6 @@ function ranBy(state: QuestState, join: Join): string {
 
 const tailOf = (receipt: Receipt | undefined, lines: number): string =>
   lastLines(receipt?.tail ?? "", lines) || "(no output)";
-
-/** The latest review's blocking defects as one block, or none. */
-function blockingOf(state: QuestState): string[] {
-  const review = state.reviews.at(-1);
-  const lines = review ? defectLines(review, "blocking") : [];
-  if (lines.length === 0) return [];
-  const more = lines.length - DEFECTS_SHOWN;
-  const shown = `Blocking:\n${bullets(lines.slice(0, DEFECTS_SHOWN))}`;
-  return [more > 0 ? `${shown}\n+${more} more` : shown];
-}
 
 const dotted = (...all: string[]) => all.join(" · ");
 

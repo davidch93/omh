@@ -169,8 +169,8 @@ const ShipRowSchema = rowOf("ship", {
 
 /** One per review the Critic ended, whatever it found. With `error`, `detail` says what went wrong. */
 const ReviewRowSchema = rowOf("review", {
-  mode: z.enum(["review", "diagnose"]),
-  /** In diagnose mode, `ship` is a diagnosis returned, as the join says. */
+  /** Always the same: an earlier version's reader skips a review without it. */
+  mode: z.literal("review"),
   verdict: ReviewSchema.shape.verdict,
   blocking: Count,
   minor: Count,
@@ -194,13 +194,7 @@ const BudgetRowSchema = rowOf("budget", {
 });
 
 /** Each effect's kind. The runner writes `effect.kind`, so tsc refuses an effect this misses. */
-const EFFECTS = [
-  "verify",
-  "diagnose",
-  "notice",
-  "ask",
-  "pinPlan",
-] as const satisfies readonly Effect["kind"][];
+const EFFECTS = ["verify", "notice", "ask", "pinPlan"] as const satisfies readonly Effect["kind"][];
 
 /**
  * The runner could not compute a stop's facts, so it took no step, or an effect it ran after a

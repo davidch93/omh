@@ -37,7 +37,7 @@ const FULL = questState({
   depth: "deep",
   node: "verify",
   readyTree: "t2",
-  lastJoin: { tree: "t2", check: "pass", critic: "skipped", toolCalls: 38 },
+  lastJoin: { tree: "t2", check: "pass", toolCalls: 38 },
   shells: 1,
   reopened: 2,
   plan: {
@@ -52,7 +52,6 @@ const FULL = questState({
   },
   outcome: "ready",
   receipts: [receipt("t1"), receipt("t2", { exit: null, by: "omh", tail: "" })],
-  guardFlags: [{ kind: "test-skipped", path: "src/login.test.ts", detail: "+1 skip" }],
   reviews: [
     {
       tree: "t1",
@@ -61,9 +60,7 @@ const FULL = questState({
       overruled: true,
     },
   ],
-  forceReview: true,
-  nudged: true,
-  attempts: { fix: 2, diagnosed: true, lastFailure: "9f1c" },
+  attempts: { fix: 2, lastFailure: "9f1c" },
   found: [{ session: "scout-1", text: "Login reads the flag once.", anchors: ["src/login.ts:4"] }],
   budget: {
     tokens: 120_000,
@@ -146,8 +143,6 @@ describe("QuestStateSchema", () => {
     [["receipts"], Array(QUEST_LIMITS.receipts + 1).fill(FULL.receipts[0])],
     [["followUps"], Array(QUEST_LIMITS.followUps + 1).fill("more")],
     [["followUps", 0], "x".repeat(QUEST_LIMITS.followUpChars + 1)],
-    [["guardFlags"], Array(QUEST_LIMITS.guardFlags + 1).fill(FULL.guardFlags[0])],
-    [["guardFlags", 0, "detail"], "x".repeat(QUEST_LIMITS.guardDetailChars + 1)],
     [["reviews", 0, "defects"], Array(QUEST_LIMITS.defects + 1).fill(FULL.reviews[0]?.defects[0])],
     [["reviews", 0, "defects", 0, "why"], "x".repeat(QUEST_LIMITS.whyChars + 1)],
     [["found"], Array(QUEST_LIMITS.found + 1).fill(FULL.found[0])],

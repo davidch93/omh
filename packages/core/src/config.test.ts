@@ -12,7 +12,7 @@ const DEFAULTS: Config = {
   critic: { timeoutMs: 360_000 },
   scout: {},
   ship: { patterns: [] },
-  flags: { escalate: false, critic: true, budget: true },
+  flags: { critic: true, budget: true },
 };
 
 function errorOf(options: unknown): string {

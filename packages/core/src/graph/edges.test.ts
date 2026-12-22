@@ -21,10 +21,8 @@ const joined = (join: Partial<Join> = {}): Event => ({ on: "joined", join: joinF
 const shipped: Event = { on: "shipped", tree: "t1" };
 const red = joined({ check: "fail", failure: "f1" });
 const green = joined();
-const spent = { attempts: { fix: 3, diagnosed: false, lastFailure: "f0" } };
-const judged = {
-  lastJoin: { tree: "t1", check: "fail", critic: "skipped", toolCalls: 0 },
-} as const;
+const spent = { attempts: { fix: 3, lastFailure: "f0" } };
+const judged = { lastJoin: { tree: "t1", check: "fail", toolCalls: 0 } } as const;
 const plan = (done: boolean) => ({
   plan: {
     file: "/home/me/.opencode/plan/fix-login.md",
@@ -34,7 +32,6 @@ const plan = (done: boolean) => ({
     stops: 0,
   },
 });
-const escalate = configOf({ flags: { escalate: true } });
 const budgetOff = configOf({ flags: { budget: false } });
 
 /** In table order: an input that takes the edge, and one that does not. */
@@ -104,41 +101,9 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
     miss: { state: at("verify", spent), event: red },
   },
   {
-    edge: "verify joined → diagnose: rounds spent or no progress",
-    select: { state: at("verify", spent), event: red, cfg: escalate },
-    miss: { state: at("verify", spent), event: red },
-  },
-  {
     edge: "verify joined → ask: still red",
-    select: {
-      state: at("verify", { attempts: { ...spent.attempts, diagnosed: true } }),
-      event: red,
-      cfg: escalate,
-    },
-    miss: { state: at("verify", spent), event: green },
-  },
-  {
-    edge: "diagnose budget → ask: budget spent",
-    select: { state: at("diagnose"), event: { on: "budget" } },
-    miss: { state: at("diagnose"), event: { on: "budget" }, cfg: budgetOff },
-  },
-  {
-    edge: "diagnose interrupted → build: you interrupt",
-    select: { state: at("diagnose"), event: { on: "interrupted" } },
-    miss: { state: at("ask"), event: { on: "interrupted" } },
-  },
-  {
-    edge: "diagnose joined → ask: diagnosis failed",
-    select: {
-      state: at("diagnose"),
-      event: joined({ critic: "error" }),
-    },
-    miss: { state: at("diagnose"), event: joined({ critic: "ship" }) },
-  },
-  {
-    edge: "diagnose joined → build: one more fix",
-    select: { state: at("diagnose"), event: joined({ critic: "ship" }) },
-    miss: { state: at("diagnose"), event: joined({ critic: "error" }) },
+    select: { state: at("verify", spent), event: red },
+    miss: { state: at("verify"), event: red },
   },
   {
     edge: "ready edited → build: edited",

@@ -1,6 +1,6 @@
 // One session's quest state: the graph's memory, saved at every transition by `runtime/store.ts`.
 import { z } from "zod";
-import { CheckResultSchema, CriticResultSchema, NodeSchema, QuestionKindSchema } from "./types";
+import { CheckResultSchema, NodeSchema, QuestionKindSchema } from "./types";
 
 /** Bump it, with a migration in the store, when a saved state would no longer parse. */
 export const QUEST_VERSION = 1;
@@ -23,8 +23,6 @@ export const QUEST_LIMITS = {
   found: 10,
   foundChars: 500,
   anchors: 10,
-  guardFlags: 20,
-  guardDetailChars: 200,
   /** Per review. The Critic's `submit` schema shares both, so every review it returns fits. */
   defects: 20,
   whyChars: 400,
@@ -54,19 +52,6 @@ export const ReceiptSchema = z.object({
   callId: z.string().min(1).optional(),
 });
 export type Receipt = z.infer<typeof ReceiptSchema>;
-
-export const GuardFlagSchema = z.object({
-  kind: z.enum([
-    "test-deleted",
-    "test-skipped",
-    "assertions-weakened",
-    "threshold-lowered",
-    "gate-edited",
-  ]),
-  path: z.string().min(1).optional(),
-  detail: z.string().max(QUEST_LIMITS.guardDetailChars),
-});
-export type GuardFlag = z.infer<typeof GuardFlagSchema>;
 
 export const DefectSchema = z.object({
   path: z.string().min(1),
@@ -120,7 +105,7 @@ export const QuestStateSchema = z.object({
   /** The quest's first prompt, verbatim. */
   ask: z.string(),
   followUps: z.array(z.string().max(QUEST_LIMITS.followUpChars)).max(QUEST_LIMITS.followUps),
-  /** Rises during a quest, never falls. */
+  /** `deep` from a plan's approval on (#29), and `direct` without one. Nothing sets `standard`. */
   depth: z.enum(["direct", "standard", "deep"]),
   node: NodeSchema,
   startTree: Tree,
@@ -130,15 +115,11 @@ export const QuestStateSchema = z.object({
   shippedTree: Tree.optional(),
   /** The work tree at that push, when all it holds beyond the commit was there before the quest. */
   shippedWork: Tree.optional(),
-  /**
-   * The latest join of `verify`, whatever its verdict: a stop with nothing new since it is not
-   * verified again (`judged`). A diagnosis's join says nothing of the tree, so it is not kept.
-   */
+  /** Whatever its verdict: a stop with nothing new since it is not verified again (`judged`). */
   lastJoin: z
     .object({
       tree: Tree,
       check: CheckResultSchema,
-      critic: CriticResultSchema,
       /** `stats.toolCalls` at the join, so a later stop can tell whether any work came after it. */
       toolCalls: Count,
     })
@@ -153,14 +134,9 @@ export const QuestStateSchema = z.object({
   plan: PlanSchema.optional(),
   outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
   receipts: z.array(ReceiptSchema).max(QUEST_LIMITS.receipts),
-  guardFlags: z.array(GuardFlagSchema).max(QUEST_LIMITS.guardFlags),
   reviews: z.array(ReviewSchema),
-  /** Set by `/review`. */
-  forceReview: z.boolean(),
-  /** The plan nudge was shown. */
-  nudged: z.boolean(),
   /** The escalation ladder of the current red streak. Every green resets it. */
-  attempts: z.object({ fix: Count, diagnosed: z.boolean(), lastFailure: z.string().optional() }),
+  attempts: z.object({ fix: Count, lastFailure: z.string().optional() }),
   /** One entry per Scout session, so a Scout's later stop replaces its own. */
   found: z
     .array(
@@ -237,11 +213,8 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     node: start.node,
     startTree: start.tree,
     receipts: [],
-    guardFlags: [],
     reviews: [],
-    forceReview: false,
-    nudged: false,
-    attempts: { fix: 0, diagnosed: false },
+    attempts: { fix: 0 },
     shells: 0,
     reopened: 0,
     found: [],
@@ -312,8 +285,8 @@ export function withFollowUp(s: QuestState, text: string): QuestState {
 
 /**
  * What the user's word buys, their prompt as much as `continue` to the escalation question: fresh
- * rounds, still cut short by a repeated failure, but no second diagnosis. The loops are capped
- * because no user is in them, and now one is.
+ * rounds, still cut short by a repeated failure. The loops are capped because no user is in them,
+ * and now one is.
  */
 export const freshRounds = (s: QuestState): QuestState => ({
   ...s,

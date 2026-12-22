@@ -119,10 +119,8 @@ export interface RunnerParts {
   /** A stop's facts (#21), computed only where a stop can move the quest. */
   facts(state: QuestState, idle: Idle, signal: AbortSignal): Promise<Facts>;
   effects: {
-    /** The check, and the Critic when `effect.critic` (#21). The runner dispatches the join. */
+    /** The check (#21). The runner dispatches the join. */
     verify(effect: EffectOf<"verify">, ctx: LongEffectContext): Promise<Join>;
-    /** The Critic in diagnose mode (#22). The runner dispatches the join. */
-    diagnose(effect: EffectOf<"diagnose">, ctx: LongEffectContext): Promise<Join>;
     /** Runs in the queue (#30). */
     pinPlan(effect: EffectOf<"pinPlan">, ctx: EffectContext): Promise<void>;
   };

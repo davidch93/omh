@@ -106,7 +106,7 @@ const ENTRIES: TraceEntry[] = [
   {
     kind: "review",
     ...at,
-    mode: "diagnose",
+    mode: "review",
     verdict: "error",
     blocking: 0,
     minor: 0,
@@ -194,7 +194,7 @@ test("a line is one JSON object, with the shared fields first and detail last", 
     {"v":1,"kind":"ship","ts":1000,"session":"s1","quest":1,"command":"git push","tree":"t2","verdict":"refused","rule":"no-receipt","reason":"no passing check on t2"}
     {"v":1,"kind":"ship","ts":1000,"session":"s1","quest":1,"command":"git push","verdict":"refused","reason":"git failed"}
     {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"fix","blocking":1,"minor":2,"ms":45000,"tree":"t1","from":"t0","model":"critic-model"}
-    {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"diagnose","verdict":"error","blocking":0,"minor":0,"ms":9,"tree":"t1"}
+    {"v":1,"kind":"review","ts":1000,"session":"s1","quest":1,"mode":"review","verdict":"error","blocking":0,"minor":0,"ms":9,"tree":"t1"}
     {"v":1,"kind":"budget","ts":1000,"session":"s1","quest":1,"level":"warn","tokens":1600000,"usd":16}
     {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"build","during":"facts","reason":"git write-tree: timed out"}
     {"v":1,"kind":"fault","ts":1000,"session":"s1","quest":1,"node":"verify","during":"verify","reason":"check runner threw"}

@@ -52,9 +52,9 @@ export const MODULES: readonly OmhModule[] = [
 
 /**
  * What the features give the runner. A piece no feature has built yet throws when a quest reaches
- * it, and the runner writes a `fault` row: `diagnose` and its notice (#22), which a quest reaches
- * only with `flags.escalate` on, and the budget question (#26), which nothing raises yet. #29 and
- * #30 add the plan's `prepare` steps and `pinPlan`, which does nothing while no quest holds a plan.
+ * it, and the runner writes a `fault` row: the budget question (#26), which nothing raises yet. #29
+ * and #30 add the plan's `prepare` steps and `pinPlan`, which does nothing while no quest holds a
+ * plan.
  */
 export function wire(ctx: FeatureContext): RunnerParts {
   const missing = (what: string) => (): never => {
@@ -65,10 +65,9 @@ export function wire(ctx: FeatureContext): RunnerParts {
     facts: createFacts(ctx),
     effects: {
       verify: createVerify(createEnsureReceipt(ctx)),
-      diagnose: missing("diagnose"),
       pinPlan: async () => {},
     },
-    notices: { ...createNotices(ctx.config), diagnosis: missing("diagnosis notice") },
+    notices: createNotices(ctx.config),
     questions: { escalation: createEscalation(ctx.config), budget: missing("budget question") },
   };
 }

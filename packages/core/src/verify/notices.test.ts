@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { Defect, QuestState, Receipt, Review } from "../graph/quest";
-import type { Event, Join, StopFacts } from "../graph/types";
+import type { QuestState, Receipt } from "../graph/quest";
+import type { Event, Join } from "../graph/types";
 import { NoticeSchema, QuestionSchema } from "../host/types";
 import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { createEscalation, createNotices, unhashable } from "./notices";
@@ -9,10 +9,7 @@ const TREE = "1a2b3c4d5e6f";
 const notices = createNotices(configOf());
 const escalation = createEscalation(configOf());
 
-const idle = (stop: Partial<StopFacts> = {}): Event => ({
-  on: "idle",
-  stop: stopFacts({ tree: TREE, ...stop }),
-});
+const idle: Event = { on: "idle", stop: stopFacts({ tree: TREE }) };
 const joined = (join: Partial<Join> = {}): Event => ({
   on: "joined",
   join: joinFacts({ tree: TREE, ...join }),
@@ -27,27 +24,15 @@ const receipt = (overrides: Partial<Receipt> = {}): Receipt => ({
   by: "omh",
   ...overrides,
 });
-const defects = (count: number, severity: Defect["severity"]): Defect[] =>
-  Array.from({ length: count }, (_, i) => ({
-    path: `src/${severity}.ts`,
-    line: i + 1,
-    severity,
-    why: `reason ${i + 1}\nover two lines`,
-  }));
-const review = (verdict: Review["verdict"], found: Defect[] = []): Review => ({
-  tree: TREE,
-  verdict,
-  defects: found,
-});
 const lines = (count: number) =>
   `${Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n")}\n`;
 const failed = (overrides: Partial<Receipt> = {}) => receipt({ exit: 1, ...overrides });
 const round = (fix: number, overrides: Partial<QuestState> = {}) =>
-  questState({ attempts: { fix, diagnosed: false }, ...overrides });
+  questState({ attempts: { fix }, ...overrides });
 
 describe("verifying", () => {
   test("names the tree", () => {
-    expect(notices.verifying(questState(), idle())).toMatchInlineSnapshot(`
+    expect(notices.verifying(questState(), idle)).toMatchInlineSnapshot(`
       {
         "label": "OMH ▸ verifying 1a2b3c4",
         "text": "OMH started verifying tree 1a2b3c4.",
@@ -55,21 +40,14 @@ describe("verifying", () => {
     `);
   });
 
-  test("names the Critic when a review is due", () => {
-    const notice = notices.verifying(questState(), idle({ needsReview: true }));
-    expect(notice?.label).toMatchInlineSnapshot(`"OMH ▸ verifying 1a2b3c4 with the Critic"`);
-  });
-
-  test("says nothing when the tree has passed and no review is due, since there is no wait", () => {
-    const after = (held: Receipt, stop: Partial<StopFacts> = {}) =>
-      notices.verifying(questState({ receipts: [held] }), idle(stop));
+  test("says nothing when the tree has passed, since there is no wait", () => {
+    const after = (held: Receipt) => notices.verifying(questState({ receipts: [held] }), idle);
     expect(after(receipt({ by: "agent" }))).toBeUndefined();
     expect(after(receipt({ by: "omh" }))).toBeUndefined();
 
-    const said = notices.verifying(questState(), idle());
+    const said = notices.verifying(questState(), idle);
     expect(after(failed())).toEqual(said);
     expect(after(receipt({ tree: "another" }))).toEqual(said);
-    expect(after(receipt(), { needsReview: true })?.label).toEndWith("with the Critic");
   });
 });
 
@@ -106,33 +84,9 @@ describe("green", () => {
     `);
   });
 
-  test("is not quiet once a Critic ran, whatever its verdict", () => {
-    const s = questState({ receipts: [receipt({ by: "agent" })], reviews: [review("ship")] });
-    for (const critic of ["ship", "error"] as const) {
-      const { quiet, text } = notices.green(s, joined({ critic }));
-      expect(quiet).toBeUndefined();
-      expect(text).toContain("(your run, witnessed) · Critic: ");
-    }
-  });
-
-  test("on OMH's run with a Critic that shipped, says how long it ran and what it kept", () => {
-    const s = questState({
-      receipts: [receipt()],
-      reviews: [review("ship", defects(2, "minor"))],
-    });
-    expect(notices.green(s, joined({ critic: "ship" }))).toMatchInlineSnapshot(`
-      {
-        "label": "OMH ✓ bun run check passed on 1a2b3c4 · Critic: ship, 2 minor (kept for the PR)",
-        "text": "OMH ✓ bun run check passed on 1a2b3c4 (ran once, 1m52s) · Critic: ship, 2 minor (kept for the PR) · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
-      }
-    `);
-  });
-
-  test("with a Critic that gave no verdict, says so", () => {
-    const s = questState({ receipts: [receipt({ ms: 400 })], reviews: [review("error")] });
-    expect(notices.green(s, joined({ critic: "error" })).text).toMatchInlineSnapshot(
-      `"OMH ✓ bun run check passed on 1a2b3c4 (ran once, 1s) · Critic: no verdict · Push or open a PR if the user asked for one; otherwise tell them it's ready."`
-    );
+  test("on a run of under half a second says 1s, not 0s", () => {
+    const s = questState({ receipts: [receipt({ ms: 400 })] });
+    expect(notices.green(s, joined()).text).toEndWith("(ran once, 1s)");
   });
 
   test("with no check it can run, says so, and what to write", () => {
@@ -171,26 +125,6 @@ describe("red", () => {
     `);
   });
 
-  test("a Critic-only red names the check that passed, and the defects", () => {
-    const s = round(2, {
-      receipts: [receipt()],
-      reviews: [review("fix", [...defects(1, "blocking"), ...defects(1, "minor")])],
-    });
-    expect(notices.red(s, joined({ critic: "fix" }))).toMatchInlineSnapshot(`
-      {
-        "label": "OMH ✗ round 2 of 3 · bun run check passed on 1a2b3c4 · Critic: fix, 1 blocking",
-        "text": 
-      "OMH ✗ round 2 of 3 · bun run check passed on 1a2b3c4 · Critic: fix, 1 blocking
-
-      Blocking:
-      - src/blocking.ts:1 reason 1 over two lines
-
-      Fix these, or tell the user why not."
-      ,
-      }
-    `);
-  });
-
   test("a check that did not finish, with no output", () => {
     const s = round(1, { receipts: [receipt({ exit: null })] });
     expect(notices.red(s, joined({ check: "fail" }))).toMatchInlineSnapshot(`
@@ -207,29 +141,13 @@ describe("red", () => {
     `);
   });
 
-  test("at worst, keeps the last 40 lines and 5 defects, under 60 lines in all", () => {
-    const s = round(3, {
-      receipts: [failed({ tail: lines(60) })],
-      reviews: [review("fix", defects(7, "blocking"))],
-    });
-    const { text } = notices.red(s, joined({ check: "fail", critic: "fix" }));
-    const all = text.split("\n");
+  test("keeps the last 40 lines of a long output", () => {
+    const s = round(3, { receipts: [failed({ tail: lines(60) })] });
+    const { text } = notices.red(s, joined({ check: "fail" }));
 
-    expect(all.length).toBeLessThan(60);
-    expect(all.filter((line) => line.startsWith("line "))).toEqual(
+    expect(text.split("\n").filter((line) => line.startsWith("line "))).toEqual(
       lines(60).trimEnd().split("\n").slice(-40)
     );
-    expect(text.slice(text.indexOf("Blocking:"))).toMatchInlineSnapshot(`
-      "Blocking:
-      - src/blocking.ts:1 reason 1 over two lines
-      - src/blocking.ts:2 reason 2 over two lines
-      - src/blocking.ts:3 reason 3 over two lines
-      - src/blocking.ts:4 reason 4 over two lines
-      - src/blocking.ts:5 reason 5 over two lines
-      +2 more
-
-      Fix these, or tell the user why not."
-    `);
   });
 });
 
@@ -263,23 +181,6 @@ describe("step", () => {
   });
 });
 
-describe("diagnosing", () => {
-  test("the rounds are spent", () => {
-    expect(notices.diagnosing(round(3), joined({ check: "fail" }))).toMatchInlineSnapshot(`
-      {
-        "label": "OMH ▸ Fix rounds spent: the Critic is diagnosing",
-        "text": "Fix rounds spent: the Critic is diagnosing.",
-      }
-    `);
-  });
-
-  test("a failure repeated with rounds left", () => {
-    expect(notices.diagnosing(round(1), joined({ check: "fail" })).text).toMatchInlineSnapshot(
-      `"The same failure came back: the Critic is diagnosing."`
-    );
-  });
-});
-
 test("unhashable carries git's reason on one line, cut at 300 characters", () => {
   const reason = "error: 'nested/' does not have a commit checked out\nfatal: adding files failed";
   expect(unhashable(reason)).toMatchInlineSnapshot(`
@@ -292,13 +193,13 @@ test("unhashable carries git's reason on one line, cut at 300 characters", () =>
 });
 
 describe("the escalation question", () => {
-  const red = { tree: TREE, check: "fail", critic: "skipped", toolCalls: 0 } as const;
+  const red = { tree: TREE, check: "fail", toolCalls: 0 } as const;
   const asked = (overrides: Partial<QuestState>) =>
     escalation(questState({ lastJoin: red, ...overrides }));
 
-  test("after a diagnosis, says what is spent, how it fails and what Keep fixing buys", () => {
+  test("says how many rounds are spent, how the check fails and what Keep fixing buys", () => {
     const question = asked({
-      attempts: { fix: 3, diagnosed: true },
+      attempts: { fix: 3 },
       receipts: [failed({ tail: "(fail) adds\n1 fail\n" })],
     });
     expect(question).toMatchInlineSnapshot(`
@@ -314,23 +215,23 @@ describe("the escalation question", () => {
           },
         ],
         "text": 
-      "Still red after 3 fix rounds, and the one diagnosis is spent.
+      "Still red after 3 fix rounds.
 
       bun run check failed on 1a2b3c4:
 
       (fail) adds
       1 fail
 
-      Keep fixing allows up to 3 more rounds, fewer if a failure repeats, and no second diagnosis."
+      Keep fixing allows up to 3 more rounds, fewer if a failure repeats."
       ,
       }
     `);
     expect(QuestionSchema.parse(question)).toEqual(question);
   });
 
-  test("with no diagnosis, says nothing of one, and keeps the last 20 lines", () => {
+  test("keeps the last 20 lines of a long output", () => {
     const { text } = asked({
-      attempts: { fix: 1, diagnosed: false },
+      attempts: { fix: 1 },
       receipts: [failed({ tail: lines(30) })],
     });
     expect(text.split("\n").filter((line) => line.startsWith("line "))).toEqual(
@@ -344,23 +245,6 @@ describe("the escalation question", () => {
       …
 
       Keep fixing allows up to 3 more rounds, fewer if a failure repeats."
-    `);
-  });
-
-  test("when only the Critic is red, shows its blocking defects", () => {
-    const { text } = asked({
-      attempts: { fix: 3, diagnosed: true },
-      receipts: [receipt()],
-      reviews: [review("fix", defects(2, "blocking"))],
-    });
-    expect(text).toMatchInlineSnapshot(`
-      "Still red after 3 fix rounds, and the one diagnosis is spent.
-
-      Blocking:
-      - src/blocking.ts:1 reason 1 over two lines
-      - src/blocking.ts:2 reason 2 over two lines
-
-      Keep fixing allows up to 3 more rounds, fewer if a failure repeats, and no second diagnosis."
     `);
   });
 });
@@ -378,13 +262,12 @@ test("the red and green name a long command by its first 60 characters", () => {
 
 test("every label is one line, whatever the check or the plan holds", () => {
   const command = "make \\\n  check";
-  const s = round(1, { receipts: [failed({ command })], reviews: [review("fix")] });
+  const s = round(1, { receipts: [failed({ command })] });
   const said = [
-    notices.verifying(s, idle({ needsReview: true })),
+    notices.verifying(s, idle),
     notices.green(questState({ receipts: [receipt({ command })] }), joined()),
-    notices.red(s, joined({ check: "fail", critic: "fix" })),
+    notices.red(s, joined({ check: "fail" })),
     notices.step(s, joined()),
-    notices.diagnosing(s, joined()),
     unhashable("a\nb"),
   ];
   for (const notice of said) expect(notice).toEqual(NoticeSchema.parse(notice));
