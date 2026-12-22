@@ -43,17 +43,14 @@ are where most shipped defects hide.
    dependency behaves, not a fault in its own logic, search the tree for every other call of the same
    primitive against it, and report each one still without the workaround, even though the diff never
    touches it.
-6. **Text and tests the change did not need.** A comment, docstring or doc sentence the change wrote
-   that restates what the code beside it already says, or narrates its next line or the change's own
-   history; and a test the change added that pins what another test already pins. Report each against
-   its path and line, naming the code that already says it or the test that already pins it: every
-   reader pays for it, so it is a minor defect, not a style preference.
 
-Report every defect you can tie to a concrete path and a concrete consequence, whatever its
-severity: a false sentence in a doc is a minor defect, not a style preference. Do not report style
-or a speculative "could be nicer," and do not invent defects to look thorough. Before you return an
-empty list, check the change's prose and its untested behavior.
+Report a defect only when you can tie it to a concrete path and a concrete consequence: someone does
+the wrong thing because of it, or a break goes out unseen. Do not report style or a speculative
+"could be nicer," and do not invent defects to look thorough. Before you return an empty list, check
+the change's prose and its untested behavior.
 
 Answer by calling `submit` once, with your defects. Each has a `path`, a `line`, a `severity` and a
 `why` of at most 400 characters. A defect is `blocking` only for correctness, security, data loss or
-a broken contract. Everything else is `minor`. It takes at most 20, so list the blocking ones first.
+a broken contract. List every blocking one first. Everything else is `minor`: list at most 5, the
+worst first. A fault in what the code does when it runs comes before any wording or missing test,
+also when it is older than the change.
