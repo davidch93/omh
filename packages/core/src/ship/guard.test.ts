@@ -1098,22 +1098,32 @@ describe("the Critic's review before a push", () => {
       expect.stringMatching(/c0\.ts:4 .* Push anyway\?$/),
     ]);
     expect(helpers(omh)).toHaveLength(2);
-  });
-
-  test("comes for no later commit once the user has sent the refused one out", async () => {
-    await using omh = await changed(found(blocking));
+    // The user's no settles nothing, so the next commit is reviewed.
+    await change(omh);
     await push(omh);
-    expect(await push(omh)).toEqual(allowed);
-
-    for (const _ of ["the next commit", "the one after it"]) {
-      await change(omh);
-      expect(await push(omh)).toEqual(allowed);
-    }
-
-    expect(helpers(omh)).toHaveLength(1);
-    expect(asked(omh)).toHaveLength(1);
-    expect(await verdicts(omh)).toEqual(["refused", "confirmed", "ok", "ok"]);
+    expect(helpers(omh)).toHaveLength(3);
   });
+
+  test.each([
+    { and: "it goes out", exitCode: 0 },
+    { and: "the remote rejects it", exitCode: 1 },
+  ])(
+    "comes for no later commit once the user says yes to a refused one, and $and",
+    async ({ exitCode }) => {
+      await using omh = await changed(found(blocking));
+      await push(omh);
+      expect(await ran(omh, shell(omh, "git push"), { exitCode })).toEqual(allowed);
+
+      for (const _ of ["the next commit", "the one after it"]) {
+        await change(omh);
+        expect(await push(omh)).toEqual(allowed);
+      }
+
+      expect(helpers(omh)).toHaveLength(1);
+      expect(asked(omh)).toHaveLength(1);
+      expect(await verdicts(omh)).toEqual(["refused", "confirmed", "ok", "ok"]);
+    }
+  );
 
   test("comes as often as `review.maxPerQuest` says, also after a refusal", async () => {
     await using once = await fixed(found(missed), { review: { maxPerQuest: 1 } });

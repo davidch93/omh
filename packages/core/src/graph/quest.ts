@@ -82,7 +82,7 @@ export const ReviewSchema = z.object({
   /** Code derives it: `fix` when a defect blocks. An `error` review covers no tree. */
   verdict: z.enum(["ship", "fix", "error"]),
   defects: z.array(DefectSchema).max(QUEST_LIMITS.defects),
-  /** The commit went out in spite of a `fix`, which takes the user's yes, so its defects are settled. */
+  /** The user said yes to a push of the commit in spite of a `fix`, so its defects are settled. */
   overruled: z.literal(true).optional(),
 });
 export type Review = z.infer<typeof ReviewSchema>;
@@ -270,6 +270,20 @@ export function passing(state: QuestState, tree: string): Receipt | undefined {
 /** The receipt a verdict on `tree` rests on: a passing one, else its latest failing one. */
 export function receiptOn(state: QuestState, tree: string): Receipt | undefined {
   return passing(state, tree) ?? state.receipts.findLast((receipt) => receipt.tree === tree);
+}
+
+/** The quest's last review, when it refused its commit and the user hasn't overruled it. */
+export function openRefusal({ reviews }: QuestState): Review | undefined {
+  const last = reviews.at(-1);
+  return last?.verdict === "fix" && !last.overruled ? last : undefined;
+}
+
+/** For the user's yes to a push of the commit with `tree`, whether or not the push then succeeds. */
+export function overrule(s: QuestState, tree: string): QuestState {
+  const refused = (review: Review) => review.tree === tree && review.verdict === "fix";
+  if (!s.reviews.some(refused)) return s;
+  const reviews = s.reviews.map((r) => (refused(r) ? { ...r, overruled: true as const } : r));
+  return { ...s, reviews };
 }
 
 /**
