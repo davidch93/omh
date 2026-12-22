@@ -142,11 +142,13 @@ async function hold(
     // With a run to make, the push was refused already.
     return run ? first : { ...first, verdict: unreviewed };
   }
+  const last = state.reviews.length + 1 >= ctx.config.review.maxPerQuest;
+  const back = reviewed && { review: reviewed.review, last };
   if (run && ran?.kind === "receipt" && ran.receipt.exit !== 0) {
-    return { ...first, verdict: failedCheck(run.check, ran.receipt, reviewed?.review) };
+    return { ...first, verdict: failedCheck(run.check, ran.receipt, back) };
   }
   const { verdict, ...rest } = await look(parts, attempt, signal);
-  return { ...rest, verdict: reviewed ? afterReview(verdict, reviewed.review) : verdict };
+  return { ...rest, verdict: back ? afterReview(verdict, back) : verdict };
 }
 
 /** Reads what the push would send, and what is there beside it, and gives the verdict. */
