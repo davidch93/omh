@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { OpenCode } from "@opencode/client/promise";
 import { jsonLines, wholeLines } from "./lines";
 import { type Model, startModel } from "./model";
-import type { Row } from "./probe";
+import { PROBE, type Row } from "./probe";
 
 type Client = ReturnType<typeof OpenCode.make>;
 
@@ -224,9 +224,10 @@ function initProject(
       probe: {
         package: "@opencode/ai/providers/openai-compatible",
         settings: { baseURL: modelUrl, apiKey: "probe" },
-        models: { "probe-model": limits },
+        models: { "probe-model": limits, [PROBE.otherModel]: limits },
       },
     },
+    agents: { explore: { model: `probe/${PROBE.otherModel}` } },
     permissions,
     experimental,
     plugins: [{ package: `file://${PLUGIN}`, options: probe }],

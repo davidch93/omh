@@ -14,6 +14,7 @@ export type Reply = {
 
 /** One request as the host sent it: the tools it offered and the messages, oldest first. */
 export interface Request {
+  model: string;
   tools: string[];
   messages: { role: string; content?: unknown }[];
   /** The whole body as sent, for a plain substring search. */
@@ -53,11 +54,12 @@ export function startModel(): Model {
       }
       const raw = await request.text();
       const body = JSON.parse(raw) as {
+        model: string;
         tools?: { function: { name: string } }[];
         messages: Request["messages"];
       };
       const tools = (body.tools ?? []).map((tool) => tool.function.name).sort();
-      seen.push({ tools, messages: body.messages, raw });
+      seen.push({ model: body.model, tools, messages: body.messages, raw });
       calls += 1;
       const reply: Reply = tools.length > 0 ? take(raw) : { text: DEFAULT_TEXT };
       if (reply.delayMs !== undefined) await Bun.sleep(reply.delayMs);

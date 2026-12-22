@@ -9,9 +9,9 @@ import { helperRules, type Rule } from "./rules";
 import { describe, messageOf } from "./safety";
 import { helperMetadata, type Sessions } from "./sessions";
 import { shared } from "./shared";
-import { modelRef, SUBMIT_TOOL } from "./vocabulary";
+import { type ModelRef, modelRef, SUBMIT_TOOL } from "./vocabulary";
 
-type Host = Pick<Plugin.Context, "session" | "tool" | "location">;
+type Host = Pick<Plugin.Context, "session" | "tool" | "location" | "agent">;
 
 /** What a live helper's requests show the model as `submit`. */
 export interface SubmitTool {
@@ -88,6 +88,7 @@ export function createHelpers(
     const held: Release[] = [];
     let session: string | undefined;
     try {
+      const model = ready.model ?? (await modelOf(host, options));
       // The context hook first, so no other session's request ever shows `submit`.
       held.push(await deps.holdHooks());
       held.push(await holdTool());
@@ -98,7 +99,7 @@ export function createHelpers(
         location: { directory: host.location.directory },
         metadata: helperMetadata(options.parent.id),
         permissions: rules,
-        ...(ready.model ? { model: ready.model } : {}),
+        model,
       });
       session = created.id;
       deps.sessions.rememberHelper(session, options.parent.id);
@@ -119,11 +120,30 @@ export function createHelpers(
   return create;
 }
 
+/**
+ * The model of a helper whose options name none: the one the user's config gives its agent, else the
+ * one its parent's last reply ran on. Never the host's own default, which can be another, even one
+ * that the user never chose (#119).
+ */
+async function modelOf(
+  host: Host,
+  { agent, parent }: Pick<HelperOptions<unknown>, "agent" | "parent">
+): Promise<ModelRef> {
+  const location = { directory: host.location.directory };
+  const { data } = await host.agent.get({ agentID: agent, location });
+  if (data.model) return data.model;
+  const messages = await host.session.context({ sessionID: parent.id });
+  const reply = messages.findLast((message) => message.type === "assistant");
+  if (!reply) throw new Error("no model to run on: its parent has not replied yet");
+  // Without the reply's effort level, its `variant`.
+  return { providerID: reply.model.providerID, id: reply.model.id };
+}
+
 /** What the host needs from the options before a session exists, or why it cannot have it. */
 function prepare<T>(
   options: HelperOptions<T>
 ):
-  | { kind: "ready"; model: ReturnType<typeof modelRef>; input: Record<string, unknown> }
+  | { kind: "ready"; model: ModelRef | undefined; input: Record<string, unknown> }
   | { kind: "failed"; reason: string } {
   const model = options.model === undefined ? undefined : modelRef(options.model);
   if (options.model !== undefined && !model) {

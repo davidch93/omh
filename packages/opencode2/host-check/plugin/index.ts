@@ -4,6 +4,7 @@
 import { appendFileSync } from "node:fs";
 import {
   AGENT,
+  type AgentId,
   type HelperPermissions,
   PIN,
   type SessionRef,
@@ -25,17 +26,21 @@ type Host = Parameters<Module["register"]>[0]["host"];
 type Write = (row: Fields) => void;
 
 interface Helper {
+  agent: AgentId;
   prompt: string;
   permissions: HelperPermissions;
 }
 const SUBMITS: Helper = {
+  agent: AGENT.critic,
   prompt: PROBE.helperPrompt,
   permissions: { edit: "deny", shell: "deny" },
 };
 /** The helper a check's session starts at its first stop, by the check's marker. */
 const HELPERS = new Map<string | undefined, Helper>([
   ["helper", SUBMITS],
-  ["helper-shell", { prompt: PROBE.shellHelperPrompt, permissions: READ_ONLY }],
+  ["helper-model", SUBMITS],
+  ["helper-agent-model", { ...SUBMITS, agent: AGENT.explore }],
+  ["helper-shell", { ...SUBMITS, prompt: PROBE.shellHelperPrompt, permissions: READ_ONLY }],
 ]);
 
 const OptionsSchema = z.object({ out: z.string(), debug: z.string() });
@@ -242,13 +247,13 @@ async function probeAsk(host: Host, session: SessionRef, signal: AbortSignal, wr
 async function probeHelper(
   host: Host,
   parent: SessionRef,
-  { prompt, permissions }: Helper,
+  { agent, prompt, permissions }: Helper,
   signal: AbortSignal,
   write: Write
 ) {
   const result = await host.createHelper({
     parent,
-    agent: AGENT.critic,
+    agent,
     prompt: `${prompt}: submit your verdict.`,
     permissions,
     submit: {

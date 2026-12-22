@@ -3,7 +3,15 @@ import { AGENT, type HelperOptions, type Idle, ToolRefusal, type UsageUpdate } f
 import { z } from "zod";
 import { BACKGROUND_REFUSAL, toolRefusal } from "./hooks/tools";
 import { createOpenCodeHost } from "./host";
-import { createStub, hostAgent, type Stub, stubHost, stubSession, toolBefore } from "./testing";
+import {
+  createStub,
+  hostAgent,
+  type Stub,
+  type StubAgent,
+  stubHost,
+  stubSession,
+  toolBefore,
+} from "./testing";
 
 const Verdict = z.object({ verdict: z.enum(["pass", "fail"]), notes: z.string() });
 type Verdict = z.infer<typeof Verdict>;
@@ -13,6 +21,7 @@ function options(overrides: Partial<HelperOptions<Verdict>> = {}): HelperOptions
     parent: { id: "ses_parent" },
     agent: AGENT.critic,
     prompt: "Review the diff.",
+    model: "anthropic/claude-haiku-5-5",
     permissions: { edit: "deny", shell: { allow: ["git diff"] } },
     submit: { description: "Your verdict.", schema: Verdict, maxInvalid: 2 },
     timeoutMs: 60_000,
@@ -37,7 +46,7 @@ describe("a helper's session", () => {
   test("has no host parent, its parent in its metadata, OMH's title and its own rules", async () => {
     const { stub, host } = stubHost({ sessions: [stubSession("ses_parent")] });
     stub.onPrompt = () => submit(stub, { verdict: "pass", notes: "" }).then(() => {});
-    await host.createHelper(options({ model: "anthropic/claude-haiku-5-5" }));
+    await host.createHelper(options());
     expect(stub.callsOf("session.create")).toEqual([
       {
         title: "OMH critic",
@@ -158,6 +167,49 @@ describe("a helper's session", () => {
       new ToolRefusal(BACKGROUND_REFUSAL),
       new ToolRefusal("OMH: the critic agent may not run export GIT_EXTERNAL_DIFF=evil."),
     ]);
+  });
+});
+
+describe("a helper's model", () => {
+  const { model: _, ...unnamed } = options();
+  const own = { providerID: "p", id: "own", variant: "low" };
+
+  /** The model of a helper whose parent's last reply came from `p/last`, at effort level `high`. */
+  async function modelOf(helper: HelperOptions<Verdict>, inConfig: Partial<StubAgent> = {}) {
+    const { stub, host } = stubHost({ agents: [hostAgent(AGENT.critic, inConfig)] });
+    const reply = (id: string) => ({
+      type: "assistant",
+      model: { providerID: "p", id, variant: "high" },
+    });
+    const said = [reply("first"), { type: "user" }, reply("last"), { type: "synthetic" }];
+    stub.messages.set("ses_parent", said);
+    stub.onPrompt = () => submit(stub, { verdict: "pass", notes: "" }).then(() => {});
+    await host.createHelper(helper);
+    const [created] = stub.callsOf("session.create") as { model: unknown }[];
+    return created?.model;
+  }
+
+  test("is its parent's, from the last reply and without the effort level", async () => {
+    expect(await modelOf(unnamed)).toEqual({ providerID: "p", id: "last" });
+  });
+
+  test("is the one the user's config gives its agent over that, with the effort level", async () => {
+    expect(await modelOf(unnamed, { model: own })).toEqual(own);
+  });
+
+  test("is the one its options name over both", async () => {
+    const named = { ...unnamed, model: "p/named" };
+    expect(await modelOf(named, { model: own })).toEqual({ providerID: "p", id: "named" });
+  });
+
+  test("is never the host's own pick: with no reply to take one from, no session starts", async () => {
+    const { stub, host } = stubHost({ agents: [hostAgent(AGENT.critic)] });
+    expect(await host.createHelper(unnamed)).toEqual({
+      kind: "failed",
+      reason: "no model to run on: its parent has not replied yet",
+    });
+    expect(stub.calls).toEqual([]);
+    expect(stub.live()).toEqual({});
   });
 });
 

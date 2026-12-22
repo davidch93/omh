@@ -333,7 +333,7 @@ export interface HelperOptions<T> {
   agent: AgentId;
   /** The helper's first message. */
   prompt: string;
-  /** Left out, the helper runs on its agent's model, else on the user's default. */
+  /** Left out, it is the one the user's config gives the agent, else that of the parent's last reply. */
   model?: string;
   permissions: HelperPermissions;
   /**

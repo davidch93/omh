@@ -486,6 +486,31 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // Left to the host, a helper runs on the config's model, or on one that the host picks (#119).
+    name: "createHelper: a helper given no model runs on its parent's, and on the one the config gives its agent over that (#119)",
+    run: async (env) => {
+      const helperOn = async (check: string, parentsModel: string) => {
+        env.model.script(
+          { when: PROBE.helperPrompt, tools: [{ name: "submit", args: { verdict: "ship" } }] },
+          { when: check, text: "parent stop" }
+        );
+        const session = await env.session();
+        const model = { providerID: "probe", id: parentsModel };
+        await env.client.session.switchModel({ sessionID: session, model });
+        const since = Date.now();
+        await env.client.session.prompt({ sessionID: session, text: check });
+        await env.waitFor((r) => r.event === "helper" && r.session === session, since, 40_000);
+        const parent = firstWithTools(env, check).model;
+        expect(parent === parentsModel, `the parent ran on ${parent}, not ${parentsModel}`);
+        return env.model.requests(PROBE.helperPrompt).at(-1)?.model;
+      };
+      const followed = await helperOn("check:helper-model", PROBE.otherModel);
+      expect(followed === PROBE.otherModel, `beside its parent it ran on ${followed}`);
+      const own = await helperOn("check:helper-agent-model", "probe-model");
+      expect(own === PROBE.otherModel, `with a model in the config it ran on ${own}`);
+    },
+  },
+  {
     // The host's check passes over what sets a variable, so only OMH's own reading stops these.
     name: "createHelper: a read-only helper's shell runs a plain line, and none that sets a variable (#82)",
     run: async (env) => {
