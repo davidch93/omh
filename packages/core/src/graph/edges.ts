@@ -50,7 +50,7 @@ export const EDGES: readonly Edge[] = [
     on: "idle",
     to: "verify",
     when: (_, { stop }) => stop.changed && !pending(stop),
-    effects: [notice("verifying")],
+    effects: [notice("verifying"), { kind: "verify" }],
     note: "stops, tree changed",
   },
   {

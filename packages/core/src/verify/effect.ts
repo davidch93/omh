@@ -8,7 +8,7 @@ import { stopIn } from "./notices";
 
 /** Runs inside the stop that entered `verify`, under its signal. The runner dispatches the join. */
 export function createVerify(ensureReceipt: EnsureReceipt): RunnerParts["effects"]["verify"] {
-  return async (_, ctx) => {
+  return async (ctx) => {
     const { tree } = stopIn(ctx.event);
     return joinOf(tree, await ensureReceipt(ctx.state, tree, ctx));
   };

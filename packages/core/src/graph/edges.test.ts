@@ -139,6 +139,14 @@ describe("EDGES", () => {
     expect(asks).toEqual(into.map(() => 1));
   });
 
+  // A quest leaves `verify` only on the result of a run, so an edge into it without one would strand
+  // the quest there, and a run started anywhere else would end with nothing to move.
+  test("the edges into verify, and no others, run the check", () => {
+    const runs = EDGES.filter((e) => e.effects?.some((effect) => effect.kind === "verify"));
+    expect(runs.map(label)).toEqual(EDGES.filter((e) => e.to === "verify").map(label));
+    expect(runs).not.toBeEmpty();
+  });
+
   test.each(CASES.map((c, index) => ({ ...c, index })))("$edge", ({ select, miss, index }) => {
     expect(taken(select)).toBe(EDGES[index]);
     expect(taken(miss)).not.toBe(EDGES[index]);

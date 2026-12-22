@@ -2,15 +2,14 @@
 import type { Config } from "../config";
 import { EDGES } from "./edges";
 import { green } from "./guards";
-import { ENTRY } from "./nodes";
 import { freshRounds, type QuestState } from "./quest";
 import type { Edge, Effect, Event, Guard, Join } from "./types";
 
 export interface Step {
   /** `s` itself when the event changes nothing. */
   state: QuestState;
-  /** The edge's effects, then the target node's entry effects. Empty when no edge is taken. */
-  effects: Effect[];
+  /** The edge's. Empty when no edge is taken. */
+  effects: readonly Effect[];
   /** The edge taken, as `EDGES` declares it. */
   edge?: Edge;
 }
@@ -25,8 +24,7 @@ export function step(s: QuestState, event: Event, cfg: Config): Step {
     (e) => e.from === s.node && e.on === event.on && admits(e, before, event, cfg)
   );
   if (edge === undefined) return { state: before, effects: [] };
-  const state = transition(before, edge, event);
-  return { state, effects: [...(edge.effects ?? []), ...(ENTRY[edge.to] ?? [])], edge };
+  return { state: transition(before, edge, event), effects: edge.effects ?? [], edge };
 }
 
 /** The node a quest starts at (`QuestStart.node`). */

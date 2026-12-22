@@ -36,18 +36,18 @@ flowchart LR
 
 **The Critic is not in the graph.** It reads what a quest's first push would publish (#20), and once more after a refusal (#17). It is on by default since the field trial, where it found every defect that OMH caught (#33, #119). The ship guard runs those reviews while it holds the push (section 3), so they add no node and no edge here. In 30 quests OMH verified at a stop once, since the Conductor commits and pushes before it stops.
 
-All routing lives in one table, `graph/edges.ts` (#12), which the runtime, the tests, the trace and `/map` all read. The runtime is a pure reducer, `step(state, event, config) → { state, effects, edge }`, where the event carries the facts its edges read. It takes the first edge whose flag is on and whose edge guard passes, and returns the effects to run, as data, with the edge it took. The runner (`runtime/runner.ts`, #15) has them run (`runtime/effects.ts`), and it is the only writer of state. It queues each session's reads, updates and events, so a tool call's stats and a transition never overwrite each other. Because `step` is pure, each edge has its own unit test and a quest can be replayed from the trace. Because effects are declared on the edge taken, each notice matches the route the quest took. The facts `step` needs, such as the tree hash or whether a question is open, are computed before it runs (`verify/facts.ts`, #21), so it stays pure.
+All routing lives in one table, `graph/edges.ts` (#12), which the runtime, the tests, the trace and `/map` all read. The runtime is a pure reducer, `step(state, event, config) → { state, effects, edge }`, where the event carries the facts its edges read. It takes the first edge whose flag is on and whose edge guard passes, and returns the effects to run, as data, with the edge it took. The runner (`runtime/runner.ts`, #15) has them run (`runtime/effects.ts`), and it is the only writer of state. It queues each session's reads, updates and events, so a tool call's stats and a transition never overwrite each other. Because `step` is pure, each edge has its own unit test and a quest can be replayed from the trace. Because every effect is declared on an edge, the check at a stop included, the table holds them all, and each notice matches the route the quest took. The facts `step` needs, such as the tree hash or whether a question is open, are computed before it runs (`verify/facts.ts`, #21), so it stays pure.
 
 ### Nodes
 
-| Node     | Kind                                                   | On entry       | Leaves on                                       |
-| -------- | ------------------------------------------------------ | -------------- | ----------------------------------------------- |
-| `plan`   | agent: OpenCode's plan agent, which waits for the user | none           | `approved`                                      |
-| `build`  | agent: the Conductor                                   | none           | `idle`, `budget`                                |
-| `verify` | code                                                   | runs the check | `joined`, `budget`, `interrupted`               |
-| `ready`  | human                                                  | none           | `edited`, `shipped`                             |
-| `ask`    | human                                                  | none           | `answered`                                      |
-| `done`   | human: the quest is over                               | none           | none: the user's next prompt starts a new quest |
+| Node     | Kind                                                   | Leaves on                                       |
+| -------- | ------------------------------------------------------ | ----------------------------------------------- |
+| `plan`   | agent: OpenCode's plan agent, which waits for the user | `approved`                                      |
+| `build`  | agent: the Conductor                                   | `idle`, `budget`                                |
+| `verify` | code                                                   | `joined`, `budget`, `interrupted`               |
+| `ready`  | human                                                  | `edited`, `shipped`                             |
+| `ask`    | human                                                  | `answered`                                      |
+| `done`   | human: the quest is over                               | none: the user's next prompt starts a new quest |
 
 ### Events
 
@@ -66,24 +66,24 @@ All routing lives in one table, `graph/edges.ts` (#12), which the runtime, the t
 
 Within one node and event, the first edge whose flag is on and whose edge guard passes wins. With no match the quest stays where it is, so a second `idle` that arrives while `verify` runs does nothing. Each event carries what its edges read (a stop for `idle`, a join for `joined`, the user's choice for `answered`, the pushed tree for `shipped`), so none can arrive without it. The edge into `ask` records which question it asks, saved with the transition, so the answer finds it after a restart. Each edge into `done` records how the quest ended: `no-change`, `shipped` or `abandoned`.
 
-| From     | On            | Edge guard                                     | To       | Flag or bound   | Effects                          |
-| -------- | ------------- | ---------------------------------------------- | -------- | --------------- | -------------------------------- |
-| `plan`   | `approved`    |                                                | `build`  |                 | pin the plan, if one was written |
-| `build`  | `budget`      |                                                | `ask`    | flag `budget`   | ask about the budget             |
-| `build`  | `idle`        | the tree it pushed, nothing pending, plan done | `done`   |                 |                                  |
-| `build`  | `idle`        | a tree OMH already judged, nothing pending     | `build`  |                 |                                  |
-| `build`  | `idle`        | tree changed, nothing pending                  | `verify` |                 | notice `verifying`               |
-| `build`  | `idle`        | tree unchanged, nothing pending                | `done`   |                 |                                  |
-| `verify` | `budget`      |                                                | `ask`    | flag `budget`   | ask about the budget             |
-| `verify` | `interrupted` |                                                | `build`  | bound: the user |                                  |
-| `verify` | `joined`      | green, plan steps left                         | `build`  | bound: steps    | notice `step`                    |
-| `verify` | `joined`      | green                                          | `ready`  |                 | notice `green`                   |
-| `verify` | `joined`      | red, rounds left, progress made                | `build`  | bound: fix      | notice `red`                     |
-| `verify` | `joined`      |                                                | `ask`    |                 | ask about the failure            |
-| `ready`  | `edited`      | rounds left without the user                   | `build`  | bound: reopened |                                  |
-| `ready`  | `shipped`     |                                                | `done`   |                 |                                  |
-| `ask`    | `answered`    | the user chose to stop                         | `done`   |                 |                                  |
-| `ask`    | `answered`    |                                                | `build`  |                 |                                  |
+| From     | On            | Edge guard                                     | To       | Flag or bound   | Effects                           |
+| -------- | ------------- | ---------------------------------------------- | -------- | --------------- | --------------------------------- |
+| `plan`   | `approved`    |                                                | `build`  |                 | pin the plan, if one was written  |
+| `build`  | `budget`      |                                                | `ask`    | flag `budget`   | ask about the budget              |
+| `build`  | `idle`        | the tree it pushed, nothing pending, plan done | `done`   |                 |                                   |
+| `build`  | `idle`        | a tree OMH already judged, nothing pending     | `build`  |                 |                                   |
+| `build`  | `idle`        | tree changed, nothing pending                  | `verify` |                 | notice `verifying`, run the check |
+| `build`  | `idle`        | tree unchanged, nothing pending                | `done`   |                 |                                   |
+| `verify` | `budget`      |                                                | `ask`    | flag `budget`   | ask about the budget              |
+| `verify` | `interrupted` |                                                | `build`  | bound: the user |                                   |
+| `verify` | `joined`      | green, plan steps left                         | `build`  | bound: steps    | notice `step`                     |
+| `verify` | `joined`      | green                                          | `ready`  |                 | notice `green`                    |
+| `verify` | `joined`      | red, rounds left, progress made                | `build`  | bound: fix      | notice `red`                      |
+| `verify` | `joined`      |                                                | `ask`    |                 | ask about the failure             |
+| `ready`  | `edited`      | rounds left without the user                   | `build`  | bound: reopened |                                   |
+| `ready`  | `shipped`     |                                                | `done`   |                 |                                   |
+| `ask`    | `answered`    | the user chose to stop                         | `done`   |                 |                                   |
+| `ask`    | `answered`    |                                                | `build`  |                 |                                   |
 
 Green means the check did not fail. So a project with no check, which the ship guard asks the user about before a push (#19), still counts as green. The plan is done when there is none, every step is ticked, or `plan.maxStopsPerStep` is reached. A join names the tree its receipt speaks for, which after a check that fixes files is the tree it left, so the next stop finds that tree already judged (#21).
 
