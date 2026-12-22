@@ -207,7 +207,8 @@ export const QuestStateSchema = z.object({
    * The Conductor's prompt at `ready`, held because only what follows tells whether it asks to
    * ship this quest's work, for new work, or both: a push ships this quest, and an edit closes it
    * and starts the next from the prompt. The runner keeps it while the quest waits at `ready`, and
-   * at `done` after that push. One that the Critic refuses makes it a follow-up (`addReview`).
+   * at `done` after that push. If the Critic refuses the push at `ready`, it is a follow-up instead
+   * (`addReview`).
    */
   held: z.object({ ask: z.string(), tree: Tree, at: EpochMs }).optional(),
 });
@@ -279,14 +280,16 @@ export function openRefusal({ reviews }: QuestState): Review | undefined {
 }
 
 /**
- * Stores a review. One that refuses the push also tells what a prompt held at `ready` asks for: to
- * ship this quest. So it is a follow-up, or the edit that fixes the defects would start a quest that
- * knows neither them nor the ask.
+ * Stores a review. One that refuses a push at `ready` also tells what the prompt held there asks for:
+ * to ship this quest. So it is a follow-up, or the edit that fixes the defects would start a quest
+ * that knows neither them nor the ask. At `done` this quest has shipped, so a prompt still held asks
+ * for the next one.
  */
 export function addReview(s: QuestState, review: Review): QuestState {
   const { held, ...rest } = s;
   const reviews = [...s.reviews, review];
-  if (review.verdict !== "fix" || held === undefined) return { ...s, reviews };
+  const refusedAtReady = review.verdict === "fix" && s.node === "ready";
+  if (!refusedAtReady || held === undefined) return { ...s, reviews };
   return withFollowUp({ ...rest, reviews }, held.ask);
 }
 
@@ -298,11 +301,25 @@ export function overrule(s: QuestState, tree: string): QuestState {
   return { ...s, reviews };
 }
 
-/** Keeps the latest follow-ups, each cut between characters, so the state stays within its caps. */
+/**
+ * For a prompt that the quest goes on with. It keeps the latest, each cut between characters, so the
+ * state stays within its caps.
+ */
 export function withFollowUp(s: QuestState, text: string): QuestState {
   const cut = [...text].slice(0, QUEST_LIMITS.followUpChars).join("");
-  return { ...s, followUps: [...s.followUps, cut].slice(-QUEST_LIMITS.followUps) };
+  return freshRounds({ ...s, followUps: [...s.followUps, cut].slice(-QUEST_LIMITS.followUps) });
 }
+
+/**
+ * What the user's word buys, their prompt as much as `continue` to the escalation question: fresh
+ * rounds, still cut short by a repeated failure, but no second diagnosis. The loops are capped
+ * because no user is in them, and now one is.
+ */
+export const freshRounds = (s: QuestState): QuestState => ({
+  ...s,
+  reopened: 0,
+  attempts: { ...s.attempts, fix: 0 },
+});
 
 /**
  * The session's next quest, fresh but for the receipts, which are keyed by tree and so still hold. A
