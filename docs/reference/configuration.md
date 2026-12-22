@@ -129,7 +129,7 @@ A review spends tokens of [the model it runs on](#models). To go by the check al
 { "options": { "flags": { "critic": false } } }
 ```
 
-- **A quest gets a review at its first push.** A quest that changed nothing gets none, and neither does a push that publishes nothing new.
+- **A quest gets a review at its first push.** A push that publishes nothing new gets none, and neither does a quest that changed nothing. So when all you ask of a new session is to commit and push what an earlier one left, that goes out on the check alone.
 - **The review comes before a question.** When OMH has to ask you about a push, as in a project with no check, the Critic reads the change first, and the question says what came of it. A push from another worktree gets no review, so there your yes sends it out unread.
 - **It opens the issue or PR your prompt names**, with your own `gh`. Without `gh`, or for a task kept elsewhere, paste the text into the prompt: the Critic can't judge a change against a task it can't read.
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. So it can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a rebase, or an amended commit that was already pushed, it is the whole branch again.
