@@ -93,6 +93,7 @@ describe("the Critic's review before a push", () => {
     verdict,
     defects,
   });
+  const back = (held: Review, last = false) => ({ review: held, last });
 
   test("is announced with the commit it reads, and with the check when OMH runs that beside it", () => {
     expect([reviewing(HEAD, undefined), reviewing(HEAD, CHECK)]).toMatchInlineSnapshot(`
@@ -113,7 +114,7 @@ describe("the Critic's review before a push", () => {
 
   test("that blocks refuses the push, whatever the check let out or would ask", () => {
     const fix = review("fix", defect("blocking", "src/a.ts"));
-    const refusal = afterReview({ kind: "ok" }, fix);
+    const refusal = afterReview({ kind: "ok" }, back(fix));
 
     expect(refusal).toMatchInlineSnapshot(`
       {
@@ -127,7 +128,7 @@ describe("the Critic's review before a push", () => {
         "rule": "review",
       }
     `);
-    expect(afterReview({ kind: "ask", rule: "uncommitted", question: "Push?" }, fix)).toEqual(
+    expect(afterReview({ kind: "ask", rule: "uncommitted", question: "Push?" }, back(fix))).toEqual(
       refusal
     );
   });
@@ -135,7 +136,7 @@ describe("the Critic's review before a push", () => {
   test("that blocks over several defects asks for a fix of each, and names no minor one", () => {
     const a = defect("blocking", "src/a.ts");
     const b = defect("blocking", "src/b.ts");
-    const refusal = afterReview({ kind: "ok" }, review("fix", a, b));
+    const refusal = afterReview({ kind: "ok" }, back(review("fix", a, b)));
 
     expect(refusal.kind === "refuse" && refusal.reason).toMatchInlineSnapshot(`
       "OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 2 blocking defects:
@@ -145,13 +146,27 @@ describe("the Critic's review before a push", () => {
       Fix them, or tell the user why not, then push again."
     `);
     const minor = defect("minor", "README.md");
-    expect(afterReview({ kind: "ok" }, review("fix", a, minor, b))).toEqual(refusal);
+    expect(afterReview({ kind: "ok" }, back(review("fix", a, minor, b)))).toEqual(refusal);
+  });
+
+  test("that blocks and is the quest's last says that nothing reviews the fix", () => {
+    const fix = review("fix", defect("blocking", "src/a.ts"));
+    const refusals = [
+      afterReview({ kind: "ok" }, back(fix, true)),
+      failedCheck(CHECK, receipt(WORK, 1), back(fix, true)),
+    ];
+
+    for (const refusal of refusals) {
+      expect(refusal.kind === "refuse" && refusal.reason.split("\n").at(-1)).toBe(
+        "Fix it, or tell the user why not, then push again. OMH won't review the fix: tell the user that nothing reviewed it."
+      );
+    }
   });
 
   test("that blocks is told after OMH's failed run of the check, with a way on for each", () => {
     const fix = review("fix", defect("blocking", "src/a.ts"));
 
-    expect(failedCheck(CHECK, receipt(WORK, 1, "1 fail"), fix)).toMatchInlineSnapshot(`
+    expect(failedCheck(CHECK, receipt(WORK, 1, "1 fail"), back(fix))).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
         "reason": 
@@ -176,9 +191,9 @@ describe("the Critic's review before a push", () => {
       rule: "uncommitted",
       reason: "OMH: leaves out a.md.",
     } as const;
-    const alone = afterReview({ kind: "ok" }, fix);
+    const alone = afterReview({ kind: "ok" }, back(fix));
 
-    expect(afterReview(refused, fix)).toEqual({
+    expect(afterReview(refused, back(fix))).toEqual({
       ...refused,
       reason: `${refused.reason}\n\n${alone.kind === "refuse" && alone.reason}`,
     });
@@ -189,9 +204,9 @@ describe("the Critic's review before a push", () => {
     const red = failedCheck(CHECK, failed);
     for (const held of [review("ship", defect("minor", "README.md")), review("error")]) {
       for (const verdict of [{ kind: "ok" } as const, red]) {
-        expect(afterReview(verdict, held)).toBe(verdict);
+        expect(afterReview(verdict, back(held, true))).toBe(verdict);
       }
-      expect(failedCheck(CHECK, failed, held)).toEqual(red);
+      expect(failedCheck(CHECK, failed, back(held, true))).toEqual(red);
     }
   });
 

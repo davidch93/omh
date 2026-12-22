@@ -92,19 +92,26 @@ export function reviewing(tree: string, check: string | undefined): Notice {
  * user says yes to nearly every question. Beside a blocking defect, which is news to the user, it
  * leaves that out.
  */
-export function failedCheck(check: string, run: Receipt, review?: Review): ShipVerdict {
+export function failedCheck(check: string, run: Receipt, back?: Back): ShipVerdict {
   const failed =
     `OMH ran \`${check}\` on your working tree before the push, and it ` +
     `${ended(run, "fails")}. Fix it, or tell the user why not.`;
   const output = lastLines(run.tail, FAILURE_LINES) || "(no output)";
-  if (review?.verdict === "fix") {
-    return afterReview(refuse("red", `${failed}\n\n${output}`), review);
+  if (back?.review.verdict === "fix") {
+    return afterReview(refuse("red", `${failed}\n\n${output}`), back);
   }
   return refuse(
     "red",
     `${failed} If the user has already told you to push in spite of it, push the same commit ` +
       `again: OMH then asks them.\n\n${output}`
   );
+}
+
+/** The review that held a push, once it is back. */
+export interface Back {
+  review: Review;
+  /** The quest gets no other, so nothing reviews the fix that it asks for. */
+  last: boolean;
 }
 
 /** For a push that was dropped while the Critic read its commit, as when the user interrupts. */
@@ -117,15 +124,17 @@ export const unreviewed: ShipVerdict = refuse(
  * `verdict`, once the review that held the push is back. Its blocking defects refuse the push, since
  * the Conductor has seen none of them and gets a turn to fix them. It names no minor one, or the
  * Conductor fixes those too (#118): the review's notice has them. A push refused for another reason
- * says both at once. The same commit pushed again is a question.
+ * says both at once. The same commit pushed again is a question. The next one goes out unread after
+ * the last review, and the user has no other sign of that.
  */
-export function afterReview(verdict: ShipVerdict, review: Review): ShipVerdict {
+export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipVerdict {
   if (review.verdict !== "fix") return verdict;
   const blocking = defectLines(review, "blocking");
   const reason =
     `OMH: the Critic read ${commitOf(review.tree)} and found ` +
     `${plural(blocking.length, "blocking defect")}:\n${bullets(blocking)}\n\n` +
-    `Fix ${blocking.length === 1 ? "it" : "them"}, or tell the user why not, then push again.`;
+    `Fix ${blocking.length === 1 ? "it" : "them"}, or tell the user why not, then push again.` +
+    (last ? " OMH won't review the fix: tell the user that nothing reviewed it." : "");
   if (verdict.kind !== "refuse") return refuse("review", reason);
   return { ...verdict, reason: `${verdict.reason}\n\n${reason}` };
 }

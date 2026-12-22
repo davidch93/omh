@@ -1032,7 +1032,7 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringContaining("- c0.ts:4 Loses a row."),
+      reason: expect.stringMatching(/- c0\.ts:4 Loses a row\.\n\n.*, then push again\.$/),
     });
     expect(notices(omh)).toMatchObject([
       {},
@@ -1074,7 +1074,7 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringContaining("- c2.ts:7 Loses it too."),
+      reason: expect.stringMatching(/- c2\.ts:7 Loses it too\.\n\n.* nothing reviewed it\.$/),
     });
     await change(omh);
     expect(await push(omh)).toEqual(allowed);
