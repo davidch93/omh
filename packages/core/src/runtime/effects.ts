@@ -1,6 +1,6 @@
 // Runs the effects of an edge the runner took (#15). A notice and a pinned plan run in the session's
-// queue, so the dispatch waits for them. The check and a question take long, so they run beside it, and
-// each sends its result back as an event.
+// queue, so the dispatch waits for them. The check and a question take long, so they run beside it,
+// and each sends its result back as an event.
 import type { QuestState } from "../graph/quest";
 import type { Effect, EffectOf, EventOf, Join, QuestionKind } from "../graph/types";
 import type { ScopedHost } from "../host/scope";

@@ -391,15 +391,16 @@ describe("step", () => {
   });
 
   test.each([
-    { name: "escalation, continue", kind: "escalation", answer: "continue", fix: 0, extended: 0 },
-    { name: "escalation, stop", kind: "escalation", answer: "stop", fix: 3, extended: 0 },
-    { name: "budget, continue", kind: "budget", answer: "continue", fix: 3, extended: 1 },
-    { name: "budget, stop", kind: "budget", answer: "stop", fix: 3, extended: 0 },
-  ] as const)("leaving ask clears its question ($name)", ({ kind, answer, fix, extended }) => {
+    { kind: "escalation", answer: "continue", attempts: { fix: 0 }, extended: 0 },
+    { kind: "escalation", answer: "stop", attempts: SPENT, extended: 0 },
+    { kind: "budget", answer: "continue", attempts: SPENT, extended: 1 },
+    { kind: "budget", answer: "stop", attempts: SPENT, extended: 0 },
+  ] as const)("leaving ask clears its question ($kind, $answer)", (leaving) => {
+    const { kind, answer, attempts, extended } = leaving;
     const s = at("ask", { question: kind, attempts: SPENT });
     const { state } = step(s, { on: "answered", answer }, cfg);
     expect("question" in state).toBe(false);
-    expect(state.attempts).toEqual({ ...SPENT, fix });
+    expect(state.attempts).toEqual(attempts);
     expect(state.budget.extended).toBe(extended);
   });
 
