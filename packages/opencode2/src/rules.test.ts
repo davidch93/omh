@@ -272,22 +272,32 @@ describe("a `.env` file under the Critic's rules", () => {
     ["cat sub/.env.local", "cat sub/.env.local"],
     [`cat ".env"`, "cat .env"],
     ["cat '.env'", "cat .env"],
-    // Refused with the rest, since the Critic has other tools for these.
+    ["head -5 sub/.env | cat", "head -5 sub/.env"],
+    ["tail sub/.env", "tail sub/.env"],
+    // The Critic's `read` opens this one.
     ["cat .env.example", "cat .env.example"],
-    [String.raw`rg -n '\.env' src`, String.raw`rg -n \.env src`],
   ])("%s is refused", (line, named) => {
     expect(refusedLine(line, rules)?.message).toBe(`OMH: the critic agent may not run ${named}.`);
   });
 
-  // The last five can show what one holds: these rules are no lock.
   test.each([
     "grep process.env src/a.ts",
+    String.raw`rg "process\.env\.KEY" src`,
+    String.raw`git log -G'import\.meta\.env'`,
+    String.raw`rg -n '\.env' src`,
+  ])("%s searches for the name, and runs", (line) => {
+    expect(refusedLine(line, rules)).toBeUndefined();
+  });
+
+  // The security page names these.
+  test.each([
     "cat .e*",
     "cat prod.env",
     "git show HEAD:.env",
+    "grep KEY sub/.env",
     "grep -r KEY .",
     "rg --hidden KEY",
-  ])("%s runs", (line) => {
+  ])("%s can show what one holds, and runs", (line) => {
     expect(refusedLine(line, rules)).toBeUndefined();
   });
 
