@@ -72,7 +72,9 @@ In the folder of a project that you have open in OpenCode, run:
 opencode plugin update
 ```
 
-It updates your other plugins too. In a folder that OpenCode hasn't loaded yet, it can say `No plugin updates available` when there is one. OMH never upgrades by itself: `/plugins` says `update available` when there is a new release, and the [changelog](CHANGELOG.md) says what is in it.
+It updates your other plugins too. To upgrade OMH alone, name it: `opencode plugin update "github:davidch93/omh#stable"`. In a folder that OpenCode hasn't loaded yet, the first can say `No plugin updates available` when there is one, and the second `Plugin is not configured`: open the project in OpenCode, then run it again.
+
+OMH never upgrades by itself: `/plugins` says `update available` when there is a new release, and the [changelog](CHANGELOG.md) says what is in it.
 
 **If the `plugins` entry in your config names a version**, as in `#v0.2.0`, OMH stays on that version. To upgrade, change it to `#stable` by hand. Don't run `plugin add` for that: it adds a second entry, and OpenCode keeps running the old version.
 
