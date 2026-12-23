@@ -70,6 +70,9 @@ test.each([
   "head -n5 src/a.ts",
   "rg -g!src/ x",
   "rg --glob=src/ x",
+  "rg -gsrc/ x",
+  "rg -gsrc/** x",
+  "ls .env* .??*",
   "cat -",
 ])("`%s` stays in the project", async (line) => {
   await using repo = await beside();
@@ -91,6 +94,7 @@ test.each<[string, [string, string][]]>([
   ["rg -f/etc/hosts x", [["-f/etc/hosts", "/etc/*"]]],
   ["rg -nf../other/.env x", [["-nf../other/.env", "/other/*"]]],
   ["rg -fsrc/../../other/.env x", [["-fsrc/../../other/.env", "/other/*"]]],
+  ["rg -f'my dir/../../other/.env' x", [["-fmy dir/../../other/.env", "/other/*"]]],
   ["git diff /etc/hosts README.md", [["/etc/hosts", "/etc/*"]]],
   ["cd src && cat ../../other/.env", [["../../other/.env", "/other/*"]]],
   // Joined so, the `cat` runs in the first folder.
@@ -161,6 +165,9 @@ test.each([
   ["cat ~root/x", "~root/x"],
   ["ls ~+", "~+"],
   ["cat */../../other/.env", "*/../../other/.env"],
+  ["cat .*/other/.env", ".*/other/.env"],
+  ["ls src/.?", "src/.?"],
+  ["cat */.[.]/x", "*/.[.]/x"],
   ["ls && cd", "cd"],
   ["cd - && ls", "cd -"],
   ["cd -P ../other && ls", "cd -P ../other"],
