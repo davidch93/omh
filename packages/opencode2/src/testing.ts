@@ -280,7 +280,7 @@ export function createStub(init: StubInit = {}): Stub {
       list: async ({ sessionID }: { sessionID: string }) =>
         [...requests.values()].filter((request) => request.sessionID === sessionID),
       reply: async ({ requestID, decision }: { requestID: string; decision: string }) => {
-        requests.delete(requestID);
+        if (!requests.delete(requestID)) throw new Error("Permission request not found");
         const reply = replies.get(requestID);
         if (decision === "reject") reply?.reject(new Error("Permission declined"));
         else reply?.resolve();
