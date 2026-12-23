@@ -509,7 +509,7 @@ describe("a push that nothing has run the check for", () => {
     expect(await push(omh)).toMatchObject({
       kind: "refused",
       reason: expect.stringMatching(
-        /^OMH ran .+ OMH then asks them\.\n\n.+:\n<output>\n\(fail\) adds\n1 fail\n<\/output>$/
+        /^OMH ran .+ OMH then asks them\..+\n\| \(fail\) adds\n\| 1 fail\n/s
       ),
     });
     expect(notices(omh)).toEqual([runningCheck(CHECK, await headOf(omh))]);
@@ -535,7 +535,7 @@ describe("a push that nothing has run the check for", () => {
     expect(await push(omh)).toMatchObject({
       kind: "refused",
       reason: expect.stringMatching(
-        /, and it did not finish\. .+ OMH then asks them\.\n\n.+:\n<output>\n3 pass\n<\/output>$/
+        /, and it did not finish\..+ OMH then asks them\..+\n\| 3 pass\n/s
       ),
     });
     expect(await push(omh)).toEqual(allowed);
@@ -1634,7 +1634,7 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringMatching(/<output>\n\(fail\) adds\n1 fail\n<\/output>.*c0\.ts:4/s),
+      reason: expect.stringMatching(/\n\| \(fail\) adds\n\| 1 fail\n.+c0\.ts:4/s),
     });
     expect(notices(omh)).toEqual([reviewing(await headOf(omh), CHECK)]);
     expect(await push(omh)).toEqual(allowed);
@@ -1651,7 +1651,7 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringMatching(/^OMH ran .+<output>\n1 fail\n<\/output>$/s),
+      reason: expect.stringMatching(/^OMH ran .+\n\| 1 fail\n/s),
     });
     const tree = await headOf(omh);
     expect(notices(omh)).toEqual([reviewing(tree, CHECK), clean(tree)]);
