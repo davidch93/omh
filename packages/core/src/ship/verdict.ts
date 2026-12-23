@@ -88,9 +88,9 @@ export function reviewing(tree: string, check: string | undefined): Notice {
 }
 
 /**
- * Posted when the host's permissions kept OMH from running `check` for a push. `runningCheck` and
- * `reviewing` said that the push runs only if the check passes, and a push the user lets out after
- * this would read as a pass.
+ * Posted before the question about a push whose `check` the host's permissions kept OMH from running.
+ * `runningCheck` and `reviewing` said that the push runs only if the check passes, so one the user lets
+ * out would read as a pass.
  */
 export function uncheckedPush(check: string): Notice {
   const refused = `not allowed to run ${cut(check, COMMAND_CHARS)}`;

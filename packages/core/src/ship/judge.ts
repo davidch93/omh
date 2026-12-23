@@ -149,9 +149,26 @@ async function hold(
     return { ...first, verdict: failedCheck(run.check, ran.receipt, back) };
   }
   const refused = ran?.kind === "refused";
-  if (refused) await ctx.host.postNotice({ id: session }, uncheckedPush(ran.check));
-  const { verdict, ...rest } = await look(parts, attempt, signal, refused);
-  return { ...rest, verdict: back ? afterReview(verdict, back) : verdict };
+  const { verdict: read, ...rest } = await look(parts, attempt, signal, refused);
+  const verdict = back ? afterReview(read, back) : read;
+  if (refused) await sayUnchecked(ctx, session, ran.check, verdict, signal);
+  return { ...rest, verdict };
+}
+
+/**
+ * Says that nothing checked the push, when that is what the user is about to be asked. While OMH's run
+ * was refused, the Conductor's own may have ended, and a refusal over a defect needs no such word.
+ */
+async function sayUnchecked(
+  { host }: ModuleContext,
+  session: string,
+  check: string,
+  verdict: ShipVerdict,
+  signal: AbortSignal
+): Promise<void> {
+  const asks = verdict.kind === "ask" && verdict.rule === "no-receipt";
+  // Not after an interrupt, as before the run.
+  if (asks && !signal.aborted) await host.postNotice({ id: session }, uncheckedPush(check));
 }
 
 /**
