@@ -394,7 +394,7 @@ export const CHECKS: readonly Check[] = [
     run: async (env) => {
       const { session, since } = await prompt(env, "check:tui", [{ text: PROBE.tuiReply }]);
       await stopOf(env, session, since);
-      await using tui = env.openTui(session);
+      await using tui = env.openTui({ session });
       // Opening a session reads its forms, so a question asked before then would show by itself.
       await until(async () => tui.drew(PROBE.tuiReply), "the TUI did not open the session");
       env.model.script({ text: "stop" });
@@ -872,11 +872,11 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    // The README tells scripts to name the Conductor: without OMH, `default_agent` runs `build`.
+    // The README tells scripts to name the Conductor: without OMH, `build` runs one that names none.
     name: "a missing agent: `opencode run --agent` fails, and no other agent answers (#32)",
     run: async (env) => {
       const marker = "check:missing-agent";
-      const run = await env.runCli(marker, 10_000, "missing");
+      const run = await env.runCli(marker, 10_000, { agent: "missing" });
       expect(run.exitCode === 1, `it exited ${run.exitCode}`);
       expect(env.model.requests(marker).length === 0, "another agent answered");
     },
@@ -1068,6 +1068,36 @@ export const CHECKS: readonly Check[] = [
       expect(!existsSync(join(directory, TOUCHED)), "the check ran before the user answered");
       await env.client.session.interrupt({ sessionID: session });
       await inactive(env, session);
+    },
+  },
+  {
+    name: "registerAgent: a session that names no agent, `opencode run` and the TUI's new session run the Conductor, unless the user's `default_agent` names another or the folder is in no git repo (#126)",
+    run: async (env) => {
+      const replies = [shell("true"), { text: "done" }];
+      for (const [name, setup, agent] of [
+        ["default-unset", {}, AGENT.conductor],
+        ["default-build", { defaultAgent: "build" }, "build"],
+        ["default-no-git", { git: false }, "build"],
+      ] as const) {
+        const directory = env.projectUnder(name, ALLOW_ALL, { ...checks("true"), ...setup });
+        const marker = `check:${name}`;
+        const { session, since } = await prompt(env, marker, replies, undefined, directory);
+        const inSession = await firstAsker(env, since);
+        expect(inSession === agent, `${name}: a client's session ran ${inSession}`);
+        await inactive(env, session);
+
+        env.model.script(...replies.map((reply) => ({ when: marker, ...reply })));
+        const started = Date.now();
+        const run = await env.runCli(marker, 10_000, { directory });
+        expect(run.exitCode === 0, `${name}: \`opencode run\` exited ${run.exitCode}`);
+        const inRun = await firstAsker(env, started);
+        expect(inRun === agent, `${name}: \`opencode run\` ran ${inRun}`);
+
+        await using tui = env.openTui({ directory });
+        const [named, other] = agent === "build" ? ["Build", "Conductor"] : ["Conductor", "Build"];
+        await until(async () => tui.drew(named), `${name}: the TUI never named ${named}`);
+        expect(!tui.drew(other), `${name}: the TUI named ${other}`);
+      }
     },
   },
   {
@@ -1296,6 +1326,12 @@ const adds = (name: string): Reply => ({
 /** As `prompt`, for the Conductor in a project of its own. */
 const promptConductor = (env: Env, marker: string, directory: string, ...replies: Reply[]) =>
   prompt(env, marker, replies, AGENT.conductor, directory);
+
+/** The agent of the first call that the host judged since then, in a project of OMH's features. */
+async function firstAsker(env: Env, since: number): Promise<string> {
+  const { asked } = await env.waitFor((r) => r.event === "evaluate", since);
+  return (asked as { agent: string }).agent;
+}
 
 /** Waits until the agent reads `text`, as in one of OMH's notices. */
 const untilRead = (env: Env, marker: string, text: string) =>

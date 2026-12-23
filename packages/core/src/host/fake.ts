@@ -204,9 +204,12 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     registerAgent: async (agent) => {
       log({ method: "registerAgent", args: [agent] });
       const parsed = AgentDefSchema.parse(agent);
-      if ([...live.registerAgent].some(([held]) => held.id === parsed.id)) {
+      const held = [...live.registerAgent].map(([agent]) => agent);
+      if (held.some((agent) => agent.id === parsed.id)) {
         throw new Error(`fake host: agent "${parsed.id}" is already registered`);
       }
+      const other = parsed.default && held.find((agent) => agent.default);
+      if (other) throw new Error(`fake host: agent "${other.id}" is already the default`);
       return hold("registerAgent", [parsed]);
     },
     transformAgent: async (id, fn) => {

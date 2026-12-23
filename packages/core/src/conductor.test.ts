@@ -12,7 +12,7 @@ const call = (kind: "schedule" | "session" | "shell", agent: string): ToolCall =
     : { ...by, id: "m/c2", tool: TOOL[kind], kind };
 };
 
-test("the Conductor is a primary agent in the cast's name and colour, on the host's model, tools and rules, which may start only Scouts", async () => {
+test("the Conductor is the default agent, a primary one in the cast's name and colour, on the host's model, tools and rules, which may start only Scouts", async () => {
   await using started = await startOnFake({ modules: [conductor] });
 
   const registered = started.driver.calls.flatMap((c) =>
@@ -23,6 +23,7 @@ test("the Conductor is a primary agent in the cast's name and colour, on the hos
     {
       id: AGENT.conductor,
       mode: "primary",
+      default: true,
       prompt: expect.any(String),
       name: CAST.conductor.name,
       color: CAST.conductor.color,

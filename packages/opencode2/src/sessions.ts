@@ -9,7 +9,7 @@ import { spentOf } from "./vocabulary";
 
 type Host = Pick<Plugin.Context, "session" | "agent" | "location">;
 
-/** OpenCode's own default when config names none (#6). */
+/** OpenCode's own default when neither config nor a plugin names one (#6). */
 const DEFAULT_AGENT = "build";
 
 /** Sessions kept per map: past it, the oldest is asked of the host again. */
@@ -58,8 +58,8 @@ export function createSessions(host: Host): Sessions {
   const here = host.location.directory;
 
   const defaultAgent = async () => {
-    // The host lists its default agent first: config's `default_agent` when that names a visible
-    // primary agent, else `build`.
+    // The host lists its default agent first: config's `default_agent`, else the one OMH registers
+    // as the default (#126). It is `build` when that names no visible primary agent.
     const listed = await host.agent.list({ location: { directory: here } });
     return listed.data[0]?.id ?? DEFAULT_AGENT;
   };

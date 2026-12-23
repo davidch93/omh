@@ -26,6 +26,8 @@ export const conductor: OmhModule = {
     await ctx.host.registerAgent({
       id: AGENT.conductor,
       mode: "primary",
+      // No gate watches the host's own default, `build`, so a user who picks no agent gets this one.
+      default: true,
       prompt: PROMPTS.conductor.replaceAll(SCOUT_PLACEHOLDER, AGENT.explore),
       name: CAST.conductor.name,
       color: CAST.conductor.color,
