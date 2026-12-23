@@ -156,6 +156,23 @@ Write a model as OpenCode's own config does: `provider/model`, or `provider/mode
 
 **The Conductor's effort level isn't passed on.** With none in `critic.model` or `agents.critic.model`, a review runs at the model's default. With a model or a level that OpenCode doesn't have, every review fails, and the push goes by the check alone. A line from OMH then says why.
 
+## OpenCode's settings for the Conductor
+
+The Conductor is an agent of its own, so what OpenCode's config sets under `agents.build` doesn't hold for it: no model, no prompt and no permission rule. **A command that you deny only there runs under the Conductor.** Set it under `agents.conductor` instead:
+
+```json
+{
+  "agents": {
+    "conductor": {
+      "model": "provider/model",
+      "permissions": [{ "action": "shell", "resource": "terraform apply *", "effect": "deny" }]
+    }
+  }
+}
+```
+
+A rule in the config's top-level `permissions` holds for every agent, the Conductor too.
+
 ## Known limits
 
 - **Only the Conductor is gated.** Work by another agent, such as `build`, passes no check and no guard. In a git repo the Conductor is the default agent, unless `default_agent` in OpenCode's config names another.
