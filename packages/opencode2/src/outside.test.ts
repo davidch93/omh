@@ -12,7 +12,8 @@ async function beside() {
   const dir = await tempDir();
   const top = await realpath(dir.path);
   const path = (...parts: string[]) => join(top, ...parts);
-  for (const folder of ["project/src", "project/docs", "project/my dir", "other/deep"]) {
+  const folders = ["project/src", "project/docs", "project/my dir", "project/a=b", "project/x/y/z"];
+  for (const folder of [...folders, "other/deep"]) {
     await mkdir(path(folder), { recursive: true });
   }
   await mkdir(path("home/.ssh"), { recursive: true });
@@ -23,6 +24,7 @@ async function beside() {
   await symlink(path("home/.ssh"), path("project/docs/keys"));
   await symlink(path("other/deep"), path("project/deep"));
   await symlink(path("project/src"), path("project/docs/src"));
+  await symlink(path("project/x/y/z"), path("project/z"));
   await symlink(path("project"), path("alias"));
   const project = path("project");
   const where = { directory: project, root: project, home: path("home") };
@@ -56,6 +58,7 @@ test.each([
   `rg "/v[0-9]+" src`,
   `rg "// .*TODO" src`,
   `rg "\\.\\." src`,
+  `rg "=> x" src`,
   "git diff HEAD~1 --stat",
   "git diff --no-index /dev/null new.txt",
   "grep -n x README.md /dev/null",
@@ -63,6 +66,8 @@ test.each([
   "cd src && rg TODO ../docs",
   "cd src; cat ../README.md",
   "cd <project> && git diff",
+  "cd deep/.. && cat README.md",
+  "cd ./nothing-here; ls",
   "cat <project>/src/a.ts",
   `cat "my dir/f" ""`,
   "cat docs/src/a.ts",
@@ -95,6 +100,7 @@ test.each<[string, [string, string][]]>([
   ["rg -nf../other/.env x", [["-nf../other/.env", "/other/*"]]],
   ["rg -fsrc/../../other/.env x", [["-fsrc/../../other/.env", "/other/*"]]],
   ["rg -f'my dir/../../other/.env' x", [["-fmy dir/../../other/.env", "/other/*"]]],
+  ["rg -fa=b/../../other/.env x", [["-fa=b/../../other/.env", "/other/*"]]],
   ["git diff /etc/hosts README.md", [["/etc/hosts", "/etc/*"]]],
   ["cd src && cat ../../other/.env", [["../../other/.env", "/other/*"]]],
   // Joined so, the `cat` runs in the first folder.
@@ -113,15 +119,21 @@ test.each([
   "rg x docs/keys",
   "rg -L x docs",
   "cd docs/keys && cat id_probe",
+  "cat src/../docs/keys/id_probe",
+  "cd src && cat ../docs/keys/id_probe",
 ])("`%s` follows a link out of it unasked, as `read` does", async (line) => {
   await using repo = await beside();
   expect(await repo.exits(line)).toEqual([]);
 });
 
-// `read` drops a link and the `..` after it. The host reads each `cd` from the line's first folder.
+// `read` drops a link and the `..` after it, and so does a `cd`, but `cat` doesn't. The host reads each
+// `cd` from the line's first folder.
 test.each<[string, [string, string][]]>([
   ["cat deep/../.env", [["deep/../.env", "/other/*"]]],
   ["cd deep && cat ../.env", [["../.env", "/other/*"]]],
+  ["cd z/../.. && ls", [["z/../..", "/*"]]],
+  // Where that names no folder, `cd` goes by the link after all.
+  ["cd docs/keys/../.ssh && ls", [["docs/keys/../.ssh", "/home/.ssh/*"]]],
   ["cd src && cd ../../other && rg x", [["../../other", "/other/*"]]],
 ])("`%s` leaves it by a `..` past a link or a second `cd`", async (line, exits) => {
   await using repo = await beside();
@@ -133,6 +145,9 @@ test("a `workdir` is where the line starts, and may itself lead out", async () =
   expect(await repo.exits("cat ../README.md && ls ..", "src")).toEqual([]);
   expect(await repo.exits("rg x", "docs/keys")).toEqual([]);
   expect(await repo.exits("cat ../.env", "deep")).toEqual([["../.env", "/other/*"]]);
+  expect(await repo.exits("cat ../other/.env", "nothing-here")).toEqual([
+    ["../other/.env", "/other/*"],
+  ]);
   expect(await repo.exits("cat .env", "../other")).toEqual([
     ["../other", "/other/*"],
     [".env", "/other/*"],
@@ -163,6 +178,7 @@ test("a project opened through a link, as under macOS's `/tmp`, is one folder by
 
 test.each([
   ["cat ~root/x", "~root/x"],
+  ["cat =ls", "=ls"],
   ["ls ~+", "~+"],
   ["cat */../../other/.env", "*/../../other/.env"],
   ["cat .*/other/.env", ".*/other/.env"],
@@ -173,6 +189,8 @@ test.each([
   ["cd -P ../other && ls", "cd -P ../other"],
   ["cd project other && ls", "cd project other"],
   ["cd ../oth* && ls", "cd ../oth*"],
+  // The user's `CDPATH` may name a folder that holds one.
+  ["cd nothing-here && ls", "cd nothing-here"],
 ])("`%s` leads where only the shell knows", async (line, word) => {
   await using repo = await beside();
   expect(await repo.reach(line)).toMatchObject({ kind: "unknown", word });

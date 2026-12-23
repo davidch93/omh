@@ -312,7 +312,7 @@ describe("rules over the project's", () => {
     await expect(run(AGENT.explore, exported)).rejects.toThrow(
       new ToolRefusal("OMH: the explore agent may not run export PAGER=evil.")
     );
-    await run(AGENT.explore, { command: "cd src && git log" });
+    await run(AGENT.explore, { command: "cd ./src && git log" });
     await run("build", background);
     await run("build", exported);
     // Nor does a session that allows all.

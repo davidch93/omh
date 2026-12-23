@@ -31,10 +31,14 @@ export interface Exit {
   resource: string;
 }
 
-export type Reach =
-  | { kind: "known"; exits: Exit[] }
-  /** Only the shell can tell where `word` leads. */
-  | { kind: "unknown"; command: string; word: string };
+/** Only the shell can tell where `word` leads. */
+interface Unknown {
+  kind: "unknown";
+  command: string;
+  word: string;
+}
+
+export type Reach = { kind: "known"; exits: Exit[] } | Unknown;
 
 /** Why the line may not leave the project as it does, or `undefined` when it stays or may. */
 export type RefuseExit = (
@@ -75,31 +79,42 @@ export const unknownRefusal = (word: string) =>
  * then be in, so `&&`, `||` and `|` need no reading.
  */
 export async function reachOf({ commands, workdir }: Line, place: Place): Promise<Reach> {
-  for (const command of commands) {
-    const word = unknownIn(command);
-    if (word !== undefined) return { kind: "unknown", command: nameOf(command), word };
-  }
+  const unknown = commands.map(unknownIn).find((found) => found !== undefined);
+  if (unknown) return unknown;
   const roots = [place.root, (await real(place.root)) ?? place.root];
   const exits: Exit[] = [];
-  const look = async ({ command, word, path }: Named, from: string) => {
-    const resource = await outside(from, path, roots);
-    if (resource !== undefined) exits.push({ command, word, resource });
-  };
-  // As a `cd` before the line, but one that has surely run. The host reads a `~` there as home too.
-  const start = workdir?.replace(/^~(?=\/|$)/, () => place.home);
-  if (workdir !== undefined && start !== undefined) {
-    await look({ command: "cd", word: workdir, path: start }, place.directory);
-  }
-  const folders = new Set([resolve(place.directory, start ?? ".")]);
-  for (const named of commands.flatMap((command) => namedIn(command, place.home))) {
-    for (const folder of [...folders]) {
-      await look(named, folder);
-      const target = resolve(folder, named.path);
-      if (named.command === "cd" && (await real(target)) !== undefined) folders.add(target);
+  const look = async ({ command, word, path }: Named, folders: readonly string[]) => {
+    for (const from of folders) {
+      const resource = await outside(from, path, roots);
+      if (resource !== undefined) exits.push({ command, word, resource });
     }
+  };
+  /** The folders that a `cd` enters from any of `from`, each looked at. */
+  const enter = async (cd: Named, from: readonly string[]) => {
+    const found = await Promise.all(from.map((folder) => entered(folder, cd.path)));
+    const folders = distinct(found.filter((folder) => folder !== undefined));
+    await look({ ...cd, path: "." }, folders);
+    return folders;
+  };
+  let folders = [place.directory];
+  if (workdir !== undefined) {
+    // As a `cd` before the line, but one that has surely run. The host reads a `~` there as home too.
+    const path = workdir.replace(/^~(?=\/|$)/, () => place.home);
+    const found = await enter({ command: "cd", word: workdir, path }, folders);
+    if (found.length > 0) folders = found;
+  }
+  for (const named of commands.flatMap((command) => namedIn(command, place.home))) {
+    if (named.command === "cd") {
+      const found = await enter(named, folders);
+      if (found.length === 0 && isSearched(named.path)) return unknownFolder(`cd ${named.word}`);
+      folders = distinct([...folders, ...found]);
+    } else await look(named, folders);
   }
   return { kind: "known", exits };
 }
+
+/** Whether a `cd` also looks for `path` in the folders of the user's `CDPATH`, which OMH can't see. */
+const isSearched = (path: string) => !/^\.{0,2}(?:\/|$)/.test(path);
 
 /** A path that a command's word may name. */
 interface Named {
@@ -115,20 +130,26 @@ const namedIn = (command: PlainCommand, home: string): Named[] =>
       pathsOf(word, home).map((path) => ({ command: nameOf(command), word: word.text, path }))
     );
 
-/** The first part of `command` that leads where only the shell can tell, or `undefined`. */
-function unknownIn(command: PlainCommand): string | undefined {
+/** The first part of `command` that leads where only the shell can tell. */
+function unknownIn(command: PlainCommand): Unknown | undefined {
   const args = command.words.slice(1);
-  if (nameOf(command) === "cd" && !isOneFolder(args)) return command.read;
-  return args.find(isUnknown)?.text;
+  if (nameOf(command) === "cd" && !isOneFolder(args)) return unknownFolder(command.read);
+  const word = args.find(isUnknown)?.text;
+  return word === undefined ? undefined : { kind: "unknown", command: nameOf(command), word };
 }
+
+const unknownFolder = (cd: string): Unknown => ({ kind: "unknown", command: "cd", word: cd });
 
 /** Whether a `cd` names its folder. With two words zsh changes a part of the current one. */
 const isOneFolder = ([word, ...others]: readonly Word[]) =>
   word !== undefined && others.length === 0 && word.glob < 0 && !/^[-+]/.test(word.text);
 
-/** Another user's home, a folder of the shell's stack, or a way up from wherever a glob leads. */
-const isUnknown = ({ text, glob, tilde }: Word) =>
-  (tilde && !/^~(?:\/|$)/.test(text)) ||
+/**
+ * Another user's home, a folder of the shell's stack, zsh's `=name` for a command's file, or a way up
+ * from wherever a glob leads.
+ */
+const isUnknown = ({ text, glob, expands }: Word) =>
+  (expands && !/^~(?:\/|$)/.test(text)) ||
   (glob >= 0 && text.slice(folderEnd(text, glob)).split("/").some(mayGoUp));
 
 /** Whether a part of a path is `..`, or a glob that may be, as `.*` is in bash. Any `[` may. */
@@ -140,13 +161,14 @@ const folderEnd = (text: string, glob: number) => text.lastIndexOf("/", glob) + 
 
 /**
  * The paths a word may name: up to its first glob, the folder that starts in, and of a flag, its value.
- * That follows a `=`, or the flag's letters, and any of those may be the value's own first one.
+ * That follows a long flag's `=`, or a short one's letter. Any letter may be the last flag's, so what
+ * follows each one counts.
  */
-function pathsOf({ text, glob, tilde }: Word, home: string): string[] {
+function pathsOf({ text, glob, expands }: Word, home: string): string[] {
   const start = glob < 0 ? text : text.slice(0, folderEnd(text, glob)) || ".";
-  if (tilde) return [home + start.slice(1)];
+  if (expands) return [home + start.slice(1)];
   if (!start.startsWith("-")) return start === "" ? [] : [start];
-  const letters = /^-[^-=/~.][^=/~.]*(?=[/~.])/.exec(start)?.[0].length ?? 0;
+  const letters = /^-[^-/~.][^/~.]*(?=[/~.])/.exec(start)?.[0].length ?? 0;
   if (letters > 0) {
     const values = Array.from({ length: letters - 1 }, (_, i) => start.slice(i + 2));
     // Of `-gsrc/`, what is left when every letter counts as a flag's.
@@ -166,23 +188,38 @@ async function outside(
   roots: readonly string[]
 ): Promise<string | undefined> {
   if (path === "/dev/null") return undefined;
-  // Not normalised: the kernel takes a `..` from where a link before it leads, not from the link.
-  const at = await real(isAbsolute(path) ? path : `${from}/${path}`);
+  const at = await opened(from, path);
   if (at === undefined || isInside(at, roots)) return undefined;
   const typed = resolve(from, path);
   const byLink = isInside(typed, roots);
   // A `..` past a link leads where `read` never goes, since it drops the two.
-  if (byLink && !/(?:^|\/)\.\.(?:\/|$)/.test(path)) return undefined;
+  if (byLink && (await real(typed)) === at) return undefined;
   const named = byLink ? at : typed;
-  const isFolder = await stat(at).then(
-    (found) => found.isDirectory(),
-    () => false
-  );
-  return join(isFolder ? named : dirname(named), "*");
+  return join((await isFolder(at)) ? named : dirname(named), "*");
 }
+
+/**
+ * The folder a `cd` from `from` enters, or `undefined` for none. A shell drops a `..` with the part
+ * before it, a link too, and tries the path as it is where that names no folder.
+ */
+async function entered(from: string, path: string): Promise<string | undefined> {
+  const typed = resolve(from, path);
+  if (await isFolder(typed)) return typed;
+  const at = await opened(from, path);
+  return at !== undefined && (await isFolder(at)) ? at : undefined;
+}
+
+/** What a program opens by `path`. The kernel takes a `..` from where a link before it leads. */
+const opened = (from: string, path: string) => real(isAbsolute(path) ? path : `${from}/${path}`);
 
 /** The path with every link in it followed, or `undefined` when it names nothing that can be read. */
 const real = (path: string) => realpath(path).catch(() => undefined);
+
+const isFolder = (path: string) =>
+  stat(path).then(
+    (found) => found.isDirectory(),
+    () => false
+  );
 
 /** Whether `path` is in one of `roots`: the project's folder as the host names it, or its real path. */
 const isInside = (path: string, roots: readonly string[]) =>
