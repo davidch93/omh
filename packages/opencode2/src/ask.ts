@@ -7,8 +7,7 @@ import { METADATA } from "./metadata";
 
 type Forms = Pick<Plugin.Context["session"]["form"], "create" | "get" | "cancel">;
 
-/** Who asks: the form's title. The one field of the form holds the question. */
-const TITLE = "OMH";
+/** The one field of OMH's form. */
 const FIELD = "answer";
 
 const DISMISSED: Answer = { kind: "dismissed" };
@@ -47,12 +46,13 @@ export function createAsk(forms: Forms, listen: Listen): Ask {
       if (signal.aborted) return DISMISSED;
       const form = await forms.create({
         sessionID: session.id,
-        title: TITLE,
+        // `opencode run` cancels the form and exits 1, and this is all its error says (host check).
+        title: `OMH: ${question.title}`,
         metadata: METADATA,
         fields: [
           {
             key: FIELD,
-            // Where the host's own question tool puts it: its web app draws no form's title (#126).
+            // Where the host's own question tool puts it: the web app draws no form's title (#126).
             description: question.text,
             type: "string",
             required: true,

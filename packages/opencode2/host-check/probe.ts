@@ -14,6 +14,7 @@ export const PROBE = {
   elsewhere: "probe-in-another-session",
   raiseMarker: "probe-raise-timeout",
   askMarker: "probe-ask-first",
+  questionTitle: "the host check asks",
   question: "OMH host check: continue?",
   tuiReply: "probe-tui-reply",
   pipefailMarker: "probe-pipefail",

@@ -145,6 +145,7 @@ async function settle(
   }
   const { question } = verdict;
   const answer = await asks({
+    title: "a push needs your answer",
     text: question,
     options: [
       { id: "push", label: "Push" },

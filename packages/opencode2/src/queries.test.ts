@@ -8,7 +8,7 @@ test("an open question is any form still pending in the session", async () => {
   expect(await host.hasOpenQuestion(session)).toBe(false);
   const answer = host.ask(
     session,
-    { text: "Go?", options: [{ id: "y", label: "Yes" }] },
+    { title: "go", text: "Go?", options: [{ id: "y", label: "Yes" }] },
     {
       signal: new AbortController().signal,
     }

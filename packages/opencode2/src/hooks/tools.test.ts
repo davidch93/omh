@@ -22,6 +22,7 @@ import { BACKGROUND_REFUSAL, hasPipefail, toolRefusal } from "./tools";
 const sessions = [stubSession("ses_1", { agent: "plan" }), stubSession("ses_2")];
 
 const question: Question = {
+  title: "a push needs your answer",
   text: "Ship without the check?",
   options: [{ id: "y", label: "Yes" }],
 };

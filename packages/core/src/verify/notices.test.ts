@@ -204,6 +204,7 @@ describe("the escalation question", () => {
 
       Keep fixing allows up to 3 more rounds, fewer if a failure repeats."
       ,
+        "title": "the check still fails",
       }
     `);
     expect(QuestionSchema.parse(question)).toEqual(question);

@@ -5,6 +5,7 @@ import { createEvents } from "./events";
 import { createStub, replyForm, type Stub, stubHost } from "./testing";
 
 const question: Question = {
+  title: "a push needs your answer",
   text: "Ship without the check?",
   options: [
     { id: "ship", label: "Ship it" },
@@ -26,7 +27,7 @@ test("asks with one form field, offering each option and the user's own text", a
   expect(stub.callsOf("session.form.create")).toEqual([
     {
       sessionID: "ses_1",
-      title: "OMH",
+      title: "OMH: a push needs your answer",
       metadata: { source: "omh" },
       fields: [
         {

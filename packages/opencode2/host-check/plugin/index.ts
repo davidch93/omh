@@ -219,11 +219,17 @@ async function probeAsk(host: Host, session: SessionRef, signal: AbortSignal, wr
     { id: "yes", label: "Yes" },
     { id: "no", label: "No" },
   ];
-  const answer = host.ask(session, { text: PROBE.question, options }, { signal });
+  const question = { title: PROBE.questionTitle, text: PROBE.question, options };
+  const answer = host.ask(session, question, { signal });
+  let settled = false;
+  const settle = () => {
+    settled = true;
+  };
+  void answer.then(settle, settle);
   // `ask` resolves on the answer, and the form opens some time before: poll the host, as a
-  // feature would.
+  // feature would. `opencode run` can close the form before a poll sees it.
   let open = false;
-  for (let i = 0; i < 100 && !open; i++) {
+  for (let i = 0; i < 100 && !open && !settled; i++) {
     open = await host.hasOpenQuestion(session);
     if (!open) await Bun.sleep(50);
   }

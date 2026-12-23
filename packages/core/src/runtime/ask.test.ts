@@ -3,6 +3,7 @@ import { createFakeHost } from "../testing";
 import { answeredNotice, type ChoiceQuestion, choiceOf, createAsks } from "./ask";
 
 const QUESTION: ChoiceQuestion = {
+  title: "the check still fails",
   text: "Still red after 3 fix rounds. The check fails:\nFAIL src/login.test.ts",
   options: [
     { id: "continue", label: "Keep fixing" },
