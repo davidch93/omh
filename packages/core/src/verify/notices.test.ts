@@ -128,10 +128,13 @@ describe("red", () => {
         "text": 
       "OMH ✗ round 1 of 3 · bun run check failed on 1a2b3c4
 
+      This is what the check printed:
+      <output>
       src/a.test.ts:
       (fail) adds
 
       1 fail
+      </output>
 
       Fix these, or tell the user why not."
       ,
@@ -147,7 +150,7 @@ describe("red", () => {
         "text": 
       "OMH ✗ round 1 of 3 · bun run check did not finish on 1a2b3c4
 
-      (no output)
+      The check printed nothing.
 
       Fix these, or tell the user why not."
       ,
@@ -164,7 +167,10 @@ describe("red", () => {
         "text": 
       "OMH ✗ round 1 of 3 · tsc failed on 1a2b3c4
 
+      This is what the check printed:
+      <output>
       tsc: not found
+      </output>
 
       Fix these, or tell the user why not.
 

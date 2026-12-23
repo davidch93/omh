@@ -85,9 +85,12 @@ describe("OMH's run of the check before a push", () => {
         "reason": 
       "OMH ran \`bun run check\` on your working tree before the push, and it fails. Fix it, or tell the user why not. If the user has already told you to push in spite of it, push the same commit again: OMH then asks them.
 
+      This is what the check printed:
+      <output>
       (fail) adds
 
-      1 fail"
+      1 fail
+      </output>"
       ,
         "rule": "red",
       }
@@ -95,13 +98,13 @@ describe("OMH's run of the check before a push", () => {
     const lines = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`);
     const long = failedCheck(receipt(WORK, 1, lines.join("\n")), DIR);
     expect(long.kind === "refuse" && long.reason.split("\n\n")[1]).toBe(
-      lines.slice(-40).join("\n")
+      `This is what the check printed:\n<output>\n${lines.slice(-40).join("\n")}\n</output>`
     );
     const hung = failedCheck(receipt(WORK, null), DIR);
     expect(hung.kind === "refuse" && hung.reason).toMatchInlineSnapshot(`
       "OMH ran \`bun run check\` on your working tree before the push, and it did not finish. Fix it, or tell the user why not. If the user has already told you to push in spite of it, push the same commit again: OMH then asks them.
 
-      (no output)"
+      The check printed nothing."
     `);
   });
 
@@ -115,7 +118,10 @@ describe("OMH's run of the check before a push", () => {
         "reason": 
       "OMH ran \`tsc\` on your working tree before the push, and it fails. Fix it, or tell the user why not. If the user has already told you to push in spite of it, push the same commit again: OMH then asks them.
 
+      This is what the check printed:
+      <output>
       tsc: not found
+      </output>
 
       This check is what the user answered when OMH asked them for one, kept in \`/repo/.git/omh/check.json\`. If that is not a command that checks this project, delete that file: OMH asks them again at the next push."
       ,
@@ -249,7 +255,10 @@ describe("the Critic's review before a push", () => {
         "reason": 
       "OMH ran \`bun run check\` on your working tree before the push, and it fails. Fix it, or tell the user why not.
 
+      This is what the check printed:
+      <output>
       1 fail
+      </output>
 
       OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
       - src/a.ts:3 Counts a failed batch as read.

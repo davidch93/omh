@@ -6,7 +6,7 @@ import { type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
 import type { FeatureContext, RunnerParts } from "../runtime/module";
-import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
+import { COMMAND_CHARS, checkOutput, cut, lastLines, plural, short } from "../text";
 
 const REASON_CHARS = 300;
 const ASKED_TAIL_LINES = 20;
@@ -69,7 +69,7 @@ export function createNotices({ config, dir }: Context): Notices {
       const kept = receipt?.check?.source === "kept" ? [keptNote(dir)] : [];
       return {
         label: head,
-        text: [head, tailOf(receipt, FAILURE_LINES), close, ...kept].join("\n\n"),
+        text: [head, checkOutput(receipt?.tail ?? ""), close, ...kept].join("\n\n"),
       };
     },
   };
@@ -101,7 +101,9 @@ export function createEscalation({ config, dir }: Context): RunnerParts["questio
   return (state) => {
     const { fix } = state.attempts;
     const receipt = state.lastJoin && receiptOn(state, state.lastJoin.tree);
-    const evidence = receipt ? [`${outcomeOf(receipt)}:`, tailOf(receipt, ASKED_TAIL_LINES)] : [];
+    const evidence = receipt
+      ? [`${outcomeOf(receipt)}:`, lastLines(receipt.tail, ASKED_TAIL_LINES) || "(no output)"]
+      : [];
     if (receipt?.check?.source === "kept") {
       evidence.push(
         `This check is your own answer, kept in \`${keptFile(dir)}\`. If it is the wrong command, ` +
@@ -161,9 +163,6 @@ function ranBy(state: QuestState, join: Join): string {
   if (receipt === undefined) return "";
   return receipt.by === "agent" ? " (your run, witnessed)" : ` (ran once, ${duration(receipt.ms)})`;
 }
-
-const tailOf = (receipt: Receipt | undefined, lines: number): string =>
-  lastLines(receipt?.tail ?? "", lines) || "(no output)";
 
 const dotted = (...all: string[]) => all.join(" · ");
 

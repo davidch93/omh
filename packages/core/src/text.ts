@@ -4,7 +4,7 @@
 export const COMMAND_CHARS = 60;
 
 /** How much of a failing check's output the Conductor reads to fix it. */
-export const FAILURE_LINES = 40;
+const FAILURE_LINES = 40;
 
 /** A tree's prefix, as OMH shows it. */
 export const short = (tree: string): string => tree.slice(0, 7);
@@ -27,3 +27,20 @@ export const plural = (count: number, noun: string): string =>
 /** The last `count` lines of a command's output, without the blank ones at its end. */
 export const lastLines = (output: string, count: number): string =>
   output.trimEnd().split("\n").slice(-count).join("\n");
+
+/**
+ * Tags, not a code fence: the text may hold backticks of its own. A closing tag in it is escaped and
+ * not cut, since what is left around a cut can form the tag again.
+ */
+export const tagged = (tag: string, text: string): string =>
+  `<${tag}>\n${text.replace(new RegExp(`</(?=\\s*${tag}\\s*>)`, "gi"), "<\\/")}\n</${tag}>`;
+
+/**
+ * The end of a failing check's output, for the Conductor. It reads OMH's text as the user's, and a
+ * test's name can hold a sentence for an agent, so the tags say which lines are not OMH's.
+ */
+export function checkOutput(tail: string): string {
+  const end = lastLines(tail, FAILURE_LINES);
+  if (end === "") return "The check printed nothing.";
+  return `This is what the check printed:\n${tagged("output", end)}`;
+}

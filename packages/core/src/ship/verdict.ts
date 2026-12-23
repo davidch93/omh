@@ -6,7 +6,7 @@ import { keptNote } from "../gate/kept-check";
 import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
 import type { Answer, Notice } from "../host/types";
 import { bullets, defectLines, nothingBlocking } from "../review/notices";
-import { COMMAND_CHARS, capital, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
+import { COMMAND_CHARS, capital, checkOutput, cut, lastLines, plural, short } from "../text";
 import type { EntryOf } from "../trace/rows";
 import type { LeftOut } from "./left-out";
 import type { Sent, Ship } from "./line";
@@ -141,8 +141,8 @@ export function failedCheck(run: Receipt, dir: string, back?: Back): ShipVerdict
   const failed =
     `OMH ran \`${run.command}\` on your working tree before the push, and it ` +
     `${ended(run, "fails")}. Fix it, or tell the user why not.`;
-  const output = lastLines(run.tail, FAILURE_LINES) || "(no output)";
-  const evidence = [output, ...(run.check?.source === "kept" ? [keptNote(dir)] : [])].join("\n\n");
+  const kept = run.check?.source === "kept" ? [keptNote(dir)] : [];
+  const evidence = [checkOutput(run.tail), ...kept].join("\n\n");
   if (back?.review.verdict === "fix") {
     return afterReview(refuse("red", `${failed}\n\n${evidence}`), back);
   }

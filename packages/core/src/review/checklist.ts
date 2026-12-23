@@ -3,7 +3,7 @@
 import { posix } from "node:path";
 import type { DiffStat, FileStat } from "../git";
 import { openRefusal, type QuestState, type Review, receiptOn } from "../graph/quest";
-import { plural } from "../text";
+import { plural, tagged } from "../text";
 import type { Change } from "./change";
 import { bullets, defectLines } from "./notices";
 
@@ -69,9 +69,6 @@ const sinceRefusal = (refusal: Review, tree: string) =>
   "it, and report it again where it is not. Report a minor defect only in what changed since.";
 
 const section = (title: string, body: string) => `## ${title}\n\n${body}`;
-
-/** Tags, not a code fence: the text may hold backticks of its own. */
-const tagged = (tag: string, text: string) => `<${tag}>\n${text}\n</${tag}>`;
 
 function checkStatus(state: QuestState, tree: string): string {
   const receipt = receiptOn(state, tree);
