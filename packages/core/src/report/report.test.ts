@@ -105,7 +105,7 @@ test("the hand run's quests leave out the waits, and cost OMH's second run of th
     | Time to the first edit, median                       | 46 s           | ≤ 3 min ✓         | 2 quests              |
     | Wall clock of a quest that changed nothing, median   | n/a (no rows)  |                   | 0                     |
     | Stretches over 5 min with no row to explain them     | 0              |                   | 3 quests              |
-    | Quests that sent a helper, such as a Scout           | 0              |                   | 3 quests              |
+    | Quests that sent a subagent, such as a Scout         | 0              |                   | 3 quests              |
     | OMH's overhead where it had work to check, median    | 13.5%          |                   | 3 quests              |
     | The same, quests over a minute                       | 13.5%          | ≤ 10% ✗           | 3 quests              |
     | Faults                                               | 0              | 0 ✓               | 3 quests              |
@@ -192,7 +192,7 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     | Time to the first edit, median                       | 46 s                                              | ≤ 3 min ✓         | 2 quests              |
     | Wall clock of a quest that changed nothing, median   | n/a (no rows)                                     |                   | 0                     |
     | Stretches over 5 min with no row to explain them     | 0                                                 |                   | 7 quests              |
-    | Quests that sent a helper, such as a Scout           | 0                                                 |                   | 8 quests              |
+    | Quests that sent a subagent, such as a Scout         | 0                                                 |                   | 8 quests              |
     | OMH's overhead where it had work to check, median    | 0%                                                |                   | 7 quests              |
     | The same, quests over a minute                       | 0%                                                | ≤ 10% ✓           | 6 quests              |
     | Faults                                               | 0                                                 | 0 ✓               | 8 quests              |
@@ -396,7 +396,7 @@ test("a session that only read meets no target of the work OMH checks", () => {
     | Time to the first edit, median                       | n/a (no rows)                    | ≤ 3 min         | 0          |
     | Wall clock of a quest that changed nothing, median   | 8.5 min                          |                 | 2 quests   |
     | Stretches over 5 min with no row to explain them     | 1, 13.2 min in all               |                 | 2 quests   |
-    | Quests that sent a helper, such as a Scout           | 0                                |                 | 2 quests   |
+    | Quests that sent a subagent, such as a Scout         | 0                                |                 | 2 quests   |
     | OMH's overhead where it had work to check, median    | n/a (no rows)                    |                 | 0          |
     | The same, quests over a minute                       | n/a (no rows)                    | ≤ 10%           | 0          |
     | Faults                                               | 0                                | 0 ✓             | 2 quests   |
@@ -492,7 +492,7 @@ test("a Scout's request is no reply, and its size is left out", () => {
 
   expect(secondsOf(found)).toEqual([[110, 5]]);
   expect(found.requests).toEqual([{ tokens: 100, began: 100 }]);
-  expect(formatReport(found)).toMatch(/sent a helper, such as a Scout +\| 1 +\|/);
+  expect(formatReport(found)).toMatch(/sent a subagent, such as a Scout +\| 1 +\|/);
 });
 
 test("a review costs its time, once where OMH's run of the check repeated one beside it", () => {

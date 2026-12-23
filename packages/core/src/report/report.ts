@@ -19,7 +19,7 @@ export interface QuestFigures {
   changed: boolean;
   /** It changed something or pushed. In any other, such as a question, OMH had nothing to check. */
   guarded: boolean;
-  /** It sent a helper, such as a Scout. The Critic, which OMH sends, is not one. */
+  /** It sent a subagent, such as a Scout. The Critic, which OMH sends, is not one. */
   helped: boolean;
   /** To the end of its work, the waits on the user left out. An unfinished quest has none. */
   wallMs?: number;
