@@ -7,7 +7,7 @@ import { AGENT, type Idle, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { commitPackage, VERSION } from "../scripts/pack";
 import { resourcesOf } from "../src/exec";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/hooks/tools";
-import { kindOf } from "../src/vocabulary";
+import { kindOf, type ModelRef, modelName } from "../src/vocabulary";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
 import { ALLOW_ALL, type Env, git, initRepo, type ProjectSetup, type Rule } from "./server";
@@ -502,36 +502,36 @@ export const CHECKS: readonly Check[] = [
     // Left to the host, a helper runs on the config's model, or on one that the host picks (#119).
     name: "createHelper: a helper runs on the model and level it is given, else on the one the config gives its agent, else on its parent's without its level, and its result says which (#119)",
     run: async (env) => {
-      const helperOn = async (check: string, parentsModel: string, parentsLevel?: string) => {
+      const first = { providerID: "probe", id: "probe-model" };
+      const other = { providerID: "probe", id: PROBE.otherModel };
+      const atLevel = { ...other, variant: PROBE.level };
+      const ranOn = ({ model: id, raw }: Request) =>
+        modelName({ ...first, id, variant: raw.includes(PROBE.level) ? PROBE.level : undefined });
+      const helperOn = async (check: string, model: ModelRef) => {
         env.model.script(
           { when: PROBE.helperPrompt, tools: [{ name: "submit", args: { verdict: "ship" } }] },
           { when: check, text: "parent stop" }
         );
         const session = await env.session();
-        const level = parentsLevel ? { variant: parentsLevel } : {};
-        const model = { providerID: "probe", id: parentsModel, ...level };
         await env.client.session.switchModel({ sessionID: session, model });
         const since = Date.now();
         await env.client.session.prompt({ sessionID: session, text: check });
         const isEnd = (r: Row) => r.event === "helper" && r.session === session;
         const { result } = await env.waitFor(isEnd, since, 40_000);
-        const ranOn = (request: Request | undefined) =>
-          `probe/${request?.model}${request?.raw.includes(PROBE.level) ? `#${PROBE.level}` : ""}`;
         const parent = ranOn(firstWithTools(env, check));
-        const asked = `probe/${parentsModel}${parentsLevel ? `#${parentsLevel}` : ""}`;
-        expect(parent === asked, `the parent ran on ${parent}, not ${asked}`);
-        const ran = ranOn(env.model.requests(PROBE.helperPrompt).at(-1));
+        expect(parent === modelName(model), `the parent ran on ${parent}, not ${modelName(model)}`);
+        const request = env.model.requests(PROBE.helperPrompt).at(-1);
+        const ran = request && ranOn(request);
         const { model: said } = result as { model?: string };
         expect(said === ran, `it ran on ${ran}, and its result says ${said}`);
         return ran;
       };
-      const other = `probe/${PROBE.otherModel}`;
-      const followed = await helperOn("check:helper-model", PROBE.otherModel, PROBE.level);
-      expect(followed === other, `beside its parent it ran on ${followed}`);
-      const own = await helperOn("check:helper-agent-model", "probe-model");
-      expect(own === other, `with a model in the config it ran on ${own}`);
-      const given = await helperOn("check:helper-level", "probe-model");
-      expect(given === `${other}#${PROBE.level}`, `given a model and a level it ran on ${given}`);
+      const followed = await helperOn("check:helper-model", atLevel);
+      expect(followed === modelName(other), `beside its parent it ran on ${followed}`);
+      const own = await helperOn("check:helper-agent-model", first);
+      expect(own === modelName(other), `with a model in the config it ran on ${own}`);
+      const given = await helperOn("check:helper-level", first);
+      expect(given === modelName(atLevel), `given a model and a level it ran on ${given}`);
     },
   },
   {
