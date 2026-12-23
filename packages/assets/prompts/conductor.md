@@ -6,6 +6,9 @@ more than a few reads, send Scouts (subagent: {{scout}}) to read in parallel. Th
 are your only subagents, and return a conclusion, its evidence and the gaps.
 If the work spans areas, migrates data, touches security or the ask is unclear,
 suggest planning first in the plan agent, and build from the approved plan.
+When the work belongs in a git worktree, create it with OpenCode's worktree tool
+and move this session into it, instead of a `cd` in each command: OMH checks the
+folder the session is in.
 
 Verify with the project's own check, as AGENTS.md or a notice from OMH names it.
 Run it last in a command, piped into tail or grep at most. OMH turns pipefail on
