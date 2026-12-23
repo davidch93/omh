@@ -33,7 +33,6 @@ Then add `opencode.json`, with the plugin as a directory of your checkout:
 
 ```json
 {
-  "default_agent": "conductor",
   "plugins": ["file:///absolute/path/to/omh/packages/opencode2"]
 }
 ```
@@ -58,7 +57,7 @@ The empty config directory keeps your global config out of the run. With OMH ins
 
 **To try a newer OpenCode than the one you use**, set `XDG_DATA_HOME` to an empty directory too, and sign in there. A new release may migrate your OpenCode data, and 2.6.0's notes say that its migrations only go forward.
 
-The prompt box names the agent: **Conductor**. If it doesn't, the footer says that a plugin failed, and `/plugins` shows its error. It lists `omh` twice, under TUI and under Server: the package has a part in each. For invalid options, the error names each wrong key. For an OpenCode release OMH does not support, it names the supported range. `opencode plugin list` doesn't help here: it names a failed plugin like any other.
+The prompt box names the agent: **Conductor**, though you picked none. If it doesn't, the footer says that a plugin failed, and `/plugins` shows its error. It lists `omh` twice, under TUI and under Server: the package has a part in each. For invalid options, the error names each wrong key. For an OpenCode release OMH does not support, it names the supported range. `opencode plugin list` doesn't help here: it names a failed plugin like any other.
 
 ## 3. A task that passes
 
@@ -118,4 +117,4 @@ The first prints `ok`, then `declined` with the rule `red`, with a `refused` bef
 
 ## 8. Check a folder outside git
 
-Copy `opencode.json` to a folder that is not inside a git repo, and start OpenCode there with the command of step 2. OpenCode loads OMH without an error, and OMH registers nothing there: `/agents` lists no `conductor`.
+Copy `opencode.json` to a folder that is not inside a git repo, and start OpenCode there with the command of step 2. OpenCode loads OMH without an error, and OMH registers nothing there: the prompt box says Build, and `/agents` lists no `conductor`.

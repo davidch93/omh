@@ -30,25 +30,27 @@ That is one check: any other that your `AGENTS.md` asks for is up to the agent. 
 
 You need git and OpenCode 2.5 or 2.6, from 2.5.1 on: `opencode --version` says which you have. Homebrew's `opencode-v2` installs it as `opencode`, and npm's `@opencode/cli` as both `opencode` and `opencode2`.
 
-1. **Add the plugin** to your global OpenCode config:
+Add the plugin to your global OpenCode config:
 
-   ```sh
-   opencode plugin add "github:davidch93/omh#v0.2.0"
-   ```
+```sh
+opencode plugin add "github:davidch93/omh#v0.2.0"
+```
 
-2. **Name your project's check** in its `AGENTS.md`: one command that runs what your CI runs. Join several with `&&`, or put them in a script: OMH takes no check from a list. Without this section it looks for one in the rest of the file, and may find none, or the wrong one.
+In a git repo, a new session then runs the Conductor, and the prompt box says so. In v0.2.0 and earlier it doesn't yet: pick the Conductor in OpenCode's agent picker there.
 
-   ````md
-   ## Checks
+**Name each project's check** in its `AGENTS.md`: one command that runs what your CI runs. Join several with `&&`, or put them in a script: OMH takes no check from a list. Without this section it looks for one in the rest of the file, and may find none, or the wrong one.
 
-   ```sh
-   npm run check
-   ```
-   ````
+````md
+## Checks
 
-3. **Pick the Conductor** in OpenCode's agent picker, or set `"default_agent": "conductor"` in the config. OMH gates no other agent.
+```sh
+npm run check
+```
+````
 
 After the first task, the line `OMH ✓ <command> passed` shows which check OMH took.
+
+**Optional: a second model for the Critic.** It reads each change on the model you work on, unless [`critic.model`](docs/reference/configuration.md#pick-the-critics-model) names another.
 
 To upgrade, change the version in the config's `plugins` entry. Don't run `plugin add` again: with two entries, OpenCode keeps running the old version.
 
@@ -56,7 +58,8 @@ To upgrade, change the version in the config's `plugins` entry. Don't run `plugi
 
 **Nothing is checked unless the prompt box says Conductor.** When OMH can't load, OpenCode goes on with its own `build` agent, and the footer says that a plugin failed.
 
-- **In a script**, name the agent: `opencode run --agent conductor "…"` stops with an error when OMH is missing. With `default_agent` alone, `build` does the work and nothing says so.
+- **To keep another default agent**, set `default_agent` in OpenCode's config, as in `"default_agent": "build"`. OMH gates no other agent, so pick the Conductor when you want its checks. The next time you open OpenCode, a new session runs your default again.
+- **In a script**, name the agent: `opencode run --agent conductor "…"` stops with an error when OMH is missing. With no `--agent`, `build` then does the work and nothing says so.
 - **Outside a git repo**: OMH does nothing there, and no error says so. After `git init`, run `opencode service restart`, then open OpenCode again.
 - **After an OpenCode update**: this version loads on OpenCode 2.5 and 2.6 only, so 2.7 will need a new one first. Leave OpenCode's `update` setting at `notify`, its default: on `auto`, it installs any new release by itself. `brew upgrade` does so too, unless you run `brew pin opencode-v2`.
 

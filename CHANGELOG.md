@@ -4,9 +4,14 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 ## Unreleased
 
+**The Conductor is now the default agent.** In a git repo, with OMH installed and no `default_agent` in your OpenCode config, new sessions run the Conductor where they ran `build`. Before, nothing was checked until you picked it, and nothing said so. `opencode run` with no `--agent` runs it too, and there nobody can answer a question from OMH: the run exits 1, and a push that needed your yes is refused.
+
+- **To keep `build`, or any other agent**, set `default_agent` in OpenCode's config. One that you have set stays as it is.
+- **A script that must run another agent** names it, as in `opencode run --agent build "…"`.
+
 **Before you change the version, take these options out of OMH's entry in your OpenCode config:** `flags.budget` and `plan.maxStopsPerStep`. With one of them left in, OMH doesn't load, and nothing is checked. Neither was of use: `flags.budget` could only turn off the count of a task's tokens and cost in the trace, which is now always kept, and `plan.maxStopsPerStep` was for plan steps that OMH never read.
 
-- **Nothing changes in how a task runs**, but for a project that restricts shell commands and a repo that two accounts share, both below. This version takes out what no task could reach: a budget that never stopped anything, a check after each step of a plan, and host calls that no feature made.
+- **Nothing changes in how the Conductor runs a task**, but for a project that restricts shell commands and a repo that two accounts share, both below. This version takes out what no task could reach: a budget that never stopped anything, a check after each step of a plan, and host calls that no feature made.
 - **The Conductor is no longer told to tick the boxes of a plan file.** OMH never read them.
 - **OMH's own run of the check needs your permission, as the Conductor's does.** Earlier versions ran the check at a stop or a push without asking, also where your OpenCode config denies the command or asks about it. Now a rule that allows it changes nothing, one that asks shows you OpenCode's prompt, and one that denies it keeps the check from running. The work is then unverified: a line at the stop names the command, and a push is a question to you. If your config restricts shell commands, allow the check: [the configuration page](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#in-a-project-that-restricts-shell-commands) shows how.
 - **Only your account can read OMH's files.** They hold your prompts and the end of each check run, and on a machine with other accounts, earlier versions let those read them. Now they can't, and in a repo where you already use OMH, that holds from its next start there. **In a repo that two accounts share, OMH now works only for the one that used it there first**: give each a clone of its own. [The files page](https://github.com/davidch93/omh/blob/main/docs/reference/files.md#who-can-read-them) has the details.
