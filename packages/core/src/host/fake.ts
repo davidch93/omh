@@ -83,7 +83,10 @@ export interface FakeDriver {
   readonly calls: readonly FakeCall[];
   /** Every text OMH showed the user so far, in order: a notice's label, a question, its options. */
   readonly shown: readonly string[];
-  /** Every text OMH gave an agent so far, in order: a notice's text, a refusal, a helper's prompt. */
+  /**
+   * Every text OMH gave an agent so far, in order: a notice's text, a refusal, a helper's prompt and
+   * what its `submit` says it is for.
+   */
   readonly read: readonly string[];
   /** Read at each call, so a test may change it midway. An unscripted call rejects. */
   readonly script: FakeScripts;
@@ -238,7 +241,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     },
     createHelper: (options) => {
       log({ method: "createHelper", args: [options] });
-      read.push(options.prompt);
+      read.push(options.prompt, options.submit.description);
       return createHelper(options);
     },
     exec: (command, options) => {
