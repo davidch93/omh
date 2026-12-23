@@ -47,7 +47,7 @@ export const ReceiptSchema = z.object({
   by: z.enum(["agent", "omh"]),
   /**
    * The project's check then, and what named it. A check can change while the tree stays as it is, and
-   * the receipt speaks for this one alone. v0.2.0 wrote none, so its receipts speak for no check.
+   * the receipt speaks for this one alone. One saved without it speaks for no check.
    */
   check: z
     .object({ command: z.string().min(1), source: z.enum(["option", "section", "kept"]) })

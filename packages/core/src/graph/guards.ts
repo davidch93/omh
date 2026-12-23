@@ -2,7 +2,7 @@
 import { passing, type QuestState } from "./quest";
 import type { Join, StopFacts } from "./types";
 
-/** A missing check counts too: the ship guard asks the user about it before a push (#19). */
+/** Work that no check speaks for counts too: the ship guard stands between it and a push (#19). */
 export const green = (join: Pick<Join, "check">): boolean => join.check !== "fail";
 
 /**

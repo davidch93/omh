@@ -666,7 +666,7 @@ describe("ensureReceipt", () => {
     expect(await ensured()).toMatchObject({ ran: false, receipt: { command: CHECK, exit: 1 } });
   });
 
-  test("a receipt that v0.2.0 left names no check, so OMH runs it once more", async () => {
+  test("a receipt saved without its check counts for none, so OMH runs it once more", async () => {
     await using omh = await questing({ script: { exec: () => ({ exitCode: 0 }) } });
     await ran(omh, shell(omh, CHECK));
     await omh.ctx.runner.update("s1", (s) => ({
