@@ -679,13 +679,21 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    // A name that OpenCode adds to its own belongs in `CRITIC_PERMISSIONS` too.
-    name: "createHelper: the files that OpenCode by default asks about before `read` opens one are those the Critic may not open (#159)",
+    // When OpenCode changes its names, `CRITIC_PERMISSIONS` follows.
+    name: "createHelper: the Critic may not `read` the files that OpenCode asks about by default, and no others (#159)",
     run: async (env) => {
       const rules = await env.buildRules(folder(env, "asks-home"), folder(env, "asks"), {});
-      const asked = rules.filter(({ action, effect }) => action === "read" && effect === "ask");
-      const names = asked.map(({ resource }) => resource).join();
-      expect(names === CRITIC_PERMISSIONS.read.deny.join(), `OpenCode asks about ${names}`);
+      const named = (effect: Rule["effect"]) =>
+        rules
+          .filter((rule) => rule.action === "read" && rule.effect === effect)
+          .map(({ resource }) => resource);
+      const { deny, except } = CRITIC_PERMISSIONS.read;
+      const [asked, allowed] = [named("ask"), named("allow")];
+      expect(asked.sort().join() === [...deny].sort().join(), `OpenCode asks about ${asked}`);
+      expect(
+        except.every((name) => allowed.includes(name)),
+        `OpenCode allows only ${allowed}`
+      );
     },
   },
   {
