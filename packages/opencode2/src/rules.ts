@@ -30,9 +30,7 @@ export function agentRules(permissions: Permissions): Rule[] {
   const { shell, subagents } = permissions;
   if (typeof shell === "string") rules.push(rule(shell, SHELL));
   else if (shell) rules.push(rule("deny", SHELL), ...allowlist(shell));
-  if (subagents) {
-    rules.push(rule("deny", SUBAGENT), ...subagents.map((id) => rule("allow", SUBAGENT, id)));
-  }
+  if (subagents) rules.push(...subagents.deny.map((id) => rule("deny", SUBAGENT, id)));
   return rules;
 }
 

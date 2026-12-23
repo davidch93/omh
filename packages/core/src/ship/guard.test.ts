@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { keepCheck, keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
 import { treeHash, treeIn } from "../git";
-import { AGENT, type Answer, type Notice, type ToolCall } from "../host/types";
+import { AGENT, type Answer, type Notice, type SessionRef, type ToolCall } from "../host/types";
 import { MODULES, start, wire } from "../plugin";
 import { report } from "../report/report";
 import { reviewNotice } from "../review/notices";
@@ -253,6 +253,89 @@ describe("a push by the Conductor", () => {
     }
     expect(await shipRows(omh)).toEqual([]);
     expect((await omh.ctx.runner.read("s1"))?.shippedTree).toBeUndefined();
+  });
+});
+
+describe("a push by a subagent", () => {
+  /** A call that `mine` makes in a session below the Conductor's. */
+  const mine = (omh: Started, command: string, session = { id: "s2", parentID: "s1" }) =>
+    shell(omh, command, { agent: "mine", session });
+  const under = (top: string | undefined, script: FakeScripts = {}): StartOptions => ({
+    script: { ...script, topAgent: () => top },
+  });
+
+  test("of the Conductor's is refused, whatever it pushes and from where, with what to do instead", async () => {
+    await using omh = await questing(under(AGENT.conductor));
+    await using other = await linkedWorktree(omh.repo);
+    await ran(omh, shell(omh, CHECK));
+
+    expect(await refusalOf(omh, mine(omh, "git push"))).toMatchInlineSnapshot(
+      `"OMH: a subagent may not push, because OMH checks and reviews what the Conductor pushes. Commit your work, and say in your report that it is ready to push."`
+    );
+    const refused = { kind: "refused", reason: expect.stringContaining("a subagent may not push") };
+    for (const line of [
+      "git add -A && git commit -qm x && git push",
+      "timeout 60 git push origin HEAD",
+      "gh pr create --fill",
+      `cd ${other.path} && git push`,
+    ]) {
+      expect(await ran(omh, mine(omh, line))).toMatchObject(refused);
+    }
+    expect(await shipRows(omh)).toEqual([]);
+    expect(omh.driver.calls).toEqual([]);
+  });
+
+  test("is refused by who runs the session at its top, however deep it works", async () => {
+    const seen: SessionRef[] = [];
+    const topAgent = (session: SessionRef) => {
+      seen.push(session);
+      return AGENT.conductor;
+    };
+    await using omh = await questing({ script: { topAgent } });
+    const deeper = { id: "s3", parentID: "s2" };
+
+    expect(await ran(omh, mine(omh, "git push", deeper))).toMatchObject({ kind: "refused" });
+    expect(seen).toEqual([deeper]);
+  });
+
+  test("is refused when the host can't tell whom it works for", async () => {
+    await using omh = await questing(under(undefined));
+
+    expect(await ran(omh, mine(omh, "git push"))).toMatchObject({ kind: "refused" });
+  });
+
+  test("of another agent's runs, also in a session that has a quest", async () => {
+    await using omh = await questing(under("build"));
+
+    expect(await ran(omh, mine(omh, "git push"))).toEqual(allowed);
+    expect((await omh.ctx.runner.read("s1"))?.shippedTree).toBeUndefined();
+  });
+
+  test("is the only call of its that asks the host whom it works for", async () => {
+    // The fake rejects a question that no script answers.
+    await using omh = await questing();
+
+    for (const line of [CHECK, "git commit -qm x", "git push --dry-run"]) {
+      expect(await ran(omh, mine(omh, line))).toEqual(allowed);
+    }
+  });
+
+  test("leaves its commit to the Conductor's push, which is checked and reviewed as any other", async () => {
+    await using omh = await questing({
+      options: { check: CHECK, flags: { critic: true } },
+      ...under(AGENT.conductor, {
+        exec: () => ({ exitCode: 0 }),
+        createHelper: () => ({ submits: [{ defects: [] }] }),
+      }),
+    });
+    await commit(omh, "by-mine.ts");
+    expect(await ran(omh, mine(omh, "git push"))).toMatchObject({ kind: "refused" });
+    expect(steps(omh.driver)).toEqual([]);
+
+    expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
+
+    expect(steps(omh.driver).sort()).toEqual(["createHelper", "exec"]);
+    expect(await verdicts(omh)).toEqual(["ok"]);
   });
 });
 

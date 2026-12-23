@@ -57,16 +57,10 @@ describe("an agent's rules", () => {
     ]);
   });
 
-  test("a list of subagents denies starting any other", () => {
-    const rules = agentRules({ subagents: ["explore"] });
-    expect(rules).toEqual([
-      { action: "subagent", resource: "*", effect: "deny" },
-      { action: "subagent", resource: "explore", effect: "allow" },
-    ]);
-    expect(decide(rules, "subagent", "general")).toBe("deny");
-    expect(agentRules({ subagents: [] })).toEqual([
-      { action: "subagent", resource: "*", effect: "deny" },
-    ]);
+  test("a denied subagent is the only one it adds a rule for", () => {
+    const rules = agentRules({ subagents: { deny: ["general"] } });
+    expect(rules).toEqual([{ action: "subagent", resource: "general", effect: "deny" }]);
+    expect(decide(rules, "subagent", "mine")).toBeUndefined();
   });
 
   test("a field left out adds no rule", () => {
@@ -159,7 +153,12 @@ describe("a refusal", () => {
 
   test("names the agent it may not start", () => {
     expect(
-      refusal("conductor", "subagent", ["general"], agentRules({ subagents: ["explore"] }))
+      refusal(
+        "conductor",
+        "subagent",
+        ["general"],
+        agentRules({ subagents: { deny: ["general"] } })
+      )
     ).toBe("OMH: the conductor agent may not start general.");
   });
 

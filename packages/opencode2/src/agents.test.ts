@@ -255,12 +255,12 @@ describe("rules over the project's", () => {
     expect(stub.callsOf("session.get")).toEqual([]);
   });
 
-  test("the Conductor starts no subagent but a Scout, whatever its session allows", async () => {
+  test("the Conductor may start a Scout and the user's own subagent, and never a denied one, whatever its session allows", async () => {
     const { stub, host } = stubHost({ agents: agents(), sessions });
     await host.registerAgent({
       id: AGENT.conductor,
       mode: "primary",
-      permissions: { subagents: [AGENT.explore] },
+      permissions: { subagents: { deny: [AGENT.general] } },
     });
     stub.agents();
     const start = (agent: string) =>
@@ -274,7 +274,9 @@ describe("rules over the project's", () => {
     expect((await start("general")).message).toBe(
       "OMH: the conductor agent may not start general."
     );
-    expect((await start(AGENT.explore)).effect).toBe("allow");
+    for (const agent of [AGENT.explore, "mine"]) {
+      expect((await start(agent)).effect).toBe("allow");
+    }
   });
 
   test("a check already denied, or for an agent OMH does not name, is left alone", async () => {
@@ -341,7 +343,7 @@ describe("rules over the project's", () => {
     await host.registerAgent({
       id: AGENT.conductor,
       mode: "primary",
-      permissions: { subagents: [AGENT.explore] },
+      permissions: { subagents: { deny: [AGENT.general] } },
     });
     stub.agents();
     return (agent: string, tool: string, overrides: Record<string, unknown> = {}) =>

@@ -116,7 +116,7 @@ async function registerProbe(host: Host, write: Write, directory: string): Promi
     color: PROBE.conductorColor,
     prompt: PROBE.conductorPrompt,
     // `env` for `exec`, which the host judges as the Conductor's own call.
-    permissions: { shell: { allow: ["echo", "env"] }, subagents: [AGENT.explore] },
+    permissions: { shell: { allow: ["echo", "env"] }, subagents: { deny: [AGENT.general] } },
   });
   await host.registerAgent({
     id: AGENT.critic,

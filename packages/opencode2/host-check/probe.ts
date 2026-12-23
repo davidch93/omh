@@ -5,6 +5,9 @@ export const PROBE = {
   conductorColor: "#7C4DFF",
   conductorPrompt: "probe-conductor-prompt",
   scoutName: "Probe — Scout",
+  /** Subagents that the user wrote: one in the user's config, one in a project's. */
+  userAgent: "probe-user-agent",
+  projectAgent: "probe-project-agent",
   readTool: "probe_symbols",
   readOutput: "probe-symbols-read",
   refuseMarker: "probe-refuse-me",
@@ -42,3 +45,6 @@ export type Fields = { event: string; session?: string } & { [key: string]: unkn
  * probe wrote it, in epoch ms.
  */
 export type Row = Fields & { instance: string; t: number };
+
+/** The system prompt of `userAgent` or `projectAgent`, which only its own requests carry. */
+export const promptOf = (agent: string) => `You are ${agent}.`;
