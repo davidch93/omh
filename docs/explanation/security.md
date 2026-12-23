@@ -69,9 +69,11 @@ These rules, at the top level of your OpenCode config, make it less likely for t
 
 **Neither is a lock.** Yours stop `read` and a command such as `cat .env`, or `cat .env.example`, and not `cat ".env"`, which only the Critic is refused. What still gets through, for the Critic too:
 
-- a search that comes across the file, such as `grep -r`, and OpenCode's `grep` tool, which can open it even when git ignores it. The Critic may also give its shell's search one in a folder, as in `grep KEY api/.env`
+- a search that comes across the file, such as `grep -r`, and OpenCode's `grep` tool, which can open it even when git ignores it
 - a command that names it in another way, such as `cat .e*`, `cat prod.env` or `git show HEAD:.env`
+- a link to it under another name
 - the diff, when a commit holds the file
+- for the Critic alone, any other command on one in a folder, such as `grep KEY api/.env`. OMH leaves your last rule out there, so that the Critic can search for `process\.env`
 
 A folder outside the project is no safer: only the Critic is kept out of it. So keep a secret that no model may see in no plain file that your account can read.
 

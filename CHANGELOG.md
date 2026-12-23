@@ -19,7 +19,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **The Critic no longer opens your `.env` files.** Before, with no rule of yours against it, a review could read one unasked and send it to the Critic's model. No option turns this off.
 
-- **`read` is refused on `*.env` and `*.env.*`**, the files OpenCode itself asks about by default, and so is a `cat`, `head` or `tail` on one. The Critic can still `read` a `.env.example`.
+- **`read` is refused on `*.env` and `*.env.*`**, the files OpenCode itself asks about by default, and `cat`, `head` and `tail` on any file that starts with `.env`. The Critic can still `read` a `.env.example`.
 - **It is no lock**, and it holds for the Critic alone. [What still gets through, and rules for the other agents](https://github.com/davidch93/omh/blob/main/docs/explanation/security.md#a-file-with-a-secret).
 
 ## 0.3.0
@@ -152,4 +152,4 @@ The first release, for OpenCode 2.5.1 and later 2.5 releases.
 - **The ship guard**: a push or a pull request by the Conductor goes out only if the check passed on that commit, or you said yes.
 - **The trace**: every quest is recorded in the repo's git directory, and nothing is committed to the project.
 
-Some options are accepted and do nothing yet. [The configuration page](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#options-that-do-nothing-yet) lists them, and [the known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits).
+Some options are accepted and do nothing yet. The configuration page has [the known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits).
