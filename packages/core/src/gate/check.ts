@@ -112,14 +112,18 @@ export function alone(check: string): string | undefined {
 }
 
 /**
- * Words that check nothing, and that a user may type to the agent and not as a command: the web app
- * takes the answer to OMH's question in its chat box. `sh` exits 0 on each but `yes`, which never ends.
+ * Words that check nothing, and that a user may start a message to the agent with, such as "set it to
+ * npm test": the web app takes the answer to OMH's question in its chat box. `sh` can exit 0 on each but
+ * `yes`, which never ends.
  */
 const IN_PASSING: ReadonlySet<string> = new Set([
   "break",
+  "cancel",
   "continue",
   "exit",
+  "help",
   "return",
+  "set",
   "wait",
   "yes",
 ]);

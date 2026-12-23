@@ -121,7 +121,7 @@ describe("the answer", () => {
     expect(await readKept(omh.ctx.dir)).toBe("npm test");
   });
 
-  test.each([picked("none"), typed("none")])(
+  test.each([picked("none"), typed("None"), typed("no check in this project")])(
     "that there is no check is kept too, and the user hears where: %p",
     async (answer) => {
       await using omh = await asking(answer);
@@ -140,32 +140,35 @@ describe("the answer", () => {
     }
   );
 
-  test("to push this once keeps nothing and says nothing", async () => {
-    await using omh = await asking(picked("push"), typed("push"));
-    const nameCheck = createNameCheck(omh.ctx);
-
-    for (const _ of ["picked", "typed"]) {
-      expect(await nameCheck("s1", live())).toEqual({ kind: "once" });
-    }
-    expect(await readKept(omh.ctx.dir)).toBeUndefined();
-    expect(notices(omh)).toEqual([]);
-  });
-
-  test.each([picked("cancel"), typed("cancel"), { kind: "dismissed" } as const])(
-    "%p holds the push and keeps nothing",
+  test.each([picked("push"), typed("Push"), typed("push this once without a check")])(
+    "to push this once keeps nothing and says nothing: %p",
     async (answer) => {
       await using omh = await asking(answer);
-      const { text: question } = whichCheck([]);
 
-      expect(await createNameCheck(omh.ctx)("s1", live())).toEqual({
-        kind: "refused",
-        question,
-        answer,
-      });
+      expect(await createNameCheck(omh.ctx)("s1", live())).toEqual({ kind: "once" });
+
       expect(await readKept(omh.ctx.dir)).toBeUndefined();
       expect(notices(omh)).toEqual([]);
     }
   );
+
+  test.each([
+    picked("cancel"),
+    typed("Cancel"),
+    typed("don't push"),
+    { kind: "dismissed" } as const,
+  ])("%p holds the push and keeps nothing", async (answer) => {
+    await using omh = await asking(answer);
+    const { text: question } = whichCheck([]);
+
+    expect(await createNameCheck(omh.ctx)("s1", live())).toEqual({
+      kind: "refused",
+      question,
+      answer,
+    });
+    expect(await readKept(omh.ctx.dir)).toBeUndefined();
+    expect(notices(omh)).toEqual([]);
+  });
 
   test("that can hide its exit code is asked about once more, with the reason", async () => {
     await using omh = await asking(typed("npm test || true"), typed("npm test"));

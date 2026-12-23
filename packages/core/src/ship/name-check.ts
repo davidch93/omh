@@ -47,14 +47,17 @@ async function nameCheck(ctx: ModuleContext, session: string, signal: AbortSigna
   return { kind: "kept" };
 }
 
+const ONCE = { ...PUSH, label: "Push this once without a check" };
 const NONE = { id: "none", label: "No check in this project" };
+/** The options that are no command. */
+const WORDS = [ONCE, NONE, CANCEL];
 /** More would push the other answers out of sight. */
 const OFFERED = 3;
 
 /**
  * The first option keeps nothing, since a bare Enter in the TUI picks it: the check would be off for
  * good, or be the first of a list, such as `npm ci`. A command's option has the command itself as its
- * id, so one picked reads as one typed. The others are words, so a user who types one means the option.
+ * id, so one picked reads as one typed.
  */
 export function whichCheck(offered: readonly string[], unusable?: string): Question {
   const why = unusable
@@ -65,7 +68,7 @@ export function whichCheck(offered: readonly string[], unusable?: string): Quest
     title: "a push needs this project's check",
     text: `${why}${WHICH_CHECK}${join}`,
     options: [
-      { ...PUSH, label: "Push this once without a check" },
+      ONCE,
       ...offered.slice(0, OFFERED).map((command) => ({ id: command, label: oneLine(command) })),
       NONE,
       CANCEL,
@@ -79,12 +82,19 @@ type Read =
   | { kind: "no" }
   | { kind: "unusable"; command: string };
 
+/**
+ * An option's id or label, typed in any case, means that option. Kept as the check, `Cancel` would let
+ * the push out: macOS runs its `/usr/bin/cancel`, which exits 0.
+ */
 function readAnswer(answer: Answer): Read {
   if (answer.kind === "dismissed") return { kind: "no" };
   const said = answer.kind === "option" ? answer.id : answer.text.trim();
-  if (said === NONE.id) return { kind: "keep", command: null };
-  if (said === PUSH.id) return { kind: "once" };
-  if (said === CANCEL.id) return { kind: "no" };
+  const word = WORDS.find(({ id, label }) =>
+    [id, label.toLowerCase()].includes(said.toLowerCase())
+  );
+  if (word === NONE) return { kind: "keep", command: null };
+  if (word === ONCE) return { kind: "once" };
+  if (word === CANCEL) return { kind: "no" };
   const command = alone(said);
   return command === undefined ? { kind: "unusable", command: said } : { kind: "keep", command };
 }

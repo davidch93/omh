@@ -308,6 +308,7 @@ test.each([
   ["is a word that runs nothing", "continue"],
   ["is such a word as macOS runs it", "Wait"],
   ["never ends and checks nothing", "yes push it"],
+  ["is a message that sh exits 0 on", "set it to npm test"],
 ])("a check that %s is no check, from AGENTS.md and from the option", async (_, line) => {
   expect(await bothWays(line)).toEqual([undefined, undefined]);
 });
@@ -323,6 +324,7 @@ test.each([
 test.each([
   ["commands joined with &&", "npm run lint && npm test"],
   ["a word that runs nothing beside a command", "npm test && exit"],
+  ["a shell option set before the command", "set -e && npm test"],
   ["a pipe inside $(…)", "npm test -- $(git diff --name-only | grep ts)"],
   ["a pipe inside backticks", "npm test -- `git ls-files | grep ts`"],
   ["a pipe and a ; inside quotes", "grep -c 'a|b;c' log.txt"],
