@@ -31,9 +31,11 @@ test("a reload leaves exactly one registration per hook", async () => {
     events: 1,
   };
   const setup = () =>
-    start(createOpenCodeHost(stub.context, { log: () => {} }), { directory: repo.path }, [
-      everything,
-    ]);
+    start(
+      createOpenCodeHost(stub.context, { log: () => {}, home: "/home/user" }),
+      { directory: repo.path },
+      [everything]
+    );
 
   const stop = await setup();
   expect(stub.live()).toEqual(once);

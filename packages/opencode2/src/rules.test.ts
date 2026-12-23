@@ -10,6 +10,7 @@ import {
   matches,
   refusal,
 } from "./rules";
+import { commandsOf } from "./shell-line";
 
 describe("the host's wildcard", () => {
   test.each([
@@ -169,7 +170,11 @@ describe("a refusal", () => {
 
 describe("a line under an allowlist", () => {
   const rules = helperRules(READ_ONLY);
-  const refused = (line: string) => lineRefusal("critic", line, rules);
+  const refusedLine = (line: string) => {
+    const commands = commandsOf(line);
+    return commands ? lineRefusal("critic", commands, rules) : { message: LINE_REFUSAL };
+  };
+  const refused = (line: string) => refusedLine(line)?.message;
 
   test.each([
     "git diff HEAD~1 -- src/a/b.ts | head -50",
@@ -233,8 +238,25 @@ describe("a line under an allowlist", () => {
     }
   );
 
-  test("a line OMH can't read is refused, and the agent reads which lines run", () => {
-    expect(refused("cat $(export GIT_EXTERNAL_DIFF=evil; git diff)")).toBe(LINE_REFUSAL);
+  // A link can lead out of the project where no path in the line does.
+  test.each([
+    "rg -L x",
+    "rg x -L src",
+    "rg --follow x",
+    "grep -R x",
+    "grep -n -R x src",
+    "find -L . -name a",
+  ])("%j follows links, and is refused", (line) => {
+    expect(refused(line)).toBe(`OMH: the critic agent may not run ${line}.`);
+  });
+
+  test("a refusal keeps each command's name for the debug log", () => {
+    expect(refusedLine("git log | sort -u && gh api secret")).toMatchObject({
+      commands: ["sort", "gh"],
+    });
+  });
+
+  test("the wording for a line OMH can't read says which lines run", () => {
     expect(LINE_REFUSAL).toMatchInlineSnapshot(
       `"OMH: this agent's shell runs plain commands only, joined by \`|\`, \`&&\`, \`||\`, \`;\` or a newline. It takes no redirect, variable, \`$(…)\`, loop or subshell, and a \`{\` only in quotes."`
     );

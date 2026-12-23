@@ -15,6 +15,7 @@ import { createPromptHook } from "./hooks/prompt";
 import { createToolHooks, hasPipefail } from "./hooks/tools";
 import { createUsageHook } from "./hooks/usage";
 import { createNotices, type Wait } from "./notices";
+import { createExitCheck } from "./outside";
 import { createQueries } from "./queries";
 import { createValidator } from "./safety";
 import { createSessions } from "./sessions";
@@ -30,13 +31,15 @@ export interface HostOptions {
   shell?: string | undefined;
   /** The server's `AI_AGENT`, which its shell tool passes on (`shell-env.ts`). */
   aiAgent?: string | undefined;
+  /** The user's home folder, where a `~` in a helper's shell line leads. */
+  home: string;
   /** Waits out a quiet notice's delay: a timer, unless a test says otherwise. */
   wait?: Wait;
 }
 
 export function createOpenCodeHost(
   ctx: Plugin.Context,
-  { log, shell, aiAgent, wait }: HostOptions
+  { log, shell, aiAgent, home, wait }: HostOptions
 ): HostPort {
   const listen = createEvents(ctx, log);
   const sessions = createSessions(ctx);
@@ -44,11 +47,13 @@ export function createOpenCodeHost(
   const agents = createAgents(ctx, (session) => live.get(session)?.rules, log);
   const deps = { sessions, listen, validate: createValidator(log), log };
   const prompts = createPromptHook(ctx, deps);
+  const { directory, project } = ctx.location;
   const shellEnvs = createShellEnvs(ctx, { ...deps, version: ctx.app.version, aiAgent });
   const tools = createToolHooks(ctx, {
     ...deps,
     rulesOn: agents.rulesOn,
     allowlisted: agents.allowlisted,
+    refuseExit: createExitCheck(ctx.permission, { directory, root: project.directory, home }),
     pipefail: hasPipefail(shell),
     shellLines: shellEnvs,
   });

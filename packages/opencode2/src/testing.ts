@@ -64,6 +64,8 @@ export interface StubInit {
   /** The release `app.version` reports: 2.5.1 unless a test says otherwise. */
   version?: string;
   directory?: string;
+  /** The project's folder: `directory`, unless a test says that one lies below it. */
+  root?: string;
   options?: unknown;
   sessions?: StubSession[];
   /** The host's agents, before any transform; `agent.list` lists them in this order, a default first. */
@@ -200,7 +202,7 @@ export function createStub(init: StubInit = {}): Stub {
     id: "omh",
     app: { name: "opencode", version: init.version ?? "2.5.1", channel: "latest" },
     options: init.options,
-    location: { directory },
+    location: { directory, project: { directory: init.root ?? directory } },
     session: {
       hook: (name: string, callback: Callback) => register(`session:${name}`, callback),
       get: async ({ sessionID }: { sessionID: string }) => {
@@ -268,9 +270,9 @@ export function createStub(init: StubInit = {}): Stub {
     },
     permission: {
       hook: (name: string, callback: Callback) => register(`permission:${name}`, callback),
-      assert: async (input: Omit<StubRequest, "id">) => {
+      assert: async (input: Omit<StubRequest, "id"> & { action: string }) => {
         record("permission.assert", input);
-        if (stub.permission === "deny") throw new Error("Permission denied: shell");
+        if (stub.permission === "deny") throw new Error(`Permission denied: ${input.action}`);
         if (stub.permission === "allow") return;
         // The host opens a request a moment after the call.
         await stub.settle();
@@ -362,15 +364,14 @@ export interface LogLine {
 /** The adapter on a stub context, with every line it logged. `shell` is the user's login shell. */
 export function stubHost(
   init: StubInit = {},
-  { shell, aiAgent, wait }: Omit<HostOptions, "log"> = {}
+  { home = "/home/user", ...options }: Partial<Omit<HostOptions, "log">> = {}
 ): { stub: Stub; host: HostPort; lines: LogLine[] } {
   const stub = createStub(init);
   const lines: LogLine[] = [];
   const host = createOpenCodeHost(stub.context, {
     log: (event, fields) => lines.push({ event, fields }),
-    shell,
-    aiAgent,
-    ...(wait ? { wait } : {}),
+    home,
+    ...options,
   });
   return { stub, host, lines };
 }

@@ -3,6 +3,7 @@
 // saw as a JSON line to `options.out`, and acts on the `check:<name>` marker in a session's prompt.
 // In a project with `options.features`, OMH's own features run instead, on those options.
 import { appendFileSync } from "node:fs";
+import { homedir } from "node:os";
 import {
   AGENT,
   type AgentId,
@@ -61,7 +62,8 @@ export default {
     write({ event: "setup", version: context.app.version });
     // As the plugin's entry does: the server runs with the check's own `SHELL` and `AI_AGENT`.
     const { SHELL: shell, AI_AGENT: aiAgent } = process.env;
-    const host = createOpenCodeHost(context, { log: createDebugLog(debug), shell, aiAgent });
+    const log = createDebugLog(debug);
+    const host = createOpenCodeHost(context, { log, shell, aiAgent, home: homedir() });
     if (features) {
       await writeEvaluations(context, write);
       return start(host, { directory, options: features });

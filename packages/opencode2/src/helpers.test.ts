@@ -102,7 +102,7 @@ describe("a helper's session", () => {
     const stub = createStub({
       sessions: [stubSession(helperID, { metadata: { omh: { parentID: "ses_parent" } } })],
     });
-    const host = createOpenCodeHost(stub.context, { log: () => {} });
+    const host = createOpenCodeHost(stub.context, { log: () => {}, home: "/home/user" });
     const usage: UsageUpdate[] = [];
     await host.onUsage(async (update) => {
       usage.push(update);
