@@ -15,10 +15,12 @@ import {
 import type { Plugin } from "@opencode/plugin";
 import type { ToolHooks } from "@opencode/plugin/promise/tool";
 import type { Log } from "../debug";
-import { closes, lineRefusal, type Rule } from "../rules";
+import type { RefuseExit } from "../outside";
+import { closes, LINE_REFUSAL, type LineRefusal, lineRefusal, type Rule } from "../rules";
 import { withHostSafety, withRefusals } from "../safety";
 import { both, released, remember } from "../shared";
 import type { ShellEnvs } from "../shell-env";
+import { commandsOf, namesIn } from "../shell-line";
 import {
   callId,
   DEFAULT_SHELL_TIMEOUT_MS,
@@ -77,9 +79,11 @@ export interface ToolHookDeps extends HookDeps {
   rulesOn(session: string, agent: string): readonly Rule[];
   /**
    * Whether they give the shell as an allowlist. There the hook refuses what no permission sees:
-   * `background` (#8), and what a line does besides its commands (#82).
+   * `background` (#8), what a line does besides its commands (#82), and a path outside the project
+   * that the user's rules don't allow (#134).
    */
   allowlisted(session: string, agent: string): boolean;
+  refuseExit: RefuseExit;
   /** The host's shell takes `set -o pipefail`. */
   pipefail: boolean;
   /** Told each shell line as the host will run it, and held with `execute.before` (#108). */
@@ -121,42 +125,62 @@ export function createToolHooks(
    * permission its registration names, such as `edit` for `write`, or else by its own name. It sends no
    * registration, `info`, for a tool it did not offer the agent.
    */
-  const refuseUnseen = (p: Before, args: ShellArgs | undefined) => {
-    const rules = deps.rulesOn(p.sessionID, p.agent);
-    if (closes(rules, p.info?.options?.permission ?? p.tool)) {
-      throw new ToolRefusal(toolRefusal(p.agent, p.tool, p.info !== undefined));
+  const refuseUnseen = async (p: Before, args: ShellArgs | undefined, signal: AbortSignal) => {
+    const { sessionID: session, agent, tool } = p;
+    const rules = deps.rulesOn(session, agent);
+    if (closes(rules, p.info?.options?.permission ?? tool)) {
+      log("refused", { session, agent, tool });
+      throw new ToolRefusal(toolRefusal(agent, tool, p.info !== undefined));
     }
-    if (!args || !deps.allowlisted(p.sessionID, p.agent)) return;
-    if (args.background) throw new ToolRefusal(BACKGROUND_REFUSAL);
-    const refused = lineRefusal(p.agent, args.command, rules);
-    if (refused) throw new ToolRefusal(refused);
+    if (!args || !deps.allowlisted(session, agent)) return;
+    const refused = await refusedLine(p, args, rules, signal);
+    if (!refused) return;
+    // What a helper asks for and doesn't get, for the field to count. Never an argument.
+    log("refused", { session, agent, tool, commands: refused.commands });
+    throw new ToolRefusal(refused.message);
+  };
+
+  /** Why an allowlisted agent may not run its shell call, or `undefined`. */
+  const refusedLine = async (
+    { sessionID, agent }: Before,
+    { command, background, workdir }: ShellArgs,
+    rules: readonly Rule[],
+    signal: AbortSignal
+  ): Promise<LineRefusal | undefined> => {
+    if (background) return { message: BACKGROUND_REFUSAL, commands: namesIn(command) };
+    const commands = commandsOf(command);
+    if (!commands) return { message: LINE_REFUSAL, commands: namesIn(command) };
+    return (
+      lineRefusal(agent, commands, rules) ??
+      (await deps.refuseExit({ sessionID, agent }, { commands, workdir }, signal))
+    );
   };
 
   const onBefore = (p: Before) =>
     withRefusals(log, "tool.before", undefined, async () => {
       log("tool.before", { session: p.sessionID, tool: p.tool, call: callId(p.messageID, p.id) });
       const args = shellArgs(p);
-      refuseUnseen(p, args);
-      if (before.size > 0) await applyHandlers(p, args);
+      // Started first, so an interrupt reaches a permission request, and the handlers in any case.
+      const { signal, end } = calls.start(p.sessionID);
+      try {
+        await refuseUnseen(p, args, signal);
+        if (before.size > 0) await applyHandlers(p, args, signal);
+      } finally {
+        end();
+      }
       // The line with the handlers' changes, which the shell's `create.before` reads next.
       const line = args && shellArgs(p)?.command;
       if (line !== undefined) deps.shellLines.sent(p.sessionID, line);
     });
 
   /** A handler's refusal refuses the call. Any other throw is logged, and the call runs as it is. */
-  const applyHandlers = (p: Before, args: ShellArgs | undefined) =>
+  const applyHandlers = (p: Before, args: ShellArgs | undefined, signal: AbortSignal) =>
     withRefusals(log, "tool.before", undefined, async () => {
-      // Started before the call is read, so an interrupt during the read still reaches the handlers.
-      const { signal, end } = calls.start(p.sessionID);
-      try {
-        const call = await readCall(p);
-        if (!call) return;
-        const changes = await changesFor(call, signal);
-        const pipefail = changeShell(p, args, changes, { pipefail: deps.pipefail, log });
-        if (after.size > 0) remember(ran, ranKey(p), { call, pipefail }, CALLS_KEPT);
-      } finally {
-        end();
-      }
+      const call = await readCall(p);
+      if (!call) return;
+      const changes = await changesFor(call, signal);
+      const pipefail = changeShell(p, args, changes, { pipefail: deps.pipefail, log });
+      if (after.size > 0) remember(ran, ranKey(p), { call, pipefail }, CALLS_KEPT);
     });
 
   /** Each handler in turn, under a signal the session's interrupt aborts: the changes they ask. */

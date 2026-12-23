@@ -7,7 +7,8 @@ import type { HelperPermissions } from "./host/types";
  * runs another program (`--pre`, `--hostname-bin`, `-exec`, `-ok`), opens a browser (`--web`) or
  * deletes. It also refuses what can outlast the host's two minutes, after which the host leaves it
  * running in the background, where it holds the quest at `build` (#6): following a file without end,
- * and a `find` over the whole disk or home directory.
+ * and a `find` over the whole disk or home directory. And it refuses the plain forms of following
+ * links, which can lead out of the project where no path in the line does (#134).
  *
  * `gh` connects to any host an address names, and an issue's text could ask for one that carries a
  * secret. A host is named by `host/owner/repo` or a URL, which take two slashes, or by
@@ -35,6 +36,12 @@ export const READ_ONLY_SHELL = {
     "*--output*",
     "rg *--pre*",
     "rg *--hostname-bin*",
+    "rg -L *",
+    "rg * -L *",
+    "rg *--follow*",
+    "grep -R *",
+    "grep * -R *",
+    "find -L *",
     "find *-exec*",
     "find *-execdir*",
     "find *-ok*",

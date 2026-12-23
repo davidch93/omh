@@ -1,6 +1,6 @@
 // OMH's `Permissions` as OpenCode's permission rules, and the host's own match (#8).
 import type { HelperPermissions, Permissions } from "@omh/core";
-import { commandsOf } from "./shell-line";
+import { nameOf, type PlainCommand } from "./shell-line";
 import { SUBMIT_TOOL } from "./vocabulary";
 
 export interface Rule {
@@ -36,7 +36,7 @@ export function agentRules(permissions: Permissions): Rule[] {
   return rules;
 }
 
-/** A helper's session: no tool but reading, searching, `submit` and the shell its caller allows. */
+/** A helper's: no tool but reading, searching, `submit` and the shell its caller allows. */
 export function helperRules(permissions: HelperPermissions): Rule[] {
   return [
     rule("deny", "*"),
@@ -109,7 +109,10 @@ export function refusal(
   rules: readonly Rule[]
 ): string | undefined {
   const denied = resources.filter((resource) => decide(rules, action, resource) === "deny");
-  if (denied.length === 0) return undefined;
+  return denied.length === 0 ? undefined : refusalText(agent, action, denied);
+}
+
+function refusalText(agent: string, action: string, denied: readonly string[]): string {
   const what = action === SHELL ? "run" : action === SUBAGENT ? "start" : `use ${action} on`;
   return `OMH: the ${agent} agent may not ${what} ${denied.join(", ")}.`;
 }
@@ -119,19 +122,27 @@ export const LINE_REFUSAL =
   "OMH: this agent's shell runs plain commands only, joined by `|`, `&&`, `||`, `;` or a newline. " +
   "It takes no redirect, variable, `$(…)`, loop or subshell, and a `{` only in quotes.";
 
+/** What the agent reads, and for the debug log the name of each command it was refused. */
+export interface LineRefusal {
+  message: string;
+  commands: string[];
+}
+
 /**
- * Why `rules` refuse a shell line as OMH reads it, or `undefined`. The host checks the commands it
- * finds in a line, as they are typed, and passes over the rest: `export GIT_EXTERNAL_DIFF=…; git diff`
- * could run any program, and `find -ex''ec` gets past a deny of `-exec` (#82). It passes over a `cd`
- * too, which is harmless on a plain line.
+ * Why `rules` refuse a line's commands as OMH reads them, or `undefined`. The host checks the commands
+ * it finds in a line, as they are typed, and passes over the rest: `export GIT_EXTERNAL_DIFF=…; git
+ * diff` could run any program, and `find -ex''ec` gets past a deny of `-exec` (#82). A `cd` is no
+ * command to it either, and `outside.ts` judges where one leads.
  */
 export function lineRefusal(
   agent: string,
-  line: string,
+  commands: readonly PlainCommand[],
   rules: readonly Rule[]
-): string | undefined {
-  const commands = commandsOf(line);
-  if (!commands) return LINE_REFUSAL;
-  const checked = commands.map(({ read }) => read).filter((command) => !/^cd(?: |$)/.test(command));
-  return refusal(agent, SHELL, checked, rules);
+): LineRefusal | undefined {
+  const denied = commands.filter(
+    (command) => nameOf(command) !== "cd" && decide(rules, SHELL, command.read) === "deny"
+  );
+  if (denied.length === 0) return undefined;
+  const lines = denied.map(({ read }) => read);
+  return { message: refusalText(agent, SHELL, lines), commands: denied.map(nameOf) };
 }
