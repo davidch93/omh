@@ -28,8 +28,8 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "@opencode/client": "2.6.0",
-        "@opencode/plugin": "2.6.0",
+        "@opencode/client": "2.6.7",
+        "@opencode/plugin": "2.6.7",
       },
     },
   },
@@ -152,17 +152,17 @@
 
     "@omh/opencode2": ["@omh/opencode2@workspace:packages/opencode2"],
 
-    "@opencode/ai": ["@opencode/ai@2.6.0", "", { "dependencies": { "@aws-sdk/credential-providers": "3.1057.0", "@opencode/schema": "2.6.0", "@smithy/eventstream-codec": "4.2.14", "@smithy/util-utf8": "4.2.2", "@standard-schema/spec": "1.1.0", "aws4fetch": "1.0.20", "effect": "4.1.0", "google-auth-library": "10.9.1" } }, "sha512-1f5XePCs7PnN+Tmpvq6wWq4fRrBTrWBv4grStDW5YpPTum/W/mdXSqjP2tikhzTyqZwRme5n+Cl+e/UaFHuDTg=="],
+    "@opencode/ai": ["@opencode/ai@2.6.7", "", { "dependencies": { "@aws-sdk/credential-providers": "3.1057.0", "@opencode/schema": "2.6.7", "@smithy/eventstream-codec": "4.2.14", "@smithy/util-utf8": "4.2.2", "@standard-schema/spec": "1.1.0", "aws4fetch": "1.0.20", "effect": "4.1.0", "google-auth-library": "10.9.1" } }, "sha512-/WOwfBh9Hh6q7Vdi6J/GCGkVYwwKcCLbMBV/EMimfXs31bZADdjV/L1HR3e/SMO/no+bdswH/AP/M4XOT/M2dQ=="],
 
-    "@opencode/client": ["@opencode/client@2.6.0", "", { "dependencies": { "@opencode/protocol": "2.6.0", "@opencode/schema": "2.6.0" }, "peerDependencies": { "effect": "4.1.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["effect", "solid-js"] }, "sha512-Ja475QphGgvZGMYpz0WKD71Ljvmlie8YJ/7goffl/Wu7alaTyQeun4XJ8mMCEa6Ny9ACFt0h0qP3EqRMnu+1gw=="],
+    "@opencode/client": ["@opencode/client@2.6.7", "", { "dependencies": { "@opencode/protocol": "2.6.7", "@opencode/schema": "2.6.7" }, "peerDependencies": { "effect": "4.1.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["effect", "solid-js"] }, "sha512-fNna0WhAGtfW6PTRwFM469bhlXDzK5JbXWQTCTVa5lJBYIEWr/fbSdeS9a2AVfXbUdD0KeD5e+0TQY5iVNhjmA=="],
 
-    "@opencode/plugin": ["@opencode/plugin@2.6.0", "", { "dependencies": { "@ai-sdk/provider": "3.0.19", "@opencode/ai": "2.6.0", "@opencode/client": "2.6.0", "@opencode/protocol": "2.6.0", "@opencode/schema": "2.6.0", "@opencode/util": "2.6.0", "effect": "4.1.0" }, "peerDependencies": { "@opencode/theme": "2.6.0", "@opentui/core": ">=0.8.0", "@opentui/solid": ">=0.8.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["@opencode/theme", "@opentui/core", "@opentui/solid", "solid-js"] }, "sha512-EI6vKD5OR8roVryKDfGOF66YsY3Scn11CEL4cb8AiPI6vMFYu5yM2vpdASCmC0PxKMGuQB0pyY+xn6CETJUhUg=="],
+    "@opencode/plugin": ["@opencode/plugin@2.6.7", "", { "dependencies": { "@ai-sdk/provider": "3.0.19", "@opencode/ai": "2.6.7", "@opencode/client": "2.6.7", "@opencode/protocol": "2.6.7", "@opencode/schema": "2.6.7", "@opencode/util": "2.6.7", "effect": "4.1.0" }, "peerDependencies": { "@opencode/theme": "2.6.7", "@opentui/core": ">=0.8.0", "@opentui/solid": ">=0.8.0", "solid-js": ">=1.9.0" }, "optionalPeers": ["@opencode/theme", "@opentui/core", "@opentui/solid", "solid-js"] }, "sha512-oaUwbLi08Z20C5h7dMiwRS+VTRkE6iWk4ib2aPaUklMLzQ/BGIM3XF1di/RWt1JZXWQM9rzw1hQQkZv9LS9ILw=="],
 
-    "@opencode/protocol": ["@opencode/protocol@2.6.0", "", { "dependencies": { "@opencode/schema": "2.6.0", "effect": "4.1.0" } }, "sha512-FloN8WYrrcvpvATKCimuUBERtpwXP9C+ajXZg15HFIxq0R7nEFJcXVOq2V7Ul2jhtVewf9ECRYEbkvOh3uXHLA=="],
+    "@opencode/protocol": ["@opencode/protocol@2.6.7", "", { "dependencies": { "@opencode/schema": "2.6.7", "effect": "4.1.0" } }, "sha512-RG/QTyeAax5sHiHyJpkhboiSHOxcrFGbMgHUGAWpLwkfcFZkBLIm2d0/sefzDb1BMyEnkltj7AOXeE4oOUBc8Q=="],
 
-    "@opencode/schema": ["@opencode/schema@2.6.0", "", { "dependencies": { "@standard-schema/spec": "1.1.0", "effect": "4.1.0" } }, "sha512-OI1+7nfKW1BpZ6rMy+aa08HI6HluYK8EwcKQzk4rImvzhBNyR6Sv/VknNo/hSfCYJG/IDa054UU06t4JzkJYaA=="],
+    "@opencode/schema": ["@opencode/schema@2.6.7", "", { "dependencies": { "@standard-schema/spec": "1.1.0", "effect": "4.1.0" } }, "sha512-kxcds3f+0CW9Xq1muuxgroPVezREYdsEpi8mixQTXaoebEwO/1/6zDIkRq3O7DPokyYGkVkFyTz1FMbtbrDXUQ=="],
 
-    "@opencode/util": ["@opencode/util@2.6.0", "", { "dependencies": { "@effect/platform-node": "4.1.0", "@effect/platform-node-shared": "4.1.0", "@npmcli/arborist": "9.4.0", "@npmcli/config": "10.8.1", "cross-spawn": "7.1.2", "effect": "4.1.0", "glob": "13.0.5", "mime-types": "3.0.2", "minimatch": "10.2.5", "npm-package-arg": "13.0.2", "open": "11.0.4", "pacote": "21.5.1" } }, "sha512-urEKHICxDlOXmfxZFvA3berX4y0Vz7EvAtRPbfQjLUnoSD5H5hXUTx7JUZAjVZHNK2Uq7PiWHy3SqKTyBYvb4g=="],
+    "@opencode/util": ["@opencode/util@2.6.7", "", { "dependencies": { "@effect/platform-node": "4.1.0", "@effect/platform-node-shared": "4.1.0", "@npmcli/arborist": "9.4.0", "@npmcli/config": "10.8.1", "cross-spawn": "7.1.2", "effect": "4.1.0", "glob": "13.0.5", "mime-types": "3.0.2", "minimatch": "10.2.5", "npm-package-arg": "13.0.2", "open": "11.0.4", "pacote": "21.5.1" } }, "sha512-BXmE6y2A5d53dJlyUhOP4AqMfLhOdThbfiV+yr8vmFLlRlxW8iiLqhPRBzWRo/TfFp48LTXPKWRFRt+nD6CtRw=="],
 
     "@redis/bloom": ["@redis/bloom@6.4.0", "", { "peerDependencies": { "@redis/client": "^6.4.0" } }, "sha512-haBv1OKeJoKxoAxwKEHPDKdoZaLIuWAKNr4VFRF2C3Rjjn7Ese5fijEW6295rMBIyddZfuIOcvH1aZ/yKzy8vQ=="],
 
