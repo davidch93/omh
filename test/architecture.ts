@@ -64,7 +64,7 @@ const ENV_READS: ReadonlySet<string> = new Set(["process.env", "Bun.env", "impor
 const NETWORK_MODULE = /^node:(dgram|dns|https?|http2|net|tls)(\/|$)/;
 const NETWORK_GLOBALS: ReadonlySet<string> = new Set(["fetch", "WebSocket"]);
 const NETWORK_MEMBER =
-  /^((globalThis|global)\.(fetch|WebSocket)|Bun\.(connect|dns|fetch|listen|redis|RedisClient|s3|S3Client|serve|sql|SQL|udpSocket))$/;
+  /^((globalThis|global)\.(fetch|WebSocket)|Bun\.(connect|dns|fetch|listen|postgres|redis|RedisClient|s3|S3Client|serve|sql|SQL|udpSocket|WebView))$/;
 const FILE_OWNER = "packages/core/src/files.ts";
 /**
  * `fs.promises` and `Bun.file` count whole, since both can write. `mkdtemp` is not one: its directory
