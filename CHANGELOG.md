@@ -17,6 +17,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **You see one line for each**, as in `OMH ✓ ./check.sh passed on 3f2a1b9` and `OMH ✓ Professor Snape (Critic) read 3f2a1b9 and found nothing that blocks it`. A push that is refused gets none for the part that refused it. It costs no model request.
 - **The agent reads that OMH held the push for them**, and a mark on each line of a failing check's output sets it apart from OMH's own words. Before, a small model could follow an instruction that a test printed, as if it were yours.
 
+**The Critic no longer opens your `.env` files.** Before, with no rule of yours against it, a review could read one unasked and send it to the Critic's model. No option turns this off.
+
+- **`read` is refused on `*.env` and `*.env.*`**, the files OpenCode itself asks about by default, and so is a shell command that names one, such as `cat .env`. The Critic can still `read` a `.env.example`.
+- **It is no lock**, and it holds for the Critic alone. [What still gets through, and rules for the other agents](https://github.com/davidch93/omh/blob/main/docs/explanation/security.md#a-file-with-a-secret).
+
 ## 0.3.0
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.2.0.

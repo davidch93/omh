@@ -47,37 +47,43 @@ OpenCode adds the project's `AGENTS.md` to each. Two more ways lead out:
 
 ### A file with a secret
 
-**With no rule of yours, an agent can open a `.env` file, and it goes to its model.** OpenCode asks you before its `read` tool opens one, and that holds little:
+**With no rule of yours, an agent can open a `.env` file, and it goes to its model.** OpenCode asks you before its `read` tool opens one, but not before a shell command such as `cat .env`, or before a search.
 
-- **The Critic opens it unasked.** Nobody could answer a question in its session, so there `ask` counts as yes. Only `deny` stops it (host check, #134).
-- **No agent's shell asks.** `cat .env` is a shell command, and no `read`. OpenCode's `grep` tool doesn't ask either.
+**The Critic may not open one**, since a review starts by itself, and nobody could answer in its session. OMH refuses it `read` on the files that OpenCode asks about by default, `*.env` and `*.env.*` but not `*.env.example`, and any shell command that names a file starting with `.env`. No rule of yours or of a repo's lifts that (host check, #159). For every other file, `ask` counts as yes there, and only `deny` stops the Critic (host check, #134).
 
-These rules, at the top level of your OpenCode config, make it less likely, for every agent:
+These rules, at the top level of your OpenCode config, make it less likely for the other agents too:
 
 ```json
 {
   "permissions": [
     { "action": "read", "resource": "*.env", "effect": "deny" },
     { "action": "read", "resource": "*.env.*", "effect": "deny" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" },
     { "action": "shell", "resource": "* .env*", "effect": "deny" },
     { "action": "shell", "resource": "*/.env*", "effect": "deny" }
   ]
 }
 ```
 
-**They are no lock.** They stop `read` and a command such as `cat .env`, and not `cat ".env"`, `grep -r` or OpenCode's `grep` tool. A folder outside the project is no safer: only the Critic is kept out of it. So keep a secret that no model may see in no plain file that your account can read.
+**Neither is a lock.** Yours stop `read` and a command such as `cat .env`, or `cat .env.example`, and not `cat ".env"`, which only the Critic is refused. What still gets through, for the Critic too:
+
+- a search that comes across the file, such as `grep -r`, and OpenCode's `grep` tool when it is given the file or a pattern such as `*` for the files to search
+- a command that names it in another way, such as `cat .e*`, `cat prod.env` or `git show HEAD:.env`
+- the diff, when a commit holds the file
+
+A folder outside the project is no safer: only the Critic is kept out of it. So keep a secret that no model may see in no plain file that your account can read.
 
 ## What each agent may do
 
 OpenCode's permissions and OMH's code hold these, and never a prompt (invariants 1 and 2 of [the architecture](architecture.md#7-invariants)).
 
-| Agent                                  | What it may do                                                                                                                                                                                                             | What holds it                                                                                                                            |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| The Conductor                          | **Anything that your account can, unasked**, until a rule of yours says otherwise. OMH takes four things away: a push that neither passed nor has your yes, OpenCode's `general` subagent, automations, and other sessions | [`ship/guard.ts`](../../packages/core/src/ship/guard.ts), [`conductor.ts`](../../packages/core/src/conductor.ts)                         |
-| The Critic                             | Read and search the project, also with a short list of shell commands that only read. It can't edit, open a web page or start an agent                                                                                     | [`readonly.ts`](../../packages/core/src/readonly.ts), [`rules.ts`](../../packages/opencode2/src/rules.ts); host checks, #8, #82 and #134 |
-| A Scout, which is OpenCode's `explore` | The same, and read the web. It also reads outside the project where your `external_directory` rules allow. **With no such rule, that is any file you can read**, and nothing asks you                                      | [`scouts.ts`](../../packages/core/src/scouts.ts), [`outside.ts`](../../packages/opencode2/src/outside.ts); host checks, #8 and #134      |
-| Your own subagents                     | What your rules for them allow. While the session runs the Conductor, one that it started can't push, make an automation or reach another session                                                                          | [`ship/guard.ts`](../../packages/core/src/ship/guard.ts), [`conductor.ts`](../../packages/core/src/conductor.ts); host check, #152       |
-| `plan`, `build` and any other agent    | What OpenCode and your rules allow. **OMH holds none of them.** OpenCode's own rules keep the edit tools of `plan` to its plan file, but its shell can write and push                                                      | OpenCode, [as measured](spikes/helpers-and-render.md)                                                                                    |
+| Agent                                  | What it may do                                                                                                                                                                                                             | What holds it                                                                                                                                  |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Conductor                          | **Anything that your account can, unasked**, until a rule of yours says otherwise. OMH takes four things away: a push that neither passed nor has your yes, OpenCode's `general` subagent, automations, and other sessions | [`ship/guard.ts`](../../packages/core/src/ship/guard.ts), [`conductor.ts`](../../packages/core/src/conductor.ts)                               |
+| The Critic                             | Read and search the project, also with a short list of shell commands that only read. It can't edit, open a web page or start an agent                                                                                     | [`readonly.ts`](../../packages/core/src/readonly.ts), [`rules.ts`](../../packages/opencode2/src/rules.ts); host checks, #8, #82, #134 and #159 |
+| A Scout, which is OpenCode's `explore` | The same, and read the web. It also reads outside the project where your `external_directory` rules allow. **With no such rule, that is any file you can read**, and nothing asks you                                      | [`scouts.ts`](../../packages/core/src/scouts.ts), [`outside.ts`](../../packages/opencode2/src/outside.ts); host checks, #8 and #134            |
+| Your own subagents                     | What your rules for them allow. While the session runs the Conductor, one that it started can't push, make an automation or reach another session                                                                          | [`ship/guard.ts`](../../packages/core/src/ship/guard.ts), [`conductor.ts`](../../packages/core/src/conductor.ts); host check, #152             |
+| `plan`, `build` and any other agent    | What OpenCode and your rules allow. **OMH holds none of them.** OpenCode's own rules keep the edit tools of `plan` to its plan file, but its shell can write and push                                                      | OpenCode, [as measured](spikes/helpers-and-render.md)                                                                                          |
 
 ## A repo that you don't trust
 
