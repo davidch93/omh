@@ -12,16 +12,13 @@ import type { ModuleContext } from "../runtime/module";
 import { readLeftOut } from "./left-out";
 import type { Sent, Ship } from "./line";
 import { createNameCheck } from "./name-check";
+import { checkPassed, reviewing, runningCheck, uncheckedPush } from "./notices";
 import {
   afterReview,
-  checkPassed,
   failedCheck,
   type Push,
-  reviewing,
-  runningCheck,
   type ShipVerdict,
   shipCheck,
-  uncheckedPush,
   unreadable,
   unreviewed,
 } from "./verdict";

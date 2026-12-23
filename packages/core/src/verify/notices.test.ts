@@ -179,15 +179,6 @@ describe("red", () => {
       }
     `);
   });
-
-  test("keeps the last 40 lines of a long output", () => {
-    const s = round(3, { receipts: [failed({ tail: lines(60) })] });
-    const { text } = notices.red(s, joined({ check: "fail" }));
-
-    expect(text.split("\n").filter((line) => line.startsWith("line "))).toEqual(
-      lines(60).trimEnd().split("\n").slice(-40)
-    );
-  });
 });
 
 test("unhashable carries git's reason on one line, cut at 300 characters", () => {

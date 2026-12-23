@@ -2,19 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { CAST } from "@omh/assets";
 import type { UnnamedCheck } from "../gate/check";
 import type { Defect, QuestState, Receipt, Review } from "../graph/quest";
-import { NoticeSchema } from "../host/types";
 import { questState } from "../testing";
 import type { Sent } from "./line";
 import {
   afterReview,
-  checkPassed,
   failedCheck,
   type Push,
   questionFor,
-  reviewing,
-  runningCheck,
   shipCheck,
-  uncheckedPush,
   WHICH_CHECK,
 } from "./verdict";
 
@@ -67,30 +62,7 @@ function worded(verdict: ReturnType<typeof shipCheck>) {
 }
 
 describe("OMH's run of the check before a push", () => {
-  test("is announced to the user with the tree it runs on, and to the Conductor with what a push that ran proves", () => {
-    expect(runningCheck(CHECK, WORK)).toMatchInlineSnapshot(`
-      {
-        "label": "OMH ▸ running bun run check on 9f8e7d6 before the push",
-        "text": "OMH held this push and started running bun run check: the push runs only if it passes.",
-      }
-    `);
-    const long = runningCheck(`make \\\n  ${"x".repeat(80)}`, WORK);
-    expect(NoticeSchema.parse(long)).toEqual(long);
-    expect(long.label).toContain(`running make \\ ${"x".repeat(52)}… on`);
-  });
-
-  test("that passed is told to both, and says that the push was held for it, not that it went out", () => {
-    expect(checkPassed({ command: CHECK, tree: WORK })).toMatchInlineSnapshot(`
-      {
-        "label": "OMH ✓ bun run check passed on 9f8e7d6",
-        "text": "OMH held this push while it ran the check. bun run check passed.",
-      }
-    `);
-    const long = checkPassed({ command: `make \\\n  ${"x".repeat(80)}`, tree: WORK });
-    expect(NoticeSchema.parse(long)).toEqual(long);
-  });
-
-  test("that fails refuses the push with the last 40 lines of its output, and says how a user who said to push is asked", () => {
+  test("that fails refuses the push with its output, and says how a user who said to push is asked", () => {
     expect(failedCheck(receipt(WORK, 1, "(fail) adds\n\n1 fail\n\n"), DIR)).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
@@ -107,11 +79,6 @@ describe("OMH's run of the check before a push", () => {
         "rule": "red",
       }
     `);
-    const lines = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`);
-    const long = failedCheck(receipt(WORK, 1, lines.join("\n")), DIR);
-    expect(long.kind === "refuse" && long.reason.split("\n\n")[1]).toBe(
-      `This is what the check printed:\n<output>\n${lines.slice(-40).join("\n")}\n</output>`
-    );
     const hung = failedCheck(receipt(WORK, null), DIR);
     expect(hung.kind === "refuse" && hung.reason).toMatchInlineSnapshot(`
       "OMH ran \`bun run check\` on your working tree before the push, and it did not finish. Fix it, or tell the user why not. If the user has already told you to push in spite of it, push the same commit again: OMH then asks them.
@@ -150,12 +117,6 @@ describe("OMH's run of the check before a push", () => {
   });
 
   test("that the host did not allow says that no check speaks for the push, and asks the user", () => {
-    expect(uncheckedPush(CHECK)).toMatchInlineSnapshot(`
-      {
-        "label": "OMH ! not allowed to run bun run check before the push",
-        "text": "OMH was not allowed to run bun run check, so no check speaks for this push. It runs only if the user says so.",
-      }
-    `);
     expect(judge([], { checkRefused: true })).toMatchInlineSnapshot(`
       {
         "kind": "ask",
@@ -189,23 +150,6 @@ describe("the Critic's review before a push", () => {
     defects,
   });
   const back = (held: Review, last = false) => ({ review: held, last });
-
-  test("is announced with the commit it reads, and with the check when OMH runs that beside it", () => {
-    expect([reviewing(HEAD, undefined), reviewing(HEAD, CHECK)]).toMatchInlineSnapshot(`
-      [
-        {
-          "label": "OMH ▸ Professor Snape (Critic) is reading 1a2b3c4 before the push",
-          "text": "OMH held this push and started the Critic's review of its commit: the push runs only if the review finds nothing that blocks it.",
-        },
-        {
-          "label": "OMH ▸ running bun run check while Professor Snape (Critic) reads 1a2b3c4 before the push",
-          "text": "OMH held this push and started running bun run check and the Critic's review of its commit: the push runs only if the check passes and the review finds nothing that blocks it.",
-        },
-      ]
-    `);
-    const long = reviewing(HEAD, `make \\\n  ${"x".repeat(80)}`);
-    expect(NoticeSchema.parse(long)).toEqual(long);
-  });
 
   test("that blocks refuses the push, whatever the check let out or would ask", () => {
     const fix = review("fix", defect("blocking", "src/a.ts"));

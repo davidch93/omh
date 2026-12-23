@@ -1,0 +1,60 @@
+import { expect, test } from "bun:test";
+import { NoticeSchema } from "../host/types";
+import { checkPassed, reviewing, runningCheck, uncheckedPush } from "./notices";
+
+const CHECK = "bun run check";
+const TREE = "1a2b3c4d5e";
+
+test("a push that waits says what for, to the user with the tree, and to the Conductor with what a push that ran proves", () => {
+  expect([
+    runningCheck(CHECK, TREE),
+    reviewing(TREE, undefined),
+    reviewing(TREE, CHECK),
+  ]).toMatchInlineSnapshot(`
+    [
+      {
+        "label": "OMH ▸ running bun run check on 1a2b3c4 before the push",
+        "text": "OMH held this push and started running bun run check: the push runs only if it passes.",
+      },
+      {
+        "label": "OMH ▸ Professor Snape (Critic) is reading 1a2b3c4 before the push",
+        "text": "OMH held this push and started the Critic's review of its commit: the push runs only if the review finds nothing that blocks it.",
+      },
+      {
+        "label": "OMH ▸ running bun run check while Professor Snape (Critic) reads 1a2b3c4 before the push",
+        "text": "OMH held this push and started running bun run check and the Critic's review of its commit: the push runs only if the check passes and the review finds nothing that blocks it.",
+      },
+    ]
+  `);
+});
+
+test("a check that passed is told with the tree that it speaks for, and not that the push went out", () => {
+  expect(checkPassed({ command: CHECK, tree: TREE })).toMatchInlineSnapshot(`
+    {
+      "label": "OMH ✓ bun run check passed on 1a2b3c4",
+      "text": "OMH held this push while it ran the check. bun run check passed.",
+    }
+  `);
+});
+
+test("a check that OMH was not allowed to run leaves the push to the user", () => {
+  expect(uncheckedPush(CHECK)).toMatchInlineSnapshot(`
+    {
+      "label": "OMH ! not allowed to run bun run check before the push",
+      "text": "OMH was not allowed to run bun run check, so no check speaks for this push. It runs only if the user says so.",
+    }
+  `);
+});
+
+test("a check of several lines, or a long one, fits in every label", () => {
+  const long = `make \\\n  ${"x".repeat(80)}`;
+  for (const notice of [
+    runningCheck(long, TREE),
+    reviewing(TREE, long),
+    checkPassed({ command: long, tree: TREE }),
+    uncheckedPush(long),
+  ]) {
+    expect(NoticeSchema.parse(notice)).toEqual(notice);
+    expect(notice.label).toContain(`make \\ ${"x".repeat(52)}…`);
+  }
+});
