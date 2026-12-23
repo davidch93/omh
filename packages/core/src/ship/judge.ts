@@ -61,7 +61,7 @@ interface JudgeParts {
   reviewOnce: ReviewOnce;
   /**
    * By session, the quest and the tree of the commit last refused over the files it leaves out. In
-   * memory, so after a reload it may be refused once more.
+   * memory, so after a reload or a move it may be refused once more.
    */
   told: Map<string, string>;
 }
