@@ -1,7 +1,7 @@
 // The part of the plugin that OpenCode's terminal UI loads, beside the server's `index.ts`. Through
 // 2.6.7 the host announces a plugin's form without its location, and the TUI drops such an event, so
-// OMH's question would never show in a session already open (anomalyco/opencode#68534). The fix is
-// merged for the release after it, and once every supported release has it, this file can go.
+// OMH's question would never show in a session already open (anomalyco/opencode#68534). Once every
+// supported release has the fix (anomalyco/opencode#68535), this file can go.
 import type { OpenCodeEvent } from "@opencode/client";
 import type { Plugin } from "@opencode/plugin/tui";
 import { METADATA } from "./metadata";

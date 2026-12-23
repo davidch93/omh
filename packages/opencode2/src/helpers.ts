@@ -137,8 +137,8 @@ async function modelOf(
   const messages = await host.session.context({ sessionID: parent.id });
   const reply = messages.findLast((message) => message.type === "assistant");
   if (!reply) throw new Error("no model to run on: its parent has not replied yet");
-  // Without the reply's effort level, its `variant`: under `persistent` the host tells any session
-  // with no host parent to use up a 24-hour budget, which a review is not for.
+  // Without the reply's effort level, its `variant`: at `persistent` the host tells a session with
+  // no host parent, as a helper's is, to use up a 24-hour budget.
   return { providerID: reply.model.providerID, id: reply.model.id };
 }
 
