@@ -22,7 +22,7 @@ const LAYERS = [
   { name: "kernel", modules: ["config", "graph"] },
   {
     name: "infrastructure",
-    modules: ["host", "proc", "git", "paths", "trace", "text", "share", "errors"],
+    modules: ["host", "proc", "git", "paths", "files", "trace", "text", "share", "errors"],
   },
   { name: "runtime", modules: ["runtime"] },
   {
@@ -62,6 +62,9 @@ const PROCESS_OWNER = "packages/core/src/proc.ts";
 const SPAWNERS: ReadonlySet<string> = new Set(["Bun.spawn", "Bun.spawnSync", "Bun.$"]);
 const CHILD_PROCESS: ReadonlySet<string> = new Set(["node:child_process", "child_process"]);
 const ENV_READS: ReadonlySet<string> = new Set(["process.env", "Bun.env", "import.meta.env"]);
+const FILE_OWNER = "packages/core/src/files.ts";
+/** `mkdtemp` is not one: its directory is the user's alone, so what goes in there is too. */
+const FILE_MAKERS = /^(fs\.(appendFile|createWriteStream|mkdir|open|writeFile)(Sync)?|Bun\.write)$/;
 const RUNTIME = "packages/core/src/runtime/";
 const STORE = `${RUNTIME}store.ts`;
 /** All that a feature codes against. `plugin.ts` wires the rest of `runtime/`. */
@@ -75,6 +78,8 @@ const MODULE_GLOBALS: Readonly<Record<string, string>> = {
   bun: "Bun",
   "node:process": "process",
   process: "process",
+  "node:fs": "fs",
+  "node:fs/promises": "fs",
 };
 
 export interface SourceFile {
@@ -569,12 +574,17 @@ function checkOwners(facts: Facts, repo: Repo): void {
       repo.report("owners", facts, use, `only proc.ts starts a process, not ${use.name}`);
     }
   }
-  for (const use of facts.members) {
-    if (SPAWNERS.has(use.name) && facts.path !== PROCESS_OWNER) {
-      repo.report("owners", facts, use, `only proc.ts starts a process, not ${use.name}`);
-    }
-    if (ENV_READS.has(use.name) && !repo.envReaders.has(facts.path)) {
-      repo.report("owners", facts, use, `only proc.ts and an adapter's entry read ${use.name}`);
-    }
+  for (const use of facts.members) checkMemberOwner(facts, use, repo);
+}
+
+function checkMemberOwner(facts: Facts, use: Use, repo: Repo): void {
+  if (SPAWNERS.has(use.name) && facts.path !== PROCESS_OWNER) {
+    repo.report("owners", facts, use, `only proc.ts starts a process, not ${use.name}`);
+  }
+  if (ENV_READS.has(use.name) && !repo.envReaders.has(facts.path)) {
+    repo.report("owners", facts, use, `only proc.ts and an adapter's entry read ${use.name}`);
+  }
+  if (FILE_MAKERS.test(use.name) && !facts.isTest && facts.path !== FILE_OWNER) {
+    repo.report("owners", facts, use, `only core's files.ts makes a file, not ${use.name}`);
   }
 }

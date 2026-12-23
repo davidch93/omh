@@ -1,11 +1,12 @@
 import { budget } from "./budget";
 import { conductor } from "./conductor";
 import { parseConfig } from "./config";
+import { closeDir } from "./files";
 import { createEnsureReceipt, receipts } from "./gate/receipts";
 import { topLevel } from "./git";
 import type { HostPort } from "./host/port";
 import { scopeHost } from "./host/scope";
-import { closeDir, omhDir } from "./paths";
+import { omhDir } from "./paths";
 import { critic } from "./review/critic";
 import { registerHooks } from "./runtime/hooks";
 import type {

@@ -70,7 +70,8 @@ describe("the checker", () => {
   ];
 
   // A repo that breaks no rule, while touching the edge of each: type positions and property names
-  // in the kernel, tests importing test code, and the two owners that may spawn and read env.
+  // in the kernel, tests importing test code and writing files, and the owners that may spawn, read env
+  // and make a file.
   const CLEAN: Record<string, string> = {
     "packages/assets/src/index.ts": `import critic from "../prompts/critic.md" with { type: "text" };
       export const PROMPTS = { critic };`,
@@ -86,6 +87,9 @@ describe("the checker", () => {
     "packages/core/src/host/port.ts": `import { z } from "zod";
       import type { Call } from "./types";`,
     "packages/core/src/host/fake.ts": `import type { Call } from "./types";`,
+    "packages/core/src/files.ts": `import { mkdir, open } from "node:fs/promises";`,
+    "packages/core/src/git.ts": `import { copyFile, mkdtemp } from "node:fs/promises";`,
+    "packages/core/src/git.test.ts": `import { writeFile } from "node:fs/promises";`,
     "packages/core/src/proc.ts": `export const run = () => Bun.spawn(["true"], { env: process.env });`,
     "packages/core/src/runtime/module.ts": "export interface OmhModule { name: string }",
     "packages/core/src/runtime/store.ts": "export const save = () => undefined;",
@@ -199,6 +203,10 @@ describe("the checker", () => {
       ["a feature unpacks env", FEATURE, "const { env } = process;"],
       ["a feature imports env", FEATURE, `import { env } from "node:process";`],
       ["a test reads the environment", core("gate/check.test.ts"), "process.env.HOME;"],
+      ["a feature makes a directory", FEATURE, `import { mkdir } from "node:fs/promises";`],
+      ["a feature writes by an alias", FEATURE, `import * as f from "node:fs"; f.writeFileSync;`],
+      ["a feature writes through Bun", FEATURE, `Bun.write("check.json", "");`],
+      ["the adapter appends to a file", ADAPTER, `import { appendFile } from "node:fs/promises";`],
     ],
   };
   const cases = Object.entries(PLANTED).flatMap(([rule, rows]) =>
