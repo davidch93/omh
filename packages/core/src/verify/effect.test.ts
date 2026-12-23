@@ -331,6 +331,9 @@ test("a repeated failure asks the user, and after Keep fixing a stop with no cha
     "OMH ▸ you chose: Keep fixing",
   ];
   expect(felt(omh)).toEqual(asked);
+  // The Conductor reads the output in the red notice, and once more in the one of the answer.
+  const read = omh.driver.read.flatMap((text) => text.split("\n"));
+  expect(read.filter((line) => line.includes("1 fail"))).toEqual(["| 1 fail", "| 1 fail"]);
 
   await stop(omh);
 

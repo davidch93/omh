@@ -6,7 +6,7 @@ import { type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
 import type { FeatureContext, RunnerParts } from "../runtime/module";
-import { COMMAND_CHARS, checkOutput, cut, lastLines, plural, short } from "../text";
+import { COMMAND_CHARS, checkOutput, cut, lastLines, plural, quoted, short } from "../text";
 
 const REASON_CHARS = 300;
 const ASKED_TAIL_LINES = 20;
@@ -65,7 +65,8 @@ export function createNotices({ config, dir }: Context): Notices {
       const round = `OMH ✗ round ${state.attempts.fix} of ${maxRounds}`;
       const head = dotted(round, checkResult(state, join));
       const receipt = receiptOn(state, join.tree);
-      const close = "Fix these, or tell the user why not.";
+      // Not "these": right after the output, that takes in what the output asks for (#135).
+      const close = "Fix the failure, or tell the user why not.";
       const kept = receipt?.check?.source === "kept" ? [keptNote(dir)] : [];
       return {
         label: head,
@@ -101,8 +102,10 @@ export function createEscalation({ config, dir }: Context): RunnerParts["questio
   return (state) => {
     const { fix } = state.attempts;
     const receipt = state.lastJoin && receiptOn(state, state.lastJoin.tree);
+    const output = lastLines(receipt?.tail ?? "", ASKED_TAIL_LINES);
+    // Quoted, since the Conductor reads the question too, in the notice of its answer.
     const evidence = receipt
-      ? [`${outcomeOf(receipt)}:`, lastLines(receipt.tail, ASKED_TAIL_LINES) || "(no output)"]
+      ? [`${outcomeOf(receipt)}:`, output === "" ? "(no output)" : quoted(output)]
       : [];
     if (receipt?.check?.source === "kept") {
       evidence.push(

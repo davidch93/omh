@@ -7,7 +7,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 **A push that waited now says how the wait ended.** Before, a line said that OMH's run of the check or the Critic's review had started, and none said that it had passed. A small model then told you that the push went out before the review, though it had waited.
 
 - **You see one line for each**, as in `OMH ✓ ./check.sh passed on 3f2a1b9` and `OMH ✓ Professor Snape (Critic) read 3f2a1b9 and found nothing that blocks it`. A push that is refused gets none for the part that refused it. It costs no model request.
-- **The agent reads that OMH held the push for them**, and it reads a failing check's output in tags, so a line that your tests print can't pass for one of OMH's.
+- **The agent reads that OMH held the push for them**, and a mark on each line of a failing check's output sets it apart from OMH's own words. Before, a small model could follow an instruction that a test printed, as if it were yours.
 
 ## 0.3.0
 
