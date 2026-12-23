@@ -91,6 +91,10 @@ describe("the question", () => {
       `"OMH can't take \`npm test || true\` as the check: its exit code doesn't say whether it passed. Which command checks this project? OMH runs it at the repo's root before each push, and keeps your answer for this repo. Type it, or pick one."`
     );
     expect(whichCheck([], "npm test ||\n  true").text).toContain("`npm test || true`");
+    const message = "Not yet.\nFirst fix the test that fails, then tell me what the check is here.";
+    expect(whichCheck([], message).text).toStartWith(
+      "OMH can't take `Not yet. First fix the test that fails, then tell me what t…` as the check"
+    );
   });
 });
 
@@ -111,6 +115,12 @@ describe("the answer", () => {
         },
       ]
     `);
+  });
+
+  test("a command typed in backticks is kept without them", async () => {
+    await using omh = await asking(typed("`npm test`"));
+    expect(await createNameCheck(omh.ctx)("s1", live())).toEqual({ kind: "kept" });
+    expect(await readKept(omh.ctx.dir)).toBe("npm test");
   });
 
   test("a command picked from the project's section is kept as one typed is", async () => {
