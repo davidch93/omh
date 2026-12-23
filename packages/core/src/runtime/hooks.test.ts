@@ -329,11 +329,12 @@ test("a prompt to the Conductor at plan dispatches approved", async () => {
   expect((await omh.rows()).at(-1)).toMatchObject({ from: "plan", on: "approved", to: "build" });
 });
 
-test("a prompt to the Conductor at ask closes OMH's open question and answers continue", async () => {
+/** OMH with the quest at `ask` and its question open. `stopped` settles with the stop that asked. */
+async function atOpenQuestion(): Promise<{ started: Started; stopped: Promise<void> }> {
   const asked = Promise.withResolvers<void>();
   const red = joinFacts({ check: "fail", failure: "f1" });
   const parts = { ...stubParts(), effects: { ...stubParts().effects, verify: async () => red } };
-  await using omh = await startOnFake({
+  const started = await startOnFake({
     options: { fix: { maxRounds: 0 } },
     parts: () => parts,
     script: {
@@ -343,13 +344,19 @@ test("a prompt to the Conductor at ask closes OMH's open question and answers co
       },
     },
   });
-  await omh.driver.emitUserPrompt(userPrompt("Fix the test"));
-  const stop = omh.driver.emitIdle(conductorIdle());
+  await started.driver.emitUserPrompt(userPrompt("Fix the test"));
+  const stopped = started.driver.emitIdle(conductorIdle());
   await asked.promise;
+  return { started, stopped };
+}
+
+test("a prompt to the Conductor at ask closes OMH's open question and answers continue", async () => {
+  const { started, stopped } = await atOpenQuestion();
+  await using omh = started;
   expect(await omh.ctx.host.hasOpenQuestion(s1)).toBe(true);
 
   await omh.driver.emitUserPrompt(userPrompt("Keep going, try the other fix"));
-  await stop;
+  await stopped;
 
   expect(await omh.ctx.host.hasOpenQuestion(s1)).toBe(false);
   const state = await quest(omh);
@@ -360,6 +367,23 @@ test("a prompt to the Conductor at ask closes OMH's open question and answers co
     { from: "ask", on: "answered", to: "build" },
   ]);
   expect(omh.driver.calls.filter((c) => c.method === "postNotice")).toHaveLength(1);
+});
+
+test("a prompt to the plan agent at ask closes OMH's open question with the quest", async () => {
+  const { started, stopped } = await atOpenQuestion();
+  await using omh = started;
+
+  await omh.driver.emitUserPrompt(userPrompt("Plan another way", { agent: AGENT.plan }));
+
+  // Left open, it would count as a question the next quest waits on, and hold each of its stops.
+  expect(await omh.ctx.host.hasOpenQuestion(s1)).toBe(false);
+  await stopped;
+  expect(await quest(omh)).toMatchObject({ quest: 2, ask: "Plan another way", node: "plan" });
+  expect((await omh.rows()).slice(-3)).toMatchObject([
+    { kind: "prompt", quest: 1, node: "ask" },
+    { kind: "done", quest: 1, outcome: "replanned" },
+    { kind: "start", quest: 2, node: "plan" },
+  ]);
 });
 
 test("a prompt to an open quest writes one row, with the node it found and not its text", async () => {
