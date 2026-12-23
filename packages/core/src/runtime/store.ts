@@ -1,10 +1,11 @@
 // The run store: one JSON file per session under `<dir>/runs/`, and the only reader and writer of
 // that format. Only `runtime/` imports it, so the runner stays the one writer of state.
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isMissing } from "../errors";
 import { QUEST_VERSION, type QuestState, QuestStateSchema } from "../graph/quest";
+import { privateDir } from "../paths";
 
 /** How long `prune` keeps a file of `runs/` that nothing has written. */
 export const RUN_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -59,7 +60,7 @@ export function createStore(dir: string, options: StoreOptions = {}): Store {
       const text = JSON.stringify(QuestStateSchema.parse(state));
       const path = file(state.session, ".json");
       const temp = `${path}.${randomUUID()}.tmp`;
-      await mkdir(runs, { recursive: true });
+      await privateDir(runs);
       try {
         await writeSynced(temp, text);
         await move(temp, path);
@@ -116,7 +117,7 @@ function parseJson(text: string): unknown {
 }
 
 async function writeSynced(path: string, text: string): Promise<void> {
-  const handle = await open(path, "wx");
+  const handle = await open(path, "wx", 0o600);
   try {
     await handle.writeFile(text, "utf8");
     await handle.sync();

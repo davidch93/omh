@@ -1,8 +1,8 @@
 // The debug log's one owner: `<git-common-dir>/omh/debug.log`, written only with `OMH_DEBUG=1`.
 // OpenCode's TUI owns the terminal, so this file is where the adapter says what the host sent it.
-import { appendFile, mkdir } from "node:fs/promises";
+import { appendFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { type HostPort, omhDir, type Release } from "@omh/core";
+import { type HostPort, omhDir, privateDir, type Release } from "@omh/core";
 
 /** Records one event with a few fields. Never throws, so a log line cannot break a hook. */
 export type Log = (event: string, fields?: Record<string, unknown>) => void;
@@ -22,14 +22,11 @@ export async function openDebugLog(directory: string): Promise<Log> {
 
 /** One line per event, `<ISO time> <event> <JSON fields>`, appended in call order. */
 export function createDebugLog(file: string, now: () => Date = () => new Date()): DebugLog {
-  let written = mkdir(dirname(file), { recursive: true }).then(
-    () => {},
-    () => {}
-  );
+  let written = privateDir(dirname(file)).catch(() => {});
   const log = (event: string, fields: Record<string, unknown> = {}) => {
     const line = `${now().toISOString()} ${event} ${stringify(fields)}\n`;
     // A full disk or a removed directory loses the line, never the hook that logged it.
-    written = written.then(() => appendFile(file, line)).catch(() => {});
+    written = written.then(() => appendFile(file, line, { mode: 0o600 })).catch(() => {});
   };
   return Object.assign(log, { flushed: () => written });
 }

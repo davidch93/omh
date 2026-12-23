@@ -1,6 +1,6 @@
 // Test-only entry, `@omh/core/testing`. Production code never imports it: the boundary test checks.
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Config, parseConfig } from "./config";
@@ -68,6 +68,11 @@ export function joinFacts(overrides: Partial<Join> = {}): Join {
 export async function tempDir(): Promise<AsyncDisposable & { path: string }> {
   const path = await mkdtemp(join(tmpdir(), "omh-"));
   return { path, [Symbol.asyncDispose]: () => rm(path, { recursive: true, force: true }) };
+}
+
+/** What the mode of `path` lets the group and other accounts do: 0 is nothing, under any umask. */
+export async function openBits(path: string): Promise<number> {
+  return (await stat(path)).mode & 0o077;
 }
 
 export interface GitRepo extends AsyncDisposable {

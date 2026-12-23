@@ -43,7 +43,7 @@ export {
   UserPromptSchema,
 } from "./host/types";
 export type { OmhDir } from "./paths";
-export { omhDir } from "./paths";
+export { omhDir, privateDir } from "./paths";
 export type { StartInput, Stop } from "./plugin";
 export { start } from "./plugin";
 export type { RunOptions, RunResult } from "./proc";
