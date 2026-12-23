@@ -2,9 +2,10 @@
 // and the bench read it, and this module is the only reader and writer of the file.
 import { Buffer } from "node:buffer";
 import { createReadStream } from "node:fs";
-import { appendFile, mkdir } from "node:fs/promises";
+import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isMissing, messageOf } from "../errors";
+import { privateDir } from "../paths";
 import { TRACE_VERSION, type TraceEntry, type TraceRow, TraceRowSchema } from "./rows";
 
 /** In UTF-8 bytes, as JSON writes them, so an escaped character counts its whole escape. */
@@ -96,12 +97,13 @@ export function createTrace(dir: string): Trace {
 }
 
 async function write(dir: string, file: string, line: string): Promise<void> {
+  const append = () => appendFile(file, line, { mode: 0o600 });
   try {
-    await appendFile(file, line);
+    await append();
   } catch (failure) {
     if (!isMissing(failure)) throw failure;
-    await mkdir(dir, { recursive: true });
-    await appendFile(file, line);
+    await privateDir(dir);
+    await append();
   }
 }
 

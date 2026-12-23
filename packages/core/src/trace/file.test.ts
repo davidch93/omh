@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { run } from "../proc";
-import { tempDir } from "../testing";
+import { openBits, tempDir } from "../testing";
 import { createTrace, TRACE_LIMITS } from "./file";
 import { type EntryOf, type TraceEntry, type TraceRow, TraceRowSchema } from "./rows";
 
@@ -427,13 +427,15 @@ test("rows read back whole across chunks, a character split between two included
   expect(await rowsOf(dir.path)).toEqual(entries);
 });
 
-test("with no file yet, read gives no rows and the first append creates the directory", async () => {
+test("with no file yet, read gives no rows, and the first append makes it for the user alone", async () => {
   await using dir = await tempDir();
-  const trace = createTrace(join(dir.path, "omh", "nested"));
+  const omh = join(dir.path, "omh");
+  const trace = createTrace(omh);
 
   expect(await trace.read()).toEqual({ kind: "ok", rows: [], skipped: 0 });
   expect(await trace.append(RECEIPT)).toEqual({ kind: "ok" });
   expect(await trace.read()).toEqual({ kind: "ok", rows: [RECEIPT], skipped: 0 });
+  expect([await openBits(omh), await openBits(fileOf(omh))]).toEqual([0, 0]);
 });
 
 test("a write or a read that fails is a value, not a throw", async () => {

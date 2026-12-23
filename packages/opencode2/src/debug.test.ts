@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { gitRepo, tempDir } from "@omh/core/testing";
+import { gitRepo, openBits, tempDir } from "@omh/core/testing";
 import { createDebugLog, observeHooks, openDebugLog, silent } from "./debug";
 import { stubHost } from "./testing";
 
@@ -34,6 +34,17 @@ test("a field that cannot be written as JSON still leaves a line", async () => {
   expect(await readFile(file, "utf8")).toStartWith(
     '1970-01-01T00:00:00.000Z context {"unloggable":'
   );
+});
+
+test("the log's first line makes it, and its directory, for the user alone", async () => {
+  await using dir = await tempDir();
+  const omh = join(dir.path, "omh");
+  const log = createDebugLog(join(omh, "debug.log"));
+
+  log("idle");
+  await log.flushed();
+
+  expect([await openBits(omh), await openBits(join(omh, "debug.log"))]).toEqual([0, 0]);
 });
 
 test("the log lives in the repo's git common dir", async () => {

@@ -5,7 +5,7 @@ import { createEnsureReceipt, receipts } from "./gate/receipts";
 import { topLevel } from "./git";
 import type { HostPort } from "./host/port";
 import { scopeHost } from "./host/scope";
-import { omhDir } from "./paths";
+import { closeDir, omhDir } from "./paths";
 import { critic } from "./review/critic";
 import { registerHooks } from "./runtime/hooks";
 import type {
@@ -79,6 +79,8 @@ export async function start(
   if (parsed.kind === "invalid") throw new Error(parsed.error);
   const [dir, root] = await Promise.all([omhDir(directory), topLevel(directory)]);
   if (dir.kind !== "ok" || root.kind !== "ok") return async () => {};
+  // Only the first write makes the directory, so opening a repo leaves nothing in it.
+  await closeDir(dir.dir);
   const controller = new AbortController();
   const cleanups: Cleanup[] = [];
   let stopping: Promise<void> | undefined;

@@ -15,6 +15,12 @@ All worktrees of a repo share this directory. You may delete it while OpenCode i
 | `events.jsonl`        | the trace: one JSON object per line, for each quest's start and end, later prompt, model request, move in the graph, check run, push, review and fault | until you delete it          |
 | `debug.log`           | one line per OpenCode hook, only with `OMH_DEBUG=1`                                                                                                    | until you delete it          |
 
+## Who can read them
+
+Only your account, and one with administrator rights: `omh/` has the mode `0700`, and OMH creates each file in it with `0600`. A directory that v0.2.0 or earlier left open is closed when OMH next starts in the repo. The files in it keep their mode, and no other account can reach them. On Windows, or a disk that keeps no modes, who can read them is up to the system.
+
+**In a repo that two accounts share**, `omh/` belongs to the one whose OMH wrote there first. OMH can keep nothing for the other: it checks no work at a stop, and asks before each push.
+
 ## What they say about your work
 
 Nothing here leaves your machine, but read this before you share a file.

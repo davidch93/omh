@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CAST } from "@omh/assets";
 import { AGENT } from "./host/types";
@@ -9,6 +9,7 @@ import {
   conductorIdle,
   createFakeHost,
   gitRepo,
+  openBits,
   ran,
   type Started,
   shExec,
@@ -282,6 +283,20 @@ test("start, stop, then start again leaves exactly one live registration of each
     registerAgent: 1,
     transformAgent: 1,
   });
+});
+
+test("a start closes OMH's directory if an older version left it open, and makes none", async () => {
+  await using repo = await gitRepo();
+  const git = join(repo.path, ".git");
+  const before = await readdir(git);
+
+  await (await start(fakeHost(), { directory: repo.path }))();
+  expect(await readdir(git)).toEqual(before);
+
+  await mkdir(join(git, "omh"));
+  await chmod(join(git, "omh"), 0o755);
+  await (await start(fakeHost(), { directory: repo.path }))();
+  expect(await openBits(join(git, "omh"))).toBe(0);
 });
 
 test("OMH's own modules register the Conductor, the Scouts and the Critic, and no tool", async () => {

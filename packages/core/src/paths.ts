@@ -1,3 +1,4 @@
+import { chmod, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { commonDir } from "./git";
 
@@ -12,4 +13,20 @@ export async function omhDir(cwd: string): Promise<OmhDir> {
   return common.kind === "ok"
     ? { kind: "ok", dir: join(common.dir, "omh") }
     : { kind: "no-repo", reason: common.reason };
+}
+
+/** The user's account alone: another can open nothing in a directory it can't enter. */
+const PRIVATE = 0o700;
+
+/** Makes `dir`, and each parent it lacks, private. A directory that is there keeps its mode. */
+export async function privateDir(dir: string): Promise<void> {
+  await mkdir(dir, { recursive: true, mode: PRIVATE });
+}
+
+/**
+ * Makes a directory private that an earlier version left open. Never throws: there may be none yet,
+ * and a file system without modes refuses.
+ */
+export async function closeDir(dir: string): Promise<void> {
+  await chmod(dir, PRIVATE).catch(() => undefined);
 }

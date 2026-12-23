@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdir, readdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { QuestState } from "../graph/quest";
-import { questState, tempDir } from "../testing";
+import { openBits, questState, tempDir } from "../testing";
 import { createStore, RUN_RETENTION_MS } from "./store";
 
 const runsOf = (dir: string) => join(dir, "runs");
@@ -53,6 +53,32 @@ test("a save replaces the session's file and leaves no temp file behind", async 
 
   expect(await store.load("s1")).toMatchObject({ node: "done", outcome: "shipped" });
   expect(await listRuns(dir.path)).toEqual(["s1.json"]);
+});
+
+test("only the user can read what a save writes, over an open file from an older version too", async () => {
+  await using dir = await tempDir();
+  const omh = join(dir.path, "omh");
+  const file = join(runsOf(omh), "s1.json");
+  const store = createStore(omh);
+
+  await store.save(STATE);
+  expect([await openBits(omh), await openBits(runsOf(omh)), await openBits(file)]).toEqual([
+    0, 0, 0,
+  ]);
+
+  await chmod(file, 0o644);
+  await store.save(STATE);
+  expect(await openBits(file)).toBe(0);
+});
+
+test("a file set aside keeps its mode", async () => {
+  await using dir = await tempDir();
+  await writeRun(dir.path, "s1.json", "{}");
+  await chmod(join(runsOf(dir.path), "s1.json"), 0o600);
+
+  await createStore(dir.path).load("s1");
+
+  expect(await openBits(join(runsOf(dir.path), "s1.invalid.bak"))).toBe(0);
 });
 
 test("each session has its own file", async () => {
