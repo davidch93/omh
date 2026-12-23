@@ -104,8 +104,8 @@ export async function start(
   const runner = createRunner({ ...base, ...parts(base) });
   // Deferred first, so it runs last: the next `setup` never races a write from this instance.
   defer(runner.drain);
-  const { read, update, dispatch } = runner;
-  const ctx: ModuleContext = { ...base, runner: { read, update, dispatch } };
+  const { read, update, dispatch, startNext } = runner;
+  const ctx: ModuleContext = { ...base, runner: { read, update, dispatch, startNext } };
   const stop: Stop = () => {
     // A later call, from the host or an abort listener, waits for the first and never rejects. A
     // cleanup that awaited it would wait for itself.

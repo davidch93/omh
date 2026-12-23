@@ -21,7 +21,7 @@ A file imports only from its own layer or a lower one. A new top-level module go
 
 ## Features
 
-- A feature is one `OmhModule` in `MODULES`. It registers through `ctx.host`, and raises `shipped` (#19) through `ctx.runner`, whose type allows no other event: the runner raises the rest itself. It never sets the node (invariant 3).
+- A feature is one `OmhModule` in `MODULES`. It registers through `ctx.host`, and raises `shipped` (#19) through `ctx.runner`, whose type allows no other event: the runner raises the rest itself. Before it judges a push, the ship guard has the runner start the quest that a held prompt asked for, if the work has begun (`startNext`, #152). It never sets the node (invariant 3).
 - A piece the runner calls, such as the stop facts, an effect, a notice or a question, lives in its feature and is wired in `wire()` in `plugin.ts`. `RunnerParts` types every piece, so a missing one fails `tsc`.
 - Code the runner calls inside a dispatch (the facts, a notice) never awaits `ctx.runner` for the same session: it would wait behind itself. A long effect, such as `verify`, runs outside the queue, and returns its join for the runner to dispatch.
 - A feature that relies on a host behaviour no host check covers adds one to `packages/opencode2/host-check/checks.ts`.

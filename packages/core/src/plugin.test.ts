@@ -831,7 +831,7 @@ test("start registers the runner's hooks once, then each module, which gets root
   const shape = {
     root: await realpath(repo.path),
     now: 42,
-    runner: ["dispatch", "read", "update"],
+    runner: ["dispatch", "read", "startNext", "update"],
   };
   expect(seen).toMatchObject([
     { name: "a", live: runnerHooks },

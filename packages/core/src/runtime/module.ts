@@ -91,6 +91,11 @@ export interface Runner {
    * which would wait behind itself.
    */
   dispatch(session: string, event: Raised): Promise<Moved>;
+  /**
+   * For a push of the commit with the tree `pushed`: starts the quest that a prompt held past the last
+   * push asked for, when this one sends work done since, whoever did it.
+   */
+  startNext(session: string, pushed: string | undefined): Promise<void>;
 }
 
 export type Facts = { kind: "ok"; stop: StopFacts } | { kind: "no-tree"; reason: string };

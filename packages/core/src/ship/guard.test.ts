@@ -6,7 +6,7 @@ import { keepCheck, keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
 import { treeHash, treeIn } from "../git";
 import { AGENT, type Answer, type Notice, type ToolCall } from "../host/types";
-import { MODULES, start } from "../plugin";
+import { MODULES, start, wire } from "../plugin";
 import { report } from "../report/report";
 import { reviewNotice } from "../review/notices";
 import {
@@ -917,6 +917,25 @@ describe("a push the guard asks about", () => {
     expect((await shipRows(omh)).at(-1)).toMatchObject({ verdict: "refused", rule: "red" });
   });
 
+  test("then opened as a PR asks nothing more, though the tree has moved and the prompt asked for more work", async () => {
+    await using omh = await questing({
+      parts: wire,
+      script: { ask: () => ({ kind: "option", id: "push" }), exec: () => ({ exitCode: 0 }) },
+    });
+    await commit(omh, "b.ts");
+    await omh.driver.emitIdle(conductorIdle());
+    await omh.driver.emitUserPrompt(userPrompt("Drop b.ts, open a PR, then fix the docs"));
+    await commit(omh, "c.ts");
+    await ran(omh, shell(omh, CHECK), { exitCode: 1 });
+    expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
+    await writeFile(join(omh.repo.path, "server.log"), "a line\n");
+
+    expect(await ran(omh, shell(omh, "gh pr create --fill"))).toEqual(allowed);
+
+    expect(asked(omh)).toHaveLength(1);
+    expect(await verdicts(omh)).toEqual(["confirmed", "ok"]);
+  });
+
   test("and that failed is asked about again", async () => {
     await using omh = await questing({
       ...answers({ kind: "option", id: "push" }),
@@ -1324,10 +1343,12 @@ describe("the Critic's review before a push", () => {
   async function critical(
     script: FakeScripts = found(),
     uncommitted: Record<string, string> = {},
-    options: object = {}
+    options: object = {},
+    start: StartOptions = {}
   ): Promise<Started> {
     const omh = await questing(
       {
+        ...start,
         options: { check: CHECK, flags: { critic: true }, ...options },
         script: { exec: () => PASSES, ask: () => ({ kind: "option", id: "push" }), ...script },
       },
@@ -1566,6 +1587,57 @@ describe("the Critic's review before a push", () => {
     expect(brief).toContain("<ask>\nPush the branch\n</ask>");
     expect(brief).toContain("<follow-up>\nLooks good, push it\n</follow-up>");
     expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 1, outcome: "shipped" });
+  });
+
+  /** A quest at `ready` with its change committed, on OMH's own runner parts, and `prompt` after it. */
+  async function atReady(prompt: string): Promise<Started> {
+    const omh = await changed(found(), {}, {}, { parts: wire });
+    await omh.driver.emitIdle(conductorIdle());
+    expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 1, node: "ready" });
+    await omh.driver.emitUserPrompt(userPrompt(prompt));
+    return omh;
+  }
+
+  test.each(["the Conductor's edit tool", "a script", "a subagent"])(
+    "comes again for work that %s did after the quest's push, with the prompt that asked for both",
+    async (by) => {
+      const both = "Push it, then fix the docs and push that too";
+      await using omh = await atReady(both);
+      expect(await push(omh)).toEqual(allowed);
+      await publish(omh, "feat");
+      await writeFile(join(omh.repo.path, "docs.md"), "fixed\n");
+      const edit = { tool: "edit", kind: "edit" as const, paths: ["docs.md"] };
+      const below = { agent: "mine", session: { id: "s2", parentID: "s1" } };
+      if (by === "the Conductor's edit tool") await ran(omh, shell(omh, "", edit));
+      if (by === "a subagent") await ran(omh, shell(omh, "", { ...edit, ...below }));
+      await omh.repo.git("add", "-A");
+      await omh.repo.git("commit", "-qm", "docs");
+
+      expect(await push(omh)).toEqual(allowed);
+
+      expect(helpers(omh)).toHaveLength(2);
+      const brief = helpers(omh)[1]?.prompt;
+      expect(brief).toContain(`<ask>\n${both}\n</ask>`);
+      expect(brief).toContain("- added docs.md (+1 -0)\n1 file, +1 -0\n");
+      const quests = (await shipRows(omh)).map(({ quest, verdict }) => [quest, verdict]);
+      expect(quests).toEqual([
+        [1, "ok"],
+        [2, "ok"],
+      ]);
+    }
+  );
+
+  test("of a rebase asked for at `ready` stays in the quest, with the ask that the work came from", async () => {
+    await using omh = await atReady("Rebase it and push");
+    await writeFile(join(omh.repo.path, "by-others.ts"), "merged\n");
+    await omh.repo.git("add", "-A");
+    await omh.repo.git("commit", "-qm", "what others merged");
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(helpers(omh)).toHaveLength(1);
+    expect(helpers(omh)[0]?.prompt).toContain("<ask>\nPush the branch\n</ask>");
+    expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 1, node: "done" });
   });
 
   test("comes as often as `review.maxPerQuest` says, also after a refusal", async () => {
