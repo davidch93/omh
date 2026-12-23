@@ -88,6 +88,21 @@ describe("a registered agent", () => {
     expect(stub.live()).toEqual({});
   });
 
+  test("one registered as the default is the first the host lists, until its release", async () => {
+    const { stub, host } = stubHost({ agents: agents() });
+    const first = () => stub.agents()[0]?.id;
+    await host.registerAgent({ id: AGENT.critic, mode: "internal" });
+    expect(first()).toBe("build");
+    const release = await host.registerAgent({
+      id: AGENT.conductor,
+      mode: "primary",
+      default: true,
+    });
+    expect(first()).toBe(AGENT.conductor);
+    await release();
+    expect(first()).toBe("build");
+  });
+
   test("the same id twice is a bug", async () => {
     const { host } = stubHost();
     await host.registerAgent({ id: AGENT.critic, mode: "internal" });

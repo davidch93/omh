@@ -66,7 +66,7 @@ export interface StubInit {
   directory?: string;
   options?: unknown;
   sessions?: StubSession[];
-  /** The host's agents, before any transform; `agent.list` lists them in this order. */
+  /** The host's agents, before any transform; `agent.list` lists them in this order, a default first. */
   agents?: StubAgent[];
 }
 
@@ -95,7 +95,7 @@ export interface Stub {
   emit(event: StubEvent): void;
   /** Lets every listener and handler the last call started run to its end. */
   settle(): Promise<void>;
-  /** The host's agents after every agent transform, as a `reload` builds them. */
+  /** The host's agents after every agent transform, as a `reload` builds and lists them. */
   agents(): StubAgent[];
   tools(): StubTool[];
 }
@@ -135,10 +135,13 @@ export function createStub(init: StubInit = {}): Stub {
 
   const agents = (): StubAgent[] => {
     const list = structuredClone(baseAgents);
+    let first: string | undefined;
     const editor = {
       list: () => list,
       get: (id: string) => list.find((agent) => agent.id === id),
-      default: () => {},
+      default: (id: string | undefined) => {
+        first = id;
+      },
       update: (id: string, update: (agent: StubAgent) => void) => {
         let agent = list.find((a) => a.id === id);
         if (!agent) {
@@ -153,7 +156,7 @@ export function createStub(init: StubInit = {}): Stub {
       },
     };
     for (const transform of set("agent.transform")) transform(editor);
-    return list;
+    return list.sort((a, b) => Number(b.id === first) - Number(a.id === first));
   };
 
   const collect = <T>(key: string): T[] => {

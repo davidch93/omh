@@ -44,6 +44,8 @@ export function createAgents(
     for (const id of new Set([...registered.keys(), ...list.map((t) => t.id)])) {
       const def = applyTo(editor, id, registered.get(id), list, log);
       if (typeof def?.permissions?.shell === "object") allowlisted.add(id);
+      // The host applies the user's own `default_agent` after this, so it wins (host check, #126).
+      if (def?.default) editor.default(id);
       const rules = editor.get(id)?.permissions;
       if (rules)
         kept.set(

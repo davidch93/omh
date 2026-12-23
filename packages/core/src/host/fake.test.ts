@@ -608,4 +608,24 @@ describe("agents and commands", () => {
     );
     expect(driver.live()).toMatchObject({ registerAgent: 1 });
   });
+
+  test("a second default agent is refused, since the host keeps only one", async () => {
+    const { host, driver } = createFakeHost();
+    const second: AgentDef = { id: AGENT.critic, mode: "primary", default: true };
+
+    const release = await host.registerAgent({
+      id: AGENT.conductor,
+      mode: "primary",
+      default: true,
+    });
+
+    expect(driver.agent(AGENT.conductor)?.default).toBe(true);
+    await expect(host.registerAgent(second)).rejects.toThrow(
+      'agent "conductor" is already the default'
+    );
+
+    await release();
+
+    await expect(host.registerAgent(second)).resolves.toBeFunction();
+  });
 });

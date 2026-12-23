@@ -232,6 +232,11 @@ export type Permissions = z.infer<typeof PermissionsSchema>;
 export const AgentDefSchema = z.object({
   id: AgentIdSchema,
   mode: z.enum(["primary", "subagent", "internal"]),
+  /**
+   * A session that names no agent runs this one, unless the user's config names a default. For one
+   * primary agent at most.
+   */
+  default: z.boolean().optional(),
   prompt: z.string().optional(),
   model: z.string().min(1).optional(),
   name: z.string().min(1).optional(),

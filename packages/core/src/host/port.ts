@@ -30,7 +30,8 @@ import type {
  * | `onToolAfter`     | tool `execute.after`: a shell result carries its exit code and time (#5)  |
  * | `onIdle`          | `experimental.idle`, awaited without a timeout, + the agent (#6, #8)      |
  * | `onUsage`         | `session.usage.updated`: the session's totals after each request (#7)     |
- * | `registerAgent`   | `agent.transform`: an `internal` agent is a hidden primary one (#8)       |
+ * | `registerAgent`   | `agent.transform`: an `internal` agent is a hidden primary one (#8), and  |
+ * |                   | the user's `default_agent` wins over a `default` one (#126)               |
  * | `transformAgent`  | `agent.transform`: `name` shows only on a subagent's report line (#8)     |
  * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6),  |
  * |                   | or once the run has ended if it is `quiet` (#60)                          |

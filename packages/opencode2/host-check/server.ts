@@ -34,12 +34,19 @@ export interface Env {
   /** A second project, with the same model and probe, under `rules`. Resolves to its directory. */
   projectUnder(name: string, rules: readonly Rule[], setup?: ProjectSetup): string;
   /**
-   * Runs `opencode run` against the server, on `agent` or the default one, and kills one still
-   * running after `timeoutMs`.
+   * Runs `opencode run` against the server, in the project or in `directory`, on `agent` or the
+   * default one, and kills one still running after `timeoutMs`.
    */
-  runCli(message: string, timeoutMs: number, agent?: string): Promise<CliRun>;
-  /** Opens the session in OpenCode's TUI, in a terminal of its own, until it is disposed of. */
-  openTui(session: string): Tui;
+  runCli(
+    message: string,
+    timeoutMs: number,
+    on?: { agent?: string; directory?: string }
+  ): Promise<CliRun>;
+  /**
+   * Opens OpenCode's TUI in a terminal of its own, until it is disposed of: on `session` in the
+   * project, or on a new one in `directory`.
+   */
+  openTui(on: { session: string } | { directory: string }): Tui;
   /** Resolves to the first row since `since` that `match` accepts, or throws after `timeoutMs`. */
   waitFor(match: (row: Row) => boolean, since: number, timeoutMs?: number): Promise<Row>;
   stop(): Promise<void>;
@@ -57,6 +64,10 @@ export interface ProjectSetup {
   experimental?: Readonly<Record<string, boolean>>;
   /** OMH's options, for its own features in place of the probe. */
   features?: Readonly<Record<string, unknown>> | undefined;
+  /** The config's `default_agent`. */
+  defaultAgent?: string;
+  /** With `false`, the project is a folder in no git repo. */
+  git?: boolean;
 }
 
 /** The hardest case for OMH's own rules, which must hold over the project's (invariant 1). */
@@ -151,16 +162,20 @@ export async function startEnv(opencode: string): Promise<Env> {
       const own = { ...(agent ? { agent } : {}), ...(permissions ? { permissions } : {}) };
       return (await client.session.create({ location, ...own })).id;
     };
-    const projectUnder: Env["projectUnder"] = (name, rules, { experimental, features } = {}) => {
+    const projectUnder: Env["projectUnder"] = (name, rules, setup) => {
       const directory = dir(name);
-      initProject(directory, model.url, { ...probe, features }, rules, experimental);
+      initProject(directory, model.url, probe, rules, setup);
       return directory;
     };
-    const runCli = async (message: string, timeoutMs: number, agent?: string): Promise<CliRun> => {
+    const runCli: Env["runCli"] = async (
+      message,
+      timeoutMs,
+      { agent, directory = project } = {}
+    ) => {
       const on = agent ? ["--agent", agent] : [];
       const run = Bun.spawn([opencode, "run", "--server", url, ...on, message], {
-        cwd: project,
-        env: { ...isolated, PWD: project, OPENCODE_PASSWORD: PASSWORD },
+        cwd: directory,
+        env: { ...isolated, PWD: directory, OPENCODE_PASSWORD: PASSWORD },
         stdin: "ignore",
         stdout: "ignore",
         stderr: "pipe",
@@ -174,7 +189,9 @@ export async function startEnv(opencode: string): Promise<Env> {
       clearTimeout(timer);
       return { exitCode, killed, stderr };
     };
-    const openTui = (id: string): Tui => {
+    const openTui: Env["openTui"] = (on) => {
+      const [directory, session] =
+        "session" in on ? [project, ["--session", on.session]] : [on.directory, []];
       const decoder = new TextDecoder();
       let drawn = "";
       const terminal = new Bun.Terminal({
@@ -184,9 +201,9 @@ export async function startEnv(opencode: string): Promise<Env> {
           drawn += decoder.decode(chunk, { stream: true });
         },
       });
-      const tui = Bun.spawn([opencode, "--server", url, "--session", id], {
-        cwd: project,
-        env: { ...isolated, PWD: project, OPENCODE_PASSWORD: PASSWORD, TERM: "xterm-256color" },
+      const tui = Bun.spawn([opencode, "--server", url, ...session], {
+        cwd: directory,
+        env: { ...isolated, PWD: directory, OPENCODE_PASSWORD: PASSWORD, TERM: "xterm-256color" },
         terminal,
       });
       return {
@@ -209,18 +226,19 @@ export async function startEnv(opencode: string): Promise<Env> {
   }
 }
 
-/** A git repo with one commit, whose config every agent reads. */
+/** A git repo with one commit, unless `setup` says otherwise, whose config every agent reads. */
 function initProject(
   project: string,
   modelUrl: string,
-  probe: { out: string; debug: string } & Pick<ProjectSetup, "features">,
+  probe: { out: string; debug: string },
   permissions: readonly Rule[],
-  experimental: Readonly<Record<string, boolean>> = {}
+  { experimental = {}, features, defaultAgent, git: repo = true }: ProjectSetup = {}
 ) {
   const limits = { capabilities: { tools: true }, limit: { context: 200_000, output: 32_000 } };
   const variants = [{ id: PROBE.level, body: { effort: PROBE.level } }];
   const config = {
     model: "probe/probe-model",
+    ...(defaultAgent ? { default_agent: defaultAgent } : {}),
     providers: {
       probe: {
         package: "@opencode/ai/providers/openai-compatible",
@@ -231,11 +249,11 @@ function initProject(
     agents: { explore: { model: `probe/${PROBE.otherModel}` } },
     permissions,
     experimental,
-    plugins: [{ package: `file://${PLUGIN}`, options: probe }],
+    plugins: [{ package: `file://${PLUGIN}`, options: { ...probe, features } }],
   };
   writeFileSync(join(project, "opencode.json"), JSON.stringify(config, null, 2));
   writeFileSync(join(project, "README.md"), "host check project\n");
-  initRepo(project);
+  if (repo) initRepo(project);
 }
 
 /** Makes `dir` a git repo, with an identity of its own and one commit of what it holds. */
