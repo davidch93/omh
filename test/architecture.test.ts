@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { dirname } from "node:path/posix";
+import { CAST } from "../packages/assets/src/cast";
 import { checkArchitecture, type Manifest, type Rule, type SourceFile } from "./architecture";
 
 const ROOT = join(import.meta.dir, "..");
@@ -38,6 +39,18 @@ test("the repo keeps its architecture", async () => {
 
   expect(files.length).toBeGreaterThan(0);
   expect(violations.map((v) => `${v.at} [${v.rule}] ${v.message}`)).toEqual([]);
+});
+
+test("only the cast spells a character's name: no prompt does, and no other source", async () => {
+  const words = Object.values(CAST).flatMap(({ character }) => character.split(" "));
+  const spelled: string[] = [];
+  for await (const path of new Bun.Glob("packages/*/{src,prompts}/**/*.{ts,md}").scan(ROOT)) {
+    if (path.endsWith(".test.ts")) continue;
+    const text = await Bun.file(join(ROOT, path)).text();
+    if (words.some((word) => text.includes(word))) spelled.push(path);
+  }
+
+  expect(spelled).toEqual(["packages/assets/src/cast.ts"]);
 });
 
 test("the isolated install refuses a workspace package its importer does not declare", () => {

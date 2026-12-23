@@ -51,7 +51,8 @@ test("the Critic is an internal agent that only reads, and is not there with the
   expect(on.driver.agent(AGENT.critic)).toEqual({
     id: AGENT.critic,
     mode: "internal",
-    ...CAST.critic,
+    name: CAST.critic.name,
+    color: CAST.critic.color,
     permissions: READ_ONLY,
   });
   expect(off.driver.live().registerAgent).toBe(0);

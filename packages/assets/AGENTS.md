@@ -5,8 +5,8 @@ Adds to the root `AGENTS.md`.
 ## Map
 
 - `prompts/`: the prompts OMH ships. `conductor.md` and `scout.md`, the Scouts' report format, are added after the host's own prompt for their agent (#23). `critic.md` (#20) goes in the first message of the Critic's session.
-- `src/cast.ts`: each role's display name, `<Character> — <Role>`, and colour, keyed by role, never by agent id.
-- `src/index.ts`: `PROMPTS` and `CAST`, the package's one entry.
+- `src/cast.ts`: each role's character, display name, `<Character> — <Role>`, and colour, keyed by role, never by agent id. `nameOf` names an agent in a sentence, for the user or for a model. No other source file spells a character's name.
+- `src/index.ts`: `PROMPTS`, `CAST` and `nameOf`, the package's one entry.
 
 ## Writing a prompt
 

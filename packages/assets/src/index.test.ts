@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { CAST, PROMPTS } from "./index";
+import { CAST, nameOf, PROMPTS, type Role } from "./index";
 
 test.each(Object.entries(PROMPTS))(
   "the %s prompt is the text of its Markdown file",
@@ -31,3 +31,24 @@ test.each(Object.entries(CAST))(
     expect(persona.color).toMatch(/^#[0-9A-F]{6}$/i);
   }
 );
+
+test("a sentence names an agent by character and role for the user, and by role alone for a model", () => {
+  const roles = Object.keys(CAST) as Role[];
+
+  expect(roles.map((role) => [nameOf(role, "user"), nameOf(role, "model")])).toMatchInlineSnapshot(`
+    [
+      [
+        "Headmaster Dumbledore (Conductor)",
+        "the Conductor",
+      ],
+      [
+        "Professor Snape (Critic)",
+        "the Critic",
+      ],
+      [
+        "Hermione Granger (Scout)",
+        "the Scout",
+      ],
+    ]
+  `);
+});
