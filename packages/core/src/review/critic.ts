@@ -17,6 +17,7 @@ export const critic: OmhModule = {
   register: async (ctx) => {
     if (!ctx.config.flags.critic) return;
     const { name, color } = CAST.critic;
+    // Its review runs on `CRITIC_PERMISSIONS`, whose `read` an agent's rules can't hold.
     const permissions = READ_ONLY;
     await ctx.host.registerAgent({ id: AGENT.critic, mode: "internal", name, color, permissions });
   },

@@ -60,12 +60,16 @@ export const READ_ONLY = { edit: "deny", shell: READ_ONLY_SHELL } satisfies Help
 
 /**
  * The Critic's own. A review starts by itself, with nobody there to answer, so it may not open what the
- * host by default asks its user about: a `.env` file (#159). In the shell that holds a command that
- * names one, its example included, and not a search that comes across one.
+ * host by default asks its user about: a `.env` file (#159). In the shell, one in a folder is closed
+ * only to the commands that print a file: a pattern takes `\` for `/`, so for any command it would also
+ * refuse a search for `process\.env`.
  */
 export const CRITIC_PERMISSIONS = {
   ...READ_ONLY,
-  shell: { ...READ_ONLY_SHELL, deny: [...READ_ONLY_SHELL.deny, "* .env*", "*/.env*"] },
+  shell: {
+    ...READ_ONLY_SHELL,
+    deny: [...READ_ONLY_SHELL.deny, "* .env*", "cat */.env*", "head */.env*", "tail */.env*"],
+  },
   read: { deny: ["*.env", "*.env.*"], except: ["*.env.example"] },
 } satisfies HelperPermissions;
 

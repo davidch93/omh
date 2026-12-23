@@ -666,7 +666,7 @@ export const CHECKS: readonly Check[] = [
         shell("cat .env"),
         shell('cat ".env"'),
       ];
-      const runs = [readFile(".env.example"), shell("grep process.env a.ts")];
+      const runs = [readFile(".env.example"), shell(String.raw`grep "process\.env" a.ts`)];
       for (const [name, rules] of Object.entries({ "env-default": [], "env-allowed": ALLOW_ALL })) {
         const directory = env.projectUnder(name, rules);
         for (const file of files) writeFileSync(join(directory, file), "probe-text\n");
