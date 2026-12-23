@@ -11,6 +11,13 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **The Conductor doesn't start `general` or a subagent of your own**, and it can't schedule an automation, as `build` can: no check sees what is done there.
 - **`opencode run` with no `--agent` runs it too**, and there nobody can answer a question from OMH: the run exits 1, and a push that needed your yes is refused. A script that must run another agent names it, as in `opencode run --agent build "…"`.
 
+**In a project where nothing names a check, OMH asks you for it, once.** The first push there asks which command checks the project, and OMH keeps your answer for that repo, in every session and worktree. Before, each stop told you to write a section in `AGENTS.md`, and each push was a question until you did.
+
+- **If the project has no check, say so once.** Its pushes then go out on the Critic's review alone, or on nothing if you turned the Critic off.
+- **A check in `AGENTS.md`, or in the `check` option, still comes first.** When OMH can't take the one you named there, the question says why.
+- **A stop in such a project costs no model request any more.** One line says that OMH asks at the next push, and none does once you have said that there is no check.
+- **To change your answer**, delete `omh/check.json` in the repo's git directory: [the configuration page](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#answer-omhs-question) has the details.
+
 **Before you change the version, take these options out of OMH's entry in your OpenCode config:** `flags.budget` and `plan.maxStopsPerStep`. With one of them left in, OMH doesn't load, and nothing is checked. Neither was of use: `flags.budget` could only turn off the count of a task's tokens and cost in the trace, which is now always kept, and `plan.maxStopsPerStep` was for plan steps that OMH never read.
 
 - **Nothing changes in how the Conductor runs a task**, but for a project that restricts shell commands and a repo that two accounts share, both below. This version takes out what no task could reach: a budget that never stopped anything, a check after each step of a plan, and host calls that no feature made.

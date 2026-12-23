@@ -6,14 +6,16 @@ OMH commits nothing to your project. Its files are under `omh/` in the repo's gi
 echo "$(git rev-parse --git-common-dir)/omh"
 ```
 
-All worktrees of a repo share this directory. You may delete it while OpenCode is not running: open sessions then start afresh, and the trace is lost.
+All worktrees of a repo share this directory. You may delete it while OpenCode is not running: open sessions then start afresh, the trace is lost, and OMH asks you again which command checks the project.
 
-| File                  | Holds                                                                                                                                                  | Kept                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| `runs/<session>.json` | a session's latest quest, so that it survives a restart                                                                                                | 30 days after its last write |
-| `runs/*.bak`          | a run file this version could not read, set aside: `<session>.v<N>.bak` from another version, `<session>.invalid.bak` if it is damaged                 | the same                     |
-| `events.jsonl`        | the trace: one JSON object per line, for each quest's start and end, later prompt, model request, move in the graph, check run, push, review and fault | until you delete it          |
-| `debug.log`           | one line per OpenCode hook, only with `OMH_DEBUG=1`                                                                                                    | until you delete it          |
+| File                     | Holds                                                                                                                                                  | Kept                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| `runs/<session>.json`    | a session's latest quest, so that it survives a restart                                                                                                | 30 days after its last write |
+| `runs/*.bak`             | a run file this version could not read, set aside: `<session>.v<N>.bak` from another version, `<session>.invalid.bak` if it is damaged                 | the same                     |
+| `check.json`             | [your answer](configuration.md#answer-omhs-question) to which command checks the project: the command, or `null` when there is none                    | until you delete it          |
+| `check.json.invalid.bak` | a `check.json` that OMH could not read, set aside                                                                                                      | until you delete it          |
+| `events.jsonl`           | the trace: one JSON object per line, for each quest's start and end, later prompt, model request, move in the graph, check run, push, review and fault | until you delete it          |
+| `debug.log`              | one line per OpenCode hook, only with `OMH_DEBUG=1`                                                                                                    | until you delete it          |
 
 ## Who can read them
 
@@ -31,6 +33,7 @@ Only your account, and one with administrator rights: `omh/` has the mode `0700`
 Nothing here leaves your machine, but read this before you share a file.
 
 - **`runs/<session>.json` holds your words**: the quest's first prompt in full, the start of its five latest others, and in full the last one sent after the work passed. It also holds the last 4,096 characters printed by each of the latest 20 check runs, and the Critic's findings.
+- **`check.json` holds the command that you typed**, word for word.
 - **`events.jsonl` holds commands as the agent typed them**, before the shell expands them, for check runs and pushes. `$GITHUB_TOKEN` stays a name, but a token typed in literally lands in the file. It never holds a prompt. For a push that OMH refused or asked about, it can hold the end of the check's output and the Critic's findings.
 - **`debug.log` holds names and ids**: sessions, tools, exit codes and token counts, and no prompt or command. An `error` or `invalid` line can quote what went wrong, and an `exec` line what you typed when you didn't let OMH run the check.
 

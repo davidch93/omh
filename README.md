@@ -20,7 +20,7 @@ flowchart LR
 
 **A `git push` by the Conductor goes out only if your project's check passed on that commit, or you said yes.**
 
-That is one check: any other that your `AGENTS.md` asks for is up to the agent. OMH reads the agent's commands, so it can't see a push inside a shell script.
+That is one check: any other that your `AGENTS.md` asks for is up to the agent. Once you have told OMH that a project has no check, its pushes go out on the Critic's review alone. OMH reads the agent's commands, so it can't see a push inside a shell script.
 
 **What it doesn't claim:** better or faster work. In a pilot of four tasks, OMH took about as long as OpenCode alone and wasn't shown to do better work. The guarantee is only as good as your check.
 
@@ -36,11 +36,13 @@ Add the plugin to your global OpenCode config:
 opencode plugin add "github:davidch93/omh#v0.2.0"
 ```
 
-In a git repo, a new session then runs the Conductor, and the prompt box says so. In v0.2.0 and earlier it doesn't yet: pick the Conductor in OpenCode's agent picker there.
+In a git repo, a new session then runs the Conductor, and the prompt box says so. In v0.2.0 and earlier it doesn't yet: pick the Conductor in OpenCode's agent picker there, and name each project's check in its `AGENTS.md`, as below.
 
 **If your OpenCode config sets anything under `agents.build`**, such as a model or a permission rule, copy it to `agents.conductor`: [the Conductor doesn't get it](docs/reference/configuration.md#opencodes-settings-for-the-conductor) otherwise.
 
-**Name each project's check** in its `AGENTS.md`: one command that runs what your CI runs. Join several with `&&`, or put them in a script: OMH takes no check from a list. Without this section it looks for one in the rest of the file, and may find none, or the wrong one.
+**Your projects need no setup.** At the first push in a repo where nothing names a check, OMH asks you which command checks the project. Type one that runs what your CI runs: OMH keeps your answer for that repo, and [runs that command](docs/reference/configuration.md#the-check) at each stop and push from then on.
+
+**To share the check with your team**, and to have it from the first task on, name it in the project's `AGENTS.md`. Join several commands with `&&`, or put them in a script: OMH takes no check from a list.
 
 ````md
 ## Checks
@@ -50,7 +52,7 @@ npm run check
 ```
 ````
 
-After the first task, the line `OMH ✓ <command> passed` shows which check OMH took.
+The line `OMH ✓ <command> passed` at the end of a task shows which check OMH took.
 
 **Optional: a second model for the Critic.** It reads each change on the model you work on, unless [`critic.model`](docs/reference/configuration.md#pick-the-critics-model) names another.
 
