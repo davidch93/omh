@@ -108,7 +108,7 @@ function questLines({ quests, faults }: Report): Line[] {
       value: totalOf({ count: silences.length, ms: sum(silences) }),
     },
     {
-      metric: "Quests that sent a helper, such as a Scout",
+      metric: "Quests that sent a subagent, such as a Scout",
       n: quests.length,
       of: "quest",
       value: String(quests.filter((quest) => quest.helped).length),

@@ -134,9 +134,9 @@ interface CheckRun {
 }
 
 /**
- * A shell call by the Conductor, in its quest's own session and at the root. A Scout runs while
- * the Conductor edits, so the tree hashed after its run may not be the one it tested, and a run in
- * a subdirectory may run another check.
+ * A shell call by the Conductor, in its quest's own session and at the root. A subagent runs
+ * while the Conductor edits, so the tree hashed after its run may not be the one it tested, and a run
+ * in a subdirectory may run another check.
  */
 async function conductorRun(ctx: FeatureContext, call: ToolCall): Promise<CheckRun | undefined> {
   if (call.kind !== "shell" || call.agent !== AGENT.conductor) return undefined;

@@ -81,7 +81,7 @@ const PromptRowSchema = rowOf("prompt", {
  * does another agent's when the user switches in the quest's session, until its next quest starts.
  */
 const RequestRowSchema = rowOf("request", {
-  /** The session of the helper that made it. Absent for the quest's own session. */
+  /** The child session that made it, a helper's or a subagent's. Absent for the quest's own. */
   helper: Text.optional(),
   /** Input not read from the cache. With `cache_read`, the size of the prompt. */
   input: Count,

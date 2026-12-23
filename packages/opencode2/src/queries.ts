@@ -1,5 +1,5 @@
-// What OMH asks of a session when it needs to know, never cached: an open question, the goal, and the
-// agent it works for.
+// What OMH asks of a session each time it needs to know: an open question, the goal, and the agent it
+// works for. No answer is cached.
 import type { HostPort } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";

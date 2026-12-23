@@ -21,7 +21,7 @@ export type AgentId = z.infer<typeof AgentIdSchema>;
 /** Ends one registration. A second call does nothing. */
 export type Release = () => Promise<void>;
 
-/** A helper's session, the Critic's or a Scout's, carries the id of the session that started it. */
+/** A child session, such as a subagent's or the Critic's, carries the id of the one that started it. */
 export const SessionRefSchema = z.object({
   id: z.string().min(1),
   parentID: z.string().min(1).optional(),

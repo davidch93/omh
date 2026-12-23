@@ -134,7 +134,7 @@ export const QuestStateSchema = z.object({
     usd: z.number().nonnegative(),
     /**
      * By session id, the totals the next report is measured from, so only its difference is booked.
-     * The quest's own session starts at what it had spent before the quest, a helper's at nothing.
+     * The quest's own session starts at what it had spent before the quest, a child session at nothing.
      */
     seen: z.record(z.string().min(1), UsageTotalsSchema),
   }),
@@ -147,7 +147,7 @@ export const QuestStateSchema = z.object({
     /** The time the Conductor's tool calls ran, as the host timed them. */
     toolMs: z.number().nonnegative(),
     /**
-     * The model requests of the quest's own session, not a helper's. A report doesn't say who made
+     * The model requests of the quest's own session, not a child's. A report doesn't say who made
      * the request, so the host's own for a title or a compaction counts beside the Conductor's.
      */
     steps: Count,
@@ -264,8 +264,8 @@ export const freshRounds = (s: QuestState): QuestState => ({
 
 /**
  * The session's next quest, fresh but for the receipts, which name their tree and check, and so still
- * hold. A helper's totals stay with its quest, or `seen` would grow by one per Critic and Scout run
- * for the session's life. A helper still running books its earlier usage again: an overcount.
+ * hold. A child session's totals stay with its quest, or `seen` would grow by one per child for the
+ * session's life. A child still running books its earlier usage again: an overcount.
  */
 export function newQuest(prev: QuestState, start: QuestStart): QuestState {
   return { ...firstQuest(prev.session, start), quest: prev.quest + 1, receipts: prev.receipts };
