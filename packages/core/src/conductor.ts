@@ -5,39 +5,37 @@
 // holds for its subagents too (#152).
 import { CAST, PROMPTS } from "@omh/assets";
 import { type HostPort, ToolRefusal } from "./host/port";
-import { AGENT, type ToolCall, type ToolKind } from "./host/types";
+import { AGENT, type SessionRef, type ToolKind } from "./host/types";
 import type { OmhModule } from "./runtime/module";
 
 /** Where `conductor.md` names the Scouts by role: the subagent tool takes their host id. */
 const SCOUT_PLACEHOLDER = "{{scout}}";
 
-/** The kinds of call that neither the Conductor nor a subagent of its may make, and what each reads. */
-const REFUSALS: Partial<Record<ToolKind, { conductor: string; subagent: string }>> = {
-  schedule: {
-    conductor:
-      "OMH: the Conductor may not use automations, because an automation runs its command later, " +
-      "where OMH cannot check it. Run the command now, or tell the user what to schedule.",
-    subagent:
-      "OMH: a subagent may not use automations, because an automation runs its command later, " +
-      "where OMH cannot check it. Run the command now, or say in your report what to schedule.",
-  },
-  session: {
-    conductor:
-      "OMH: the Conductor may not start or prompt another session, because OMH cannot check the work " +
-      "done there. Do the work in this session, or tell the user what to ask in the other one.",
-    subagent:
-      "OMH: a subagent may not start or prompt another session, because OMH cannot check the work " +
-      "done there. Do the work in this session, or say in your report what to ask in the other one.",
-  },
+/** Who reads a refusal, and what it does with work that it may not do. */
+interface Reader {
+  name: string;
+  passOn: string;
+}
+const CONDUCTOR: Reader = { name: "the Conductor", passOn: "tell the user" };
+const SUBAGENT: Reader = { name: "a subagent", passOn: "say in your report" };
+
+/** The kinds of call that neither the Conductor nor a subagent of its may make, and why. */
+const REFUSALS: Partial<Record<ToolKind, (reader: Reader) => string>> = {
+  schedule: ({ name, passOn }) =>
+    `OMH: ${name} may not use automations, because an automation runs its command later, where OMH ` +
+    `cannot check it. Run the command now, or ${passOn} what to schedule.`,
+  session: ({ name, passOn }) =>
+    `OMH: ${name} may not start or prompt another session, because OMH cannot check the work done ` +
+    `there. Do the work in this session, or ${passOn} what to ask in the other one.`,
 };
 
 /**
- * Whether the call is by a subagent of the Conductor's, however deep. One that the host can't place
- * counts too, since what has left the machine can't be taken back.
+ * Whether the session is a subagent's below the Conductor, however deep. One that the host can't
+ * place counts too, since what has left the machine can't be taken back.
  */
 export async function isUnderConductor(
   host: Pick<HostPort, "topAgent">,
-  { session }: ToolCall
+  session: SessionRef
 ): Promise<boolean> {
   if (session.parentID === undefined) return false;
   const top = await host.topAgent(session);
@@ -66,8 +64,8 @@ export const conductor: OmhModule = {
     await ctx.host.onToolBefore(async (call) => {
       const refusal = REFUSALS[call.kind];
       if (refusal === undefined) return undefined;
-      if (call.agent === AGENT.conductor) throw new ToolRefusal(refusal.conductor);
-      if (await isUnderConductor(ctx.host, call)) throw new ToolRefusal(refusal.subagent);
+      if (call.agent === AGENT.conductor) throw new ToolRefusal(refusal(CONDUCTOR));
+      if (await isUnderConductor(ctx.host, call.session)) throw new ToolRefusal(refusal(SUBAGENT));
       return undefined;
     });
   },
