@@ -46,7 +46,6 @@ const LAYERS = [
 const KERNEL_GLOBALS: ReadonlySet<string> = new Set([
   "Bun",
   "process",
-  "fetch",
   "crypto",
   "Date",
   "performance",
@@ -61,6 +60,11 @@ const PROCESS_OWNER = "packages/core/src/proc.ts";
 const SPAWNERS: ReadonlySet<string> = new Set(["Bun.spawn", "Bun.spawnSync", "Bun.$"]);
 const CHILD_PROCESS: ReadonlySet<string> = new Set(["node:child_process", "child_process"]);
 const ENV_READS: ReadonlySet<string> = new Set(["process.env", "Bun.env", "import.meta.env"]);
+/** What opens a connection, which no file may: `docs/explanation/security.md` tells users so. */
+const NETWORK_MODULE = /^node:(dgram|dns|https?|http2|net|tls)(\/|$)/;
+const NETWORK_GLOBALS: ReadonlySet<string> = new Set(["fetch", "WebSocket"]);
+const NETWORK_MEMBER =
+  /^((globalThis|global)\.(fetch|WebSocket)|Bun\.(connect|dns|fetch|listen|redis|RedisClient|s3|S3Client|serve|sql|SQL|udpSocket))$/;
 const FILE_OWNER = "packages/core/src/files.ts";
 /**
  * `fs.promises` and `Bun.file` count whole, since both can write. `mkdtemp` is not one: its directory
@@ -578,6 +582,18 @@ function checkOwners(facts: Facts, repo: Repo): void {
     }
   }
   for (const use of facts.members) checkMemberOwner(facts, use, repo);
+  checkNetwork(facts, repo);
+}
+
+function checkNetwork(facts: Facts, repo: Repo): void {
+  const connects = [
+    ...facts.imports.filter((use) => NETWORK_MODULE.test(use.name)),
+    ...facts.globals.filter((use) => NETWORK_GLOBALS.has(use.name)),
+    ...facts.members.filter((use) => NETWORK_MEMBER.test(use.name)),
+  ];
+  for (const use of connects) {
+    repo.report("owners", facts, use, `OMH opens no network connection: no ${use.name}`);
+  }
 }
 
 function checkMemberOwner(facts: Facts, use: Use, repo: Repo): void {
