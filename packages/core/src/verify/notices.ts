@@ -1,11 +1,11 @@
 // What OMH says around `verify`: a notice per edge, one for a tree it cannot hash, and the
 // escalation question. Pure: each renders from the state after the move and the event that took the
 // edge. The user sees only a notice's label, and the Conductor only its text (#6).
-import type { Config } from "../config";
+import { keptFile, keptNote } from "../gate/kept-check";
 import { passing, type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
-import type { RunnerParts } from "../runtime/module";
+import type { FeatureContext, RunnerParts } from "../runtime/module";
 import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
 
 const REASON_CHARS = 300;
@@ -13,12 +13,13 @@ const ASKED_TAIL_LINES = 20;
 
 type Render<N = Notice> = (state: QuestState, event: Event) => N;
 
-interface Notices extends Record<Exclude<NoticeTemplate, "verifying">, Render> {
-  /** `undefined` when there is no wait to explain. */
-  verifying: Render<Notice | undefined>;
+interface Notices extends Record<NoticeTemplate, Render<Notice | undefined>> {
+  red: Render;
 }
 
-export function createNotices(config: Config): Notices {
+type Context = Pick<FeatureContext, "config" | "dir">;
+
+export function createNotices({ config, dir }: Context): Notices {
   const { maxRounds } = config.fix;
   return {
     // Posted during a stop, it continues the run, so it comes only when there is a wait to explain:
@@ -26,7 +27,7 @@ export function createNotices(config: Config): Notices {
     // interrupt, with the user's next prompt, so the text says only what OMH started.
     verifying: (state, event) => {
       const stop = stopIn(event);
-      if (passing(state, stop.tree) !== undefined) return undefined;
+      if (!stop.hasCheck || passing(state, stop.tree) !== undefined) return undefined;
       const tree = short(stop.tree);
       return {
         label: `OMH ▸ verifying ${tree}`,
@@ -37,6 +38,9 @@ export function createNotices(config: Config): Notices {
     // publishes the work, and only the user's request should start it.
     green: (state, event) => {
       const join = joinIn(event);
+      // Nothing ran and nobody has a step to take, so neither costs a model request (#127).
+      if (join.noCheck === "none") return undefined;
+      if (join.noCheck === "unnamed") return unnamed(join.tree);
       const mark = join.check === "pass" ? "✓" : "!";
       const check = checkResult(state, join);
       const label = `OMH ${mark} ${check}`;
@@ -51,7 +55,7 @@ export function createNotices(config: Config): Notices {
         label,
         text: dotted(
           result,
-          ...(join.check === "unverified" ? [join.refusedCheck ? NOT_ALLOWED : NO_CHECK] : []),
+          ...(join.check === "unverified" ? [NOT_ALLOWED] : []),
           "Push or open a PR if the user asked for one; otherwise tell them it's ready."
         ),
       };
@@ -60,12 +64,25 @@ export function createNotices(config: Config): Notices {
       const join = joinIn(event);
       const round = `OMH ✗ round ${state.attempts.fix} of ${maxRounds}`;
       const head = dotted(round, checkResult(state, join));
-      const tail = tailOf(receiptOn(state, join.tree), FAILURE_LINES);
+      const receipt = receiptOn(state, join.tree);
       const close = "Fix these, or tell the user why not.";
-      return { label: head, text: [head, tail, close].join("\n\n") };
+      const kept = receipt?.kept ? [keptNote(dir)] : [];
+      return {
+        label: head,
+        text: [head, tailOf(receipt, FAILURE_LINES), close, ...kept].join("\n\n"),
+      };
     },
   };
 }
+
+/** For a stop in a project whose check nothing names. It asks nothing: a script has nobody to answer. */
+const unnamed = (tree: string): Notice => ({
+  label: "OMH ▸ no check is named yet: OMH asks at the next push",
+  text:
+    `OMH ▸ no check is named yet, so ${short(tree)} is unverified. ` +
+    "OMH asks the user for one at the next push.",
+  quiet: true,
+});
 
 /** For a stop whose tree git cannot hash. `reason` is git's, in the user's locale. */
 export const unhashable = (reason: string): Notice => ({
@@ -76,12 +93,18 @@ export const unhashable = (reason: string): Notice => ({
 });
 
 /** Asked once the ladder is spent. It renders from the state alone, where the last join's tree is. */
-export function createEscalation(config: Config): RunnerParts["questions"]["escalation"] {
+export function createEscalation({ config, dir }: Context): RunnerParts["questions"]["escalation"] {
   const { maxRounds } = config.fix;
   return (state) => {
     const { fix } = state.attempts;
     const receipt = state.lastJoin && receiptOn(state, state.lastJoin.tree);
     const evidence = receipt ? [`${outcomeOf(receipt)}:`, tailOf(receipt, ASKED_TAIL_LINES)] : [];
+    if (receipt?.kept) {
+      evidence.push(
+        `This check is your own answer, kept in \`${keptFile(dir)}\`. If it is the wrong command, ` +
+          "delete that file, and OMH asks again."
+      );
+    }
     return {
       title: "the check still fails",
       text: [
@@ -108,23 +131,15 @@ function joinIn(event: Event): Join {
   return event.join;
 }
 
-/** For a check that is missing, and for one that OMH won't run, since it could hide a failure. */
-const NO_CHECK =
-  "Tell the user no check ran. For one that OMH can run, they set OMH's `check` option, or give " +
-  "AGENTS.md a Checks section with one command in a shell block, alone, as in `npm test`, or several " +
-  "joined by `&&`";
-
 /** For a deny rule, and for the user's own no when a rule asks them. */
 const NOT_ALLOWED =
   "Tell the user no check ran: their permission rules, or their answer, did not let OMH run it";
 
 /** Names the command the result rests on, so a check that OMH read wrong shows at the first stop. */
 function checkResult(state: QuestState, join: Join): string {
-  if (join.check === "unverified") {
-    const why = join.refusedCheck
-      ? `not allowed to run ${cut(join.refusedCheck, COMMAND_CHARS)}`
-      : "no check it can run";
-    return `${why}, so ${short(join.tree)} is unverified`;
+  if (join.refusedCheck !== undefined) {
+    const refused = cut(join.refusedCheck, COMMAND_CHARS);
+    return `not allowed to run ${refused}, so ${short(join.tree)} is unverified`;
   }
   const receipt = receiptOn(state, join.tree);
   // A pass whose tree could not be hashed afterwards is recorded for none.

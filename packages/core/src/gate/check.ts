@@ -1,11 +1,27 @@
 // The project's check (#16): the `check` option, else the command its `AGENTS.md` or `CLAUDE.md`
-// gives under a heading for it, else none, and the work is unverified. Either way, OMH runs it alone
-// (#110).
+// gives under a heading for it, else the one the user named when OMH asked (#127). With none, the work
+// is unverified. Wherever it comes from, OMH runs it alone (#110).
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Config } from "../config";
+import type { FeatureContext } from "../runtime/module";
 import { unpiped } from "./check-line";
 import { hidesExitCode, splitCommands, withoutComment, wordsOf } from "./commands";
+import { readKept } from "./kept-check";
+
+export type ResolvedCheck =
+  | { kind: "command"; command: string; source: "option" | "section" | "kept" }
+  /** The user said that the project has no check. */
+  | { kind: "none" }
+  /** Nothing names one, so a push has the user asked. */
+  | {
+      kind: "unnamed";
+      /** The commands of a section that gives several, for the user to pick from. */
+      offered: readonly string[];
+      /** The one command that is named, when OMH can't take it as the check. */
+      unusable?: string;
+    };
+export type NamedCheck = Extract<ResolvedCheck, { kind: "command" }>;
+export type UnnamedCheck = Extract<ResolvedCheck, { kind: "unnamed" }>;
 
 /**
  * The project's instruction files, in the order OpenCode reads them: 2.5.1 loads `CLAUDE.md` beside
@@ -50,16 +66,29 @@ const INLINE_CODE = /(`+)([^`]+)\1/g;
 
 /**
  * Of several commands, none is the check (#115): the first is often only a part, such as `npm ci`, and
- * OMH can't tell a list to run from a choice of commands. Read at each call, so an edit to a file
- * counts from the next run.
+ * OMH can't tell a list to run from a choice of commands. An option or a section that names no usable
+ * check doesn't hide the user's answer, or OMH would ask at each push for good. Read at each call, so
+ * an edit to a file counts from the next run.
  */
-export async function resolveCheck(
-  root: string,
-  config: Pick<Config, "check">
-): Promise<string | undefined> {
-  const commands = config.check === undefined ? await commandsInFiles(root) : [config.check];
-  const [check, another] = commands;
-  return check === undefined || another !== undefined ? undefined : alone(check);
+export async function resolveCheck({
+  root,
+  dir,
+  config,
+}: Pick<FeatureContext, "root" | "dir" | "config">): Promise<ResolvedCheck> {
+  const { check } = config;
+  const named = check === undefined ? await commandsInFiles(root) : [check];
+  const [only = "", another] = named;
+  const command = another === undefined ? alone(only) : undefined;
+  if (command !== undefined) {
+    return { kind: "command", command, source: check === undefined ? "section" : "option" };
+  }
+  const kept = await readKept(dir);
+  if (kept === null) return { kind: "none" };
+  // Read like the others, since a person may have edited the file.
+  const answer = kept === undefined ? undefined : alone(kept);
+  if (answer !== undefined) return { kind: "command", command: answer, source: "kept" };
+  const offered = [...new Set(named.flatMap((one) => alone(one) ?? []))];
+  return { kind: "unnamed", offered, ...(named.length === 1 ? { unusable: only } : {}) };
 }
 
 /** What the first instruction file that gives any gives. One that cannot be read gives none. */
@@ -77,7 +106,7 @@ async function commandsInFiles(root: string): Promise<string[]> {
  * check's. `undefined`, so no check, when what is left runs nothing or can still hide the check's
  * exit code.
  */
-function alone(check: string): string | undefined {
+export function alone(check: string): string | undefined {
   const rest = unpiped(check.trim());
   return runsNothing(rest) || hidesExitCode(rest) ? undefined : rest;
 }

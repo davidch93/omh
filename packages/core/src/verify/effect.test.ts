@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { keepCheck, readKept } from "../gate/kept-check";
 import { type Ensured, receipts } from "../gate/receipts";
 import type { Receipt } from "../graph/quest";
 import { AGENT } from "../host/types";
@@ -59,10 +60,11 @@ describe("joinOf", () => {
       ranCheck: true,
       failure: failureSignature("1 fail"),
     });
-    expect(joinOf("t1", { kind: "unverified" })).toEqual({
+    expect(joinOf("t1", { kind: "unverified", noCheck: "none" })).toEqual({
       tree: "t1",
       check: "unverified",
       ranCheck: false,
+      noCheck: "none",
     });
     expect(joinOf("t1", { kind: "refused", check: CHECK })).toEqual({
       tree: "t1",
@@ -235,13 +237,35 @@ test("a Conductor that runs a tool after every green while the tree moves is sto
   expect(await quest(omh)).toMatchObject({ node: "ready", reopened: 2 });
 });
 
-test("with no check the quest is ready but unverified, and nothing runs", async () => {
+test("with no check named the quest is ready but unverified: nothing runs, and no notice continues the run", async () => {
   await using omh = await questing(() => FAILS, { options: { check: undefined } });
 
   await stop(omh);
 
-  expect(felt(omh)).toEqual([VERIFYING, "OMH ! no check it can run, so <tree> is unverified"]);
-  expect(await quest(omh)).toMatchObject({ node: "ready" });
+  expect(felt(omh)).toEqual(["quiet: OMH ▸ no check is named yet: OMH asks at the next push"]);
+  expect(await quest(omh)).toMatchObject({ node: "ready", lastJoin: { check: "unverified" } });
+});
+
+test("in a project that the user said has no check, a stop says and runs nothing", async () => {
+  await using omh = await questing(() => FAILS, { options: { check: undefined } });
+  await keepCheck(omh.ctx.dir, null, 0);
+
+  await stop(omh);
+
+  expect(felt(omh)).toEqual([]);
+  expect(await quest(omh)).toMatchObject({ node: "ready", lastJoin: { check: "unverified" } });
+});
+
+test("the check that the user named is the stop's, and a red names it and leaves it as it is", async () => {
+  await using omh = await questing(() => ({ exitCode: 127, output: "tsc: not found\n" }), {
+    options: { check: undefined },
+  });
+  await keepCheck(omh.ctx.dir, "tsc", 0);
+
+  await stop(omh);
+
+  expect(felt(omh)).toEqual([VERIFYING, "exec", "OMH ✗ round 1 of 3 · tsc failed on <tree>"]);
+  expect(await readKept(omh.ctx.dir)).toBe("tsc");
 });
 
 test("a stop on the tree of a red join does nothing, and one on a changed tree verifies", async () => {

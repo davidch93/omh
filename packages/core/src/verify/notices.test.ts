@@ -6,8 +6,9 @@ import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { createEscalation, createNotices, unhashable } from "./notices";
 
 const TREE = "1a2b3c4d5e6f";
-const notices = createNotices(configOf());
-const escalation = createEscalation(configOf());
+const ctx = { config: configOf(), dir: "/repo/.git/omh" };
+const notices = createNotices(ctx);
+const escalation = createEscalation(ctx);
 
 const idle: Event = { on: "idle", stop: stopFacts({ tree: TREE }) };
 const joined = (join: Partial<Join> = {}): Event => ({
@@ -49,6 +50,11 @@ describe("verifying", () => {
     expect(after(failed())).toEqual(said);
     expect(after(receipt({ tree: "another" }))).toEqual(said);
   });
+
+  test("says nothing with no check to wait for", () => {
+    const without: Event = { on: "idle", stop: stopFacts({ tree: TREE, hasCheck: false }) };
+    expect(notices.verifying(questState(), without)).toBeUndefined();
+  });
 });
 
 describe("green", () => {
@@ -86,16 +92,23 @@ describe("green", () => {
 
   test("on a run of under half a second says 1s, not 0s", () => {
     const s = questState({ receipts: [receipt({ ms: 400 })] });
-    expect(notices.green(s, joined()).text).toEndWith("(ran once, 1s)");
+    expect(notices.green(s, joined())?.text).toEndWith("(ran once, 1s)");
   });
 
-  test("with no check it can run, says so, and what to write", () => {
-    expect(notices.green(questState(), joined({ check: "unverified" }))).toMatchInlineSnapshot(`
+  test("with no check named, says quietly that a push asks for one, and asks nothing", () => {
+    const unnamed = joined({ check: "unverified", noCheck: "unnamed" });
+    expect(notices.green(questState(), unnamed)).toMatchInlineSnapshot(`
       {
-        "label": "OMH ! no check it can run, so 1a2b3c4 is unverified",
-        "text": "OMH ! no check it can run, so 1a2b3c4 is unverified · Tell the user no check ran. For one that OMH can run, they set OMH's \`check\` option, or give AGENTS.md a Checks section with one command in a shell block, alone, as in \`npm test\`, or several joined by \`&&\` · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
+        "label": "OMH ▸ no check is named yet: OMH asks at the next push",
+        "quiet": true,
+        "text": "OMH ▸ no check is named yet, so 1a2b3c4 is unverified. OMH asks the user for one at the next push.",
       }
     `);
+  });
+
+  test("says nothing once the user has said that the project has no check", () => {
+    const none = joined({ check: "unverified", noCheck: "none" });
+    expect(notices.green(questState(), none)).toBeUndefined();
   });
 
   test("with a check it was not allowed to run, names it, and asks for no other", () => {
@@ -109,7 +122,7 @@ describe("green", () => {
   });
 
   test("a pass recorded for no tree names no command", () => {
-    expect(notices.green(questState(), joined()).label).toMatchInlineSnapshot(
+    expect(notices.green(questState(), joined())?.label).toMatchInlineSnapshot(
       `"OMH ✓ the check passed on 1a2b3c4"`
     );
   });
@@ -146,6 +159,25 @@ describe("red", () => {
       (no output)
 
       Fix these, or tell the user why not."
+      ,
+      }
+    `);
+  });
+
+  test("on the check that the user named says where their answer is kept", () => {
+    const kept = failed({ command: "tsc", exit: 127, tail: "tsc: not found\n", kept: true });
+    const s = round(1, { receipts: [kept] });
+    expect(notices.red(s, joined({ check: "fail" }))).toMatchInlineSnapshot(`
+      {
+        "label": "OMH ✗ round 1 of 3 · tsc failed on 1a2b3c4",
+        "text": 
+      "OMH ✗ round 1 of 3 · tsc failed on 1a2b3c4
+
+      tsc: not found
+
+      Fix these, or tell the user why not.
+
+      This check is the user's own answer, which OMH keeps in \`/repo/.git/omh/check.json\`. If it names the wrong command, tell them: once that file is gone, OMH asks again."
       ,
       }
     `);
@@ -210,6 +242,24 @@ describe("the escalation question", () => {
     expect(QuestionSchema.parse(question)).toEqual(question);
   });
 
+  test("on the check that the user named says how to name another", () => {
+    const { text } = asked({
+      attempts: { fix: 3 },
+      receipts: [failed({ command: "tsc", exit: 127, tail: "tsc: not found\n", kept: true })],
+    });
+    expect(text).toMatchInlineSnapshot(`
+      "Still red after 3 fix rounds.
+
+      tsc failed on 1a2b3c4:
+
+      tsc: not found
+
+      This check is your own answer, kept in \`/repo/.git/omh/check.json\`. If it is the wrong command, delete that file, and OMH asks again.
+
+      Keep fixing allows up to 3 more rounds, fewer if a failure repeats."
+    `);
+  });
+
   test("keeps the last 20 lines of a long output", () => {
     const { text } = asked({
       attempts: { fix: 1 },
@@ -237,7 +287,7 @@ test("the red and green name a long command by its first 60 characters", () => {
   const red = notices.red(round(1, { receipts: [failed({ command })] }), joined({ check: "fail" }));
 
   expect([...name]).toHaveLength(60);
-  for (const said of [green.label, green.text]) expect(said).toContain(`✓ ${name} passed on`);
+  for (const said of [green?.label, green?.text]) expect(said).toContain(`✓ ${name} passed on`);
   for (const said of [red.label, red.text]) expect(said).toContain(`· ${name} failed on`);
 });
 

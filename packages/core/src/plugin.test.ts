@@ -627,7 +627,7 @@ describe("a check written with a pipe into tail (#110)", () => {
   );
 });
 
-test("a Checks block of several commands lets no push out on its first one, and says so at the stop (#115)", async () => {
+test("a Checks block of several commands lets no push out on its first one, and has the user pick the check (#115, #127)", async () => {
   await using omh = await startOnFake({
     modules: MODULES,
     parts: wire,
@@ -646,7 +646,11 @@ test("a Checks block of several commands lets no push out on its first one, and 
   const labels = driver.calls.flatMap((call) =>
     call.method === "postNotice" ? [call.args[1].label.replace(/[0-9a-f]{7}/, "<tree>")] : []
   );
-  expect(labels).toContain("OMH ! no check it can run, so <tree> is unverified");
+  expect(labels).toEqual(["OMH ▸ no check is named yet: OMH asks at the next push"]);
+  const asked = driver.calls.flatMap((call) => (call.method === "ask" ? [call.args[1]] : []));
+  expect(asked.map(({ options }) => options.map(({ id }) => id))).toEqual([
+    ["cd .", "false", "none", "push", "cancel"],
+  ]);
   expect(driver.calls.some((call) => call.method === "exec")).toBe(false);
   const rows = await omh.rows();
   expect(rows.filter((row) => row.kind === "receipt")).toEqual([]);

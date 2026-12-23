@@ -15,7 +15,7 @@ import type {
 import { createShare } from "../share";
 import type { EntryOf } from "../trace/rows";
 import { createCalls } from "./calls";
-import { resolveCheck } from "./check";
+import { type NamedCheck, type ResolvedCheck, resolveCheck } from "./check";
 import { type CountedRun, countedRun, type MatchOptions, runsCheck } from "./check-line";
 
 /** The Conductor's runs of the check, witnessed through the tool hooks. */
@@ -74,7 +74,8 @@ async function witness(
   const at = ctx.now();
   const { command } = gives;
   const tail = tailOf(output);
-  const receipt: Receipt = { ...ran, command, exit: gives.exit, tail, at, callId: call.id };
+  const own = { command, exit: gives.exit, tail, at, callId: call.id };
+  const receipt: Receipt = { ...ran, ...own, ...markOf(run.check) };
   const quest = await record((fn) => ctx.runner.update(session, fn), receipt);
   if (quest !== undefined) await row(ctx, session, quest, { ...ran, counted: true });
 }
@@ -92,7 +93,7 @@ type Given =
 function givenBy(run: CheckRun, { exitCode: exit, pipefail }: ToolResult): Given | undefined {
   const { command, check, options, counted } = run;
   if (counted === undefined) {
-    return runsCheck(command, check, options) ? { kind: "row", reason: "form" } : undefined;
+    return runsCheck(command, check.command, options) ? { kind: "row", reason: "form" } : undefined;
   }
   const { form } = counted;
   if (form !== "plain" && !pipefail) return { kind: "row", reason: "form" };
@@ -126,7 +127,7 @@ async function leftTree(ctx: FeatureContext, signal = ctx.signal): Promise<strin
 /** A shell line, the check it may run, and how it runs it. */
 interface CheckRun {
   command: string;
-  check: string;
+  check: NamedCheck;
   options: MatchOptions;
   counted: CountedRun | undefined;
 }
@@ -139,11 +140,11 @@ interface CheckRun {
 async function conductorRun(ctx: FeatureContext, call: ToolCall): Promise<CheckRun | undefined> {
   if (call.kind !== "shell" || call.agent !== AGENT.conductor) return undefined;
   if (call.session.parentID !== undefined || !(await atRoot(call.cwd, ctx.root))) return undefined;
-  const check = await resolveCheck(ctx.root, ctx.config);
-  if (check === undefined) return undefined;
+  const check = await resolveCheck(ctx);
+  if (check.kind !== "command") return undefined;
   const options = { cwd: call.cwd, root: ctx.root, checkMatch: ctx.config.checkMatch };
   const { command } = call;
-  return { command, check, options, counted: countedRun(command, check, options) };
+  return { command, check, options, counted: countedRun(command, check.command, options) };
 }
 
 /** `root` is resolved through links, and the host reports `cwd` as the session sees it. */
@@ -159,8 +160,8 @@ async function atRoot(cwd: string, root: string): Promise<boolean> {
 export type Ensured =
   /** `ran`: OMH ran the check for this call, instead of finding the receipt in the quest. */
   | { kind: "receipt"; receipt: Receipt; ran: boolean }
-  /** No check resolves. */
-  | { kind: "unverified" }
+  /** No command resolves: nothing names one, or the user said that the project has none. */
+  | { kind: "unverified"; noCheck: Exclude<ResolvedCheck, NamedCheck>["kind"] }
   /** The host's permissions did not let OMH run `check`, so nothing was recorded. */
   | { kind: "refused"; check: string }
   /** The caller's `signal` aborted while the check ran, so nothing was recorded. */
@@ -201,22 +202,24 @@ async function runCheck(
   tree: string,
   { signal, update }: Pick<LongEffectContext, "signal" | "update">
 ): Promise<Ensured> {
-  const check = await resolveCheck(ctx.root, ctx.config);
-  if (check === undefined) return { kind: "unverified" };
+  const check = await resolveCheck(ctx);
+  if (check.kind !== "command") return { kind: "unverified", noCheck: check.kind };
+  const { command } = check;
   const options = { cwd: ctx.root, timeoutMs: ctx.config.checkTimeoutMs, signal };
-  const ran = await ctx.host.exec(check, { ...options, session: { id: session } });
+  const ran = await ctx.host.exec(command, { ...options, session: { id: session } });
   if (signal.aborted) return { kind: "aborted" };
-  if (ran.kind === "refused") return { kind: "refused", check };
+  if (ran.kind === "refused") return { kind: "refused", check: command };
   const exit = ran.timedOut ? null : ran.exitCode;
   const tail = tailOf(ran.output);
   const receipt: Receipt = {
-    command: check,
+    command,
     exit,
     tree,
     tail,
     ms: ran.ms,
     at: ctx.now(),
     by: "omh",
+    ...markOf(check),
   };
   const ensured: Ensured = { kind: "receipt", receipt, ran: true };
   const named = await verdictTree(ctx, exit, tree, signal);
@@ -226,11 +229,14 @@ async function runCheck(
   receipt.tree = named;
   const quest = await record(update, receipt);
   if (quest !== undefined) {
-    const { command, ms, by } = receipt;
+    const { ms, by } = receipt;
     await row(ctx, session, quest, { command, exit, tree: named, ms, by, counted: true });
   }
   return ensured;
 }
+
+const markOf = ({ source }: NamedCheck): Pick<Receipt, "kept"> =>
+  source === "kept" ? { kept: true } : {};
 
 /**
  * Appends `receipt`, keeping the latest `QUEST_LIMITS.receipts`: an older tree is checked again,

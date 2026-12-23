@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { keepCheck } from "../gate/kept-check";
 import { treeHash } from "../git";
 import { wire } from "../plugin";
 import {
@@ -30,7 +31,7 @@ async function breakTree(repo: GitRepo): Promise<void> {
 }
 
 test("a stop's facts hold the tree as it is, changed since the quest started", async () => {
-  await using omh = await startOnFake();
+  await using omh = await startOnFake({ options: { check: "bun run check" } });
   const facts = createFacts(omh.ctx);
   const startTree = await treeOf(omh.repo.path);
   const background = { reports: 1, shells: 2 };
@@ -42,6 +43,7 @@ test("a stop's facts hold the tree as it is, changed since the quest started", a
     stop: {
       tree: startTree,
       changed: false,
+      hasCheck: true,
       asking: false,
       goalActive: false,
       background,
@@ -50,6 +52,21 @@ test("a stop's facts hold the tree as it is, changed since the quest started", a
   expect(await facts(questState({ startTree }), conductorIdle(), live())).toMatchObject({
     stop: { tree: await treeOf(omh.repo.path), changed: true },
   });
+});
+
+test("a stop has a check once something names one, the user's answer included", async () => {
+  await using omh = await startOnFake();
+  const facts = createFacts(omh.ctx);
+  const hasCheck = async () => {
+    const read = await facts(questState(), conductorIdle(), live());
+    return read.kind === "ok" && read.stop.hasCheck;
+  };
+
+  expect(await hasCheck()).toBe(false);
+  await keepCheck(omh.ctx.dir, null, 0);
+  expect(await hasCheck()).toBe(false);
+  await keepCheck(omh.ctx.dir, "npm test", 0);
+  expect(await hasCheck()).toBe(true);
 });
 
 test("an open form and a running goal are read from the host at each stop", async () => {

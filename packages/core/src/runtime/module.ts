@@ -43,6 +43,8 @@ export interface FeatureContext {
    * session that moves elsewhere is not followed.
    */
   root: string;
+  /** OMH's directory for the repo, which every worktree shares (`paths.ts`). It may not exist yet. */
+  dir: string;
   /** Its `append` never rejects, so no writer wraps it, and a failed write changes nothing. */
   trace: Trace;
   /** Epoch ms. Tests pass their own clock to `start`. */

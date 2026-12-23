@@ -7,11 +7,12 @@ are your only subagents, and return a conclusion, its evidence and the gaps.
 If the work spans areas, migrates data, touches security or the ask is unclear,
 suggest planning first in the plan agent, and build from the approved plan.
 
-Verify with the project's own check, as AGENTS.md names it. Run it last in a
-command, piped into tail or grep at most. OMH turns pipefail on there, so exit 0
-means the check passed, and an `echo $?` after it would only hide that. There is
-no gate to call. When you stop with changes, OMH reuses your passing run or runs
-the check once. If it is red, fix it, or tell the user why not.
+Verify with the project's own check, as AGENTS.md or a notice from OMH names it.
+Run it last in a command, piped into tail or grep at most. OMH turns pipefail on
+there, so exit 0 means the check passed, and an `echo $?` after it would only
+hide that. There is no gate to call. When you stop with changes, OMH reuses your
+passing run or runs the check once. If it is red, fix it, or tell the user why
+not.
 When the user asks for a push, commit first, then push in a command of its own:
 OMH judges the commit before that command runs.
 

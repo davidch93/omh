@@ -19,6 +19,7 @@ import {
   userPrompt,
 } from "../testing";
 import type { RowOf } from "../trace/rows";
+import { keepCheck, readKept } from "./kept-check";
 import { createEnsureReceipt, receipts } from "./receipts";
 
 const CHECK = "bun run check";
@@ -609,12 +610,34 @@ describe("ensureReceipt", () => {
     expect(runs).toBe(2);
   });
 
-  test("with no check, the work is unverified and nothing runs", async () => {
+  test("with no check, the work is unverified and nothing runs, and it says if the user knows of none", async () => {
     await using omh = await questing({ options: {} });
     const ensure = createEnsureReceipt(omh.ctx);
-    expect(await ensure(await quest(omh), await treeOf(omh), effectOf(omh))).toEqual({
-      kind: "unverified",
-    });
+    const ensured = async () => ensure(await quest(omh), await treeOf(omh), effectOf(omh));
+    expect(await ensured()).toEqual({ kind: "unverified", noCheck: "unnamed" });
+    await keepCheck(omh.ctx.dir, null, 0);
+    expect(await ensured()).toEqual({ kind: "unverified", noCheck: "none" });
     expect(execs(omh)).toEqual([]);
+  });
+
+  test("the user's kept answer is the check, in OMH's run and in the Conductor's, and each receipt says so", async () => {
+    await using omh = await questing({
+      options: {},
+      script: { exec: () => ({ exitCode: 127, output: "tsc: not found\n" }) },
+    });
+    await keepCheck(omh.ctx.dir, CHECK, 0);
+    const ensure = createEnsureReceipt(omh.ctx);
+
+    const failed = await ensure(await quest(omh), await treeOf(omh), effectOf(omh));
+    expect(failed).toMatchObject({ receipt: { command: CHECK, exit: 127, kept: true } });
+    const call = shell(omh, CHECK);
+    await omh.driver.emitToolBefore(call);
+    await omh.driver.emitToolAfter(call, { exitCode: 0, output: "", ms: 1 });
+
+    expect((await quest(omh)).receipts).toMatchObject([
+      { by: "omh", exit: 127, kept: true },
+      { by: "agent", exit: 0, kept: true },
+    ]);
+    expect(await readKept(omh.ctx.dir)).toBe(CHECK);
   });
 });

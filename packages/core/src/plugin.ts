@@ -56,8 +56,8 @@ export function wire(ctx: FeatureContext): RunnerParts {
   return {
     facts: createFacts(ctx),
     effects: { verify: createVerify(createEnsureReceipt(ctx)) },
-    notices: createNotices(ctx.config),
-    questions: { escalation: createEscalation(ctx.config) },
+    notices: createNotices(ctx),
+    questions: { escalation: createEscalation(ctx) },
   };
 }
 
@@ -97,10 +97,11 @@ export async function start(
     host: scopeHost(host, defer, signal),
     config: parsed.config,
     root: root.dir,
+    dir: dir.dir,
     trace: createTrace(dir.dir),
     now,
   };
-  const runner = createRunner({ ...base, dir: dir.dir, ...parts(base) });
+  const runner = createRunner({ ...base, ...parts(base) });
   // Deferred first, so it runs last: the next `setup` never races a write from this instance.
   defer(runner.drain);
   const { read, update, dispatch } = runner;
