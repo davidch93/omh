@@ -65,7 +65,7 @@ What OMH does at runtime, in the user's project. Section 7 of `architecture.md` 
   - Beside their code (`step.ts` → `step.test.ts`), asserting behaviour (returns, the fake's call log, files written), never internals.
   - Each stands alone: no shared mutable state, no sleeps, no `mock.module` (inject the dependency or use a fake). Real `git` in a temp directory is fine; a live OpenCode, a model or the network never is.
   - A helper several suites share goes in the package's `src/testing.ts` (or `src/testing/`), never in production code or an imported `*.test.ts`.
-  - Every string a user or the Conductor sees, such as a notice, a question or `/map` output, is snapshot-tested, so its wording changes only on purpose.
+  - Every string a user or the Conductor sees, such as a notice or a question, is snapshot-tested, so its wording changes only on purpose.
 - **Docs** follow [Diátaxis](https://diataxis.fr): each page is a tutorial, how-to guide, reference or explanation, in that folder under `docs/`, and listed in `docs/README.md`.
 
 ## Workflow
