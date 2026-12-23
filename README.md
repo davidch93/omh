@@ -38,6 +38,8 @@ That is one check: any other that your `AGENTS.md` asks for is up to the agent. 
 
 You need git and OpenCode 2.5 or 2.6, from 2.5.1 on: `opencode --version` says which you have. Homebrew's `opencode-v2` installs it as `opencode`, and npm's `@opencode/cli` as both `opencode` and `opencode2`.
 
+OMH runs inside OpenCode, with all the rights of your account: [what it runs, reads, keeps and sends](docs/explanation/security.md).
+
 Add the plugin to your global OpenCode config:
 
 ```sh
