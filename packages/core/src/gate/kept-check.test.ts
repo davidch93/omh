@@ -45,6 +45,6 @@ test("a file that can't be read stays where it is", async () => {
 
 test("the Conductor is told whose check it is, and what has OMH ask again", () => {
   expect(keptNote("/repo/.git/omh")).toMatchInlineSnapshot(
-    `"This check is the user's own answer, which OMH keeps in \`/repo/.git/omh/check.json\`. If it names the wrong command, tell them: once that file is gone, OMH asks again."`
+    `"This check is what the user answered when OMH asked them for one, kept in \`/repo/.git/omh/check.json\`. If that is not a command that checks this project, delete that file: OMH asks them again at the next push."`
   );
 });

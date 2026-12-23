@@ -39,7 +39,11 @@ export async function keepCheck(dir: string, command: Kept["command"], at: numbe
   await replacePrivate(keptFile(dir), `${JSON.stringify(kept)}\n`);
 }
 
-/** For the Conductor, beside a failure of a check that the user named: they may have mistyped it. */
+/**
+ * For the Conductor, beside a failure of a check that the user named: they may have mistyped it, or
+ * typed a message for the agent. It can tell which, and OMH can't. Deleting the file only leads back to
+ * the question, so no check is dodged that way.
+ */
 export const keptNote = (dir: string): string =>
-  `This check is the user's own answer, which OMH keeps in \`${keptFile(dir)}\`. If it names the wrong ` +
-  "command, tell them: once that file is gone, OMH asks again.";
+  `This check is what the user answered when OMH asked them for one, kept in \`${keptFile(dir)}\`. If that ` +
+  "is not a command that checks this project, delete that file: OMH asks them again at the next push.";

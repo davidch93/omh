@@ -305,6 +305,9 @@ test.each([
   ["is a pipe into tail and nothing else", "| tail -5"],
   ["only sets a variable", "CI=1"],
   ["only redirects", ">/dev/null"],
+  ["is a word that runs nothing", "continue"],
+  ["is such a word as macOS runs it", "Wait"],
+  ["never ends and checks nothing", "yes push it"],
 ])("a check that %s is no check, from AGENTS.md and from the option", async (_, line) => {
   expect(await bothWays(line)).toEqual([undefined, undefined]);
 });
@@ -319,6 +322,7 @@ test.each([
 
 test.each([
   ["commands joined with &&", "npm run lint && npm test"],
+  ["a word that runs nothing beside a command", "npm test && exit"],
   ["a pipe inside $(…)", "npm test -- $(git diff --name-only | grep ts)"],
   ["a pipe inside backticks", "npm test -- `git ls-files | grep ts`"],
   ["a pipe and a ; inside quotes", "grep -c 'a|b;c' log.txt"],

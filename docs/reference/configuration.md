@@ -44,7 +44,7 @@ The check is the one command that says whether the project's work is good. OMH's
 
 ### Answer OMH's question
 
-Where nothing names a check, a push has OMH ask you: **Which command checks this project?**
+Where nothing names a check, a push has OMH ask you: **Which command checks this project?** In OpenCode's web app you type the answer in the chat box, so while the question is open, what you send there is your answer and not a message to the agent.
 
 - **Type the command**, one that runs all of what CI runs. When `AGENTS.md` gives several, OMH offers up to three of them to pick from. To run more than one, type them joined by `&&`. OMH runs the command before the push, and at each stop and push from then on, always at the repo's root: for a package's own check, type `cd packages/app && npm test`.
 - **Push this once without a check**: the commit goes out, unless the Critic's review blocks it. The next one asks again. This is what a bare Enter picks in the TUI.
@@ -53,7 +53,7 @@ Where nothing names a check, a push has OMH ask you: **Which command checks this
 
 OMH keeps your command, or that there is none, for the whole repo: for later sessions, and in every worktree. It is in [`omh/check.json`](files.md), in the repo's git directory, so it is in no commit and nobody else gets it.
 
-**To change your answer**, delete that file, and OMH asks at the next push. Do so too if you mistyped the command: OMH can't tell that from a check that fails, so the failure names the file. A check that you name in `AGENTS.md` later wins over your answer.
+**To change your answer**, delete that file, or have the agent do it, and OMH asks at the next push. Do so too if you mistyped the command: OMH can't tell that from a check that fails, so the failure tells the agent where your answer is. A check that you name in `AGENTS.md` later wins over your answer.
 
 Until you have answered, nothing is checked at a stop. OMH doesn't ask there, and a line says so: `OMH ▸ no check is named yet: OMH asks at the next push`.
 
@@ -96,7 +96,7 @@ The `check` option wins over both files and over your answer. For a repo whose `
 Whether it comes from a file, the option or your answer, write the check as one command, alone, as in `npm test`. OMH runs it through `sh` with no `pipefail`, and records the line's exit code as the check's, so nothing on the line may change it.
 
 - **OMH drops** a trailing `2>&1` or `>/dev/null`, and one pipe into `tail` with at most a count, such as `| tail -50`, and runs what is left. The agent's own run of the line as written still counts.
-- **Any other form that can hide the check's exit code reads as no check**: commands joined by anything but `&&`, as in `npm test; echo done`, `npm test || true` or a line break, a pipe into anything else, an `&` at the end, or `&>`, which `sh` on Debian and Ubuntu reads as `&`. So does a line that runs no command, such as `CI=1` alone, on which `sh` exits 0. When a file or the option names one, OMH goes by your answer, or asks, and the question says why. When you type one, OMH doesn't keep it: it says why, and asks once more.
+- **Any other form that can hide the check's exit code reads as no check**: commands joined by anything but `&&`, as in `npm test; echo done`, `npm test || true` or a line break, a pipe into anything else, an `&` at the end, or `&>`, which `sh` on Debian and Ubuntu reads as `&`. So does a line that checks nothing, such as `CI=1` alone, or a word like `continue` or `wait` that `sh` takes for a command of its own. When a file or the option names one, OMH goes by your answer, or asks, and the question says why. When you type one, OMH doesn't keep it: it says why, and asks once more.
 - **Inside quotes, `$(…)` or backticks** none of these counts, so `npm test -- $(git diff --name-only | grep ts)` runs as written.
 
 ### How OMH runs it
