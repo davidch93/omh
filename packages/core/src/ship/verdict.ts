@@ -24,7 +24,7 @@ export interface Push extends Omit<Ship, "intoTail" | "sends"> {
   leftOut: LeftOut | undefined;
   /** In this quest, the guard has already refused this commit over the files it leaves out. */
   told: boolean;
-  /** In this quest, the host's permissions have already kept OMH from checking this commit. */
+  /** The host's permissions have just kept OMH from running the check for this push. */
   checkRefused: boolean;
   /** The only work tree whose check runs give receipts. */
   root: string;
@@ -88,6 +88,19 @@ export function reviewing(tree: string, check: string | undefined): Notice {
 }
 
 /**
+ * Posted when the host's permissions kept OMH from running `check` for a push. `runningCheck` and
+ * `reviewing` said that the push runs only if the check passes, and a push the user lets out after
+ * this would read as a pass.
+ */
+export function uncheckedPush(check: string): Notice {
+  const refused = `not allowed to run ${cut(check, COMMAND_CHARS)}`;
+  return {
+    label: `OMH ! ${refused} before the push`,
+    text: `OMH was ${refused}, so no check speaks for this push. It runs only if the user says so.`,
+  };
+}
+
+/**
  * For a push whose check OMH ran, when it failed, beside the review that held it if one did. The
  * Conductor has not seen this failure, so it gets a turn to fix it. The same commit pushed again is a
  * question, and the refusal says so only for a user who has already said to push (#102), since the
@@ -106,23 +119,6 @@ export function failedCheck(check: string, run: Receipt, back?: Back): ShipVerdi
     "red",
     `${failed} If the user has already told you to push in spite of it, push the same commit ` +
       `again: OMH then asks them.\n\n${output}`
-  );
-}
-
-/**
- * For a push whose check OMH was not allowed to run, beside the review that held it if one did. The
- * host may still let the Conductor run it, or ask the user. The same commit pushed again is a question,
- * so a rule that denies the check leaves a way out. Beside a blocking defect, as in `failedCheck`,
- * the refusal leaves that out.
- */
-export function refusedCheck(check: string, back?: Back): ShipVerdict {
-  const refused =
-    `OMH was not allowed to run \`${check}\` before the push: a permission rule or the user said no. ` +
-    "Run it yourself, then push in a separate command.";
-  if (back?.review.verdict === "fix") return afterReview(refuse("no-receipt", refused), back);
-  return refuse(
-    "no-receipt",
-    `${refused} If you may not run it either, push the same commit again: OMH then asks the user.`
   );
 }
 
@@ -271,8 +267,9 @@ function onReceipts(state: QuestState | undefined, tree: string, push: Push): Sh
  * A run of the check reads the work tree, so it speaks for the commit only when the two match. What
  * the quest changed, the Conductor can commit, so that comes first. Then `no-receipt` means that a
  * run settles the push, or tells the user what they are asked about, so `judge.ts` makes that run.
- * The Conductor reads its refusal only when the run could not settle it. Where the host's permissions
- * refused that run, the commit pushed again is the user's to judge, as after a failed one.
+ * The Conductor reads its refusal only when the run could not settle it. When the host's permissions
+ * refuse that run, the push is the user's to judge at once, as with no check: the Conductor's own run
+ * needs the same permission, so sending it to try would only ask the user again.
  *
  * Not all that changed during the quest is the Conductor's: the user may have edited a file, or the
  * check written one. So a commit is refused over its files once, and pushed again it is a question.
@@ -340,7 +337,7 @@ function askOutdated(run: Receipt, { quest, earlier }: LeftOut): ShipVerdict {
   );
 }
 
-/** Nothing has a result for the commit: OMH was not allowed to run the check, nor did another run. */
+/** Nothing has a result for the commit, and OMH was not allowed to get one. */
 function askUnchecked(tree: string, check: string, leftOut: LeftOut | undefined): ShipVerdict {
   const also = leftOut ? ` It leaves out: ${listed([...leftOut.quest, ...leftOut.earlier])}.` : "";
   return ask(
