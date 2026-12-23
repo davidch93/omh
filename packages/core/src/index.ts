@@ -1,3 +1,4 @@
+export { appendPrivate } from "./files";
 export type { HostPort } from "./host/port";
 export { ToolRefusal } from "./host/port";
 export type {
@@ -43,7 +44,7 @@ export {
   UserPromptSchema,
 } from "./host/types";
 export type { OmhDir } from "./paths";
-export { omhDir, privateDir } from "./paths";
+export { omhDir } from "./paths";
 export type { StartInput, Stop } from "./plugin";
 export { start } from "./plugin";
 export type { RunOptions, RunResult } from "./proc";

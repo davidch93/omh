@@ -1,11 +1,10 @@
 // The run store: one JSON file per session under `<dir>/runs/`, and the only reader and writer of
 // that format. Only `runtime/` imports it, so the runner stays the one writer of state.
-import { randomUUID } from "node:crypto";
-import { open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isMissing } from "../errors";
+import { replacePrivate } from "../files";
 import { QUEST_VERSION, type QuestState, QuestStateSchema } from "../graph/quest";
-import { privateDir } from "../paths";
 
 /** How long `prune` keeps a file of `runs/` that nothing has written. */
 export const RUN_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -58,16 +57,7 @@ export function createStore(dir: string, options: StoreOptions = {}): Store {
     },
     save: async (state) => {
       const text = JSON.stringify(QuestStateSchema.parse(state));
-      const path = file(state.session, ".json");
-      const temp = `${path}.${randomUUID()}.tmp`;
-      await privateDir(runs);
-      try {
-        await writeSynced(temp, text);
-        await move(temp, path);
-      } catch (failure) {
-        await rm(temp, { force: true });
-        throw failure;
-      }
+      await replacePrivate(file(state.session, ".json"), text, move);
     },
     prune: async (now) => {
       const names = await readdir(runs).catch(() => []);
@@ -113,15 +103,5 @@ function parseJson(text: string): unknown {
     return JSON.parse(text);
   } catch {
     return undefined;
-  }
-}
-
-async function writeSynced(path: string, text: string): Promise<void> {
-  const handle = await open(path, "wx", 0o600);
-  try {
-    await handle.writeFile(text, "utf8");
-    await handle.sync();
-  } finally {
-    await handle.close();
   }
 }

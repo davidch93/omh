@@ -55,20 +55,14 @@ test("a save replaces the session's file and leaves no temp file behind", async 
   expect(await listRuns(dir.path)).toEqual(["s1.json"]);
 });
 
-test("only the user can read what a save writes, over an open file from an older version too", async () => {
+test("only the user can read what a save writes", async () => {
   await using dir = await tempDir();
   const omh = join(dir.path, "omh");
-  const file = join(runsOf(omh), "s1.json");
-  const store = createStore(omh);
 
-  await store.save(STATE);
-  expect([await openBits(omh), await openBits(runsOf(omh)), await openBits(file)]).toEqual([
-    0, 0, 0,
-  ]);
+  await createStore(omh).save(STATE);
 
-  await chmod(file, 0o644);
-  await store.save(STATE);
-  expect(await openBits(file)).toBe(0);
+  const made = [omh, runsOf(omh), join(runsOf(omh), "s1.json")];
+  expect(await Promise.all(made.map(openBits))).toEqual([0, 0, 0]);
 });
 
 test("a file set aside keeps its mode", async () => {

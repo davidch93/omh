@@ -2,10 +2,9 @@
 // and the bench read it, and this module is the only reader and writer of the file.
 import { Buffer } from "node:buffer";
 import { createReadStream } from "node:fs";
-import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isMissing, messageOf } from "../errors";
-import { privateDir } from "../paths";
+import { appendPrivate } from "../files";
 import { TRACE_VERSION, type TraceEntry, type TraceRow, TraceRowSchema } from "./rows";
 
 /** In UTF-8 bytes, as JSON writes them, so an escaped character counts its whole escape. */
@@ -73,7 +72,7 @@ export function createTrace(dir: string): Trace {
         return { kind: "failed", reason };
       }
       try {
-        await write(dir, file, `${JSON.stringify(row)}\n`);
+        await appendPrivate(file, `${JSON.stringify(row)}\n`);
         return { kind: "ok" };
       } catch (failure) {
         return { kind: "failed", reason: messageOf(failure) };
@@ -94,17 +93,6 @@ export function createTrace(dir: string): Trace {
       return { kind: "ok", rows, skipped };
     },
   };
-}
-
-async function write(dir: string, file: string, line: string): Promise<void> {
-  const append = () => appendFile(file, line, { mode: 0o600 });
-  try {
-    await append();
-  } catch (failure) {
-    if (!isMissing(failure)) throw failure;
-    await privateDir(dir);
-    await append();
-  }
 }
 
 /** Cuts the row's text to the caps, at a code point. */

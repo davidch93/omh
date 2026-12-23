@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, readdir, realpath, symlink } from "node:fs/promises";
+import { mkdir, realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { closeDir, type OmhDir, omhDir, privateDir } from "./paths";
+import { type OmhDir, omhDir } from "./paths";
 import { run } from "./proc";
-import { gitRepo, openBits, tempDir } from "./testing";
+import { gitRepo, tempDir } from "./testing";
 
 test("every worktree of a repo, and every directory in one, shares one directory", async () => {
   await using repo = await gitRepo();
@@ -44,30 +44,4 @@ test("outside a repo there is no directory, and git's reason comes back", async 
   expect(said.exitCode).not.toBe(0);
 
   expect(await omhDir(dir.path)).toEqual({ kind: "no-repo", reason: said.stderr.trim() });
-});
-
-test("every directory privateDir makes is the user's alone, and one that is there keeps its mode", async () => {
-  await using dir = await tempDir();
-  const git = join(dir.path, ".git");
-  await mkdir(git);
-  await chmod(git, 0o755);
-
-  await privateDir(join(git, "omh", "runs"));
-
-  expect(await openBits(join(git, "omh", "runs"))).toBe(0);
-  expect(await openBits(join(git, "omh"))).toBe(0);
-  expect(await openBits(git)).toBe(0o055);
-});
-
-test("closeDir closes an open directory, and one that isn't there is no failure", async () => {
-  await using dir = await tempDir();
-  const open = join(dir.path, "open");
-  await mkdir(open);
-  await chmod(open, 0o755);
-
-  await closeDir(open);
-  await closeDir(join(dir.path, "missing"));
-
-  expect(await openBits(open)).toBe(0);
-  expect(await readdir(dir.path)).toEqual(["open"]);
 });
