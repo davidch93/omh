@@ -1,7 +1,7 @@
 // `postNotice` on the host's `session.synthetic` (#6). Whatever is posted while a run is open continues
 // that run, `resume: false` or not, so a quiet notice waits here until the run has ended (#60), and a
 // second more: an ending `opencode run` waits for all the inbox holds, which `resume: false` never
-// empties, so a notice posted right then keeps it from exiting (#64).
+// empties, so a notice posted right then keeps it from exiting (#64), or since 2.6.7 for 2 s more.
 import type { HostPort, Notice, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { HostEvent, Listen } from "./events";
