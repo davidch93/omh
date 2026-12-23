@@ -553,7 +553,7 @@ describe("a push that nothing has run the check for", () => {
     omh.driver.script.ask = () => ({ kind: "option", id: "cancel" });
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringContaining("They said no."),
+      reason: expect.stringContaining("They chose not to push."),
     });
     await ran(omh, shell(omh, CHECK));
 
@@ -720,7 +720,7 @@ describe("a push beside files that were uncommitted before the quest", () => {
         "reason": 
       "OMH asked the user: The check passed with changes that this commit leaves out and that were there before this quest: notes.md. Push anyway?
 
-      They said no. Settle it with them before you push again."
+      They chose not to push. Settle it with them before you push again."
       ,
       }
     `);
@@ -886,7 +886,7 @@ describe("a push the guard asks about", () => {
   });
 
   test.each([
-    ["no", { kind: "option", id: "cancel" }, "declined", "They said no."],
+    ["no", { kind: "option", id: "cancel" }, "declined", "They chose not to push."],
     ["words", { kind: "text", text: "fix it first" }, "declined", 'They answered: "fix it first".'],
     ["nothing", { kind: "dismissed" }, "refused", "They gave no answer."],
   ] as const)("is refused when the user says %s", async (_, answer, verdict, said) => {
@@ -906,9 +906,9 @@ describe("a push the guard asks about", () => {
       {
         "kind": "refused",
         "reason": 
-      "OMH asked the user: Which command checks this project? OMH runs it before each push, and keeps your answer for this repo. Type it, or pick one.
+      "OMH asked the user: Which command checks this project? OMH runs it at the repo's root before each push, and keeps your answer for this repo. Type it, or pick one.
 
-      They said no. Settle it with them before you push again."
+      They chose not to push. Settle it with them before you push again."
       ,
       }
     `);

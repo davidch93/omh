@@ -46,9 +46,9 @@ The check is the one command that says whether the project's work is good. OMH's
 
 Where nothing names a check, a push has OMH ask you: **Which command checks this project?**
 
-- **Type the command**, one that runs all of what CI runs. When `AGENTS.md` gives several, OMH offers up to three of them to pick from. OMH runs the command before the push, and at each stop and push from then on.
+- **Type the command**, one that runs all of what CI runs. When `AGENTS.md` gives several, OMH offers up to three of them to pick from. To run more than one, type them joined by `&&`. OMH runs the command before the push, and at each stop and push from then on, always at the repo's root: for a package's own check, type `cd packages/app && npm test`.
+- **Push this once without a check**: the commit goes out, unless the Critic's review blocks it. The next one asks again. This is what a bare Enter picks in the TUI.
 - **No check in this project**: this push and later ones go out with no check, on [the Critic's review](#the-critic) alone, and OMH asks no more. A push from another folder is still a question.
-- **Push this once without a check**: the commit goes out, unless the Critic's review blocks it. The next one asks again.
 - **Don't push**: nothing goes out, and the next push asks again.
 
 OMH keeps your command, or that there is none, for the whole repo: for later sessions, and in every worktree. It is in [`omh/check.json`](files.md), in the repo's git directory, so it is in no commit and nobody else gets it.

@@ -39,42 +39,57 @@ describe("the question", () => {
       {
         "options": [
           {
-            "id": "none",
-            "label": "No check in this project",
-          },
-          {
             "id": "push",
             "label": "Push this once without a check",
+          },
+          {
+            "id": "none",
+            "label": "No check in this project",
           },
           {
             "id": "cancel",
             "label": "Don't push",
           },
         ],
-        "text": "Which command checks this project? OMH runs it before each push, and keeps your answer for this repo. Type it, or pick one.",
+        "text": "Which command checks this project? OMH runs it at the repo's root before each push, and keeps your answer for this repo. Type it, or pick one.",
         "title": "a push needs this project's check",
       }
     `);
     expect(QuestionSchema.parse(question)).toEqual(question);
   });
 
-  test("offers a section's commands one by one, 3 at most, before the other answers", () => {
+  test("offers a section's commands one by one, 3 at most, and says how to name more than one", () => {
     const offered = ["npm ci", "npm test", "npm run lint", "npm run build"];
-    expect(whichCheck(offered).options.map(({ label }) => label)).toMatchInlineSnapshot(`
+    const question = whichCheck(offered);
+    expect(question.text).toMatchInlineSnapshot(
+      `"Which command checks this project? OMH runs it at the repo's root before each push, and keeps your answer for this repo. Type it, or pick one. To run several, type them joined by \`&&\`."`
+    );
+    expect(question.options.map(({ label }) => label)).toMatchInlineSnapshot(`
       [
+        "Push this once without a check",
         "npm ci",
         "npm test",
         "npm run lint",
         "No check in this project",
-        "Push this once without a check",
         "Don't push",
       ]
     `);
   });
 
+  test("keeps nothing on its first option, which a bare Enter picks", async () => {
+    for (const offered of [[], ["npm ci", "npm test"]]) {
+      const [first] = whichCheck(offered).options;
+      await using omh = await asking(picked(first?.id ?? ""));
+      const check: UnnamedCheck = { kind: "unnamed", offered };
+
+      expect(await createNameCheck(omh.ctx)("s1", check, live())).toEqual({ kind: "once" });
+      expect(await readKept(omh.ctx.dir)).toBeUndefined();
+    }
+  });
+
   test("says why the command that is named, or the one just typed, can't be the check", () => {
     expect(whichCheck([], "npm test || true").text).toMatchInlineSnapshot(
-      `"OMH can't take \`npm test || true\` as the check: its exit code doesn't say whether it passed. Which command checks this project? OMH runs it before each push, and keeps your answer for this repo. Type it, or pick one."`
+      `"OMH can't take \`npm test || true\` as the check: its exit code doesn't say whether it passed. Which command checks this project? OMH runs it at the repo's root before each push, and keeps your answer for this repo. Type it, or pick one."`
     );
     expect(whichCheck([], "npm test ||\n  true").text).toContain("`npm test || true`");
   });

@@ -51,8 +51,8 @@ export const PUSH = { id: "push", label: "Push" };
 export const CANCEL = { id: "cancel", label: "Don't push" };
 
 export const WHICH_CHECK =
-  "Which command checks this project? OMH runs it before each push, and keeps your answer for this " +
-  "repo. Type it, or pick one.";
+  "Which command checks this project? OMH runs it at the repo's root before each push, and keeps " +
+  "your answer for this repo. Type it, or pick one.";
 
 const refuse = (rule: Rule, reason: string): ShipVerdict => ({ kind: "refuse", rule, reason });
 const ask = (rule: Rule | undefined, question: string): ShipVerdict => ({

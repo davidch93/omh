@@ -649,7 +649,7 @@ test("a Checks block of several commands lets no push out on its first one, and 
   expect(labels).toEqual(["OMH ▸ no check is named yet: OMH asks at the next push"]);
   const asked = driver.calls.flatMap((call) => (call.method === "ask" ? [call.args[1]] : []));
   expect(asked.map(({ options }) => options.map(({ id }) => id))).toEqual([
-    ["cd .", "false", "none", "push", "cancel"],
+    ["push", "cd .", "false", "none", "cancel"],
   ]);
   expect(driver.calls.some((call) => call.method === "exec")).toBe(false);
   const rows = await omh.rows();

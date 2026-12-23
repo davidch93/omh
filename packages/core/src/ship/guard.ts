@@ -167,5 +167,7 @@ async function settle(
 
 function saidOf(answer: Answer): string {
   if (answer.kind === "dismissed") return "They gave no answer.";
-  return answer.kind === "text" ? `They answered: "${answer.text.trim()}".` : "They said no.";
+  return answer.kind === "text"
+    ? `They answered: "${answer.text.trim()}".`
+    : "They chose not to push.";
 }
