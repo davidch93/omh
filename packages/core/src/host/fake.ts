@@ -35,7 +35,7 @@ import {
 } from "./types";
 
 /** Hooks are counted by `live()` instead, and queries are not logged. */
-type Query = "hasOpenQuestion" | "activeGoal";
+type Query = "hasOpenQuestion" | "activeGoal" | "topAgent";
 type Logged = Exclude<keyof HostPort, `on${string}` | Query>;
 export type FakeCall = { [M in Logged]: { method: M; args: Parameters<HostPort[M]> } }[Logged];
 
@@ -63,6 +63,7 @@ export interface FakeScripts {
   ask?: (session: SessionRef, question: Question) => Answer | Promise<Answer>;
   exec?: (command: string, options: ExecOptions) => FakeExec | Promise<FakeExec>;
   createHelper?: (options: HelperOptions<unknown>) => FakeHelper | Promise<FakeHelper>;
+  topAgent?: (session: SessionRef) => string | undefined;
 }
 
 /**
@@ -251,6 +252,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     hasOpenQuestion: async (session) =>
       (asking.get(session.id) ?? 0) > 0 || agentAsking.has(session.id),
     activeGoal: async (session) => goals.get(session.id),
+    topAgent: async (session) => scripted(script.topAgent, "topAgent")(session),
   };
 
   const driver: FakeDriver = {

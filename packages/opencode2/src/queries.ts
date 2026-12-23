@@ -1,9 +1,11 @@
-// What OMH asks of a session when it needs to know, never cached: an open question, and the goal.
+// What OMH asks of a session when it needs to know, never cached: an open question, the goal, and the
+// agent it works for.
 import type { HostPort } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import type { Log } from "./debug";
 import { withHostSafety } from "./safety";
+import type { Sessions } from "./sessions";
 
 /** The goal plugin that ships with OpenCode, which OMH reads and never sets (#6). */
 const GOAL_RPC = {
@@ -25,8 +27,9 @@ const GoalSchema = z.object({ objective: z.string(), status: z.string() }).nulla
 
 export function createQueries(
   host: Pick<Plugin.Context, "session" | "rpc">,
+  sessions: Pick<Sessions, "topAgent">,
   log: Log
-): Pick<HostPort, "hasOpenQuestion" | "activeGoal"> {
+): Pick<HostPort, "hasOpenQuestion" | "activeGoal" | "topAgent"> {
   return {
     hasOpenQuestion: async (session) =>
       (await host.session.form.list({ sessionID: session.id })).length > 0,
@@ -35,5 +38,7 @@ export function createQueries(
         const goal = GoalSchema.parse(await host.rpc(GOAL_RPC).get({ sessionID: session.id }));
         return goal?.status === "active" ? { text: goal.objective } : undefined;
       }),
+    topAgent: (session) =>
+      withHostSafety(log, "topAgent", undefined, () => sessions.topAgent(session)),
   };
 }

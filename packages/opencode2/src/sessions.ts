@@ -39,6 +39,8 @@ export interface Sessions {
   facts(id: string): Promise<SessionFacts>;
   /** The agent the session runs: its own, else the host's default. */
   agentOf(facts: SessionFacts): Promise<string>;
+  /** The agent that the session at the top of its chain of parents runs. */
+  topAgent(session: SessionRef): Promise<string>;
   /**
    * A session's ref, asked of the host the first time only, since a parent never changes. The
    * usage hook reads nothing else, so it costs no host call after that.
@@ -57,10 +59,10 @@ export function createSessions(host: Host): Sessions {
   const owners = new Map<string, boolean>();
   const here = host.location.directory;
 
-  const defaultAgent = async () => {
+  const defaultAgent = async (directory: string) => {
     // The host lists its default agent first: config's `default_agent`, else the one OMH registers
     // as the default (#126). It is `build` when that names no visible primary agent.
-    const listed = await host.agent.list({ location: { directory: here } });
+    const listed = await host.agent.list({ location: { directory } });
     return listed.data[0]?.id ?? DEFAULT_AGENT;
   };
 
@@ -78,10 +80,19 @@ export function createSessions(host: Host): Sessions {
     };
   };
 
+  const agentOf = async ({ agent, directory }: SessionFacts) =>
+    agent ?? (await defaultAgent(directory));
+
+  const ref = async (id: string) => refs.get(id) ?? (await facts(id)).ref;
+
+  const topOf = async ({ id, parentID }: SessionRef): Promise<string> =>
+    parentID === undefined ? id : topOf(await ref(parentID));
+
   return {
     facts,
-    agentOf: async (session) => session.agent ?? (await defaultAgent()),
-    ref: async (id) => refs.get(id) ?? (await facts(id)).ref,
+    agentOf,
+    topAgent: async (session) => agentOf(await facts(await topOf(session))),
+    ref,
     rememberHelper: (id, parentID) => {
       remember(refs, id, { id, parentID }, SESSIONS_KEPT);
       remember(owners, id, true, SESSIONS_KEPT);
