@@ -1,6 +1,6 @@
 # Files
 
-OMH commits nothing to your project. All it writes is under `omh/` in the repo's git directory, where no diff or commit sees it. To find it:
+OMH commits nothing to your project. Its files are under `omh/` in the repo's git directory, where no diff or commit sees them. To find it:
 
 ```sh
 echo "$(git rev-parse --git-common-dir)/omh"
@@ -19,7 +19,12 @@ All worktrees of a repo share this directory. You may delete it while OpenCode i
 
 Only your account, and one with administrator rights: `omh/` has the mode `0700`, and OMH creates each file in it with `0600`. A directory that v0.2.0 or earlier left open is closed when OMH next starts in the repo. The files in it keep their mode, and no other account can reach them. On Windows, or a disk that keeps no modes, who can read them is up to the system.
 
-**In a repo that two accounts share**, `omh/` belongs to the one whose OMH wrote there first. OMH can keep nothing for the other: it checks no work at a stop, and asks before each push.
+**`omh/` belongs to the account whose OMH wrote there first**, and OMH can keep nothing for another. For that one it checks no work at a stop, and each push is the question "OMH has no quest in this session". `ls -ld` on the directory names its owner. Two cases lead there:
+
+- **Two accounts share the repo.** Give each a clone of its own.
+- **OpenCode ran there once as root**, such as with `sudo`. Delete the directory as root.
+
+**Git's copies of your work are not in `omh/`.** To see whether the work tree changed, OMH has git hash it. Git then stores each changed file among the repo's objects, as `git add` does, and `git gc` later removes those that no commit holds. It stores untracked files too, and no ignored ones. Another account that can read the repo's git directory can read them, also when the file itself is closed to it. So name a file that is yours alone in `.gitignore` or `.git/info/exclude`.
 
 ## What they say about your work
 
