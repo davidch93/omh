@@ -93,12 +93,12 @@ test("bun.lock names this version, or the next `bun install` would edit it and `
   expect(lock.workspaces["packages/opencode2"]?.version).toBe(VERSION);
 });
 
-test("the docs install this version, and the changelog says what is in it", async () => {
+test("the docs install `stable`, which each release moves, and the changelog says what is in this one", async () => {
   const pages = await Promise.all(["README.md", "docs/reference/configuration.md"].map(read));
 
   for (const page of pages) {
     const specs = page.match(/github:davidch93\/omh#[^\s"`]+/g) ?? [];
-    expect(new Set(specs)).toEqual(new Set([`github:davidch93/omh#v${VERSION}`]));
+    expect(new Set(specs)).toEqual(new Set(["github:davidch93/omh#stable"]));
   }
   expect((await read("CHANGELOG.md")).split("\n")).toContain(`## ${VERSION}`);
 });
