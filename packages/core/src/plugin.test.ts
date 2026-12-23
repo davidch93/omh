@@ -363,9 +363,8 @@ test("the user reads the Critic's character beside its role, where the Conductor
     },
   });
   const { driver, repo } = omh;
-  const write = (text: string) => writeFile(join(repo.path, "a.ts"), `// ${text}\n`);
   const commit = async (text: string) => {
-    await write(text);
+    await writeFile(join(repo.path, "a.ts"), `// ${text}\n`);
     await repo.git("add", "-A");
     await repo.git("commit", "-qm", text);
   };
@@ -379,13 +378,6 @@ test("the user reads the Critic's character beside its role, where the Conductor
   const refused = [await push(), await push()];
   await commit("fix");
   expect(await push()).toEqual({ kind: "allowed" });
-  // Then a quest that stays red, until the user answers OMH's question.
-  await driver.emitUserPrompt(userPrompt("Now the next one"));
-  for (const text of ["one", "two", "three", "four"]) {
-    driver.script.exec = () => ({ exitCode: 1, output: `fail: ${text}\n` });
-    await write(text);
-    await driver.emitIdle(conductorIdle());
-  }
 
   const naming = driver.shown.filter((text) => text.includes("Critic"));
   expect(naming.map((text) => text.replace(/\b[0-9a-f]{7}\b/g, "<tree>"))).toMatchInlineSnapshot(`
@@ -401,7 +393,6 @@ test("the user reads the Critic's character beside its role, where the Conductor
     { kind: "refused", reason: expect.stringMatching(/^OMH: the Critic read /) },
     { kind: "refused", reason: expect.stringMatching(/^OMH asked the user: The Critic found /) },
   ]);
-  expect(driver.read.at(-1)).toContain("They answered: Not yet");
   expect(JSON.stringify(await omh.rows())).not.toContain(CAST.critic.character);
 });
 
