@@ -170,6 +170,62 @@ describe("a helper's session", () => {
   });
 });
 
+describe("the user's rules in a helper's session", () => {
+  /** What `check`, which its session's own rules allow, comes to while a helper lives. */
+  async function judged(user: Stub["permission"], action: string, resource: string) {
+    const { stub, host } = stubHost();
+    stub.permission = user;
+    let judged: Record<string, unknown> = {};
+    stub.onPrompt = async () => {
+      const check = { sessionID: helperID, agent: "critic", action, resources: [resource] };
+      const fired = { ...check, effect: "allow" };
+      judged = await stub.fire<Record<string, unknown>>("permission:evaluate", fired);
+      await submit(stub, { verdict: "pass", notes: "" });
+    };
+    await host.createHelper(options());
+    expect(stub.live()).toEqual({});
+    expect(stub.requests.size).toBe(0);
+    return {
+      effect: judged.effect,
+      message: judged.message,
+      asked: stub.callsOf("permission.assert"),
+    };
+  }
+
+  test("what they deny in its parent's session is denied, in the host's words", async () => {
+    const { asked, ...denied } = await judged("deny", "read", ".env");
+    expect(denied).toEqual({ effect: "deny", message: "Permission denied: read" });
+    expect(asked).toEqual([
+      {
+        sessionID: "ses_parent",
+        agent: "critic",
+        action: "read",
+        resources: [".env"],
+        metadata: { source: "omh", rulesOnly: true },
+      },
+    ]);
+  });
+
+  test.each(["allow", "ask"] as const)(
+    "where they say %s, what the helper may do runs, and nobody is asked",
+    async (user) => {
+      expect((await judged(user, "shell", "git diff")).effect).toBe("allow");
+    }
+  );
+
+  test("they lift none of its own denies, and are not asked for those", async () => {
+    const { effect, asked } = await judged("allow", "shell", "git push");
+    expect(effect).toBe("deny");
+    expect(asked).toEqual([]);
+  });
+
+  test("they don't hold its `submit`, which is OMH's own", async () => {
+    const { effect, asked } = await judged("deny", "submit", "*");
+    expect(effect).toBe("allow");
+    expect(asked).toEqual([]);
+  });
+});
+
 describe("a helper's model", () => {
   const { model: _, ...unnamed } = options();
   const own = { providerID: "p", id: "own", variant: "low" };

@@ -44,7 +44,7 @@ export function createOpenCodeHost(
   const listen = createEvents(ctx, log);
   const sessions = createSessions(ctx);
   const live: LiveHelpers = new Map();
-  const agents = createAgents(ctx, (session) => live.get(session)?.rules, log);
+  const agents = createAgents(ctx, (session) => live.get(session), log);
   const deps = { sessions, listen, validate: createValidator(log), log };
   const prompts = createPromptHook(ctx, deps);
   const { directory, project } = ctx.location;
@@ -82,8 +82,8 @@ export function createOpenCodeHost(
       live,
       sessions,
       listen,
-      // A live helper needs `context` for its `submit`, and `execute.before` for its rules (#8).
-      holdHooks: () => both(tools.holdBefore, holdContext),
+      // `context` for its `submit`, `execute.before` for its rules (#8), and the user's rules (#134).
+      holdHooks: () => both(() => both(agents.holdRules, tools.holdBefore), holdContext),
       log,
     }),
     exec: createExec(ctx.permission, shellEnvs, log),

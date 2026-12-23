@@ -5,10 +5,12 @@ import type { Plugin } from "@opencode/plugin";
 import type { AgentEditor } from "@opencode/plugin/promise/agent";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { Log } from "./debug";
+import type { Live } from "./helpers";
+import { RULES_ONLY } from "./metadata";
 import { agentRules, type Rule, refusal } from "./rules";
-import { describe, withHostSafety } from "./safety";
+import { describe, messageOf, withHostSafety } from "./safety";
 import { both, once, released, shared } from "./shared";
-import { modelName, modelRef } from "./vocabulary";
+import { modelName, modelRef, SUBMIT_TOOL } from "./vocabulary";
 
 type HostAgent = ReturnType<AgentEditor["list"]>[number];
 type Transform = { id: AgentId; fn: (agent: AgentDef) => AgentDef };
@@ -23,12 +25,14 @@ export interface Agents {
   rulesOn(session: string, agent: string): readonly Rule[];
   /** Whether they give its shell as an allowlist. */
   allowlisted(session: string, agent: string): boolean;
+  /** Keeps those rules at each permission check, as a registration does, and the user's for a helper. */
+  holdRules(): Promise<Release>;
 }
 
 export function createAgents(
   host: Pick<Plugin.Context, "agent" | "permission">,
-  /** A live helper's rules, which open `submit` whatever its agent's say. */
-  helperRules: (session: string) => readonly Rule[] | undefined,
+  /** The helper that lives in a session. Its rules open `submit`, whatever its agent's say. */
+  helperIn: (session: string) => Pick<Live, "rules" | "parent"> | undefined,
   log: Log
 ): Agents {
   const registered = new Map<AgentId, AgentDef>();
@@ -55,20 +59,49 @@ export function createAgents(
     }
   };
 
-  const rulesOn = (session: string, agent: string) => helperRules(session) ?? kept.get(agent) ?? [];
+  const rulesOn = (session: string, agent: string) =>
+    helperIn(session)?.rules ?? kept.get(agent) ?? [];
+
+  /**
+   * Why the user's rules deny a helper's call, or `undefined`. Its session's rules beat theirs, their
+   * denies too, so the host is asked again as if its parent's session made the call, where they hold
+   * as they do for a Scout. A plugin can't read them (#134).
+   */
+  const deniedByUser = ({ agent, action, resources }: PermissionEvaluation, parent: string) =>
+    host.permission
+      .assert({
+        sessionID: parent,
+        ...(agent ? { agent } : {}),
+        action,
+        resources: [...resources],
+        metadata: RULES_ONLY,
+      })
+      .then(() => undefined, messageOf);
 
   /**
    * The host puts the project's rules and the session's after the agent's, so they can lift any of
    * them. A Scout's session copies its parent's rules, so one that allows all would free its shell.
    */
-  const evaluate = (check: PermissionEvaluation) => {
-    log("evaluate", { session: check.sessionID, agent: check.agent, action: check.action });
-    if (!check.agent || check.effect === "deny") return;
-    const rules = rulesOn(check.sessionID, check.agent);
-    const message = refusal(check.agent, check.action, check.resources, rules);
-    if (!message) return;
-    check.effect = "deny";
-    check.message = message;
+  const deniedBecause = async (check: PermissionEvaluation): Promise<string | undefined> => {
+    const { sessionID, agent, action, resources } = check;
+    const helper = helperIn(sessionID);
+    const own = agent ? refusal(agent, action, resources, rulesOn(sessionID, agent)) : undefined;
+    if (own !== undefined || !helper || action === SUBMIT_TOOL) return own;
+    return deniedByUser(check, helper.parent);
+  };
+  const evaluate = async (check: PermissionEvaluation) => {
+    if (check.metadata?.rulesOnly === true) {
+      // The user would see a request for a call that no session of theirs made. An ask denies nothing.
+      if (check.effect === "ask") check.effect = "allow";
+      return;
+    }
+    const message = check.effect === "deny" ? undefined : await deniedBecause(check);
+    if (message !== undefined) {
+      check.effect = "deny";
+      check.message = message;
+    }
+    const { sessionID: session, agent, action, effect } = check;
+    log("evaluate", { session, agent, action, effect });
   };
 
   const holdTransform = () =>
@@ -81,13 +114,14 @@ export function createAgents(
         }
       })
     );
-  const holdEvaluate = () =>
+  const holdRules = shared(() =>
     released(
       host.permission.hook("evaluate", (check) =>
         withHostSafety(log, "permission.evaluate", undefined, () => evaluate(check))
       )
-    );
-  const hold = shared(() => both(holdTransform, holdEvaluate));
+    )
+  );
+  const hold = shared(() => both(holdTransform, holdRules));
 
   /** The host rebuilds its agents from every transform on `reload`, so a change applies at once. */
   const add = async (remove: () => void): Promise<Release> => {
@@ -123,7 +157,8 @@ export function createAgents(
       return add(() => transforms.delete(entry));
     },
     rulesOn,
-    allowlisted: (session, agent) => helperRules(session) !== undefined || allowlisted.has(agent),
+    allowlisted: (session, agent) => helperIn(session) !== undefined || allowlisted.has(agent),
+    holdRules,
   };
 }
 
