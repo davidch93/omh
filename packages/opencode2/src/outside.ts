@@ -4,7 +4,7 @@
 import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type Asked, type Permission, refusalOf } from "./permission";
-import type { LineRefusal } from "./rules";
+import { type LineRefusal, matches } from "./rules";
 import { nameOf, type PlainCommand, type Word } from "./shell-line";
 
 const EXTERNAL_DIRECTORY = "external_directory";
@@ -128,18 +128,30 @@ const isOneFolder = ([word, ...others]: readonly Word[]) =>
 
 /** Another user's home, a folder of the shell's stack, or a way up from wherever a glob leads. */
 const isUnknown = ({ text, glob, tilde }: Word) =>
-  (tilde && !/^~(?:\/|$)/.test(text)) || (glob >= 0 && /\/\.\.(?:\/|$)/.test(text.slice(glob)));
+  (tilde && !/^~(?:\/|$)/.test(text)) ||
+  (glob >= 0 && text.slice(folderEnd(text, glob)).split("/").some(mayGoUp));
+
+/** Whether a part of a path is `..`, or a glob that may be, as `.*` is in bash. Any `[` may. */
+const mayGoUp = (part: string) =>
+  part.startsWith(".") && (part.includes("[") || matches("..", part));
+
+/** Where the folder that the glob at `glob` looks in ends. */
+const folderEnd = (text: string, glob: number) => text.lastIndexOf("/", glob) + 1;
 
 /**
  * The paths a word may name: up to its first glob, the folder that starts in, and of a flag, its value.
  * That follows a `=`, or the flag's letters, and any of those may be the value's own first one.
  */
 function pathsOf({ text, glob, tilde }: Word, home: string): string[] {
-  const start = glob < 0 ? text : text.slice(0, text.lastIndexOf("/", glob) + 1) || ".";
+  const start = glob < 0 ? text : text.slice(0, folderEnd(text, glob)) || ".";
   if (tilde) return [home + start.slice(1)];
   if (!start.startsWith("-")) return start === "" ? [] : [start];
-  const letters = /^-[a-zA-Z0-9]+(?=[/~.])/.exec(start)?.[0].length ?? 0;
-  if (letters > 0) return Array.from({ length: letters - 1 }, (_, i) => start.slice(i + 2));
+  const letters = /^-[^-=/~.][^=/~.]*(?=[/~.])/.exec(start)?.[0].length ?? 0;
+  if (letters > 0) {
+    const values = Array.from({ length: letters - 1 }, (_, i) => start.slice(i + 2));
+    // Of `-gsrc/`, what is left when every letter counts as a flag's.
+    return values.filter((value) => value !== "/");
+  }
   const value = start.indexOf("=") + 1;
   return value > 0 && value < start.length ? [start.slice(value)] : [];
 }
