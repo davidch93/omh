@@ -69,7 +69,7 @@ When the agent stops, a line says `OMH ✓ ./check.sh passed on <tree>`. OMH cou
 
 > Commit this and push it.
 
-A line says `OMH ▸ Professor Snape (Critic) is reading <tree> before the push`, and the push waits for it, for less than a minute here. Then it goes out with no question. If the review names minor defects, a second line gives their number.
+A line says `OMH ▸ Professor Snape (Critic) is reading <tree> before the push`, and the push waits for it, for less than a minute here. A second line says how it ended, as `OMH ✓ Professor Snape (Critic) read <tree> and found nothing that blocks it`, with the number of minor defects if there are any. Then the push goes out with no question. When the agent sums up, it doesn't say that the push went out before the review.
 
 ## 5. A check that stays red
 
