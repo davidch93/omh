@@ -990,6 +990,27 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "exec: after the user's no at a push, OMH asks them about the push, and never for the check again (#132)",
+    run: async (env) => {
+      const directory = env.projectUnder("check-no-push", touches("ask"), checks(TOUCH));
+      const marker = "check:no-push";
+      const commits = shell("git add -A && git commit -qm probe");
+      const replies = [adds("push"), commits, shell("git push")];
+      const { session } = await promptConductor(env, marker, directory, ...replies);
+      const { id } = await openRequest(env, session);
+      await env.client.permission.reply({ sessionID: session, requestID: id, decision: "reject" });
+      const forms = () => env.client.session.form.list({ sessionID: session });
+      await until(async () => (await forms()).length > 0, "no question about the push opened");
+      const title = (await forms())[0]?.title ?? "";
+      expect(title.endsWith("Push unverified?"), `OMH asked: ${title}`);
+      const open = await env.client.permission.list({ sessionID: session });
+      expect(open.length === 0, "a permission request was open beside the question");
+      await env.client.session.interrupt({ sessionID: session });
+      await inactive(env, session);
+      expect(!existsSync(join(directory, TOUCHED)), "the refused check ran");
+    },
+  },
+  {
     name: "exec: the user's interrupt closes OMH's request, at a stop and at a push, and the session takes the next prompt (#132)",
     run: async (env) => {
       const directory = env.projectUnder("check-interrupted", touches("ask"), checks(TOUCH));

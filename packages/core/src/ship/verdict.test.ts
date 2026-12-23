@@ -7,10 +7,10 @@ import {
   afterReview,
   failedCheck,
   type Push,
-  refusedCheck,
   reviewing,
   runningCheck,
   shipCheck,
+  uncheckedPush,
 } from "./verdict";
 
 const CHECK = "bun run check";
@@ -89,12 +89,11 @@ describe("OMH's run of the check before a push", () => {
     `);
   });
 
-  test("that the host did not allow refuses the push once, then asks about the same commit", () => {
-    expect(refusedCheck(CHECK)).toMatchInlineSnapshot(`
+  test("that the host did not allow says that no check speaks for the push, and asks the user", () => {
+    expect(uncheckedPush(CHECK)).toMatchInlineSnapshot(`
       {
-        "kind": "refuse",
-        "reason": "OMH was not allowed to run \`bun run check\` before the push: a permission rule or the user said no. Run it yourself, then push in a separate command. If you may not run it either, push the same commit again: OMH then asks the user.",
-        "rule": "no-receipt",
+        "label": "OMH ! not allowed to run bun run check before the push",
+        "text": "OMH was not allowed to run bun run check, so no check speaks for this push. It runs only if the user says so.",
       }
     `);
     expect(judge([], { checkRefused: true })).toMatchInlineSnapshot(`
@@ -183,27 +182,6 @@ describe("the Critic's review before a push", () => {
     `);
     const minor = defect("minor", "README.md");
     expect(afterReview({ kind: "ok" }, back(review("fix", a, minor, b)))).toEqual(refusal);
-  });
-
-  test("that blocks beside a check OMH was not allowed to run gives both, and no way round the defect", () => {
-    const fix = review("fix", defect("blocking", "src/a.ts"));
-    const refusal = refusedCheck(CHECK, back(fix));
-
-    expect(refusal).toMatchInlineSnapshot(`
-      {
-        "kind": "refuse",
-        "reason": 
-      "OMH was not allowed to run \`bun run check\` before the push: a permission rule or the user said no. Run it yourself, then push in a separate command.
-
-      OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
-      - src/a.ts:3 Counts a failed batch as read.
-
-      Fix it, or tell the user why not, then push again."
-      ,
-        "rule": "no-receipt",
-      }
-    `);
-    expect(refusedCheck(CHECK, back(review("ship")))).toEqual(refusedCheck(CHECK));
   });
 
   test("that blocks and is the quest's last says that nothing reviews the fix", () => {
