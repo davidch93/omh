@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { chmod, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CAST } from "@omh/assets";
+import { CAST, nameOf } from "@omh/assets";
 import { AGENT } from "./host/types";
 import { MODULES, start, wire } from "./plugin";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
@@ -346,6 +346,79 @@ test("with no options, OMH's own modules review a quest's change of one line bef
     "review",
     "ship",
   ]);
+});
+
+test("the user reads the Critic's character beside its role, and no text for a model holds a character's name", async () => {
+  const defect = { path: "a.ts", line: 1, why: "Loses a row." };
+  const minor = { ...defect, severity: "minor" };
+  const found = [[{ ...defect, severity: "blocking" }, minor], [minor]];
+  await using omh = await startOnFake({
+    modules: MODULES,
+    parts: wire,
+    options: { check: "bun run check" },
+    script: {
+      exec: () => ({ exitCode: 0 }),
+      createHelper: () => ({ submits: [{ defects: found.shift() }] }),
+      ask: () => ({ kind: "text", text: "Not yet" }),
+    },
+  });
+  const { driver, repo } = omh;
+  const write = (text: string) => writeFile(join(repo.path, "a.ts"), `// ${text}\n`);
+  const commit = async (text: string) => {
+    await write(text);
+    await repo.git("add", "-A");
+    await repo.git("commit", "-qm", text);
+  };
+  const push = () => ran(omh, shell(omh, "git push"));
+  await commit("first");
+  await repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+
+  // A refusal over a defect, the user's no to the same commit, and the fix with a minor defect.
+  await driver.emitUserPrompt(userPrompt("Fix it, and push"));
+  await commit("change");
+  const refused = [await push(), await push()];
+  await commit("fix");
+  expect(await push()).toEqual({ kind: "allowed" });
+  // Then a quest that stays red, until the user answers OMH's question.
+  await driver.emitUserPrompt(userPrompt("Now the next one"));
+  for (const text of ["one", "two", "three", "four"]) {
+    driver.script.exec = () => ({ exitCode: 1, output: `fail: ${text}\n` });
+    await write(text);
+    await driver.emitIdle(conductorIdle());
+  }
+
+  const notices = driver.calls.flatMap((c) => (c.method === "postNotice" ? [c.args[1]] : []));
+  const questions = driver.calls.flatMap((c) => (c.method === "ask" ? [c.args[1].text] : []));
+  const briefs = driver.calls.flatMap((c) =>
+    c.method === "createHelper" ? [c.args[0].prompt] : []
+  );
+  const forUser = [...notices.map(({ label }) => label), ...questions];
+  const naming = forUser.filter((text) => text.includes("Critic"));
+  expect(naming.map((text) => text.replace(/\b[0-9a-f]{7}\b/g, "<tree>"))).toMatchInlineSnapshot(`
+    [
+      "OMH ▸ running bun run check while Professor Snape (Critic) reads <tree> before the push",
+      "OMH ✗ Professor Snape (Critic) read <tree> and found 1 blocking defect and 1 minor defect",
+      "OMH ▸ running bun run check while Professor Snape (Critic) reads <tree> before the push",
+      "OMH ✓ Professor Snape (Critic) read <tree> and found nothing that blocks it, and 1 minor defect",
+      "Professor Snape (Critic) found 1 blocking defect in the commit you're pushing (tree \`<tree>\`): a.ts:1 Loses a row. Push anyway?",
+    ]
+  `);
+
+  const refusals = refused.map((outcome) => (outcome.kind === "refused" ? outcome.reason : ""));
+  expect(refusals).toEqual([
+    expect.stringMatching(/^OMH: the Critic read /),
+    expect.stringMatching(/^OMH asked the user: The Critic found /),
+  ]);
+  expect(notices.at(-1)?.text).toContain("They answered: Not yet");
+  const agents = [AGENT.conductor, AGENT.explore].map(
+    (id) => driver.agent(id, { id, mode: "subagent" })?.prompt ?? ""
+  );
+  const forModel = [...agents, ...briefs, ...notices.map(({ text }) => text), ...refusals];
+  const names = Object.values(CAST).flatMap(({ character }) => character.split(" "));
+  const holdsOne = (text: string) => names.some((name) => text.includes(name));
+  expect(holdsOne(nameOf("critic", "user"))).toBe(true);
+  expect(forModel.filter((text) => text === "" || holdsOne(text))).toEqual([]);
+  expect(holdsOne(JSON.stringify(await omh.rows()))).toBe(false);
 });
 
 test.each([

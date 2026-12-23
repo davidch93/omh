@@ -20,7 +20,7 @@ CI runs exactly this: Biome, `tsc --noEmit` and `bun test`. A PR that changes `p
 
 - `packages/core` (`@omh/core`): everything host-agnostic, and the `HostPort` interface with its fake. Most work lands here.
 - `packages/opencode2` (`@omh/opencode2`): the OpenCode 2 adapter, the plugin entry, the host check, and `bun run pack`, which builds the package users install ([release guide](docs/how-to/release.md)).
-- `packages/assets` (`@omh/assets`): what people and models see, with no logic: the prompts and the cast.
+- `packages/assets` (`@omh/assets`): what people and models see: the prompts and the cast, with no logic beyond how a name is written.
 - `test/architecture.test.ts`: checks each rule marked _(tested)_ across the repo.
 
 A dependency goes in the package that imports it (`bun add <pkg> --cwd packages/<name>`). The root holds only dev tooling.
@@ -58,7 +58,7 @@ What OMH does at runtime, in the user's project. Section 7 of `architecture.md` 
 - **Shape**: plain functions and `createX()` factories, a class only for an `Error` subclass, named exports only. No `index.ts` inside a folder: a package's only barrels are `src/index.ts` and `src/testing.ts`.
 - **Size**: a module is one file until it needs a second, then a folder of the same name (`budget.ts` → `budget/`). Past about 300 lines, ask whether a file still does one job.
 - **Names** say what the code does. Themed names (Prior Incantato, Time-Turner) belong in docs and user-facing text only.
-- **Agents**: an id is a plain role word (`conductor`, `critic`), or the host's id for a host agent OMH names (`plan`, `explore`), and a constant in `host/types.ts`, never a literal elsewhere. A persona appears only in a display name, `<Character> — <Role>`, from the cast in `@omh/assets`, never in an id, a file name or a prompt: ids reach `@mentions` and the user's config.
+- **Agents**: an id is a plain role word (`conductor`, `critic`), or the host's id for a host agent OMH names (`plan`, `explore`), and a constant in `host/types.ts`, never a literal elsewhere. A persona comes from the cast in `@omh/assets` and is for the user alone: `<Character> — <Role>` as a display name, and `<Character> (<Role>)`, from `nameOf`, in a label or a question. It is never in an id or a file name, since ids reach `@mentions` and the user's config, nor in a text that a model reads, such as a prompt, a notice's text or a refusal: those say `the Critic`. _(tested)_
 - **TSDoc**: none where the name and types say it all. Otherwise one or two lines on what the code cannot say: why, a contract, a unit, a side effect.
 - **Logging**: no `console.*` in `packages/*/src`, since OpenCode's TUI owns the terminal. Write to the trace, or to the debug log under `OMH_DEBUG=1`.
 - **Tests**:

@@ -1071,7 +1071,7 @@ describe("a push in a project whose check nothing names", () => {
     expect(felt(omh)).toEqual([
       ASKS,
       `OMH ▸ no check in this repo from now on: your answer is in ${keptFile(omh.ctx.dir)}`,
-      "OMH ▸ the Critic's review of <tree> before the push",
+      "OMH ▸ Professor Snape (Critic) is reading <tree> before the push",
       "createHelper",
     ]);
     const before = felt(omh).length;
@@ -1618,7 +1618,7 @@ describe("the Critic's review before a push", () => {
     expect(await reviews(clean)).toHaveLength(1);
     expect(questions(clean)).toEqual([
       expect.stringMatching(
-        /^The Critic read this commit and found nothing that blocks it\. .+\?$/
+        /^Professor Snape \(Critic\) read this commit and found nothing that blocks it\. .+\?$/
       ),
     ]);
     expect(await rules(clean)).toEqual([rule]);

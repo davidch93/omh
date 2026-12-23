@@ -14,7 +14,7 @@ import type { EntryOf } from "../trace/rows";
 import { createHeadMoves, type HeadMoves } from "./head-moves";
 import { type Attempt, createJudge, type Judge } from "./judge";
 import { movesHead, shipIn } from "./line";
-import { CANCEL, PUSH, type ShipVerdict } from "./verdict";
+import { CANCEL, PUSH, questionFor, type ShipVerdict } from "./verdict";
 
 /** Refuses the Conductor's pushes that `shipCheck` does not pass, and raises `shipped` for the rest. */
 export const shipGuard: OmhModule = {
@@ -146,13 +146,13 @@ async function settle(
     const { reason } = verdict;
     return { verdict: "refused", reason, refusal: reason };
   }
-  const { question } = verdict;
+  const question = questionFor(verdict, "model");
   const answer =
     verdict.kind === "answered"
       ? verdict.answer
       : await asks({
           title: "a push needs your answer",
-          text: question,
+          text: questionFor(verdict, "user"),
           options: [PUSH, CANCEL],
         });
   if (answer.kind === "option" && answer.id === PUSH.id) {

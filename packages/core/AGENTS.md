@@ -26,6 +26,7 @@ A file imports only from its own layer or a lower one. A new top-level module go
 - Code the runner calls inside a dispatch (the facts, a notice) never awaits `ctx.runner` for the same session: it would wait behind itself. A long effect, such as `verify`, runs outside the queue, and returns its join for the runner to dispatch.
 - A feature that relies on a host behaviour no host check covers adds one to `packages/opencode2/host-check/checks.ts`.
 - A feature that registers or transforms an agent maps its role to the agent id (`scouts.ts` puts the Scout on `explore`), and takes the display name and colour from `CAST`.
+- A label or a question that names an agent takes `nameOf(role, "user")`. A text with a model among its readers, such as a notice's text or a refusal, says `the Critic`. A question is told to both: `questionFor` in `ship/verdict.ts` words it for each.
 - Each format's owner: state `runtime/store.ts`, the trace `trace/file.ts`, the user's answer about the check `gate/kept-check.ts`, options `config.ts`.
 - `index.ts` exports only what an adapter uses.
 
