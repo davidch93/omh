@@ -111,9 +111,26 @@ export function alone(check: string): string | undefined {
   return runsNothing(rest) || hidesExitCode(rest) ? undefined : rest;
 }
 
-/** Only a comment, assignments or redirections, such as `CI=1`: `sh` exits 0 on it. */
+/**
+ * Words that check nothing, and that a user may type to the agent and not as a command: the web app
+ * takes the answer to OMH's question in its chat box. `sh` exits 0 on each but `yes`, which never ends.
+ */
+const IN_PASSING: ReadonlySet<string> = new Set([
+  "break",
+  "continue",
+  "exit",
+  "return",
+  "wait",
+  "yes",
+]);
+
+/** Only a comment, assignments or redirections, such as `CI=1`, on which `sh` exits 0, or such a word. */
 const runsNothing = (line: string) =>
-  splitCommands(line).every((command) => wordsOf(command).length === 0);
+  splitCommands(line).every((command) => {
+    const [name] = wordsOf(command);
+    // In any case, since a file system may ignore it: macOS has a `/usr/bin/wait`, and runs it as `Wait`.
+    return name === undefined || IN_PASSING.has(name.toLowerCase());
+  });
 
 type Block =
   | { kind: "heading"; level: number; name: string }
