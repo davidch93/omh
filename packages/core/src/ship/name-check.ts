@@ -1,7 +1,7 @@
 // Asks the user which command checks the project, for a push that nothing else can settle (#127), and
 // keeps the answer for the repo. `judge.ts` then reads the push again, so an answer is judged like a
 // check that the project names itself.
-import { alone, type UnnamedCheck } from "../gate/check";
+import { alone, resolveCheck } from "../gate/check";
 import { keepCheck, keptFile } from "../gate/kept-check";
 import type { Answer, Notice, Question } from "../host/types";
 import type { ModuleContext } from "../runtime/module";
@@ -17,25 +17,18 @@ export type Named =
   /** The push may not run. `aborted`: the call was dropped while the user was asked. */
   | { kind: "refused" | "aborted"; question: string; answer: Answer };
 
-export type NameCheck = (
-  session: string,
-  check: UnnamedCheck,
-  signal: AbortSignal
-) => Promise<Named>;
+export type NameCheck = (session: string, signal: AbortSignal) => Promise<Named>;
 
 /** Two pushes of one session at once, such as a push and its PR, share the question. */
 export function createNameCheck(ctx: ModuleContext): NameCheck {
   const share = createShare<Named>();
-  return (session, check, signal) =>
-    share(session, signal, () => nameCheck(ctx, session, check, signal));
+  return (session, signal) => share(session, signal, () => nameCheck(ctx, session, signal));
 }
 
-async function nameCheck(
-  ctx: ModuleContext,
-  session: string,
-  check: UnnamedCheck,
-  signal: AbortSignal
-): Promise<Named> {
+async function nameCheck(ctx: ModuleContext, session: string, signal: AbortSignal): Promise<Named> {
+  // Read here and not by the caller, whose look at the push may be from before another one's answer.
+  const check = await resolveCheck(ctx);
+  if (check.kind !== "unnamed") return { kind: "kept" };
   const ask = async (unusable?: string) => {
     const question = whichCheck(check.offered, unusable);
     const answer = await ctx.host.ask({ id: session }, question, { signal });

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import type { UnnamedCheck } from "../gate/check";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
 import { type Answer, NoticeSchema, type Question, QuestionSchema } from "../host/types";
 import { type Started, startOnFake, userPrompt } from "../testing";
 import { createNameCheck, whichCheck } from "./name-check";
 
-const UNNAMED: UnnamedCheck = { kind: "unnamed", offered: [] };
 const live = () => new AbortController().signal;
 const typed = (text: string): Answer => ({ kind: "text", text });
 const picked = (id: string): Answer => ({ kind: "option", id });
@@ -80,9 +80,8 @@ describe("the question", () => {
     for (const offered of [[], ["npm ci", "npm test"]]) {
       const [first] = whichCheck(offered).options;
       await using omh = await asking(picked(first?.id ?? ""));
-      const check: UnnamedCheck = { kind: "unnamed", offered };
 
-      expect(await createNameCheck(omh.ctx)("s1", check, live())).toEqual({ kind: "once" });
+      expect(await createNameCheck(omh.ctx)("s1", live())).toEqual({ kind: "once" });
       expect(await readKept(omh.ctx.dir)).toBeUndefined();
     }
   });
@@ -100,7 +99,7 @@ describe("the answer", () => {
     await using omh = await asking(typed("  npm test 2>&1 | tail -20\n"));
     const nameCheck = createNameCheck(omh.ctx);
 
-    expect(await nameCheck("s1", UNNAMED, live())).toEqual({ kind: "kept" });
+    expect(await nameCheck("s1", live())).toEqual({ kind: "kept" });
 
     expect(await readKept(omh.ctx.dir)).toBe("npm test");
     expect(await Bun.file(keptFile(omh.ctx.dir)).json()).toMatchObject({ at: 7_000 });
@@ -114,11 +113,11 @@ describe("the answer", () => {
     `);
   });
 
-  test("a command picked is kept as one typed is", async () => {
+  test("a command picked from the project's section is kept as one typed is", async () => {
     await using omh = await asking(picked("npm test"));
-    const offers: UnnamedCheck = { kind: "unnamed", offered: ["npm ci", "npm test"] };
-
-    expect(await createNameCheck(omh.ctx)("s1", offers, live())).toEqual({ kind: "kept" });
+    const section = "## Checks\n\nRun `npm ci`, then `npm test`.\n";
+    await writeFile(join(omh.repo.path, "AGENTS.md"), section);
+    expect(await createNameCheck(omh.ctx)("s1", live())).toEqual({ kind: "kept" });
     expect(await readKept(omh.ctx.dir)).toBe("npm test");
   });
 
@@ -127,7 +126,7 @@ describe("the answer", () => {
     async (answer) => {
       await using omh = await asking(answer);
 
-      expect(await createNameCheck(omh.ctx)("s1", UNNAMED, live())).toEqual({ kind: "kept" });
+      expect(await createNameCheck(omh.ctx)("s1", live())).toEqual({ kind: "kept" });
 
       expect(await readKept(omh.ctx.dir)).toBeNull();
       expect(notices(omh)).toMatchInlineSnapshot(`
@@ -146,7 +145,7 @@ describe("the answer", () => {
     const nameCheck = createNameCheck(omh.ctx);
 
     for (const _ of ["picked", "typed"]) {
-      expect(await nameCheck("s1", UNNAMED, live())).toEqual({ kind: "once" });
+      expect(await nameCheck("s1", live())).toEqual({ kind: "once" });
     }
     expect(await readKept(omh.ctx.dir)).toBeUndefined();
     expect(notices(omh)).toEqual([]);
@@ -158,7 +157,7 @@ describe("the answer", () => {
       await using omh = await asking(answer);
       const { text: question } = whichCheck([]);
 
-      expect(await createNameCheck(omh.ctx)("s1", UNNAMED, live())).toEqual({
+      expect(await createNameCheck(omh.ctx)("s1", live())).toEqual({
         kind: "refused",
         question,
         answer,
@@ -171,7 +170,7 @@ describe("the answer", () => {
   test("that can hide its exit code is asked about once more, with the reason", async () => {
     await using omh = await asking(typed("npm test || true"), typed("npm test"));
 
-    expect(await createNameCheck(omh.ctx)("s1", UNNAMED, live())).toEqual({ kind: "kept" });
+    expect(await createNameCheck(omh.ctx)("s1", live())).toEqual({ kind: "kept" });
 
     expect(questions(omh)).toEqual([whichCheck([]), whichCheck([], "npm test || true")]);
     expect(await readKept(omh.ctx.dir)).toBe("npm test");
@@ -181,7 +180,7 @@ describe("the answer", () => {
     const answers = [typed("npm test || true"), typed("npm test; true")] as const;
     await using omh = await asking(...answers);
 
-    expect(await createNameCheck(omh.ctx)("s1", UNNAMED, live())).toEqual({
+    expect(await createNameCheck(omh.ctx)("s1", live())).toEqual({
       kind: "refused",
       question: whichCheck([], "npm test || true").text,
       answer: answers[1],
@@ -192,18 +191,38 @@ describe("the answer", () => {
 });
 
 test("two pushes at once share the question, and another session has its own", async () => {
-  await using omh = await asking(typed("npm test"), picked("push"));
+  const both = Promise.withResolvers<Answer>();
+  let open = 0;
+  await using omh = await startOnFake({
+    script: {
+      ask: () => {
+        open += 1;
+        if (open === 2) both.resolve(picked("push"));
+        return both.promise;
+      },
+    },
+  });
   const nameCheck = createNameCheck(omh.ctx);
 
   const named = await Promise.all([
-    nameCheck("s1", UNNAMED, live()),
-    nameCheck("s1", UNNAMED, live()),
-    nameCheck("s2", UNNAMED, live()),
+    nameCheck("s1", live()),
+    nameCheck("s1", live()),
+    nameCheck("s2", live()),
   ]);
 
-  expect(named).toEqual([{ kind: "kept" }, { kind: "kept" }, { kind: "once" }]);
+  expect(named).toEqual([{ kind: "once" }, { kind: "once" }, { kind: "once" }]);
   expect(questions(omh)).toHaveLength(2);
-  expect(notices(omh)).toHaveLength(1);
+});
+
+test("a push that comes to the question once another one's answer is kept asks nothing", async () => {
+  await using omh = await asking(typed("npm test"), picked("cancel"));
+  const nameCheck = createNameCheck(omh.ctx);
+
+  expect(await nameCheck("s1", live())).toEqual({ kind: "kept" });
+  expect(await nameCheck("s1", live())).toEqual({ kind: "kept" });
+
+  expect(questions(omh)).toHaveLength(1);
+  expect(await readKept(omh.ctx.dir)).toBe("npm test");
 });
 
 test("an answer that comes as the call is dropped is none", async () => {
@@ -217,7 +236,7 @@ test("an answer that comes as the call is dropped is none", async () => {
     },
   });
 
-  expect(await createNameCheck(omh.ctx)("s1", UNNAMED, call.signal)).toEqual({
+  expect(await createNameCheck(omh.ctx)("s1", call.signal)).toEqual({
     kind: "aborted",
     question: whichCheck([]).text,
     answer: { kind: "dismissed" },
