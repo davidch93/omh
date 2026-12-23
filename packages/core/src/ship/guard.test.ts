@@ -526,6 +526,24 @@ describe("a push that nothing has run the check for", () => {
     ]);
   });
 
+  test.each([
+    ["passed", { exitCode: 0 }, 0],
+    ["failed", { exitCode: 1, output: "1 fail\n" }, 1],
+  ])(
+    "gets no word that nothing checked it, when the Conductor's own run %s while OMH's was refused",
+    async (_, result, questions) => {
+      await using omh = await unchecked(async () => {
+        await ran(omh, shell(omh, CHECK), result);
+        return { refused: true };
+      });
+
+      expect(await push(omh)).toEqual(allowed);
+
+      expect(omh.driver.calls.filter((call) => call.method === "postNotice")).toHaveLength(1);
+      expect(asked(omh)).toHaveLength(questions);
+    }
+  );
+
   test("that OMH may not run goes out unasked once the Conductor's own run passed", async () => {
     await using omh = await unchecked(() => ({ refused: true }));
     omh.driver.script.ask = () => ({ kind: "option", id: "cancel" });
@@ -1232,9 +1250,11 @@ describe("the Critic's review before a push", () => {
       reason: expect.stringMatching(/^OMH: the Critic read .*c0\.ts:4/s),
     });
     expect(questions(omh)).toEqual([]);
+    expect(notices(omh)).not.toContainEqual(uncheckedPush(CHECK));
     expect(await push(omh)).toEqual(allowed);
 
     expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push unverified\?$/)]);
+    expect(notices(omh)).toContainEqual(uncheckedPush(CHECK));
     expect(helpers(omh)).toHaveLength(1);
     expect(await rules(omh)).toEqual(["review", "no-receipt"]);
   });
