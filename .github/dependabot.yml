@@ -20,6 +20,14 @@ updates:
       # ships that API only as `typescript/unstable/*`.
       - dependency-name: typescript
         versions: [">=7"]
+      # A test wants the plugin's types and the host check's client on one release, and each PR here
+      # moves one of them. docs/how-to/check-an-opencode-release.md moves both by hand. Naming the
+      # update types leaves security updates on.
+      - dependency-name: "@opencode/*"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
     commit-message:
       prefix: chore
       include: scope
