@@ -82,9 +82,9 @@ Whether it comes from a file or the option, write the check as one command, alon
 
 ### How OMH runs it
 
-When the Conductor has run the check itself on the same files, OMH counts that run. It runs the check itself when there is no such pass at a stop or a push, through `sh` and **without its permission prompt**. So the check:
+When the Conductor has run the check itself on the same files, OMH counts that run. It runs the check itself when there is no such pass at a stop or a push, through `sh`. **That run needs the permission the Conductor needs for the same command**: where your rules allow it, it starts with no prompt, and [where they ask or deny](#in-a-project-that-restricts-shell-commands), OMH's run waits for you or doesn't start. So the check:
 
-- must come from a repo you trust
+- must come from a repo you trust, unless your rules ask about it
 - must need no input
 - must end within `checkTimeoutMs`, and is best kept under 10 minutes: past that, OpenCode 2.6 moves the Conductor's own run to the background, where it counts for nothing, and OMH runs the check again at the stop
 - may run twice at once, when the agent sends the check and the push together, or when its own run was moved to the background, so one that needs a fixed port can fail
@@ -93,7 +93,15 @@ OMH's run gets the environment of the Conductor's latest shell command. OpenCode
 
 ### In a project that restricts shell commands
 
-OMH puts `set -o pipefail` before a line of the Conductor's that runs the check, unless the check is alone on it, and before a push piped into `tail`. It adds no other command: when git commands such as `git status` follow the check, OMH only joins them to it with one `&&`, so they don't run after a check that failed, and run as typed after one that passed. OpenCode judges `set -o pipefail` by your rules. If your config asks about shell commands by default, or denies them, allow it beside the check. The last rule that matches wins, so it goes after the default:
+If your config asks about shell commands by default, or denies them, allow the check. OMH asks for its own run as OpenCode does for the Conductor's: for each command of a check joined by `&&`, but not for a `cd`. Without a rule that allows them all:
+
+- **Where a rule asks**, OpenCode shows its prompt at the stop or before the push, and the check waits for your answer. **Always** holds for OMH's later runs too. `opencode run` without `--auto` answers no.
+- **Where a rule denies, or you say no**, the check doesn't run. The stop ends unverified, with a line that names the command. A push is refused once, so the Conductor can run the check itself if it may. The same commit pushed again is a question to you.
+- **A check with a `$(…)`, backticks, a subshell or a heredoc** can hide a command from your rules. So OMH also asks for the whole line, as `/bin/sh -c <the check>`. Put such a check in a script, and allow that.
+
+OMH asks for `shell` alone. A check that enters a folder outside the project starts with no question about that folder, which the Conductor's own run would get, and your rules see only the script or the line they allow, not what it starts.
+
+OMH puts `set -o pipefail` before a line of the Conductor's that runs the check, unless the check is alone on it, and before a push piped into `tail`. It adds no other command: when git commands such as `git status` follow the check, OMH only joins them to it with one `&&`, so they don't run after a check that failed, and run as typed after one that passed. OpenCode judges `set -o pipefail` by your rules, so allow it beside the check. The last rule that matches wins, so it goes after the default:
 
 ```json
 {
