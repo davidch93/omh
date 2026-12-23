@@ -23,6 +23,8 @@ import { keepCheck, readKept } from "./kept-check";
 import { createEnsureReceipt, receipts } from "./receipts";
 
 const CHECK = "bun run check";
+/** What a receipt names when the `check` option gives `CHECK`. */
+const OF_CHECK = { command: CHECK, source: "option" } as const;
 
 /** OMH on the fake host with the receipts module, `check` set and a quest started in `s1`. */
 async function questing(options: StartOptions = {}): Promise<Started> {
@@ -118,6 +120,7 @@ describe("the Conductor's run of the check", () => {
         ms: 2_500,
         at: 7_000,
         by: "agent",
+        check: OF_CHECK,
         callId: call.id,
       },
     ]);
@@ -434,7 +437,7 @@ const effectOf = (omh: Started, signal = new AbortController().signal) => ({
 describe("ensureReceipt", () => {
   test("returns the tree's passing receipt, even before a later failure, else its latest failing one, without running", async () => {
     await using omh = await questing();
-    const base = { command: CHECK, tail: "", ms: 1, at: 0, by: "agent" as const };
+    const base = { command: CHECK, tail: "", ms: 1, at: 0, by: "agent" as const, check: OF_CHECK };
     const state = questState({
       receipts: [
         { ...base, exit: 1, tree: "t1" },
@@ -465,6 +468,7 @@ describe("ensureReceipt", () => {
       ms: 4_000,
       at: 9_000,
       by: "omh" as const,
+      check: OF_CHECK,
     };
 
     expect(await ensure(await quest(omh), tree, effectOf(omh))).toEqual({
@@ -626,18 +630,55 @@ describe("ensureReceipt", () => {
       script: { exec: () => ({ exitCode: 127, output: "tsc: not found\n" }) },
     });
     await keepCheck(omh.ctx.dir, CHECK, 0);
+    const check = { command: CHECK, source: "kept" } as const;
     const ensure = createEnsureReceipt(omh.ctx);
 
     const failed = await ensure(await quest(omh), await treeOf(omh), effectOf(omh));
-    expect(failed).toMatchObject({ receipt: { command: CHECK, exit: 127, kept: true } });
+    expect(failed).toMatchObject({ receipt: { command: CHECK, exit: 127, check } });
     const call = shell(omh, CHECK);
     await omh.driver.emitToolBefore(call);
     await omh.driver.emitToolAfter(call, { exitCode: 0, output: "", ms: 1 });
 
     expect((await quest(omh)).receipts).toMatchObject([
-      { by: "omh", exit: 127, kept: true },
-      { by: "agent", exit: 0, kept: true },
+      { by: "omh", exit: 127, check },
+      { by: "agent", exit: 0, check },
     ]);
     expect(await readKept(omh.ctx.dir)).toBe(CHECK);
+  });
+
+  test("a run of another check speaks for no tree of this one, a pass or a red, and gives way to its run", async () => {
+    await using omh = await questing({ options: {}, script: { exec: () => ({ exitCode: 1 }) } });
+    const ensure = createEnsureReceipt(omh.ctx);
+    const ensured = async () => ensure(await quest(omh), await treeOf(omh), effectOf(omh));
+    const held = async () =>
+      (await quest(omh)).receipts.map(({ command, exit }) => [command, exit]);
+    await keepCheck(omh.ctx.dir, "make lint", 0);
+    await ran(omh, shell(omh, "make lint"));
+    expect(await ensured()).toMatchObject({ ran: false, receipt: { command: "make lint" } });
+
+    await keepCheck(omh.ctx.dir, null, 0);
+    expect(await ensured()).toEqual({ kind: "unverified", noCheck: "none" });
+    expect(await held()).toEqual([["make lint", 0]]);
+
+    await keepCheck(omh.ctx.dir, CHECK, 0);
+    expect(await ensured()).toMatchObject({ ran: true, receipt: { command: CHECK, exit: 1 } });
+    expect(await held()).toEqual([[CHECK, 1]]);
+    expect(await ensured()).toMatchObject({ ran: false, receipt: { command: CHECK, exit: 1 } });
+  });
+
+  test("a receipt that v0.2.0 left names no check, so OMH runs it once more", async () => {
+    await using omh = await questing({ script: { exec: () => ({ exitCode: 0 }) } });
+    await ran(omh, shell(omh, CHECK));
+    await omh.ctx.runner.update("s1", (s) => ({
+      ...s,
+      receipts: s.receipts.map(({ check, ...before }) => before),
+    }));
+
+    const ensured = await createEnsureReceipt(omh.ctx)(
+      await quest(omh),
+      await treeOf(omh),
+      effectOf(omh)
+    );
+    expect(ensured).toMatchObject({ ran: true, receipt: { by: "omh" } });
   });
 });

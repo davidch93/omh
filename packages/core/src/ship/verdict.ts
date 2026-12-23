@@ -127,7 +127,7 @@ export function failedCheck(run: Receipt, dir: string, back?: Back): ShipVerdict
     `OMH ran \`${run.command}\` on your working tree before the push, and it ` +
     `${ended(run, "fails")}. Fix it, or tell the user why not.`;
   const output = lastLines(run.tail, FAILURE_LINES) || "(no output)";
-  const evidence = [output, ...(run.kept ? [keptNote(dir)] : [])].join("\n\n");
+  const evidence = [output, ...(run.check?.source === "kept" ? [keptNote(dir)] : [])].join("\n\n");
   if (back?.review.verdict === "fix") {
     return afterReview(refuse("red", `${failed}\n\n${evidence}`), back);
   }
@@ -252,9 +252,10 @@ function outcomeOf(review: Review): string {
 }
 
 /**
- * What the runs of the check say of the push. With no check, no earlier run says anything, and the
- * user's word on that holds only in the session's own folder: this repo's "no check" lets nothing out
- * of another one. So a missing check comes last, for a push that an answer can settle (#127).
+ * What the runs of the check say of the push: `state` holds those of `push.check` alone, so none when
+ * there is no check. The user's word that there is none holds only in the session's own folder: this
+ * repo's "no check" lets nothing out of another one. So a missing check comes last, for a push that an
+ * answer can settle (#127).
  */
 function onReceipts(
   state: QuestState | undefined,
@@ -269,7 +270,7 @@ function onReceipts(
     );
   }
   const { check, once } = push;
-  const receipt = check.kind === "command" ? receiptOn(state, tree) : undefined;
+  const receipt = receiptOn(state, tree);
   if (receipt?.exit === 0) return { kind: "ok" };
   if (receipt === undefined && !push.inRoot) {
     return ask(

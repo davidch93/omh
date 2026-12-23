@@ -49,8 +49,6 @@ async function nameCheck(
   if (read.kind === "once") return read;
   if (read.kind !== "keep") return { kind: "refused", question, answer };
   await keepCheck(ctx.dir, read.command, ctx.now());
-  // Nothing named a check until now, so what the quest holds are runs of an earlier one.
-  await ctx.runner.update(session, (s) => ({ ...s, receipts: [] }));
   // After an interrupt, a notice would restart the run the user stopped.
   if (!signal.aborted) await ctx.host.postNotice({ id: session }, kept(read.command, ctx.dir));
   return { kind: "kept" };

@@ -2,7 +2,7 @@
 // escalation question. Pure: each renders from the state after the move and the event that took the
 // edge. The user sees only a notice's label, and the Conductor only its text (#6).
 import { keptFile, keptNote } from "../gate/kept-check";
-import { passing, type QuestState, type Receipt, receiptOn } from "../graph/quest";
+import { type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
 import type { Notice } from "../host/types";
 import type { FeatureContext, RunnerParts } from "../runtime/module";
@@ -25,9 +25,9 @@ export function createNotices({ config, dir }: Context): Notices {
     // Posted during a stop, it continues the run, so it comes only when there is a wait to explain:
     // a check to run. `green` is quiet in the other case. Read with the result or, after an
     // interrupt, with the user's next prompt, so the text says only what OMH started.
-    verifying: (state, event) => {
+    verifying: (_, event) => {
       const stop = stopIn(event);
-      if (!stop.hasCheck || passing(state, stop.tree) !== undefined) return undefined;
+      if (!stop.needsCheck) return undefined;
       const tree = short(stop.tree);
       return {
         label: `OMH ▸ verifying ${tree}`,
@@ -66,7 +66,7 @@ export function createNotices({ config, dir }: Context): Notices {
       const head = dotted(round, checkResult(state, join));
       const receipt = receiptOn(state, join.tree);
       const close = "Fix these, or tell the user why not.";
-      const kept = receipt?.kept ? [keptNote(dir)] : [];
+      const kept = receipt?.check?.source === "kept" ? [keptNote(dir)] : [];
       return {
         label: head,
         text: [head, tailOf(receipt, FAILURE_LINES), close, ...kept].join("\n\n"),
@@ -99,7 +99,7 @@ export function createEscalation({ config, dir }: Context): RunnerParts["questio
     const { fix } = state.attempts;
     const receipt = state.lastJoin && receiptOn(state, state.lastJoin.tree);
     const evidence = receipt ? [`${outcomeOf(receipt)}:`, tailOf(receipt, ASKED_TAIL_LINES)] : [];
-    if (receipt?.kept) {
+    if (receipt?.check?.source === "kept") {
       evidence.push(
         `This check is your own answer, kept in \`${keptFile(dir)}\`. If it is the wrong command, ` +
           "delete that file, and OMH asks again."

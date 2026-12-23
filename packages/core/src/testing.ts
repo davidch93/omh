@@ -52,7 +52,7 @@ export function stopFacts(overrides: Partial<StopFacts> = {}): StopFacts {
   return {
     tree: "t1",
     changed: true,
-    hasCheck: true,
+    needsCheck: true,
     asking: false,
     goalActive: false,
     background: { reports: 0, shells: 0 },

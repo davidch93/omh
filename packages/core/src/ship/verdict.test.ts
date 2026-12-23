@@ -95,7 +95,8 @@ describe("OMH's run of the check before a push", () => {
   });
 
   test("that fails names the file that keeps the user's answer, after the output, beside a review too", () => {
-    const failed: Receipt = { ...receipt(WORK, 127, "tsc: not found"), command: "tsc", kept: true };
+    const check = { command: "tsc", source: "kept" } as const;
+    const failed: Receipt = { ...receipt(WORK, 127, "tsc: not found"), command: "tsc", check };
     const refusal = failedCheck(failed, DIR);
     expect(refusal).toMatchInlineSnapshot(`
       {
@@ -376,14 +377,6 @@ describe("shipCheck", () => {
     expect(judge([], { check: NONE })).toEqual({ kind: "ok", rule: "no-check" });
   });
 
-  test("without a check, goes by no earlier run, a pass or a red", () => {
-    for (const exit of [0, 1]) {
-      const ran = [receipt(HEAD, exit)];
-      expect(judge(ran, { check: UNNAMED })).toEqual(UNNAMED);
-      expect(judge(ran, { check: NONE })).toEqual({ kind: "ok", rule: "no-check" });
-    }
-  });
-
   test("without a check, a blocking defect still makes the push a question", () => {
     const defects: Defect[] = [{ path: "a.ts", line: 3, severity: "blocking", why: "Wrong." }];
     const state = questState({ reviews: [{ tree: HEAD, verdict: "fix", defects }] });
@@ -638,12 +631,8 @@ describe("shipCheck", () => {
     expect(judge([receipt(HEAD, 1, "2 fail")], outside)).toEqual(
       judge([receipt(HEAD, 1, "2 fail")])
     );
-    // The answer that this project has no check is about this one, even for a tree that was red here.
-    for (const check of [UNNAMED, NONE]) {
-      for (const held of [[], [receipt(HEAD, 0)], [receipt(HEAD, 1)]]) {
-        expect(judge(held, { ...outside, check })).toEqual(asks);
-      }
-    }
+    // The answer that this project has no check is about this one.
+    for (const check of [UNNAMED, NONE]) expect(judge([], { ...outside, check })).toEqual(asks);
   });
 
   test("before the first commit there is nothing to push", () => {

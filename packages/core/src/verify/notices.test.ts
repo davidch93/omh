@@ -27,6 +27,7 @@ const receipt = (overrides: Partial<Receipt> = {}): Receipt => ({
 });
 const lines = (count: number) =>
   `${Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n")}\n`;
+const KEPT = { command: "tsc", source: "kept" } as const;
 const failed = (overrides: Partial<Receipt> = {}) => receipt({ exit: 1, ...overrides });
 const round = (fix: number, overrides: Partial<QuestState> = {}) =>
   questState({ attempts: { fix }, ...overrides });
@@ -41,18 +42,8 @@ describe("verifying", () => {
     `);
   });
 
-  test("says nothing when the tree has passed, since there is no wait", () => {
-    const after = (held: Receipt) => notices.verifying(questState({ receipts: [held] }), idle);
-    expect(after(receipt({ by: "agent" }))).toBeUndefined();
-    expect(after(receipt({ by: "omh" }))).toBeUndefined();
-
-    const said = notices.verifying(questState(), idle);
-    expect(after(failed())).toEqual(said);
-    expect(after(receipt({ tree: "another" }))).toEqual(said);
-  });
-
   test("says nothing with no check to wait for", () => {
-    const without: Event = { on: "idle", stop: stopFacts({ tree: TREE, hasCheck: false }) };
+    const without: Event = { on: "idle", stop: stopFacts({ tree: TREE, needsCheck: false }) };
     expect(notices.verifying(questState(), without)).toBeUndefined();
   });
 });
@@ -165,7 +156,7 @@ describe("red", () => {
   });
 
   test("on the check that the user named says where their answer is kept", () => {
-    const kept = failed({ command: "tsc", exit: 127, tail: "tsc: not found\n", kept: true });
+    const kept = failed({ command: "tsc", exit: 127, tail: "tsc: not found\n", check: KEPT });
     const s = round(1, { receipts: [kept] });
     expect(notices.red(s, joined({ check: "fail" }))).toMatchInlineSnapshot(`
       {
@@ -245,7 +236,7 @@ describe("the escalation question", () => {
   test("on the check that the user named says how to name another", () => {
     const { text } = asked({
       attempts: { fix: 3 },
-      receipts: [failed({ command: "tsc", exit: 127, tail: "tsc: not found\n", kept: true })],
+      receipts: [failed({ command: "tsc", exit: 127, tail: "tsc: not found\n", check: KEPT })],
     });
     expect(text).toMatchInlineSnapshot(`
       "Still red after 3 fix rounds.

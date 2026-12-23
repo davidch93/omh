@@ -45,8 +45,13 @@ export const ReceiptSchema = z.object({
   ms: z.number().nonnegative(),
   at: EpochMs,
   by: z.enum(["agent", "omh"]),
-  /** The check was the user's answer to OMH's question, so a red says where it is kept (#127). */
-  kept: z.literal(true).optional(),
+  /**
+   * The project's check then, and what named it. A check can change while the tree stays as it is, and
+   * the receipt speaks for this one alone. v0.2.0 wrote none, so its receipts speak for no check.
+   */
+  check: z
+    .object({ command: z.string().min(1), source: z.enum(["option", "section", "kept"]) })
+    .optional(),
   /** The agent's `ToolCall.id`, so a hook that fires twice records one receipt. */
   callId: z.string().min(1).optional(),
 });
@@ -253,9 +258,9 @@ export const freshRounds = (s: QuestState): QuestState => ({
 });
 
 /**
- * The session's next quest, fresh but for the receipts, which are keyed by tree and so still hold. A
- * helper's totals stay with its quest, or `seen` would grow by one per Critic and Scout run for the
- * session's life. A helper still running books its earlier usage again: an overcount.
+ * The session's next quest, fresh but for the receipts, which name their tree and check, and so still
+ * hold. A helper's totals stay with its quest, or `seen` would grow by one per Critic and Scout run
+ * for the session's life. A helper still running books its earlier usage again: an overcount.
  */
 export function newQuest(prev: QuestState, start: QuestStart): QuestState {
   return { ...firstQuest(prev.session, start), quest: prev.quest + 1, receipts: prev.receipts };

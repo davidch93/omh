@@ -1179,16 +1179,39 @@ describe("a push in a project whose check nothing names", () => {
     expect(asked(omh)).toHaveLength(2);
   });
 
-  test("goes by no run of an earlier check once the user names another", async () => {
+  test.each([
+    ["the user names another", 1, (omh: Started) => rm(keptFile(omh.ctx.dir))],
+    ["they edit their answer", 0, (omh: Started) => keepCheck(omh.ctx.dir, "npm test", 0)],
+    [
+      "an AGENTS.md that git ignores names another",
+      0,
+      async ({ repo }: Started) => {
+        await writeFile(join(repo.path, ".git/info/exclude"), "AGENTS.md\n");
+        await writeFile(join(repo.path, "AGENTS.md"), "## Checks\n\n`npm test`\n");
+      },
+    ],
+  ])("goes by no run of an earlier check once %s", async (_, questions, change) => {
     await using omh = await unnamed([typed("npm test")]);
     await keepCheck(omh.ctx.dir, "make", 0);
     await ran(omh, shell(omh, "make"));
-    await rm(keptFile(omh.ctx.dir));
+    await change(omh);
 
     expect(await push(omh)).toEqual(allowed);
 
-    expect(asked(omh)).toHaveLength(1);
-    expect(execs(omh)).toHaveLength(1);
+    expect(asked(omh)).toHaveLength(questions);
+    expect(commands(omh)).toEqual(["npm test"]);
+  });
+
+  test("goes by no run of an earlier check, a pass or a red, once the user says that there is none", async () => {
+    for (const exitCode of [0, 1]) {
+      await using omh = await unnamed([]);
+      await keepCheck(omh.ctx.dir, "make", 0);
+      await ran(omh, shell(omh, "make"), { exitCode });
+      await keepCheck(omh.ctx.dir, null, 0);
+
+      expect(await push(omh)).toEqual(allowed);
+      expect(await shipRows(omh)).toMatchObject([{ verdict: "ok", rule: "no-check" }]);
+    }
   });
 
   test("from another repo is asked about, though this one has no check", async () => {
@@ -1203,6 +1226,22 @@ describe("a push in a project whose check nothing names", () => {
     });
     expect(await rules(omh)).toEqual(["elsewhere"]);
     expect(await push(omh)).toEqual(allowed);
+  });
+
+  test("from another worktree is asked about, though this project has no check and its commit was red here", async () => {
+    await using omh = await unnamed([picked("cancel")]);
+    await keepCheck(omh.ctx.dir, "make", 0);
+    await ran(omh, shell(omh, "make"), { exitCode: 1 });
+    await keepCheck(omh.ctx.dir, null, 0);
+    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
+    await omh.repo.git("worktree", "add", "-q", "--detach", other);
+    try {
+      const refused = await ran(omh, shell(omh, "git push origin HEAD", { cwd: other }));
+      expect(refused).toMatchObject({ kind: "refused" });
+      expect(await rules(omh)).toEqual(["elsewhere"]);
+    } finally {
+      await omh.repo.git("worktree", "remove", "--force", other);
+    }
   });
 
   test("that is refused anyway is refused first, with no question", async () => {
