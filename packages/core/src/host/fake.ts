@@ -208,6 +208,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       if (held.some((agent) => agent.id === parsed.id)) {
         throw new Error(`fake host: agent "${parsed.id}" is already registered`);
       }
+      if (parsed.default && parsed.mode !== "primary") {
+        throw new Error(`fake host: agent "${parsed.id}" is no primary agent, so no default`);
+      }
       const other = parsed.default && held.find((agent) => agent.default);
       if (other) throw new Error(`fake host: agent "${other.id}" is already the default`);
       return hold("registerAgent", [parsed]);

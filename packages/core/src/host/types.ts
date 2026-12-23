@@ -234,7 +234,7 @@ export const AgentDefSchema = z.object({
   mode: z.enum(["primary", "subagent", "internal"]),
   /**
    * A session that names no agent runs this one, unless the user's config names a default. For one
-   * primary agent at most.
+   * primary agent at most: the host passes over any other, and runs its own default.
    */
   default: z.boolean().optional(),
   prompt: z.string().optional(),
