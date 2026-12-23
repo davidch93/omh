@@ -4,9 +4,9 @@ import { nameOf, type Reader } from "@omh/assets";
 import type { ResolvedCheck, UnnamedCheck } from "../gate/check";
 import { keptNote } from "../gate/kept-check";
 import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
-import type { Answer, Notice } from "../host/types";
+import type { Answer } from "../host/types";
 import { bullets, defectLines, nothingBlocking } from "../review/notices";
-import { COMMAND_CHARS, capital, checkOutput, cut, lastLines, plural, short } from "../text";
+import { capital, checkOutput, cut, lastLines, plural, short } from "../text";
 import type { EntryOf } from "../trace/rows";
 import type { LeftOut } from "./left-out";
 import type { Sent, Ship } from "./line";
@@ -78,69 +78,6 @@ export const unreadable = (dir: string, reason: string): ShipVerdict =>
     `OMH: git could not read the commit you're pushing in \`${dir}\`: ` +
       `${cut(reason, EVIDENCE_CHARS)}. Fix that, or name the directory in full, then push.`
   );
-
-/**
- * Posted while the push waits for OMH's run of the check on `tree`, the work tree. The Conductor
- * reads it with the push's own result, so the text says what a push that ran proves. It leaves out
- * the tree, which the Conductor took for a commit that was not the one it pushed. Without "held", a
- * small model took the push for one that hadn't waited (#135).
- */
-export function runningCheck(check: string, tree: string): Notice {
-  const running = `running ${cut(check, COMMAND_CHARS)}`;
-  return {
-    label: `OMH ▸ ${running} on ${short(tree)} before the push`,
-    text: `OMH held this push and started ${running}: the push runs only if it passes.`,
-  };
-}
-
-/**
- * Posted when that run has passed. The review may still refuse the push, or the user say no, so it
- * doesn't say that the push went out. A failed run is told by the refusal (`failedCheck`).
- */
-export function checkPassed({ command, tree }: Pick<Receipt, "command" | "tree">): Notice {
-  const passed = `${cut(command, COMMAND_CHARS)} passed`;
-  return {
-    label: `OMH ✓ ${passed} on ${short(tree)}`,
-    text: `OMH held this push while it ran the check. ${passed}.`,
-  };
-}
-
-/**
- * The same for a push that waits for the Critic's review of the commit with `tree`, and for OMH's
- * run of `check` beside it when there is one to make.
- */
-export function reviewing(tree: string, check: string | undefined): Notice {
-  const critic = nameOf("critic", "user");
-  const commit = short(tree);
-  if (check === undefined) {
-    return {
-      label: `OMH ▸ ${critic} is reading ${commit} before the push`,
-      text:
-        "OMH held this push and started the Critic's review of its commit: the push runs only if " +
-        "the review finds nothing that blocks it.",
-    };
-  }
-  const running = `running ${cut(check, COMMAND_CHARS)}`;
-  return {
-    label: `OMH ▸ ${running} while ${critic} reads ${commit} before the push`,
-    text:
-      `OMH held this push and started ${running} and the Critic's review of its commit: the push ` +
-      "runs only if the check passes and the review finds nothing that blocks it.",
-  };
-}
-
-/**
- * Posted before the question about a push whose `check` the host's permissions kept OMH from running.
- * `runningCheck` and `reviewing` said that the push runs only if the check passes, so one the user lets
- * out would read as a pass.
- */
-export function uncheckedPush(check: string): Notice {
-  const refused = `not allowed to run ${cut(check, COMMAND_CHARS)}`;
-  return {
-    label: `OMH ! ${refused} before the push`,
-    text: `OMH was ${refused}, so no check speaks for this push. It runs only if the user says so.`,
-  };
-}
 
 /**
  * For a push whose check OMH ran, when it failed, beside the review that held it if one did. The

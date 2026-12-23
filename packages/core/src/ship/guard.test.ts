@@ -25,7 +25,7 @@ import {
 } from "../testing";
 import type { RowOf } from "../trace/rows";
 import { shipGuard } from "./guard";
-import { checkPassed, reviewing, runningCheck, uncheckedPush } from "./verdict";
+import { checkPassed, reviewing, runningCheck, uncheckedPush } from "./notices";
 
 const CHECK = "bun run check";
 
@@ -70,6 +70,9 @@ const asked = (omh: Started) => omh.driver.calls.filter((call) => call.method ==
 const execs = (omh: Started) => omh.driver.calls.filter((call) => call.method === "exec");
 const notices = (omh: Started) =>
   omh.driver.calls.flatMap((call) => (call.method === "postNotice" ? [call.args[1]] : []));
+/** What a push made OMH do, its notices aside. */
+const steps = ({ calls }: Started["driver"]) =>
+  calls.map((call) => call.method).filter((method) => method !== "postNotice");
 const openQuestion = (omh: Started) => omh.ctx.host.hasOpenQuestion({ id: "s1" });
 const answers = (answer: Answer): StartOptions => ({ script: { ask: () => answer } });
 const allowed = { kind: "allowed" } as const;
@@ -610,12 +613,7 @@ describe("a push that nothing has run the check for", () => {
 
     expect(await push(omh)).toEqual(allowed);
 
-    expect(omh.driver.calls.map((call) => call.method)).toEqual([
-      "postNotice",
-      "exec",
-      "postNotice",
-      "ask",
-    ]);
+    expect(steps(omh.driver)).toEqual(["exec", "ask"]);
     expect(await shipRows(omh)).toMatchObject([
       { verdict: "confirmed", rule: "uncommitted", reason: expect.stringContaining("notes.md") },
     ]);
@@ -653,12 +651,7 @@ describe("a push that nothing has run the check for", () => {
     expect(omh.driver.calls).toEqual([]);
     expect(await push(omh)).toEqual(allowed);
 
-    expect(omh.driver.calls.map((call) => call.method)).toEqual([
-      "postNotice",
-      "exec",
-      "postNotice",
-      "ask",
-    ]);
+    expect(steps(omh.driver)).toEqual(["exec", "ask"]);
   });
 
   test("is refused when the host drops the call during the run, which records nothing", async () => {
@@ -1090,7 +1083,7 @@ describe("a push in a project whose check nothing names", () => {
       await commit({ repo }, `${id}.ts`);
       const call = shell({ repo }, "git push", { session });
       expect(await driver.emitToolBefore(call)).toEqual(allowed);
-      expect(driver.calls.map((made) => made.method)).toEqual(["postNotice", "exec", "postNotice"]);
+      expect(steps(driver)).toEqual(["exec"]);
       await stop();
     }
   });

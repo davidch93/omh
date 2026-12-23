@@ -23,11 +23,9 @@ export function nothingBlocking(review: Review): string {
 }
 
 /**
- * Posted while the push waits, so the Conductor reads it with the push's result. The check may still
- * fail, and the user say no, so the text never says that the push went out. It says that OMH held the
- * push, since a small model otherwise takes the review for one that came after it (#135). Minor
- * defects are always told here, also beside a refusal (#118): the TUI folds a refusal away, and the
- * user, who decides on them, sees this label.
+ * Posted while the push waits, so its text follows the rules of `ship/notices.ts`: it says that OMH
+ * held the push, and never that it went out. Minor defects are always told here, also beside a refusal
+ * (#118): the TUI folds a refusal away, and the user, who decides on them, sees this label.
  */
 export function reviewNotice(review: Review, failure: string | undefined): Notice | undefined {
   const commit = short(review.tree);
