@@ -18,7 +18,6 @@ import { type Attempt, createJudge, type Judge } from "./judge";
 import { movesHead, shipIn } from "./line";
 import { CANCEL, PUSH, questionFor, type ShipVerdict } from "./verdict";
 
-/** What a subagent of the Conductor's reads when it pushes. */
 const SUBAGENT_REFUSAL =
   "OMH: a subagent may not push, because OMH checks and reviews what the Conductor pushes. " +
   "Commit your work, and say in your report that it is ready to push.";
@@ -92,7 +91,8 @@ async function refuseUnderConductor(
   call: ShellCall
 ): Promise<undefined> {
   const pushes = shipIn(call.command, call.cwd, config.ship.patterns) !== undefined;
-  if (pushes && (await isUnderConductor(host, call))) throw new ToolRefusal(SUBAGENT_REFUSAL);
+  if (pushes && (await isUnderConductor(host, call.session)))
+    throw new ToolRefusal(SUBAGENT_REFUSAL);
 }
 
 /** The push in `call`, if there is one. */

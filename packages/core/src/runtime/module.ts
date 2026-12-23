@@ -53,7 +53,7 @@ export interface FeatureContext {
 }
 
 export interface ModuleContext extends FeatureContext {
-  /** The only writer of quest state (rule 4): read and update it, and raise `shipped`. */
+  /** The only writer of quest state (rule 4): read and update it, and tell it of a push. */
   runner: Runner;
 }
 
