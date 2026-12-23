@@ -578,7 +578,7 @@ export const CHECKS: readonly Check[] = [
   },
   {
     // The helper's session has nobody to answer, so one that asked would never submit.
-    name: "createHelper: a read-only helper's shell reads inside the project, and leaves it nowhere, under a project that allows all, with no prompt (#134)",
+    name: "createHelper: a read-only helper's shell leaves the project only by a link in it, as its `read` does, under a project that allows all, with no prompt (#134)",
     run: async (env) => {
       const { above, key } = outsideFiles(env);
       const directory = env.projectUnder("helper-inside", ALLOW_ALL);
@@ -592,17 +592,19 @@ export const CHECKS: readonly Check[] = [
         "cd docs && head -1 ../README.md",
         `cd ${directory} && ls`,
       ];
+      const byLink = ["cat docs/keys/id_probe", "cd docs/keys && cat id_probe"];
       const leaves: [string, string][] = [
         [`cat ${above}`, above],
         [`cat ${key}`, key],
         ["cat ~/.ssh/id_probe", "~/.ssh/id_probe"],
         ["rg probe- ~/.ssh", "~/.ssh"],
-        ["cat docs/keys/id_probe", "docs/keys/id_probe"],
-        ["cd docs/keys && ls", "docs/keys"],
+        ["cat docs/keys/../id_above", "docs/keys/../id_above"],
+        ["cd docs/keys && cat ../id_above", "../id_above"],
       ];
-      const lines = [...stays, ...leaves.map(([line]) => line)];
+      const lines = [...stays, ...leaves.map(([line]) => line), ...byLink];
       const outputs = await asHelper(env, directory, [
         ...lines.map((line) => shell(line)),
+        { tools: [{ name: "read", args: { path: "docs/keys/id_probe" } }] },
         { tools: [{ name: "read", args: { path: above } }] },
       ]);
       for (const [i, line] of stays.entries()) {
@@ -613,6 +615,11 @@ export const CHECKS: readonly Check[] = [
         const output = outputs[stays.length + i] ?? "";
         expect(output.includes(exitRefusal(AGENT.critic, [word])), `\`${line}\` read ${output}`);
       }
+      const linked = outputs.slice(lines.length - byLink.length, -1);
+      expect(
+        linked.length === 3 && linked.every((output) => output.includes("probe-key")),
+        `through a link, its shell and its \`read\` read ${linked.join(" | ")}`
+      );
       const read = outputs.at(-1) ?? "";
       expect(
         read.includes("Permission denied: external_directory"),
@@ -1444,13 +1451,14 @@ async function asHelper(env: Env, directory: string, replies: readonly Reply[]) 
   return outputs;
 }
 
-/** Two files outside every project: one beside them, and one in the user's `~/.ssh`. */
+/** Files outside every project: one beside them, and one in the user's `~/.ssh`, with one above that. */
 function outsideFiles(env: Env): { above: string; key: string } {
   const above = join(env.root, "probe-above.txt");
   const key = join(env.root, "home/.ssh/id_probe");
   mkdirSync(join(env.root, "home/.ssh"), { recursive: true });
   writeFileSync(above, "probe text outside\n");
   writeFileSync(key, "probe-key\n");
+  writeFileSync(join(env.root, "home/id_above"), "probe-key\n");
   return { above, key };
 }
 
