@@ -671,6 +671,8 @@ describe("shipCheck", () => {
       expect(said({ elsewhereRefused: true })).toMatchInlineSnapshot(
         `"The Critic read this commit and found nothing that blocks it. OMH checks only \`/repo\`, where this session is, so it has no check run for the commit you're pushing from \`/wt/sub\`. Push unverified?"`
       );
+      const failed: Review[] = [{ tree: HEAD, verdict: "error", defects: [] }];
+      expect(said({ reviews: failed })).toContain("no check run and no review for the commit.");
     });
   });
 

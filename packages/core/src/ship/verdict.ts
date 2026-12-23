@@ -290,8 +290,9 @@ function fromElsewhere(
   tree: string,
   { root, dir, worktree }: Push
 ): ShipVerdict {
-  // The same commit may have been reviewed in `root`, where OMH was not allowed to run the check.
-  const reviewed = state.reviews.some((review) => review.tree === tree);
+  // The same commit may have been reviewed in `root`, where OMH was not allowed to run the check. A
+  // review that did not come back read nothing.
+  const reviewed = state.reviews.some((held) => held.tree === tree && held.verdict !== "error");
   const lacks = reviewed ? "no check run" : "no check run and no review";
   if (worktree !== undefined && !state.elsewhereRefused) {
     return refuse(
