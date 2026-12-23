@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CAST } from "@omh/assets";
 import type { UnnamedCheck } from "../gate/check";
 import type { Defect, QuestState, Receipt, Review } from "../graph/quest";
 import { NoticeSchema } from "../host/types";
@@ -56,11 +57,13 @@ const push = (overrides: Partial<Push> = {}): Push => ({
 const judge = (held: Receipt[], overrides?: Partial<Push>) =>
   shipCheck(questState({ receipts: held }), push(overrides));
 
-/** A question as each reader has it. */
-const worded = (verdict: ReturnType<typeof shipCheck>) =>
-  verdict.kind === "ask"
-    ? { user: questionFor(verdict, "user"), model: questionFor(verdict, "model") }
-    : verdict.kind;
+/** A question as each reader has it, with no character's name in the model's. */
+function worded(verdict: ReturnType<typeof shipCheck>) {
+  if (verdict.kind !== "ask") return verdict.kind;
+  const model = questionFor(verdict, "model");
+  expect(model).not.toContain(CAST.critic.character);
+  return { user: questionFor(verdict, "user"), model };
+}
 
 describe("OMH's run of the check before a push", () => {
   test("is announced to the user with the tree it runs on, and to the Conductor with what a push that ran proves", () => {

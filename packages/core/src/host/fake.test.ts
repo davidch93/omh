@@ -377,6 +377,33 @@ describe("outbound calls", () => {
     ]);
   });
 
+  test("what the user saw and what an agent read are kept apart, each in order", async () => {
+    const { host, driver } = createFakeHost({
+      ask: () => ({ kind: "option", id: "stop" }),
+      createHelper: () => ({}),
+    });
+    await host.onToolBefore(async () => {
+      throw new ToolRefusal("not yet");
+    });
+
+    await host.postNotice(session, notice);
+    await host.ask(session, question, { signal: neverAborts() });
+    await driver.emitToolBefore(shell("git push"));
+    await host.createHelper({
+      parent: session,
+      agent: AGENT.critic,
+      prompt: "Review it.",
+      permissions: { edit: "deny", shell: "deny" },
+      submit: { description: "Report", schema: z.object({}), maxInvalid: 1 },
+      timeoutMs: 1_000,
+      signal: neverAborts(),
+    });
+
+    const { title, text } = question;
+    expect(driver.shown).toEqual([notice.label, title, text, "Keep fixing", "Stop here"]);
+    expect(driver.read).toEqual([notice.text, "not yet", "Review it."]);
+  });
+
   test("a notice whose label is empty or spans lines is refused", async () => {
     const { host } = createFakeHost();
 

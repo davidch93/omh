@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { chmod, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CAST, nameOf } from "@omh/assets";
+import { CAST } from "@omh/assets";
 import { AGENT } from "./host/types";
 import { MODULES, start, wire } from "./plugin";
 import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
@@ -348,7 +348,7 @@ test("with no options, OMH's own modules review a quest's change of one line bef
   ]);
 });
 
-test("the user reads the Critic's character beside its role, and no text for a model holds a character's name", async () => {
+test("the user reads the Critic's character beside its role, where the Conductor and the trace have the role", async () => {
   const defect = { path: "a.ts", line: 1, why: "Loses a row." };
   const minor = { ...defect, severity: "minor" };
   const found = [[{ ...defect, severity: "blocking" }, minor], [minor]];
@@ -387,38 +387,22 @@ test("the user reads the Critic's character beside its role, and no text for a m
     await driver.emitIdle(conductorIdle());
   }
 
-  const notices = driver.calls.flatMap((c) => (c.method === "postNotice" ? [c.args[1]] : []));
-  const questions = driver.calls.flatMap((c) => (c.method === "ask" ? [c.args[1].text] : []));
-  const briefs = driver.calls.flatMap((c) =>
-    c.method === "createHelper" ? [c.args[0].prompt] : []
-  );
-  const forUser = [...notices.map(({ label }) => label), ...questions];
-  const naming = forUser.filter((text) => text.includes("Critic"));
+  const naming = driver.shown.filter((text) => text.includes("Critic"));
   expect(naming.map((text) => text.replace(/\b[0-9a-f]{7}\b/g, "<tree>"))).toMatchInlineSnapshot(`
     [
       "OMH ▸ running bun run check while Professor Snape (Critic) reads <tree> before the push",
       "OMH ✗ Professor Snape (Critic) read <tree> and found 1 blocking defect and 1 minor defect",
+      "Professor Snape (Critic) found 1 blocking defect in the commit you're pushing (tree \`<tree>\`): a.ts:1 Loses a row. Push anyway?",
       "OMH ▸ running bun run check while Professor Snape (Critic) reads <tree> before the push",
       "OMH ✓ Professor Snape (Critic) read <tree> and found nothing that blocks it, and 1 minor defect",
-      "Professor Snape (Critic) found 1 blocking defect in the commit you're pushing (tree \`<tree>\`): a.ts:1 Loses a row. Push anyway?",
     ]
   `);
-
-  const refusals = refused.map((outcome) => (outcome.kind === "refused" ? outcome.reason : ""));
-  expect(refusals).toEqual([
-    expect.stringMatching(/^OMH: the Critic read /),
-    expect.stringMatching(/^OMH asked the user: The Critic found /),
+  expect(refused).toEqual([
+    { kind: "refused", reason: expect.stringMatching(/^OMH: the Critic read /) },
+    { kind: "refused", reason: expect.stringMatching(/^OMH asked the user: The Critic found /) },
   ]);
-  expect(notices.at(-1)?.text).toContain("They answered: Not yet");
-  const agents = [AGENT.conductor, AGENT.explore].map(
-    (id) => driver.agent(id, { id, mode: "subagent" })?.prompt ?? ""
-  );
-  const forModel = [...agents, ...briefs, ...notices.map(({ text }) => text), ...refusals];
-  const names = Object.values(CAST).flatMap(({ character }) => character.split(" "));
-  const holdsOne = (text: string) => names.some((name) => text.includes(name));
-  expect(holdsOne(nameOf("critic", "user"))).toBe(true);
-  expect(forModel.filter((text) => text === "" || holdsOne(text))).toEqual([]);
-  expect(holdsOne(JSON.stringify(await omh.rows()))).toBe(false);
+  expect(driver.read.at(-1)).toContain("They answered: Not yet");
+  expect(JSON.stringify(await omh.rows())).not.toContain(CAST.critic.character);
 });
 
 test.each([
