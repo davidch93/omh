@@ -1,5 +1,5 @@
 // How OMH writes a file, and the only module that does: for the user's account alone, since OMH's
-// files hold the user's prompts and the project's output (#133). What is in one is its owner's.
+// files hold the user's prompts and the project's output (#133). Each format stays with its owner.
 import { randomUUID } from "node:crypto";
 import { appendFile, chmod, mkdir, open, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -43,10 +43,10 @@ export async function replacePrivate(
 }
 
 /**
- * Closes a directory that an earlier version left open. Never throws: there may be none yet, and a
- * file system without modes refuses.
+ * Shuts every other account out of a directory that was made without the mode. Never throws: there
+ * may be none yet, and a file system without modes refuses.
  */
-export async function closeDir(dir: string): Promise<void> {
+export async function restrictDir(dir: string): Promise<void> {
   await chmod(dir, DIRECTORY).catch(() => undefined);
 }
 

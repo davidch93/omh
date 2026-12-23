@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, readdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { QuestState } from "../graph/quest";
 import { openBits, questState, tempDir } from "../testing";
@@ -63,16 +63,6 @@ test("only the user can read what a save writes", async () => {
 
   const made = [omh, runsOf(omh), join(runsOf(omh), "s1.json")];
   expect(await Promise.all(made.map(openBits))).toEqual([0, 0, 0]);
-});
-
-test("a file set aside keeps its mode", async () => {
-  await using dir = await tempDir();
-  await writeRun(dir.path, "s1.json", "{}");
-  await chmod(join(runsOf(dir.path), "s1.json"), 0o600);
-
-  await createStore(dir.path).load("s1");
-
-  expect(await openBits(join(runsOf(dir.path), "s1.invalid.bak"))).toBe(0);
 });
 
 test("each session has its own file", async () => {

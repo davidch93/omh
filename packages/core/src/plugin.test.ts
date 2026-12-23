@@ -285,7 +285,7 @@ test("start, stop, then start again leaves exactly one live registration of each
   });
 });
 
-test("a start closes OMH's directory if an older version left it open, and makes none", async () => {
+test("a start closes OMH's directory if others can enter it, and makes none", async () => {
   await using repo = await gitRepo();
   const git = join(repo.path, ".git");
   const before = await readdir(git);

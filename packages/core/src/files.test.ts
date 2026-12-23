@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { appendPrivate, closeDir, replacePrivate } from "./files";
+import { appendPrivate, replacePrivate, restrictDir } from "./files";
 import { openBits, tempDir } from "./testing";
 
 test.each([
@@ -26,7 +26,7 @@ test.each([
   }
 );
 
-test("replacePrivate closes a file that an earlier version left open", async () => {
+test("replacePrivate leaves a file that others could read closed to them", async () => {
   await using dir = await tempDir();
   const file = join(dir.path, "file");
   await writeFile(file, "old");
@@ -38,14 +38,14 @@ test("replacePrivate closes a file that an earlier version left open", async () 
   expect(await openBits(file)).toBe(0);
 });
 
-test("closeDir closes an open directory, and one that isn't there is no failure", async () => {
+test("restrictDir closes an open directory, and one that isn't there is no failure", async () => {
   await using dir = await tempDir();
   const open = join(dir.path, "open");
   await mkdir(open);
   await chmod(open, 0o755);
 
-  await closeDir(open);
-  await closeDir(join(dir.path, "missing"));
+  await restrictDir(open);
+  await restrictDir(join(dir.path, "missing"));
 
   expect(await openBits(open)).toBe(0);
   expect(await readdir(dir.path)).toEqual(["open"]);
