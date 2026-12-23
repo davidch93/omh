@@ -1,7 +1,9 @@
 // The facts of a stop at `build`, read before `step` decides where the quest goes.
 import { resolveCheck } from "../gate/check";
+import { heldFor } from "../gate/receipts";
 import { treeHash } from "../git";
 import { pending } from "../graph/guards";
+import { passing } from "../graph/quest";
 import type { FeatureContext, RunnerParts } from "../runtime/module";
 import { unhashable } from "./notices";
 
@@ -31,12 +33,13 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
       return { kind: "no-tree", reason: hashed.reason };
     }
     const { tree } = hashed;
+    const held = heldFor(state, check);
     return {
       kind: "ok",
       stop: {
         tree,
         changed: tree !== state.startTree,
-        hasCheck: check.kind === "command",
+        needsCheck: check.kind === "command" && passing(held, tree) === undefined,
         ...waits,
       },
     };

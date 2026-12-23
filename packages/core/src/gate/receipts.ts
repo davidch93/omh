@@ -74,8 +74,9 @@ async function witness(
   const at = ctx.now();
   const { command } = gives;
   const tail = tailOf(output);
-  const own = { command, exit: gives.exit, tail, at, callId: call.id };
-  const receipt: Receipt = { ...ran, ...own, ...markOf(run.check) };
+  const check = { command: run.check.command, source: run.check.source };
+  const own = { command, exit: gives.exit, tail, at, check, callId: call.id };
+  const receipt: Receipt = { ...ran, ...own };
   const quest = await record((fn) => ctx.runner.update(session, fn), receipt);
   if (quest !== undefined) await row(ctx, session, quest, { ...ran, counted: true });
 }
@@ -167,10 +168,18 @@ export type Ensured =
   /** The caller's `signal` aborted while the check ran, so nothing was recorded. */
   | { kind: "aborted" };
 
+/** `state` with the receipts of `check` alone, so with none when the project has no check. */
+export function heldFor(state: QuestState, check: ResolvedCheck): QuestState {
+  const receipts = state.receipts.filter(
+    (held) => check.kind === "command" && held.check?.command === check.command
+  );
+  return { ...state, receipts };
+}
+
 /**
- * The receipt that verifies `tree`: a passing one, else a failing one, else OMH's own run of the
- * check, recorded through `update`. `signal` and `update` are the caller's: from the verify effect, a
- * recording queues behind the stop's dispatch instead of waiting on it.
+ * The receipt of the project's check that verifies `tree`: a passing one, else a failing one, else
+ * OMH's own run of it, recorded through `update`. `signal` and `update` are the caller's: from the
+ * verify effect, a recording queues behind the stop's dispatch instead of waiting on it.
  */
 export type EnsureReceipt = (
   state: QuestState,
@@ -185,26 +194,27 @@ export type EnsureReceipt = (
 export function createEnsureReceipt(ctx: FeatureContext): EnsureReceipt {
   const share = createShare<Ensured>();
   return async (state, tree, effect) => {
-    const held = receiptOn(state, tree);
+    const check = await resolveCheck(ctx);
+    if (check.kind !== "command") return { kind: "unverified", noCheck: check.kind };
+    const held = receiptOn(heldFor(state, check), tree);
     if (held !== undefined) return { kind: "receipt", receipt: held, ran: false };
-    const key = JSON.stringify([state.session, tree]);
-    return share(key, effect.signal, () => runCheck(ctx, state.session, tree, effect));
+    const key = JSON.stringify([state.session, tree, check.command]);
+    return share(key, effect.signal, () => runCheck(ctx, check, state.session, tree, effect));
   };
 }
 
 /**
- * Runs the check once on `tree`, and names the tree its exit code speaks for as the Conductor's
+ * Runs `check` once on `tree`, and names the tree its exit code speaks for as the Conductor's
  * runs do (`verdictTree`). A timeout or a missing exit code fails.
  */
 async function runCheck(
   ctx: FeatureContext,
+  check: NamedCheck,
   session: string,
   tree: string,
   { signal, update }: Pick<LongEffectContext, "signal" | "update">
 ): Promise<Ensured> {
-  const check = await resolveCheck(ctx);
-  if (check.kind !== "command") return { kind: "unverified", noCheck: check.kind };
-  const { command } = check;
+  const { command, source } = check;
   const options = { cwd: ctx.root, timeoutMs: ctx.config.checkTimeoutMs, signal };
   const ran = await ctx.host.exec(command, { ...options, session: { id: session } });
   if (signal.aborted) return { kind: "aborted" };
@@ -219,7 +229,7 @@ async function runCheck(
     ms: ran.ms,
     at: ctx.now(),
     by: "omh",
-    ...markOf(check),
+    check: { command, source },
   };
   const ensured: Ensured = { kind: "receipt", receipt, ran: true };
   const named = await verdictTree(ctx, exit, tree, signal);
@@ -235,12 +245,11 @@ async function runCheck(
   return ensured;
 }
 
-const markOf = ({ source }: NamedCheck): Pick<Receipt, "kept"> =>
-  source === "kept" ? { kept: true } : {};
-
 /**
  * Appends `receipt`, keeping the latest `QUEST_LIMITS.receipts`: an older tree is checked again,
- * which costs a run, never a verdict. Resolves to the quest it went into, if there is one.
+ * which costs a run, never a verdict. Those of another check on the same tree go, so what reads a
+ * tree's receipt once it is recorded finds this check's. Resolves to the quest it went into, if there
+ * is one.
  */
 async function record(
   update: (fn: (s: QuestState) => QuestState) => Promise<void>,
@@ -249,7 +258,11 @@ async function record(
   let quest: number | undefined;
   await update((s) => {
     quest = s.quest;
-    return { ...s, receipts: [...s.receipts, receipt].slice(-QUEST_LIMITS.receipts) };
+    const { tree, check } = receipt;
+    const others = s.receipts.filter(
+      (held) => held.tree !== tree || held.check?.command === check?.command
+    );
+    return { ...s, receipts: [...others, receipt].slice(-QUEST_LIMITS.receipts) };
   });
   return quest;
 }

@@ -1,7 +1,7 @@
 // Judges one push for the ship guard (`guard.ts`): reads the commit and what is beside it, runs what
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
 import { resolveCheck, type UnnamedCheck } from "../gate/check";
-import { createEnsureReceipt, type EnsureReceipt } from "../gate/receipts";
+import { createEnsureReceipt, type EnsureReceipt, heldFor } from "../gate/receipts";
 import { commitTree, headTree, topLevel, treeHash, treeIn } from "../git";
 import { openRefusal, type QuestState } from "../graph/quest";
 import { unpublished } from "../review/change";
@@ -30,7 +30,7 @@ export interface Attempt extends Ship {
 }
 
 export interface Judgement<V = ShipVerdict> {
-  /** The session's quest, as the verdict read it. */
+  /** The session's quest, as the verdict read it: with the receipts of the push's check alone. */
   state: QuestState | undefined;
   verdict: V;
   /** `undefined` when git could not read the commit. */
@@ -223,13 +223,14 @@ async function look(
   checkRefused = false
 ): Promise<Seen> {
   const { session, dir, once } = attempt;
-  const state = await ctx.runner.read(session);
+  const quest = await ctx.runner.read(session);
   const head = await headTree(dir, { signal });
-  if (head.kind === "failed") return { state, verdict: unreadable(dir, head.reason) };
+  if (head.kind === "failed") return { state: quest, verdict: unreadable(dir, head.reason) };
   const tree = treeIn(head);
-  const commit = JSON.stringify([state?.quest, tree]);
-  const read = await pushOf(ctx, attempt, state?.startTree, tree, signal);
+  const commit = JSON.stringify([quest?.quest, tree]);
+  const read = await pushOf(ctx, attempt, quest?.startTree, tree, signal);
   const push = { ...read, told: told.get(session) === commit, checkRefused, once };
+  const state = quest && heldFor(quest, push.check);
   const verdict = shipCheck(state, push);
   if (verdict.kind === "refuse" && verdict.rule === "uncommitted") told.set(session, commit);
   return { state, verdict, push };

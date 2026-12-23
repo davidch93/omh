@@ -3,7 +3,7 @@ import type { UnnamedCheck } from "../gate/check";
 import { keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
 import { type Answer, NoticeSchema, type Question, QuestionSchema } from "../host/types";
-import { ran, type Started, shell, startOnFake, userPrompt } from "../testing";
+import { type Started, startOnFake, userPrompt } from "../testing";
 import { createNameCheck, whichCheck } from "./name-check";
 
 const UNNAMED: UnnamedCheck = { kind: "unnamed", offered: [] };
@@ -188,20 +188,6 @@ describe("the answer", () => {
     });
     expect(questions(omh)).toHaveLength(2);
     expect(await readKept(omh.ctx.dir)).toBeUndefined();
-  });
-
-  test("drops the quest's receipts, which are from an earlier check", async () => {
-    await using omh = await asking(typed("npm test"));
-    await using other = await startOnFake({ modules: [receipts], options: { check: "make" } });
-    await other.driver.emitUserPrompt(userPrompt("Push the branch"));
-    await ran(other, shell(other, "make"));
-    const held = (await other.ctx.runner.read("s1"))?.receipts ?? [];
-    expect(held).toHaveLength(1);
-    await omh.ctx.runner.update("s1", (state) => ({ ...state, receipts: held }));
-
-    await createNameCheck(omh.ctx)("s1", UNNAMED, live());
-
-    expect((await omh.ctx.runner.read("s1"))?.receipts).toEqual([]);
   });
 });
 

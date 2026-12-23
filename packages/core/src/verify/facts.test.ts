@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keepCheck } from "../gate/kept-check";
 import { treeHash } from "../git";
+import type { Receipt } from "../graph/quest";
 import { wire } from "../plugin";
 import {
   conductorIdle,
@@ -43,7 +44,7 @@ test("a stop's facts hold the tree as it is, changed since the quest started", a
     stop: {
       tree: startTree,
       changed: false,
-      hasCheck: true,
+      needsCheck: true,
       asking: false,
       goalActive: false,
       background,
@@ -54,19 +55,29 @@ test("a stop's facts hold the tree as it is, changed since the quest started", a
   });
 });
 
-test("a stop has a check once something names one, the user's answer included", async () => {
+test("a stop needs its check once something names one, until that very check passes on the tree", async () => {
   await using omh = await startOnFake();
   const facts = createFacts(omh.ctx);
-  const hasCheck = async () => {
-    const read = await facts(questState(), conductorIdle(), live());
-    return read.kind === "ok" && read.stop.hasCheck;
+  const tree = await treeOf(omh.repo.path);
+  const run = (command: string, overrides: Partial<Receipt> = {}): Receipt => ({
+    ...{ command, exit: 0, tree, tail: "", ms: 1, at: 0, by: "omh" },
+    check: { command, source: "kept" },
+    ...overrides,
+  });
+  const needsCheck = async (...receipts: Receipt[]) => {
+    const read = await facts(questState({ receipts }), conductorIdle(), live());
+    return read.kind === "ok" && read.stop.needsCheck;
   };
 
-  expect(await hasCheck()).toBe(false);
+  expect(await needsCheck()).toBe(false);
   await keepCheck(omh.ctx.dir, null, 0);
-  expect(await hasCheck()).toBe(false);
+  expect(await needsCheck()).toBe(false);
   await keepCheck(omh.ctx.dir, "npm test", 0);
-  expect(await hasCheck()).toBe(true);
+  expect(await needsCheck()).toBe(true);
+  expect(await needsCheck(run("npm test", { exit: 1 }))).toBe(true);
+  expect(await needsCheck(run("npm test", { tree: "another" }))).toBe(true);
+  expect(await needsCheck(run("make"))).toBe(true);
+  expect(await needsCheck(run("npm test"))).toBe(false);
 });
 
 test("an open form and a running goal are read from the host at each stop", async () => {

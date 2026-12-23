@@ -30,8 +30,8 @@ export interface StopFacts {
   tree: string;
   /** `tree !== state.startTree`. */
   changed: boolean;
-  /** A command is named as the project's check, so verifying this stop may take a run of it. */
-  hasCheck: boolean;
+  /** The project's check has no pass on this tree yet, so verifying this stop may take a run of it. */
+  needsCheck: boolean;
   /** A form is open outside a tool call. */
   asking: boolean;
   goalActive: boolean;
