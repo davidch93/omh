@@ -274,6 +274,9 @@ export function createStub(init: StubInit = {}): Stub {
         record("permission.assert", input);
         if (stub.permission === "deny") throw new Error(`Permission denied: ${input.action}`);
         if (stub.permission === "allow") return;
+        // A hook may settle what would ask.
+        const { effect } = await stub.fire("permission:evaluate", { ...input, effect: "ask" });
+        if (effect === "allow") return;
         // The host opens a request a moment after the call.
         await stub.settle();
         const id = `per_${++ids}`;

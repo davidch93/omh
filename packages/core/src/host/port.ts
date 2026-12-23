@@ -43,7 +43,8 @@ import type {
  *
  * Every handler returns a promise, so the adapter can catch a rejection. The rules of an agent OMH
  * registers or transforms hold over the project's and the session's through the host's
- * `permission.evaluate` hook, and those of a `createHelper` session through its own rules (#8).
+ * `permission.evaluate` hook, and those of a `createHelper` session through its own rules (#8). What
+ * the user's rules deny, they deny a helper too (#134).
  */
 export interface HostPort {
   onUserPrompt(fn: (prompt: UserPrompt) => Promise<void>): Promise<Release>;

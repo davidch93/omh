@@ -285,6 +285,12 @@ describe("rules over the project's", () => {
     expect(build.effect).toBe("allow");
   });
 
+  test("a check that asks the user still asks, for an agent whose session they see", async () => {
+    const { evaluate } = await evaluating();
+    const asks = await evaluate({ action: "shell", resources: ["git log"], effect: "ask" });
+    expect(asks.effect).toBe("ask");
+  });
+
   test("an agent whose shell is an allowlist runs no line in the background, or that does more than its commands", async () => {
     const { stub } = await evaluating();
     const run = (agent: string, input: Record<string, unknown>, sessionID = "ses_1") =>

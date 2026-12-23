@@ -23,6 +23,8 @@ export interface Live {
   submit: SubmitTool;
   /** Its session's rules, kept here so that holding a call to them needs no host call. */
   rules: readonly Rule[];
+  /** The session it was started for, where the user's rules are asked for it (#134). */
+  parent: string;
   /** Parses a submit: accepted, or the issues to show the helper and whether that was its last. */
   take(input: unknown): { kind: "accepted" } | { kind: "refused"; issues: string; spent: boolean };
 }
@@ -44,7 +46,7 @@ export function createHelpers(
     live: LiveHelpers;
     sessions: Pick<Sessions, "rememberHelper">;
     listen: Listen;
-    /** The hooks a helper needs while it lives: `context` for its `submit`, `execute.before`. */
+    /** The hooks that hold a helper to its rules and the user's while it lives, and offer its `submit`. */
     holdHooks: () => Promise<Release>;
     log: Log;
   }
@@ -188,6 +190,7 @@ function liveHelper<T>(
   return {
     submit: { description: options.submit.description, input },
     rules,
+    parent: options.parent.id,
     take: (payload) => {
       const parsed = options.submit.schema.safeParse(payload);
       if (parsed.success) {
