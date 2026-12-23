@@ -187,19 +187,29 @@ export type EnsureReceipt = (
   effect: Pick<LongEffectContext, "signal" | "update">
 ) => Promise<Ensured>;
 
+/** Told of a pass that OMH's run gave, once for all the calls that share the run. */
+export type OnPass = (session: string, receipt: Receipt, signal: AbortSignal) => Promise<void>;
+
 /**
  * Built from the feature context, since the runner's pieces are built before the runner exists.
  * Two calls for one session's tree at once share one run.
  */
-export function createEnsureReceipt(ctx: FeatureContext): EnsureReceipt {
+export function createEnsureReceipt(ctx: FeatureContext, onPass?: OnPass): EnsureReceipt {
   const share = createShare<Ensured>();
   return async (state, tree, effect) => {
     const check = await resolveCheck(ctx);
     if (check.kind !== "command") return { kind: "unverified", noCheck: check.kind };
     const held = receiptOn(heldFor(state, check), tree);
     if (held !== undefined) return { kind: "receipt", receipt: held, ran: false };
-    const key = JSON.stringify([state.session, tree, check.command]);
-    return share(key, effect.signal, () => runCheck(ctx, check, state.session, tree, effect));
+    const { session } = state;
+    const key = JSON.stringify([session, tree, check.command]);
+    return share(key, effect.signal, async () => {
+      const ran = await runCheck(ctx, check, session, tree, effect);
+      if (ran.kind === "receipt" && ran.receipt.exit === 0) {
+        await onPass?.(session, ran.receipt, effect.signal);
+      }
+      return ran;
+    });
   };
 }
 

@@ -725,6 +725,9 @@ describe("a push that nothing has run the check for", () => {
 
     expect(outcomes).toEqual([allowed, allowed]);
     expect(execs(omh)).toHaveLength(1);
+    const tree = await headOf(omh);
+    const opening = runningCheck(CHECK, tree);
+    expect(notices(omh)).toEqual([opening, opening, checkPassed({ command: CHECK, tree })]);
   });
 });
 
