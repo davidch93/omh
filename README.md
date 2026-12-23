@@ -16,6 +16,14 @@ flowchart LR
   ready -->|pushed| done(["done"])
 ```
 
+Each agent has a character's name in OpenCode's agent picker and in what OMH tells you. Your OpenCode config takes its id:
+
+| Who                               | What it does                                      | Agent id                  |
+| --------------------------------- | ------------------------------------------------- | ------------------------- |
+| Headmaster Dumbledore (Conductor) | does the work, and is the only one that edits     | `conductor`               |
+| Professor Snape (Critic)          | reads your change before a task's first push      | `critic`                  |
+| Hermione Granger (Scout)          | looks things up for the Conductor, and only reads | `explore`, OpenCode's own |
+
 ## What it guarantees
 
 **A `git push` by the Conductor goes out only if your project's check passed on that commit, or you said yes.**
