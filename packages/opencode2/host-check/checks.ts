@@ -1086,27 +1086,38 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    name: "registerAgent: a session that names no agent, `opencode run` and the TUI's new session run the Conductor, unless the user's `default_agent` names another or the folder is in no git repo (#126)",
+    name: "registerAgent: a session that names no agent, `opencode run` and the TUI's new session run the Conductor, and OMH checks their work, unless the user's `default_agent` names another or the folder is in no git repo (#126)",
     run: async (env) => {
-      const replies = [shell("true"), { text: "done" }];
       for (const [name, setup, agent] of [
         ["default-unset", {}, AGENT.conductor],
         ["default-build", { defaultAgent: "build" }, "build"],
         ["default-no-git", { git: false }, "build"],
       ] as const) {
-        const directory = env.projectUnder(name, ALLOW_ALL, { ...checks("true"), ...setup });
+        const directory = env.projectUnder(name, ALLOW_ALL, { ...checks(TOUCH), ...setup });
+        const file = join(directory, TOUCHED);
+        // OMH looks up which agent is the default, and would check nothing if it found another one.
+        const gated = agent === AGENT.conductor;
+        const expectGated = (work: string) =>
+          expect(
+            existsSync(file) === gated,
+            `${name}: OMH ${gated ? "did not check" : "checked"} the work of ${work}`
+          );
         const marker = `check:${name}`;
+        const replies = [adds("by-client"), { text: "done" }];
         const { session, since } = await prompt(env, marker, replies, undefined, directory);
         const inSession = await firstAsker(env, since);
         expect(inSession === agent, `${name}: a client's session ran ${inSession}`);
         await inactive(env, session);
+        expectGated("a client's session");
 
-        env.model.script(...replies.map((reply) => ({ when: marker, ...reply })));
+        rmSync(file, { force: true });
+        env.model.script({ when: marker, ...adds("by-run") }, { when: marker, text: "done" });
         const started = Date.now();
         const run = await env.runCli(marker, 10_000, { directory });
         expect(run.exitCode === 0, `${name}: \`opencode run\` exited ${run.exitCode}`);
         const inRun = await firstAsker(env, started);
         expect(inRun === agent, `${name}: \`opencode run\` ran ${inRun}`);
+        expectGated("`opencode run`");
 
         await using tui = env.openTui({ directory });
         const [named, other] = agent === "build" ? ["Build", "Conductor"] : ["Conductor", "Build"];
