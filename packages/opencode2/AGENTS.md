@@ -12,11 +12,13 @@ Under `src/`:
 - `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `usage`), each built on `handlers.ts`. `context.ts` serves no port method: the host's `context` hook, held while a helper lives, offers that helper's session its `submit` tool. `inflight.ts` aborts a running hook's signal when the user interrupts.
 - `vocabulary.ts`: the one map from OpenCode's tool names, argument keys and token counts to OMH's words.
 - `experimental.ts`: every experimental OpenCode call, each behind one function.
-- `agents.ts`, `rules.ts`: the agents OMH registers or transforms, and their permissions as host rules kept over the project's and the session's.
+- `agents.ts`, `rules.ts`: the agents OMH registers or transforms, and their permissions as host rules kept over the project's and the session's. For a helper, `agents.ts` also keeps the user's denies, which its session's rules would lift.
 - `shell-line.ts`: reads a shell line as plain commands, or refuses to: an allowlisted agent's, since the host's check passes over the rest of a line, and OMH's own run's, for its permission.
+- `outside.ts`: where an allowlisted agent's shell line leaves the project, and the `external_directory` permission it asks for that.
+- `permission.ts`: asks the host's permission for what the host doesn't ask by itself, and closes the request when the run is interrupted.
 - `helpers.ts`: read-only helper sessions that answer through one `submit` tool.
 - `notices.ts`: posts a notice, a quiet one a second after the session's run has ended.
-- `metadata.ts`: the mark on OMH's notices, questions and permission requests, by which `tui.ts` and `exec.ts` know their own.
+- `metadata.ts`: the mark on OMH's notices, questions and permission requests, by which `tui.ts` and `permission.ts` know their own, and the one on a check that must open no request.
 - `ask.ts`, `queries.ts`: forms, and what OMH asks of a session.
 - `sessions.ts`, `events.ts`: session reads, and the host's event stream.
 - `safety.ts`: `withHostSafety`, `withRefusals` and the payload validator.
