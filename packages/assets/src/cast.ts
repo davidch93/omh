@@ -1,14 +1,36 @@
 export type Role = "conductor" | "critic" | "scout";
 
-/** What a person sees for an agent. The persona appears here only, never in an id or a prompt. */
+/** Who a text is for. One that a model reads too is for the model. */
+export type Reader = "user" | "model";
+
+/** What a person sees for an agent. It never reaches an id, a file name or a text that a model reads. */
 export interface Persona {
-  /** `<Character> — <Role>`, with an em dash. */
+  readonly character: string;
+  /** The role word, which is all that a model reads of the agent. */
+  readonly role: string;
+  /** `<Character> — <Role>`, with an em dash, where the host lists the agent. */
   readonly name: string;
   readonly color: string;
 }
 
+const persona = (character: string, role: string, color: string): Persona => ({
+  character,
+  role,
+  name: `${character} — ${role}`,
+  color,
+});
+
 export const CAST: Readonly<Record<Role, Persona>> = {
-  conductor: { name: "Headmaster Dumbledore — Conductor", color: "#7C4DFF" },
-  critic: { name: "Professor Snape — Critic", color: "#2E7D4F" },
-  scout: { name: "Hermione Granger — Scout", color: "#B8860B" },
+  conductor: persona("Headmaster Dumbledore", "Conductor", "#7C4DFF"),
+  critic: persona("Professor Snape", "Critic", "#2E7D4F"),
+  scout: persona("Hermione Granger", "Scout", "#B8860B"),
 };
+
+/**
+ * The agent's name in a sentence: `<Character> (<Role>)` for the user, and `the <Role>` for a model,
+ * which takes a persona it reads for its own role (#23).
+ */
+export function nameOf(agent: Role, reader: Reader): string {
+  const { character, role } = CAST[agent];
+  return reader === "user" ? `${character} (${role})` : `the ${role}`;
+}
