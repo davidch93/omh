@@ -90,9 +90,9 @@ describe("green", () => {
     const unnamed = joined({ check: "unverified", noCheck: "unnamed" });
     expect(notices.green(questState(), unnamed)).toMatchInlineSnapshot(`
       {
-        "label": "OMH ▸ no check is named yet: OMH asks at the next push",
+        "label": "OMH ▸ no check yet: OMH asks at the next push",
         "quiet": true,
-        "text": "OMH ▸ no check is named yet, so 1a2b3c4 is unverified. OMH asks the user for one at the next push.",
+        "text": "OMH ▸ no check yet, so 1a2b3c4 is unverified. OMH asks the user for one at the next push.",
       }
     `);
   });

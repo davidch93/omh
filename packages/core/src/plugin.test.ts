@@ -646,7 +646,7 @@ test("a Checks block of several commands lets no push out on its first one, and 
   const labels = driver.calls.flatMap((call) =>
     call.method === "postNotice" ? [call.args[1].label.replace(/[0-9a-f]{7}/, "<tree>")] : []
   );
-  expect(labels).toEqual(["OMH ▸ no check is named yet: OMH asks at the next push"]);
+  expect(labels).toEqual(["OMH ▸ no check yet: OMH asks at the next push"]);
   const asked = driver.calls.flatMap((call) => (call.method === "ask" ? [call.args[1]] : []));
   expect(asked.map(({ options }) => options.map(({ id }) => id))).toEqual([
     ["push", "cd .", "false", "none", "cancel"],
