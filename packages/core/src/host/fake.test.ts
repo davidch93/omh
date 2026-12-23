@@ -401,7 +401,7 @@ describe("outbound calls", () => {
 
     const { title, text } = question;
     expect(driver.shown).toEqual([notice.label, title, text, "Keep fixing", "Stop here"]);
-    expect(driver.read).toEqual([notice.text, "not yet", "Review it."]);
+    expect(driver.read).toEqual([notice.text, "not yet", "Review it.", "Report"]);
   });
 
   test("a notice whose label is empty or spans lines is refused", async () => {

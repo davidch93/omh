@@ -41,12 +41,12 @@ test("the repo keeps its architecture", async () => {
   expect(violations.map((v) => `${v.at} [${v.rule}] ${v.message}`)).toEqual([]);
 });
 
-test("only the cast spells a character's name: no prompt does, and no other source", async () => {
-  const words = Object.values(CAST).flatMap(({ character }) => character.split(" "));
+test("only the cast spells a character's name, in any case: no prompt, other source or file name does", async () => {
+  const words = Object.values(CAST).flatMap(({ character }) => character.toLowerCase().split(" "));
   const spelled: string[] = [];
   for await (const path of new Bun.Glob("packages/*/{src,prompts}/**/*.{ts,md}").scan(ROOT)) {
     if (path.endsWith(".test.ts")) continue;
-    const text = await Bun.file(join(ROOT, path)).text();
+    const text = `${path}\n${await Bun.file(join(ROOT, path)).text()}`.toLowerCase();
     if (words.some((word) => text.includes(word))) spelled.push(path);
   }
 
