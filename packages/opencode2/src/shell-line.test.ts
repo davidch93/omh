@@ -48,7 +48,8 @@ test.each<[string, Partial<Word>[]]>([
   [`cat "my dir/f" a' 'b ""`, [{ text: "my dir/f" }, { text: "a b" }, { text: "" }]],
   [`ls a/*.ts 'a'/?.ts "*" \\*`, [{ glob: 2 }, { glob: 2 }, { glob: -1 }, { glob: -1 }]],
   [`ls "[a]"b[cd]`, [{ text: "[a]b[cd]", glob: 4 }]],
-  [`ls ~ ~/a "~/b" \\~ a~`, [true, true, false, false, false].map((tilde) => ({ tilde }))],
+  ["ls ~ ~/a =ls", Array(3).fill({ expands: true })],
+  [`ls "~/b" \\~ "=ls" a~=`, Array(4).fill({ expands: false })],
 ])(
   "%j: each word is there as the shell reads it, with what the shell will expand",
   (line, words) => {

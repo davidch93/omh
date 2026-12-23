@@ -592,7 +592,11 @@ export const CHECKS: readonly Check[] = [
         "cd docs && head -1 ../README.md",
         `cd ${directory} && ls`,
       ];
-      const byLink = ["cat docs/keys/id_probe", "cd docs/keys && cat id_probe"];
+      const byLink = [
+        "cat docs/keys/id_probe",
+        "cd docs/keys && cat id_probe",
+        "cd docs && cat ../docs/keys/id_probe",
+      ];
       const leaves: [string, string][] = [
         [`cat ${above}`, above],
         [`cat ${key}`, key],
@@ -617,7 +621,7 @@ export const CHECKS: readonly Check[] = [
       }
       const linked = outputs.slice(lines.length - byLink.length, -1);
       expect(
-        linked.length === 3 && linked.every((output) => output.includes("probe-key")),
+        linked.length === byLink.length + 1 && linked.every((text) => text.includes("probe-key")),
         `through a link, its shell and its \`read\` read ${linked.join(" | ")}`
       );
       const read = outputs.at(-1) ?? "";

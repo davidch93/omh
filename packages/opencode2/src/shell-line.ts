@@ -23,12 +23,12 @@ const TOKEN = new RegExp(
 );
 
 export interface Word {
-  /** With its quotes removed, and before the shell expands its `~` or a glob in it. */
+  /** With its quotes removed, and before the shell expands anything in it. */
   text: string;
   /** Where in `text` its first unquoted `*`, `?` or `[` stands, or -1. */
   glob: number;
-  /** It starts with an unquoted `~`. */
-  tilde: boolean;
+  /** It starts with an unquoted `~`, or with a `=`, which zsh expands to a command's file. */
+  expands: boolean;
 }
 
 export interface PlainCommand {
@@ -89,12 +89,12 @@ export function commandsOf(line: string): PlainCommand[] | undefined {
 /** `word` with one more token of it, or the word that token starts. */
 function longer(word: Word | undefined, token: Record<string, string | undefined>): Word {
   const { escaped, single, double, plain = "" } = token;
-  const { text, glob, tilde } = word ?? { text: "", glob: -1, tilde: plain.startsWith("~") };
+  const { text, glob, expands } = word ?? { text: "", glob: -1, expands: /^[~=]/.test(plain) };
   const at = plain.search(/[*?[]/);
   return {
     // In double quotes a backslash stays, unless it is before one of these.
     text: text + (escaped ?? single ?? double?.replace(/\\(["$`\\])/g, "$1") ?? plain),
     glob: glob < 0 && at >= 0 ? text.length + at : glob,
-    tilde,
+    expands,
   };
 }
