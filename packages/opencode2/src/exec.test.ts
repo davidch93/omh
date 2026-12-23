@@ -195,6 +195,10 @@ test.each([
   expect(resourcesOf(line)).toEqual(resources);
 });
 
+test("an `export` that the host's shell tool passes over is asked for too", () => {
+  expect(resourcesOf("export PATH=bin && npm run a")).toEqual(["export PATH=bin", "npm run a"]);
+});
+
 test.each([
   ["npm run a $(npm run b)", ["npm run a $(npm run b)"]],
   ['npm run "`npm run b`"', ['npm run "`npm run b`"']],
