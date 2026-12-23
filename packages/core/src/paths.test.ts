@@ -3,16 +3,14 @@ import { mkdir, realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { type OmhDir, omhDir } from "./paths";
 import { run } from "./proc";
-import { gitRepo, tempDir } from "./testing";
+import { gitRepo, linkedWorktree, tempDir } from "./testing";
 
 test("every worktree of a repo, and every directory in one, shares one directory", async () => {
   await using repo = await gitRepo();
-  await using elsewhere = await tempDir();
   await repo.git("commit", "-q", "--allow-empty", "-m", "init");
-  const linked = join(elsewhere.path, "linked");
-  await repo.git("worktree", "add", "-q", linked, "-b", "linked");
+  await using linked = await linkedWorktree(repo);
   await mkdir(join(repo.path, "src"));
-  await mkdir(join(linked, "src"));
+  await mkdir(join(linked.path, "src"));
   const expected: OmhDir = {
     kind: "ok",
     dir: join(await realpath(join(repo.path, ".git")), "omh"),
@@ -20,8 +18,8 @@ test("every worktree of a repo, and every directory in one, shares one directory
 
   expect(await omhDir(repo.path)).toEqual(expected);
   expect(await omhDir(join(repo.path, "src"))).toEqual(expected);
-  expect(await omhDir(linked)).toEqual(expected);
-  expect(await omhDir(join(linked, "src"))).toEqual(expected);
+  expect(await omhDir(linked.path)).toEqual(expected);
+  expect(await omhDir(join(linked.path, "src"))).toEqual(expected);
 });
 
 test("a path git answers relative to the directory resolves against it, through links", async () => {

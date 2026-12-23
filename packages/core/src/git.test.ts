@@ -23,7 +23,7 @@ import {
 } from "./git";
 import { omhDir } from "./paths";
 import { run } from "./proc";
-import { type GitRepo, gitRepo, tempDir } from "./testing";
+import { type GitRepo, gitRepo, linkedWorktree, tempDir } from "./testing";
 
 /** The result of a read that must succeed. */
 function ok<T extends { kind: string }>(result: T): Extract<T, { kind: "ok" }> {
@@ -176,22 +176,20 @@ test("hashes the whole work tree from a directory inside it", async () => {
 
 test("in a linked worktree, hashes that worktree and leaves the main one's index alone", async () => {
   await using repo = await gitRepo();
-  await using elsewhere = await tempDir();
   await commit(repo, FIRST);
-  const linked = join(elsewhere.path, "linked");
-  await repo.git("worktree", "add", "-q", linked, "-b", "linked");
+  await using linked = await linkedWorktree(repo);
   const mainTree = ok(await headTree(repo.path)).tree;
   const mainIndex = await indexOf(repo);
 
-  const clean = ok(await treeHash(linked)).tree;
-  await write(linked, { "keep.txt": "changed in the linked worktree\n" });
-  const changed = ok(await treeHash(linked)).tree;
+  const clean = ok(await treeHash(linked.path)).tree;
+  await write(linked.path, { "keep.txt": "changed in the linked worktree\n" });
+  const changed = ok(await treeHash(linked.path)).tree;
 
   expect(clean).toBe(mainTree);
   expect(changed).not.toBe(mainTree);
   expect(await treeHash(repo.path)).toEqual({ kind: "ok", tree: mainTree });
   expect(await indexOf(repo)).toEqual(mainIndex);
-  expect(await topLevel(linked)).toEqual({ kind: "ok", dir: await realpath(linked) });
+  expect(await topLevel(linked.path)).toEqual({ kind: "ok", dir: linked.path });
 });
 
 test("with a split index, reads the shared index and writes no new one", async () => {

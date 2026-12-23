@@ -177,9 +177,7 @@ describe("a push by the Conductor", () => {
     expect(asked(omh)).toHaveLength(2);
     expect(await verdicts(omh)).toEqual(["refused", "confirmed", "confirmed"]);
 
-    await omh.driver.emitIdle(conductorIdle());
-    await omh.driver.emitUserPrompt(userPrompt("Push the other one again", { agent: AGENT.plan }));
-    await omh.driver.emitUserPrompt(userPrompt("Go"));
+    await omh.driver.emitUserPrompt(userPrompt("Plan the next change", { agent: AGENT.plan }));
     await commit({ repo: other }, "d.ts");
     expect(await ran(omh, shell({ repo: other }, "git push"))).toMatchObject({ kind: "refused" });
     expect(asked(omh)).toHaveLength(2);
