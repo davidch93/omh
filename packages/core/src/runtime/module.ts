@@ -39,8 +39,9 @@ export interface FeatureContext {
   /** The plugin's options, with every default filled in. */
   config: Config;
   /**
-   * The top level of the work tree: every tree hash, diff, check run and repo root is this path. A
-   * session that moves elsewhere is not followed.
+   * The top level of the work tree: every tree hash, diff, check run and repo root is this path. The
+   * host loads an instance for each folder, so a session that moves is served by the one there. In
+   * another worktree of the repo its quest goes on, since the two share `dir`.
    */
   root: string;
   /** OMH's directory for the repo, which every worktree shares (`paths.ts`). It may not exist yet. */

@@ -944,6 +944,41 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // After the helpers too, for the worktree's own instance.
+    name: "onUserPrompt, onToolBefore, onToolAfter, onIdle, onUsage: a session that moves into a worktree of the project is served by the instance there alone, and after a move back by the first one (#128)",
+    run: async (env) => {
+      const worktree = join(env.root, "moved");
+      git(env.project, "worktree", "add", "-q", "--detach", worktree);
+      const marker = "check:move";
+      const session = await env.session();
+      for (const directory of [env.project, worktree, env.project]) {
+        await env.client.session.move({ sessionID: session, directory });
+        const since = Date.now();
+        env.model.script({ when: marker, ...shell("pwd") }, { when: marker, text: "done" });
+        await env.client.session.prompt({ sessionID: session, text: marker });
+        await stopOf(env, session, since);
+        await inactive(env, session);
+        const seen = env.rows().filter((r) => r.session === session && r.t >= since);
+        const events = seen.filter((r) => r.event !== "usage").map((r) => r.event);
+        const once = "prompt, toolBefore, toolAfter, idle";
+        expect(events.join(", ") === once, `in ${directory} the probe saw ${events.join(", ")}`);
+        expect(
+          seen.some((r) => r.event === "usage"),
+          `in ${directory} no usage was reported`
+        );
+        const others = seen.filter((r) => r.instance !== directory);
+        expect(
+          others.length === 0,
+          `in ${directory} the instance of ${others[0]?.instance} saw ${others.map((r) => r.event).join(", ")}`
+        );
+        const after = only(env, "toolAfter", session, since);
+        expect(callOf(after).cwd === directory, `the call's folder is ${callOf(after).cwd}`);
+        const ran = outputOf(after.result).trim();
+        expect(ran === directory, `in ${directory} the command ran in ${ran}`);
+      }
+    },
+  },
+  {
     // These projects come after the helpers: OMH in each hears of every session, and logs an error
     // for one that is gone.
     name: "exec: in a project that denies the check, OMH's run at a stop starts nothing, and the notice says why (#132)",
