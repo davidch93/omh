@@ -75,11 +75,14 @@ export function createNotices({ config, dir }: Context): Notices {
   };
 }
 
-/** For a stop in a project whose check nothing names. It asks nothing: a script has nobody to answer. */
+/**
+ * For a stop in a project with no check that OMH can take, so also where the one that is named can hide
+ * its exit code. It asks nothing: a script has nobody to answer.
+ */
 const unnamed = (tree: string): Notice => ({
-  label: "OMH ▸ no check is named yet: OMH asks at the next push",
+  label: "OMH ▸ no check yet: OMH asks at the next push",
   text:
-    `OMH ▸ no check is named yet, so ${short(tree)} is unverified. ` +
+    `OMH ▸ no check yet, so ${short(tree)} is unverified. ` +
     "OMH asks the user for one at the next push.",
   quiet: true,
 });

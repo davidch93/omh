@@ -55,7 +55,7 @@ OMH keeps your command, or that there is none, for the whole repo: for later ses
 
 **To change your answer**, delete that file, or have the agent do it, and OMH asks at the next push. Do so too if you mistyped the command: OMH can't tell that from a check that fails, so the failure tells the agent where your answer is. A check that you name in `AGENTS.md` later wins over your answer.
 
-Until you have answered, nothing is checked at a stop. OMH doesn't ask there, and a line says so: `OMH ▸ no check is named yet: OMH asks at the next push`.
+Until you have answered, nothing is checked at a stop. OMH doesn't ask there, and a line says so: `OMH ▸ no check yet: OMH asks at the next push`.
 
 ### Name it in `AGENTS.md`
 

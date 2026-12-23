@@ -242,7 +242,7 @@ test("with no check named the quest is ready but unverified: nothing runs, and n
 
   await stop(omh);
 
-  expect(felt(omh)).toEqual(["quiet: OMH ▸ no check is named yet: OMH asks at the next push"]);
+  expect(felt(omh)).toEqual(["quiet: OMH ▸ no check yet: OMH asks at the next push"]);
   expect(await quest(omh)).toMatchObject({ node: "ready", lastJoin: { check: "unverified" } });
 });
 
