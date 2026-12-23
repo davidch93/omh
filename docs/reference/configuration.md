@@ -108,7 +108,7 @@ When the Conductor has run the check itself on the same files, OMH counts that r
 - must end within `checkTimeoutMs`, and is best kept under 10 minutes: past that, OpenCode 2.6 moves the Conductor's own run to the background, where it counts for nothing, and OMH runs the check again at the stop
 - may run twice at once, when the agent sends the check and the push together, or when its own run was moved to the background, so one that needs a fixed port can fail
 
-OMH's run gets the environment of the Conductor's latest shell command. OpenCode's TUI gives each session it opens the environment of the terminal you started it in, so the check sees the tools you activated there, such as a Python virtual environment or a Java version, even when the OpenCode server was started elsewhere. Before the Conductor's first shell command OMH has only the server's environment, with the variables OpenCode's shell sets on every command: from OpenCode 2.6.4 those include `TERM=dumb`, `NO_COLOR=1`, `PAGER=cat` and `GIT_EDITOR=false`.
+OMH's run gets the environment of the Conductor's latest shell command in the folder that the session is in. OpenCode's TUI gives each session it opens the environment of the terminal you started it in, so the check sees the tools you activated there, such as a Python virtual environment or a Java version, even when the OpenCode server was started elsewhere. Before the Conductor's first shell command there, as right after [the session moves](#work-in-a-git-worktree), OMH has only the server's environment, with the variables OpenCode's shell sets on every command: from OpenCode 2.6.4 those include `TERM=dumb`, `NO_COLOR=1`, `PAGER=cat` and `GIT_EDITOR=false`.
 
 ### In a project that restricts shell commands
 
@@ -204,7 +204,7 @@ A move that you make while OMH runs the check waits for the check to end. The se
 
 A worktree that OpenCode makes is under OpenCode's data folder, and it lacks:
 
-- **Installed packages.** The check can fail until they are there, so ask for the install first. OpenCode can also run a startup script of the project's in each worktree it makes.
+- **What git ignores**, such as the installed packages or a `.env` file. The check can fail until they are there, so ask for the install first. OpenCode can also run a startup script of the project's in each worktree it makes.
 - **A branch.** The worktree starts on a detached `HEAD`, so the Conductor has to make a branch before it can open a PR.
 - **Work you haven't committed.** It stays in the folder you came from.
 - **OMH, if a project config that git doesn't track installs it.** OpenCode loads plugins for each folder, so keep OMH's entry in your global config.

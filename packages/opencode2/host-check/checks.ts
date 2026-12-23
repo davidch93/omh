@@ -944,7 +944,7 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    // After the helpers too, for the worktree's own instance.
+    // After the helpers, as the projects below: the worktree gets an instance of its own.
     name: "onUserPrompt, onToolBefore, onToolAfter, onIdle, onUsage: a session that moves into a worktree of the project is served by the instance there alone, and after a move back by the first one (#128)",
     run: async (env) => {
       const worktree = join(env.root, "moved");
