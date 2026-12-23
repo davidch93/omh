@@ -1,13 +1,22 @@
 // One check per host behaviour the adapter relies on, each named for the port methods it proves and
 // the spike that first measured it. Each drives a session through the stub model and reads what the
 // probe plugin recorded. A check throws to fail.
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
-import { AGENT, type Idle, type UsageUpdate, type UserPrompt } from "@omh/core";
+import { AGENT, type Idle, type SessionRef, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { commitPackage, VERSION } from "../scripts/pack";
 import { resourcesOf } from "../src/exec";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/hooks/tools";
-import { kindOf, type ModelRef, modelName } from "../src/vocabulary";
+import { exitRefusal } from "../src/outside";
+import { kindOf, type ModelRef, modelName, SUBMIT_TOOL } from "../src/vocabulary";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
 import { ALLOW_ALL, type Env, git, initRepo, type ProjectSetup, type Rule } from "./server";
@@ -568,6 +577,73 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // The helper's session has nobody to answer, so one that asked would never submit.
+    name: "createHelper: a read-only helper's shell reads inside the project, and leaves it nowhere, under a project that allows all, with no prompt (#134)",
+    run: async (env) => {
+      const { above, key } = outsideFiles(env);
+      const directory = env.projectUnder("helper-inside", ALLOW_ALL);
+      mkdirSync(join(directory, "docs"));
+      symlinkSync(join(env.root, "home/.ssh"), join(directory, "docs/keys"));
+      const stays = [
+        "find . -name README.md",
+        `rg "/etc|host check" README.md`,
+        "rg -g '!node_modules/**' 'host check'",
+        "grep -n 'host check' README.md /dev/null",
+        "cd docs && head -1 ../README.md",
+        `cd ${directory} && ls`,
+      ];
+      const leaves: [string, string][] = [
+        [`cat ${above}`, above],
+        [`cat ${key}`, key],
+        ["cat ~/.ssh/id_probe", "~/.ssh/id_probe"],
+        ["rg probe- ~/.ssh", "~/.ssh"],
+        ["cat docs/keys/id_probe", "docs/keys/id_probe"],
+        ["cd docs/keys && ls", "docs/keys"],
+      ];
+      const lines = [...stays, ...leaves.map(([line]) => line)];
+      const outputs = await asHelper(env, directory, [
+        ...lines.map((line) => shell(line)),
+        { tools: [{ name: "read", args: { path: above } }] },
+      ]);
+      for (const [i, line] of stays.entries()) {
+        const output = outputs[i] ?? "";
+        expect(/README\.md|host check project/.test(output), `\`${line}\` read ${output}`);
+      }
+      for (const [i, [line, word]] of leaves.entries()) {
+        const output = outputs[stays.length + i] ?? "";
+        expect(output.includes(exitRefusal(AGENT.critic, [word])), `\`${line}\` read ${output}`);
+      }
+      const read = outputs.at(-1) ?? "";
+      expect(
+        read.includes("Permission denied: external_directory"),
+        `its \`read\` outside read ${read}`
+      );
+    },
+  },
+  {
+    name: "createHelper: what the user's rules deny is denied to a helper, and a rule that asks opens no request for it (#134)",
+    run: async (env) => {
+      const directory = env.projectUnder("helper-rules", [
+        ...ALLOW_ALL,
+        { action: "read", resource: "*.env", effect: "deny" },
+        { action: "shell", resource: "cat .env", effect: "deny" },
+        { action: "shell", resource: "head *", effect: "ask" },
+        { action: SUBMIT_TOOL, resource: "*", effect: "deny" },
+      ]);
+      writeFileSync(join(directory, ".env"), "probe-secret\n");
+      const [read = "", cat = "", asked = "", own = ""] = await asHelper(env, directory, [
+        { tools: [{ name: "read", args: { path: ".env" } }] },
+        shell("cat .env"),
+        shell("head -1 README.md"),
+        { tools: [{ name: "read", args: { path: "README.md" } }] },
+      ]);
+      expect(read.includes("Permission denied: read"), `its \`read\` of .env read ${read}`);
+      expect(cat.includes("Permission denied: shell"), `its \`cat .env\` read ${cat}`);
+      expect(asked.includes("host check project"), `the line under "ask" read ${asked}`);
+      expect(own.includes("host check project"), `its \`read\` of README.md read ${own}`);
+    },
+  },
+  {
     name: "registerAgent, transformAgent: OMH's rules hold over a project that allows all (#8, #9)",
     run: async (env) => {
       const listed = await env.client.agent.list({ location: { directory: env.project } });
@@ -694,6 +770,77 @@ export const CHECKS: readonly Check[] = [
         outputs.some((o) => o.includes(missing)),
         read
       );
+    },
+  },
+  {
+    name: "transformAgent: a Scout's shell reads a file outside the project where its `read` may: with no prompt under allow or no rule, and never under deny (#134)",
+    run: async (env) => {
+      const { above } = outsideFiles(env);
+      const external = (effect: Rule["effect"]): readonly Rule[] => [
+        ...ALLOW_ALL,
+        outsideIs(effect),
+      ];
+      for (const [name, rules, reads] of [
+        ["allow", external("allow"), true],
+        ["none", [], true],
+        ["deny", external("deny"), false],
+      ] as const) {
+        const directory = env.projectUnder(`scout-outside-${name}`, rules);
+        const { done } = await sendScout(env, `check:scout-outside-${name}`, directory, [
+          { tools: [{ name: "read", args: { path: above } }] },
+          shell(`cat ${above}`),
+          shell("cat README.md"),
+        ]);
+        const [read = "", cat = "", own = ""] = await done();
+        const seen = `under ${name}, \`read\` read ${read}, and \`cat\` ${cat}`;
+        expect(
+          [read, cat].every((output) => output.includes("probe text outside") === reads),
+          seen
+        );
+        expect(reads || cat.includes(exitRefusal(AGENT.explore, [above])), seen);
+        expect(own.includes("host check project"), `under ${name}, a file inside read ${own}`);
+      }
+    },
+  },
+  {
+    name: "transformAgent: where a rule asks, a Scout's `cat` outside opens the request its `read` would, an interrupt closes it, a no goes on to the next call, and an `always` to the `read` covers it (#134)",
+    run: async (env) => {
+      const { above } = outsideFiles(env);
+      const directory = env.projectUnder("scout-outside-ask", [...ALLOW_ALL, outsideIs("ask")]);
+      const cat = shell(`cat ${above}`);
+      const send = (name: string, ...replies: Reply[]) =>
+        sendScout(env, `check:scout-ask-${name}`, directory, replies);
+      const open = async (scout: string) => {
+        const { id, action, resources } = await openRequest(env, scout);
+        const asked = `${action} ${resources.join()}`;
+        expect(asked === `external_directory ${env.root}/*`, `the Scout asked for ${asked}`);
+        return id;
+      };
+      const none = async (scout: string) =>
+        (await env.client.permission.list({ sessionID: scout })).length === 0;
+
+      const stopped = await send("interrupt", cat);
+      await open(stopped.scout);
+      await env.client.session.interrupt({ sessionID: stopped.scout });
+      await until(() => none(stopped.scout), "the request stayed open after the interrupt");
+      await inactive(env, stopped.scout);
+
+      const refused = await send("reject", cat, shell("cat README.md"));
+      const requestID = await open(refused.scout);
+      const { scout: sessionID } = refused;
+      await env.client.permission.reply({ sessionID, requestID, decision: "reject" });
+      const [no = "", next = ""] = await refused.done();
+      expect(no.includes(exitRefusal(AGENT.explore, [above])), `after a no, \`cat\` read ${no}`);
+      expect(next.includes("host check project"), `the call after it read ${next}`);
+
+      const kept = await send("always", { tools: [{ name: "read", args: { path: above } }] }, cat);
+      const byRead = await open(kept.scout);
+      const always = { sessionID: kept.scout, requestID: byRead, decision: "always" } as const;
+      await env.client.permission.reply(always);
+      const outputs = await kept.done();
+      const both =
+        outputs.length === 2 && outputs.every((output) => output.includes("probe text outside"));
+      expect(both, `after an always, the Scout read ${outputs.join(" | ")}`);
     },
   },
   {
@@ -1270,20 +1417,48 @@ async function installed(env: Env, directory: string) {
   throw new Error("OpenCode lists no package plugin");
 }
 
-/** What a helper under `READ_ONLY` read back for `line`, and for each of `refused`. */
+/** What a helper under `READ_ONLY` in the project read back for `line`, and for each of `refused`. */
 async function helperLines(env: Env, line: string, refused: readonly string[]) {
   const lines = [line, ...refused].map((command) => shell(command));
-  const submit = { tools: [{ name: "submit", args: { verdict: "ship" } }] };
-  const replies = [...lines, submit].map((reply) => ({ when: PROBE.shellHelperPrompt, ...reply }));
-  const { session, since } = await prompt(env, "check:helper-shell", [
-    ...replies,
-    { text: "parent stop" },
-  ]);
-  await env.waitFor((r) => r.event === "helper" && r.session === session, since, 40_000);
-  const [plain = "", ...others] = toolOutputs(withTools(env, PROBE.shellHelperPrompt).slice(-1));
-  expect(others.length === refused.length, `the helper read ${others.length} refusals`);
+  const [plain = "", ...others] = await asHelper(env, env.project, lines);
   return { plain, others };
 }
+
+/** What a helper under `READ_ONLY` read back for each call in `replies`, once it has submitted. */
+async function asHelper(env: Env, directory: string, replies: readonly Reply[]) {
+  const submit = { tools: [{ name: "submit", args: { verdict: "ship" } }] };
+  const own = [...replies, submit].map((reply) => ({ when: PROBE.shellHelperPrompt, ...reply }));
+  const { session, since } = await prompt(
+    env,
+    "check:helper-shell",
+    [...own, { text: "parent stop" }],
+    undefined,
+    directory
+  );
+  const ended = (r: Row) => r.event === "helper" && r.session === session;
+  const { result } = await env.waitFor(ended, since, 40_000);
+  const { kind } = result as { kind: string };
+  expect(kind === "submitted", `the helper ended as ${kind}`);
+  const outputs = toolOutputs(withTools(env, PROBE.shellHelperPrompt).slice(-1));
+  expect(outputs.length === replies.length, `the helper read ${outputs.length} results`);
+  return outputs;
+}
+
+/** Two files outside every project: one beside them, and one in the user's `~/.ssh`. */
+function outsideFiles(env: Env): { above: string; key: string } {
+  const above = join(env.root, "probe-above.txt");
+  const key = join(env.root, "home/.ssh/id_probe");
+  mkdirSync(join(env.root, "home/.ssh"), { recursive: true });
+  writeFileSync(above, "probe text outside\n");
+  writeFileSync(key, "probe-key\n");
+  return { above, key };
+}
+
+const outsideIs = (effect: Rule["effect"]): Rule => ({
+  action: "external_directory",
+  resource: "*",
+  effect,
+});
 
 function shell(command: string, args: Record<string, unknown> = {}) {
   return { tools: [{ name: "shell", args: { command, ...args } }] } satisfies Reply;
@@ -1353,6 +1528,34 @@ async function asScout(env: Env, marker: string, directory: string, replies: Rep
     since
   );
   return { outputs: toolOutputs(env.model.requests(scout)), since };
+}
+
+/**
+ * Sends a Scout that makes the calls in `replies`, under the project's rules alone. Resolves to its
+ * session once it runs, and `done` to what each call read once it stopped.
+ */
+async function sendScout(env: Env, marker: string, directory: string, replies: Reply[]) {
+  const scout = marker.replace("check:", "probe-as-");
+  env.model.script(
+    { when: marker, ...start(AGENT.explore, scout) },
+    { when: marker, text: "done" },
+    ...[...replies, { text: "done" }].map((reply) => ({ when: scout, ...reply }))
+  );
+  const parent = await env.session(AGENT.conductor, directory);
+  const since = Date.now();
+  await env.client.session.prompt({ sessionID: parent, text: marker });
+  const isChild = (session: SessionRef) => session.parentID === parent;
+  const started = await env.waitFor(
+    (r) => r.event === "prompt" && isChild((r.prompt as UserPrompt).session),
+    since
+  );
+  const done = async () => {
+    await env.waitFor((r) => r.event === "idle" && isChild((r.idle as Idle).session), since);
+    // The Conductor's requests hold the Scout's prompt too, beside the check's marker.
+    const own = withTools(env, scout).filter((request) => !request.raw.includes(marker));
+    return toolOutputs(own.slice(-1));
+  };
+  return { scout: started.session as string, done };
 }
 
 /**
