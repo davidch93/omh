@@ -8,7 +8,7 @@ export interface Persona {
   readonly character: string;
   /** The role word, which is all that a model reads of the agent. */
   readonly role: string;
-  /** `<Character> — <Role>`, with an em dash, where the host lists the agent. */
+  /** `<Character> — <Role>`, with an em dash: the agent's name in the host, whose picker shows the id. */
   readonly name: string;
   readonly color: string;
 }

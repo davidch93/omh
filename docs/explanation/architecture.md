@@ -112,7 +112,7 @@ Three tests hold the table to invariant 5 (`graph/edges.test.ts`). **No trap**: 
 | Scout      | `explore`, the host's own | Hermione Granger — Scout          | `scouts.ts`, which transforms it (#23)   | nothing                         |
 | Plan agent | `plan`, the host's own    | the host's own                    | nobody: OMH leaves it as the host has it | only its plan file              |
 
-Each id is a constant in `host/types.ts` (#4). Each display name comes from the cast in `packages/assets/src/cast.ts`, keyed by role.
+Each id is a constant in `host/types.ts` (#4). Each display name comes from the cast in `packages/assets/src/cast.ts`, keyed by role. Through 2.6.7, OpenCode's TUI shows one in a single place, the line where a Scout's report lands. Its agent picker lists ids and finds nothing by a character's name, so a user meets the cast in OMH's own text.
 
 **Only the user reads a character's name** (#129). A label or a question from OMH says `Professor Snape (Critic)`. A text with a model among its readers says `the Critic`: a prompt, a notice's text, a refusal. With a display name in its instructions, a model took the persona for its own role (#23). A question about a push has both readers, since the Conductor reads it in the refusal after the user's no, so OMH words it once for each. The trace keeps the role words.
 
