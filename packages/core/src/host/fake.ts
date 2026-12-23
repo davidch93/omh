@@ -81,6 +81,10 @@ export type FakeToolResult = Omit<ToolResult, "pipefail">;
 export interface FakeDriver {
   /** Every outbound call so far, in order. */
   readonly calls: readonly FakeCall[];
+  /** Every text OMH showed the user so far, in order: a notice's label, a question, its options. */
+  readonly shown: readonly string[];
+  /** Every text OMH gave an agent so far, in order: a notice's text, a refusal, a helper's prompt. */
+  readonly read: readonly string[];
   /** Read at each call, so a test may change it midway. An unscripted call rejects. */
   readonly script: FakeScripts;
   /** Unreleased registrations, by method. */
@@ -118,6 +122,8 @@ const ABORTED = Symbol("aborted");
 
 export function createFakeHost(script: FakeScripts = {}): FakeHost {
   const calls: FakeCall[] = [];
+  const shown: string[] = [];
+  const read: string[] = [];
   const live: { [K in Registration]: Set<Parameters<HostPort[K]>> } = {
     onUserPrompt: new Set(),
     onToolBefore: new Set(),
@@ -159,6 +165,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
 
   const ask = async (session: SessionRef, input: Question, signal: AbortSignal) => {
     const question = QuestionSchema.parse(input);
+    shown.push(question.title, question.text, ...question.options.map(({ label }) => label));
     const answer = scripted(script.ask, "ask");
     asking.set(session.id, (asking.get(session.id) ?? 0) + 1);
     try {
@@ -221,7 +228,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     },
     postNotice: async (session, notice) => {
       log({ method: "postNotice", args: [session, notice] });
-      NoticeSchema.parse(notice);
+      const { label, text } = NoticeSchema.parse(notice);
+      shown.push(label);
+      read.push(text);
     },
     ask: (session, question, options) => {
       log({ method: "ask", args: [session, question, options] });
@@ -229,6 +238,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     },
     createHelper: (options) => {
       log({ method: "createHelper", args: [options] });
+      read.push(options.prompt);
       return createHelper(options);
     },
     exec: (command, options) => {
@@ -242,6 +252,8 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
 
   const driver: FakeDriver = {
     calls,
+    shown,
+    read,
     script,
     live: () =>
       Object.fromEntries(
@@ -259,8 +271,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
         try {
           change = await fn(call, signal);
         } catch (error) {
-          if (error instanceof ToolRefusal) return { kind: "refused", reason: error.message };
-          throw error;
+          if (!(error instanceof ToolRefusal)) throw error;
+          read.push(error.message);
+          return { kind: "refused", reason: error.message };
         }
         if (change) changes.push(shellChange(call, change));
       }

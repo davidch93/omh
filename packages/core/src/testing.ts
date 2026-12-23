@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CAST, nameOf, type Role } from "@omh/assets";
 import { type Config, parseConfig } from "./config";
 import { firstQuest, NOTHING_SPENT, type QuestState } from "./graph/quest";
 import type { Join, StopFacts } from "./graph/types";
@@ -181,7 +182,29 @@ export interface StartOptions extends Omit<StartInput, "directory"> {
   parts?: (ctx: FeatureContext) => RunnerParts;
 }
 
-/** OMH started on the fake host in a git repo, both gone when its `await using` binding ends. */
+const ROLES = Object.keys(CAST) as Role[];
+
+/**
+ * What OMH said so far that names an agent wrongly for its reader (#129): a model's text with a
+ * character's name in it, and a label or a question with a role that has no character beside it.
+ */
+function misnamed({ shown, read, agent }: FakeDriver): string[] {
+  const prompts = Object.values(AGENT).map(
+    (id) => agent(id, { id, mode: "subagent" })?.prompt ?? ""
+  );
+  const names = ROLES.flatMap((role) => CAST[role].character.split(" "));
+  const isBare = (text: string) => (role: Role) =>
+    text.replaceAll(nameOf(role, "user"), "").includes(CAST[role].role);
+  return [
+    ...[...prompts, ...read].filter((text) => names.some((name) => text.includes(name))),
+    ...shown.filter((text) => ROLES.some(isBare(text))),
+  ];
+}
+
+/**
+ * OMH started on the fake host in a git repo, both gone when its `await using` binding ends. That end
+ * throws if OMH named an agent wrongly for a reader, so every session a test runs checks it.
+ */
 export async function startOnFake(options: StartOptions = {}): Promise<Started> {
   const { script, modules = [], parts = stubParts, repo = await gitRepo(), ...input } = options;
   const { host, driver } = createFakeHost(script);
@@ -207,8 +230,13 @@ export async function startOnFake(options: StartOptions = {}): Promise<Started> 
         return read.rows;
       },
       [Symbol.asyncDispose]: async () => {
+        // Before the stop, which releases the agents.
+        const wrong = misnamed(driver);
         await stop().catch(() => undefined);
         await repo[Symbol.asyncDispose]();
+        if (wrong.length > 0) {
+          throw new Error(`named an agent wrongly for its reader (#129):\n${wrong.join("\n")}`);
+        }
       },
     };
   } catch (failure) {
