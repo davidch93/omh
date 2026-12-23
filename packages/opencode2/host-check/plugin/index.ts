@@ -55,13 +55,13 @@ export default {
   id: "omh-host-check",
   setup: async (context: Plugin.Context) => {
     const { out, debug, features } = OptionsSchema.parse(context.options);
+    const { directory } = context.location;
     const write: Write = (row) =>
-      appendFileSync(out, `${JSON.stringify({ ...row, t: Date.now() })}\n`);
+      appendFileSync(out, `${JSON.stringify({ ...row, instance: directory, t: Date.now() })}\n`);
     write({ event: "setup", version: context.app.version });
     // As the plugin's entry does: the server runs with the check's own `SHELL` and `AI_AGENT`.
     const { SHELL: shell, AI_AGENT: aiAgent } = process.env;
     const host = createOpenCodeHost(context, { log: createDebugLog(debug), shell, aiAgent });
-    const { directory } = context.location;
     if (features) {
       await writeEvaluations(context, write);
       return start(host, { directory, options: features });

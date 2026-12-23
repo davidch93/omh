@@ -37,5 +37,8 @@ export const PROBE = {
 /** What one port call saw, as the probe writes it. */
 export type Fields = { event: string; session?: string } & { [key: string]: unknown };
 
-/** One line of the probe's output: its fields, and when the probe wrote it, in epoch ms. */
-export type Row = Fields & { t: number };
+/**
+ * One line of the probe's output: its fields, the folder that the plugin instance serves, and when the
+ * probe wrote it, in epoch ms.
+ */
+export type Row = Fields & { instance: string; t: number };

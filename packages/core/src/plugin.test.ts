@@ -8,7 +8,9 @@ import type { Cleanup, ModuleContext, OmhModule } from "./runtime/module";
 import {
   conductorIdle,
   createFakeHost,
+  type GitRepo,
   gitRepo,
+  linkedWorktree,
   openBits,
   ran,
   type Started,
@@ -657,6 +659,95 @@ test("a Checks block of several commands lets no push out on its first one, and 
   expect(rows.filter((row) => row.kind === "ship")).toMatchObject([
     { verdict: "declined", rule: "no-check" },
   ]);
+});
+
+describe("a session that moves into another worktree of its repo (#128)", () => {
+  /** As OpenCode does: each folder gets a plugin instance of its own, and the session is in one. */
+  const startIn = (repo?: GitRepo): Promise<Started> =>
+    startOnFake({
+      ...(repo && { repo }),
+      modules: MODULES,
+      parts: wire,
+      options: { check: "bun run check" },
+      script: {
+        exec: () => ({ exitCode: 0 }),
+        createHelper: () => ({ submits: [{ defects: [] }] }),
+      },
+    });
+  const commit = async ({ repo }: Started, file: string) => {
+    await writeFile(join(repo.path, file), "export {};\n");
+    await repo.git("add", "-A");
+    await repo.git("commit", "-qm", file);
+  };
+  const calls = ({ driver }: Started, method: string) =>
+    driver.calls.filter((call) => call.method === method);
+  const quest = ({ ctx }: Started) => ctx.runner.read("s1");
+
+  test("goes on with its quest there: the stop, the Conductor's own check, the review and the push", async () => {
+    await using root = await startIn();
+    await commit(root, "first.ts");
+    await root.repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+    await writeFile(join(root.repo.path, "notes.md"), "mine, and left behind\n");
+    await root.driver.emitUserPrompt(userPrompt("Fix it in a new worktree, and push"));
+    await using there = await startIn(await linkedWorktree(root.repo));
+
+    await writeFile(join(there.repo.path, "a.ts"), "export const a = 1;\n");
+    await there.driver.emitIdle(conductorIdle());
+    const { path: cwd } = there.repo;
+    expect(calls(there, "exec")).toMatchObject([{ args: ["bun run check", { cwd }] }]);
+    expect(await quest(there)).toMatchObject({ quest: 1, node: "ready" });
+
+    await commit(there, "b.ts");
+    await ran(there, shell(there, "bun run check"));
+    expect(await ran(there, shell(there, "git push"))).toEqual({ kind: "allowed" });
+    await there.driver.emitIdle(conductorIdle());
+
+    expect(calls(there, "exec")).toHaveLength(1);
+    expect(calls(there, "createHelper")).toHaveLength(1);
+    expect(await quest(there)).toMatchObject({ quest: 1, node: "done", outcome: "shipped" });
+    const [ship, ...more] = (await there.rows()).filter((row) => row.kind === "ship");
+    expect(ship).toMatchObject({ verdict: "ok" });
+    expect(ship).not.toHaveProperty("rule");
+    expect(more).toEqual([]);
+    expect(root.driver.calls.filter(({ method }) => !/Agent$/.test(method))).toEqual([]);
+  });
+
+  test("after a push refused from its first folder gets that commit its check and its review", async () => {
+    await using root = await startIn();
+    await commit(root, "first.ts");
+    await root.repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+    await root.driver.emitUserPrompt(userPrompt("Fix it in a new worktree, and push"));
+    await using there = await startIn(await linkedWorktree(root.repo));
+    await commit(there, "a.ts");
+
+    const line = `cd ${there.repo.path} && git push`;
+    expect(await ran(root, shell(root, line))).toMatchObject({ kind: "refused" });
+    expect(await ran(there, shell(there, "git push"))).toEqual({ kind: "allowed" });
+
+    const rows = await there.rows();
+    const ships = rows.filter((row) => row.kind === "ship");
+    expect(ships).toMatchObject([{ verdict: "refused", rule: "elsewhere" }, { verdict: "ok" }]);
+    const tree = ships.at(-1)?.tree;
+    expect(rows.filter((row) => row.kind === "receipt")).toMatchObject([{ tree, exit: 0 }]);
+    expect(rows.filter((row) => row.kind === "review")).toMatchObject([{ tree, verdict: "ship" }]);
+    expect(calls(root, "ask")).toEqual([]);
+  });
+
+  test("and back is served by its first instance again, with what the quest has since", async () => {
+    await using root = await startIn();
+    await commit(root, "first.ts");
+    await root.driver.emitUserPrompt(userPrompt("Fix it"));
+    await using there = await startIn(await linkedWorktree(root.repo));
+    await writeFile(join(there.repo.path, "a.ts"), "export const a = 1;\n");
+    await ran(there, shell(there, "bun run check"));
+
+    await writeFile(join(root.repo.path, "a.ts"), "export const a = 1;\n");
+    await root.driver.emitIdle(conductorIdle());
+
+    // The same files, so the run in the worktree speaks for them here too.
+    expect(await quest(root)).toMatchObject({ quest: 1, node: "ready" });
+    expect(calls(root, "exec")).toEqual([]);
+  });
 });
 
 test("a quest that starts in the plan agent and switches with no plan writes no fault", async () => {
