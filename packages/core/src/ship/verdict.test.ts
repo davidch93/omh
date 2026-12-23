@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { UnnamedCheck } from "../gate/check";
 import type { Defect, Receipt, Review } from "../graph/quest";
 import { NoticeSchema } from "../host/types";
 import { questState } from "../testing";
@@ -11,11 +12,16 @@ import {
   runningCheck,
   shipCheck,
   uncheckedPush,
+  WHICH_CHECK,
 } from "./verdict";
 
 const CHECK = "bun run check";
 const HEAD = "1a2b3c4d5e";
 const WORK = "9f8e7d6c5b";
+/** OMH's own directory. */
+const DIR = "/repo/.git/omh";
+const UNNAMED: UnnamedCheck = { kind: "unnamed", offered: ["npm ci", "npm test"] };
+const NONE = { kind: "none" } as const;
 
 const receipt = (tree: string, exit: number | null, tail = ""): Receipt => ({
   command: CHECK,
@@ -32,7 +38,8 @@ const push = (overrides: Partial<Push> = {}): Push => ({
   movesHead: false,
   others: [],
   unread: [],
-  check: CHECK,
+  check: { kind: "command", command: CHECK, source: "section" },
+  once: false,
   headTree: HEAD,
   workTree: HEAD,
   leftOut: undefined,
@@ -61,9 +68,7 @@ describe("OMH's run of the check before a push", () => {
   });
 
   test("that fails refuses the push with the last 40 lines of its output, and says how a user who said to push is asked", () => {
-    expect(
-      failedCheck(CHECK, receipt(WORK, 1, "(fail) adds\n\n1 fail\n\n"))
-    ).toMatchInlineSnapshot(`
+    expect(failedCheck(receipt(WORK, 1, "(fail) adds\n\n1 fail\n\n"), DIR)).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
         "reason": 
@@ -77,16 +82,41 @@ describe("OMH's run of the check before a push", () => {
       }
     `);
     const lines = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`);
-    const long = failedCheck(CHECK, receipt(WORK, 1, lines.join("\n")));
+    const long = failedCheck(receipt(WORK, 1, lines.join("\n")), DIR);
     expect(long.kind === "refuse" && long.reason.split("\n\n")[1]).toBe(
       lines.slice(-40).join("\n")
     );
-    const hung = failedCheck(CHECK, receipt(WORK, null));
+    const hung = failedCheck(receipt(WORK, null), DIR);
     expect(hung.kind === "refuse" && hung.reason).toMatchInlineSnapshot(`
       "OMH ran \`bun run check\` on your working tree before the push, and it did not finish. Fix it, or tell the user why not. If the user has already told you to push in spite of it, push the same commit again: OMH then asks them.
 
       (no output)"
     `);
+  });
+
+  test("that fails names the file that keeps the user's answer, after the output, beside a review too", () => {
+    const failed: Receipt = { ...receipt(WORK, 127, "tsc: not found"), command: "tsc", kept: true };
+    const refusal = failedCheck(failed, DIR);
+    expect(refusal).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": 
+      "OMH ran \`tsc\` on your working tree before the push, and it fails. Fix it, or tell the user why not. If the user has already told you to push in spite of it, push the same commit again: OMH then asks them.
+
+      tsc: not found
+
+      This check is the user's own answer, which OMH keeps in \`/repo/.git/omh/check.json\`. If it names the wrong command, tell them: once that file is gone, OMH asks again."
+      ,
+        "rule": "red",
+      }
+    `);
+    const defects: Defect[] = [{ path: "a.ts", line: 3, severity: "blocking", why: "Wrong." }];
+    const fix: Review = { tree: HEAD, verdict: "fix", defects };
+    const both = failedCheck(failed, DIR, { review: fix, last: false });
+    const paragraphs = (verdict: typeof refusal) =>
+      verdict.kind === "refuse" ? verdict.reason.split("\n\n") : [];
+    expect(paragraphs(both).slice(1, 3)).toEqual(paragraphs(refusal).slice(1));
+    expect(paragraphs(both)[3]).toStartWith("OMH: the Critic read");
   });
 
   test("that the host did not allow says that no check speaks for the push, and asks the user", () => {
@@ -188,7 +218,7 @@ describe("the Critic's review before a push", () => {
     const fix = review("fix", defect("blocking", "src/a.ts"));
     const refusals = [
       afterReview({ kind: "ok" }, back(fix, true)),
-      failedCheck(CHECK, receipt(WORK, 1), back(fix, true)),
+      failedCheck(receipt(WORK, 1), DIR, back(fix, true)),
     ];
 
     for (const refusal of refusals) {
@@ -201,7 +231,7 @@ describe("the Critic's review before a push", () => {
   test("that blocks is told after OMH's failed run of the check, with a way on for each", () => {
     const fix = review("fix", defect("blocking", "src/a.ts"));
 
-    expect(failedCheck(CHECK, receipt(WORK, 1, "1 fail"), back(fix))).toMatchInlineSnapshot(`
+    expect(failedCheck(receipt(WORK, 1, "1 fail"), DIR, back(fix))).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
         "reason": 
@@ -236,12 +266,12 @@ describe("the Critic's review before a push", () => {
 
   test("that does not block changes no verdict", () => {
     const failed = receipt(WORK, 1, "1 fail");
-    const red = failedCheck(CHECK, failed);
+    const red = failedCheck(failed, DIR);
     for (const held of [review("ship", defect("minor", "README.md")), review("error")]) {
       for (const verdict of [{ kind: "ok" } as const, red]) {
         expect(afterReview(verdict, back(held, true))).toBe(verdict);
       }
-      expect(failedCheck(CHECK, failed, back(held, true))).toEqual(red);
+      expect(failedCheck(failed, DIR, back(held, true))).toEqual(red);
     }
   });
 
@@ -261,8 +291,8 @@ describe("the Critic's review before a push", () => {
     ).toMatchInlineSnapshot(
       `"The Critic read this commit and found nothing that blocks it, and 1 minor defect. The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?"`
     );
-    expect(question(asked(review("error"), [], { check: undefined }))).toMatchInlineSnapshot(
-      `"The Critic's review of this commit did not come back. No check that OMH can run: set \`check\`, or give AGENTS.md a Checks section with one command in a shell block, alone, as in \`npm test\`, or several joined by \`&&\`. Push unverified?"`
+    expect(question(asked(review("error"), [], { checkRefused: true }))).toMatchInlineSnapshot(
+      `"The Critic's review of this commit did not come back. OMH was not allowed to run \`bun run check\`, so it has no result for the commit you're pushing (tree \`1a2b3c4\`). Push unverified?"`
     );
 
     for (const held of [review("ship", minor), review("error")]) {
@@ -321,20 +351,45 @@ describe("shipCheck", () => {
   test("a commit this quest already pushed may go out again, as a PR, unless the line makes another", () => {
     const shipped = questState({ receipts: [receipt(HEAD, 1)], shippedTree: HEAD });
     expect(shipCheck(shipped, push())).toEqual({ kind: "ok" });
-    expect(shipCheck(shipped, push({ check: undefined }))).toEqual({ kind: "ok" });
+    for (const check of [UNNAMED, NONE]) {
+      expect(shipCheck(shipped, push({ check }))).toEqual({ kind: "ok" });
+    }
     expect(shipCheck(shipped, push({ movesHead: true })).kind).toBe("refuse");
     const another = { headTree: WORK, workTree: WORK };
     expect(shipCheck(shipped, push(another)).kind).toBe("refuse");
   });
 
-  test("with no check, asks", () => {
-    expect(judge([], { check: undefined })).toMatchInlineSnapshot(`
-      {
-        "kind": "ask",
-        "question": "No check that OMH can run: set \`check\`, or give AGENTS.md a Checks section with one command in a shell block, alone, as in \`npm test\`, or several joined by \`&&\`. Push unverified?",
-        "rule": "no-check",
-      }
-    `);
+  test("with no check named, hands back what the user can be asked, unless they let this push go", () => {
+    expect(judge([], { check: UNNAMED })).toEqual(UNNAMED);
+    expect(judge([], { check: UNNAMED, once: true })).toEqual({
+      kind: "answered",
+      rule: "no-check",
+      question: WHICH_CHECK,
+      answer: { kind: "option", id: "push" },
+    });
+    expect(WHICH_CHECK).toMatchInlineSnapshot(
+      `"Which command checks this project? OMH runs it before each push, and keeps your answer for this repo. Type it, or pick one."`
+    );
+  });
+
+  test("with no check in the project, lets the push run, and says that no check spoke for it", () => {
+    expect(judge([], { check: NONE })).toEqual({ kind: "ok", rule: "no-check" });
+  });
+
+  test("without a check, goes by no earlier run, a pass or a red", () => {
+    for (const exit of [0, 1]) {
+      const ran = [receipt(HEAD, exit)];
+      expect(judge(ran, { check: UNNAMED })).toEqual(UNNAMED);
+      expect(judge(ran, { check: NONE })).toEqual({ kind: "ok", rule: "no-check" });
+    }
+  });
+
+  test("without a check, a blocking defect still makes the push a question", () => {
+    const defects: Defect[] = [{ path: "a.ts", line: 3, severity: "blocking", why: "Wrong." }];
+    const state = questState({ reviews: [{ tree: HEAD, verdict: "fix", defects }] });
+    for (const without of [{ check: NONE }, { check: UNNAMED, once: true }]) {
+      expect(shipCheck(state, push(without))).toMatchObject({ kind: "ask", rule: "review" });
+    }
   });
 
   test("with no quest, asks, since no run of the check was recorded", () => {
@@ -345,6 +400,9 @@ describe("shipCheck", () => {
         "rule": undefined,
       }
     `);
+    for (const check of [UNNAMED, NONE]) {
+      expect(shipCheck(undefined, push({ check }))).toEqual(shipCheck(undefined, push()));
+    }
   });
 
   test("after a command that can move HEAD, refuses, whatever else it would say or ask", () => {
@@ -359,7 +417,8 @@ describe("shipCheck", () => {
     `);
     const named: Sent[] = [{ kind: "ref", ref: "new", dir: "/repo" }];
     for (const also of [
-      { check: undefined },
+      { check: UNNAMED },
+      { check: NONE },
       { inRoot: false, dir: "/other" },
       { headTree: undefined },
       { others: named },
@@ -579,10 +638,18 @@ describe("shipCheck", () => {
     expect(judge([receipt(HEAD, 1, "2 fail")], outside)).toEqual(
       judge([receipt(HEAD, 1, "2 fail")])
     );
+    // The answer that this project has no check is about this one, even for a tree that was red here.
+    for (const check of [UNNAMED, NONE]) {
+      for (const held of [[], [receipt(HEAD, 0)], [receipt(HEAD, 1)]]) {
+        expect(judge(held, { ...outside, check })).toEqual(asks);
+      }
+    }
   });
 
   test("before the first commit there is nothing to push", () => {
-    expect(judge([], { headTree: undefined })).toEqual({ kind: "ok" });
+    for (const over of [{}, { check: UNNAMED }, { check: NONE }]) {
+      expect(judge([], { headTree: undefined, ...over })).toEqual({ kind: "ok" });
+    }
   });
 });
 
@@ -608,7 +675,8 @@ describe("a push that sends more than the checked-out commit", () => {
     `);
     const held = { receipts: [receipt(HEAD, 0)], shippedTree: HEAD };
     expect(shipCheck(questState(held), push({ others }))).toEqual(refusal);
-    expect(judge([], { others, check: undefined })).toEqual(refusal);
+    expect(judge([], { others, check: UNNAMED })).toEqual(refusal);
+    expect(judge([], { others, check: NONE })).toEqual(refusal);
     expect(judge([receipt(HEAD, 1)], { others, unread: [ref("v2")] })).toEqual(refusal);
   });
 
@@ -622,5 +690,8 @@ describe("a push that sends more than the checked-out commit", () => {
         "rule": "unreadable",
       }
     `);
+    for (const check of [UNNAMED, NONE]) {
+      expect(judge([], { unread: [ref("v2"), ref("$BRANCH")], check })).toEqual(refusal);
+    }
   });
 });

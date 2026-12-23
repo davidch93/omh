@@ -30,6 +30,8 @@ export interface StopFacts {
   tree: string;
   /** `tree !== state.startTree`. */
   changed: boolean;
+  /** A command is named as the project's check, so verifying this stop may take a run of it. */
+  hasCheck: boolean;
   /** A form is open outside a tool call. */
   asking: boolean;
   goalActive: boolean;
@@ -47,6 +49,8 @@ export interface Join {
   failure?: string;
   /** On `unverified`, the check that the host's permissions did not let OMH run, for the notice. */
   refusedCheck?: string;
+  /** On `unverified` with no check: nothing names one, or the user said that there is none (#127). */
+  noCheck?: "unnamed" | "none";
 }
 
 /** The user's choice at `ask`: the ids of the question's options (#15). */

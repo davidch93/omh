@@ -627,6 +627,14 @@ test("in an older trace, a PR for a commit made on the line that got the yes ask
   expect(formatReport(found)).toMatch(/on OMH's pass +\| 0 /);
 });
 
+test("a commit out of a repo that the user said has no check went on their word, and no question or refusal", () => {
+  const q = questOf("s");
+  const found = report([q.start(), q.ship(20, "ok", { tree: "t0", rule: "no-check" })]);
+
+  expect(found.commits).toEqual({ sent: 1, checked: 0, allowed: 1, unexplained: 0 });
+  expect(found.guard).toEqual({ seen: 1, rules: new Map() });
+});
+
 test("a refused, declined or unborn commit was never sent", () => {
   const q = questOf("s");
   const refused = q.ship(10, "refused", { tree: "t1", rule: "red" });

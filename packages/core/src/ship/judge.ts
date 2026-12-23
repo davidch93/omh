@@ -1,6 +1,6 @@
 // Judges one push for the ship guard (`guard.ts`): reads the commit and what is beside it, runs what
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
-import { resolveCheck } from "../gate/check";
+import { resolveCheck, type UnnamedCheck } from "../gate/check";
 import { createEnsureReceipt, type EnsureReceipt } from "../gate/receipts";
 import { commitTree, headTree, topLevel, treeHash, treeIn } from "../git";
 import { openRefusal, type QuestState } from "../graph/quest";
@@ -9,6 +9,7 @@ import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review
 import type { ModuleContext } from "../runtime/module";
 import { readLeftOut } from "./left-out";
 import type { Sent, Ship } from "./line";
+import { createNameCheck } from "./name-check";
 import {
   afterReview,
   failedCheck,
@@ -28,12 +29,20 @@ export interface Attempt extends Ship {
   command: string;
 }
 
-export interface Judgement {
+export interface Judgement<V = ShipVerdict> {
   /** The session's quest, as the verdict read it. */
   state: QuestState | undefined;
-  verdict: ShipVerdict;
+  verdict: V;
   /** `undefined` when git could not read the commit. */
   push?: Push;
+}
+
+/** As one look at the push gives it: with no check named, the user has to name one first. */
+type Seen = Judgement<ShipVerdict | UnnamedCheck>;
+
+/** An attempt as it is looked at: `once` when the user lets it go without a check. */
+interface Asked extends Attempt {
+  once: boolean;
 }
 
 export type Judge = (attempt: Attempt, signal: AbortSignal) => Promise<Judgement>;
@@ -63,11 +72,29 @@ export function createJudge(ctx: ModuleContext): Judge {
     reviewOnce: createReviewOnce(ctx),
     told: new Map(),
   };
+  const nameCheck = createNameCheck(ctx);
   return async (attempt, signal) => {
-    const first = await look(parts, attempt, signal);
-    const wait = await waitFor(ctx, first, signal);
-    return wait ? hold(parts, attempt, first, wait, signal) : first;
+    // The answer comes first and the review after it, so no yes sends a commit out unread (#99). Each
+    // turn takes an answer from the user, so it ends with them.
+    let once = false;
+    for (;;) {
+      const { verdict, ...seen } = await settled(parts, { ...attempt, once }, signal);
+      if (verdict.kind !== "unnamed") return { ...seen, verdict };
+      const named = await nameCheck(attempt.session, verdict, signal);
+      if (named.kind === "refused" || named.kind === "aborted") {
+        const { question, answer } = named;
+        return { ...seen, verdict: { kind: "answered", rule: "no-check", question, answer } };
+      }
+      once = named.kind === "once";
+    }
   };
+}
+
+/** Looks at the push, and runs what its verdict waits for. */
+async function settled(parts: JudgeParts, attempt: Asked, signal: AbortSignal): Promise<Seen> {
+  const first = await look(parts, attempt, signal);
+  const wait = await waitFor(parts.ctx, first, signal);
+  return wait ? hold(parts, attempt, first, wait, signal) : first;
 }
 
 /**
@@ -77,14 +104,17 @@ export function createJudge(ctx: ModuleContext): Judge {
  */
 async function waitFor(
   ctx: ModuleContext,
-  { state, verdict, push }: Judgement,
+  { state, verdict, push }: Seen,
   signal: AbortSignal
 ): Promise<Wait | undefined> {
-  if (state === undefined || push === undefined) return undefined;
+  if (state === undefined || push === undefined || verdict.kind === "unnamed") return undefined;
   const { check, workTree } = push;
   const unchecked = verdict.kind === "refuse" && verdict.rule === "no-receipt";
   // When git cannot hash the work tree, a run would speak for no tree.
-  const run = unchecked && check && workTree ? { check, tree: workTree } : undefined;
+  const run =
+    unchecked && check.kind === "command" && workTree
+      ? { check: check.command, tree: workTree }
+      : undefined;
   if (verdict.kind === "refuse" && run === undefined) return undefined;
   const review = await reviewFor(ctx, state, push, signal);
   return run || review ? { state, run, review } : undefined;
@@ -122,18 +152,14 @@ async function reviewFor(
  */
 async function hold(
   parts: JudgeParts,
-  attempt: Attempt,
-  first: Judgement,
+  attempt: Asked,
+  first: Seen,
   { state, run, review }: Wait,
   signal: AbortSignal
-): Promise<Judgement> {
+): Promise<Seen> {
   const { ctx, ensureReceipt, reviewOnce } = parts;
   const { session } = attempt;
-  const notice = review
-    ? reviewing(review.tree, run?.check)
-    : run && runningCheck(run.check, run.tree);
-  // After an interrupt, a notice would restart the run the user stopped.
-  if (notice && !signal.aborted) await ctx.host.postNotice({ id: session }, notice);
+  await sayWaiting(ctx, session, { run, review }, signal);
   const update = (fn: (s: QuestState) => QuestState) => ctx.runner.update(session, fn);
   const [ran, reviewed] = await Promise.all([
     run && ensureReceipt(state, run.tree, { signal, update }),
@@ -146,13 +172,28 @@ async function hold(
   const last = state.reviews.length + 1 >= ctx.config.review.maxPerQuest;
   const back = reviewed && { review: reviewed.review, last };
   if (run && ran?.kind === "receipt" && ran.receipt.exit !== 0) {
-    return { ...first, verdict: failedCheck(run.check, ran.receipt, back) };
+    return { ...first, verdict: failedCheck(ran.receipt, ctx.dir, back) };
   }
   const refused = ran?.kind === "refused";
   const { verdict: read, ...rest } = await look(parts, attempt, signal, refused);
+  if (read.kind === "unnamed") return { ...rest, verdict: read };
   const verdict = back ? afterReview(read, back) : read;
   if (refused) await sayUnchecked(ctx, session, ran.check, verdict, signal);
   return { ...rest, verdict };
+}
+
+/** Says what the push waits for. */
+async function sayWaiting(
+  { host }: ModuleContext,
+  session: string,
+  { run, review }: Omit<Wait, "state">,
+  signal: AbortSignal
+): Promise<void> {
+  const notice = review
+    ? reviewing(review.tree, run?.check)
+    : run && runningCheck(run.check, run.tree);
+  // After an interrupt, a notice would restart the run the user stopped.
+  if (notice && !signal.aborted) await host.postNotice({ id: session }, notice);
 }
 
 /**
@@ -177,18 +218,18 @@ async function sayUnchecked(
  */
 async function look(
   { ctx, told }: JudgeParts,
-  attempt: Attempt,
+  attempt: Asked,
   signal: AbortSignal,
   checkRefused = false
-): Promise<Judgement> {
-  const { session, dir } = attempt;
+): Promise<Seen> {
+  const { session, dir, once } = attempt;
   const state = await ctx.runner.read(session);
   const head = await headTree(dir, { signal });
   if (head.kind === "failed") return { state, verdict: unreadable(dir, head.reason) };
   const tree = treeIn(head);
   const commit = JSON.stringify([state?.quest, tree]);
   const read = await pushOf(ctx, attempt, state?.startTree, tree, signal);
-  const push = { ...read, told: told.get(session) === commit, checkRefused };
+  const push = { ...read, told: told.get(session) === commit, checkRefused, once };
   const verdict = shipCheck(state, push);
   if (verdict.kind === "refuse" && verdict.rule === "uncommitted") told.set(session, commit);
   return { state, verdict, push };
@@ -200,11 +241,11 @@ async function pushOf(
   startTree: string | undefined,
   headTree: string | undefined,
   signal: AbortSignal
-): Promise<Omit<Push, "told" | "checkRefused">> {
+): Promise<Omit<Push, "told" | "checkRefused" | "once">> {
   const [work, top, check, beyond] = await Promise.all([
     treeHash(ship.dir, { signal }),
     topLevel(ship.dir, { signal }),
-    resolveCheck(ctx.root, ctx.config),
+    resolveCheck(ctx),
     beyondHead(ship, headTree, signal),
   ]);
   const workTree = treeIn(work);

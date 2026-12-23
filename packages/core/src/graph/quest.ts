@@ -45,6 +45,8 @@ export const ReceiptSchema = z.object({
   ms: z.number().nonnegative(),
   at: EpochMs,
   by: z.enum(["agent", "omh"]),
+  /** The check was the user's answer to OMH's question, so a red says where it is kept (#127). */
+  kept: z.literal(true).optional(),
   /** The agent's `ToolCall.id`, so a hook that fires twice records one receipt. */
   callId: z.string().min(1).optional(),
 });

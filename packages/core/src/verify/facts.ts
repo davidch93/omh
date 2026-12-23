@@ -1,4 +1,5 @@
 // The facts of a stop at `build`, read before `step` decides where the quest goes.
+import { resolveCheck } from "../gate/check";
 import { treeHash } from "../git";
 import { pending } from "../graph/guards";
 import type { FeatureContext, RunnerParts } from "../runtime/module";
@@ -13,8 +14,9 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
   /** By session, the quest whose Conductor was told. In memory, so a reload may tell it again. */
   const told = new Map<string, number>();
   return async (state, { session, background }, signal) => {
-    const [hashed, asking, goal] = await Promise.all([
+    const [hashed, check, asking, goal] = await Promise.all([
       treeHash(ctx.root, { signal }),
+      resolveCheck(ctx),
       ctx.host.hasOpenQuestion(session),
       ctx.host.activeGoal(session),
     ]);
@@ -34,6 +36,7 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
       stop: {
         tree,
         changed: tree !== state.startTree,
+        hasCheck: check.kind === "command",
         ...waits,
       },
     };

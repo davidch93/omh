@@ -2,13 +2,17 @@ import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { keepCheck, keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
 import { treeHash } from "../git";
 import { AGENT, type Answer, type ToolCall } from "../host/types";
-import { MODULES } from "../plugin";
+import { MODULES, start } from "../plugin";
+import { report } from "../report/report";
 import {
   conductorIdle,
+  createFakeHost,
   type FakeScripts,
+  gitRepo,
   ran,
   type Started,
   type StartOptions,
@@ -902,7 +906,7 @@ describe("a push the guard asks about", () => {
       {
         "kind": "refused",
         "reason": 
-      "OMH asked the user: No check that OMH can run: set \`check\`, or give AGENTS.md a Checks section with one command in a shell block, alone, as in \`npm test\`, or several joined by \`&&\`. Push unverified?
+      "OMH asked the user: Which command checks this project? OMH runs it before each push, and keeps your answer for this repo. Type it, or pick one.
 
       They said no. Settle it with them before you push again."
       ,
@@ -944,6 +948,274 @@ describe("a push the guard asks about", () => {
     expect(await outcome).toMatchObject({ kind: "refused" });
     expect(await openQuestion(omh)).toBe(false);
     expect(await verdicts(omh)).toEqual(["refused"]);
+  });
+});
+
+describe("a push in a project whose check nothing names", () => {
+  const push = (omh: Started) => ran(omh, shell(omh, "git push"));
+  const typed = (text: string): Answer => ({ kind: "text", text });
+  const picked = (id: string): Answer => ({ kind: "option", id });
+  const blocking = { path: "b.ts", line: 4, severity: "blocking", why: "Loses a row." } as const;
+  const finds = (...defects: (typeof blocking)[]) => ({
+    createHelper: () => ({ submits: [{ defects }] }),
+  });
+
+  /** A quest with one commit to push, and no check but the one that the user's answers name. */
+  async function unnamed(
+    replies: Answer[],
+    { script = {}, critic = false }: { script?: FakeScripts; critic?: boolean } = {}
+  ): Promise<Started> {
+    const omh = await questing({
+      options: { flags: { critic } },
+      script: {
+        exec: () => ({ exitCode: 0 }),
+        ask: () => replies.shift() ?? { kind: "dismissed" },
+        ...script,
+      },
+    });
+    await commit(omh, "b.ts");
+    return omh;
+  }
+
+  /** The commands that OMH ran. */
+  const commands = (omh: Started) =>
+    omh.driver.calls.flatMap((call) => (call.method === "exec" ? [call.args[0]] : []));
+  /** What the user saw and was asked, and what ran, in order. */
+  const felt = (omh: Started) =>
+    omh.driver.calls.map((call) => {
+      if (call.method === "postNotice") {
+        return call.args[1].label.replace(/\b[0-9a-f]{7}\b/, "<tree>");
+      }
+      return call.method === "ask" ? `ask: ${call.args[1].title}` : call.method;
+    });
+  const ASKS = "ask: a push needs this project's check";
+  const nextQuest = async (omh: Started, file: string) => {
+    await omh.driver.emitUserPrompt(userPrompt("Now the next change", { agent: AGENT.plan }));
+    await commit(omh, file);
+  };
+
+  test("asks once, runs the command the user names, and goes by it from then on", async () => {
+    await using omh = await unnamed([typed("npm test")]);
+
+    expect(await push(omh)).toEqual(allowed);
+    expect(felt(omh)).toEqual([
+      ASKS,
+      "OMH ▸ this repo's check is now npm test",
+      "OMH ▸ running npm test on <tree> before the push",
+      "exec",
+    ]);
+    await nextQuest(omh, "c.ts");
+    expect(await push(omh)).toEqual(allowed);
+    await commit(omh, "d.ts");
+    await ran(omh, shell(omh, "npm test"));
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(asked(omh)).toHaveLength(1);
+    expect(execs(omh)).toHaveLength(2);
+    expect((await omh.rows()).filter((row) => row.kind === "receipt")).toMatchObject([
+      { by: "omh", command: "npm test", exit: 0 },
+      { by: "omh", command: "npm test", exit: 0 },
+      { by: "agent", command: "npm test", exit: 0 },
+    ]);
+    expect((await shipRows(omh)).map(({ verdict, rule }) => [verdict, rule])).toEqual([
+      ["ok", undefined],
+      ["ok", undefined],
+      ["ok", undefined],
+    ]);
+  });
+
+  test("is asked about in no later session of the repo, nor in one of another worktree", async () => {
+    await using omh = await unnamed([typed("npm test")]);
+    expect(await push(omh)).toEqual(allowed);
+    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
+    await omh.repo.git("worktree", "add", "-q", other);
+    try {
+      for (const [id, directory] of [
+        ["s2", omh.repo.path],
+        ["s3", other],
+      ] as const) {
+        const { host, driver } = createFakeHost({ exec: () => ({ exitCode: 0 }) });
+        const options = { flags: { critic: false } };
+        const stop = await start(host, { directory, options }, [shipGuard, receipts]);
+        const session = { id };
+        await driver.emitUserPrompt(userPrompt("Push the branch", { session }));
+        await writeFile(join(directory, `${id}.ts`), "export {};\n");
+        await omh.repo.git("-C", directory, "add", "-A");
+        await omh.repo.git("-C", directory, "commit", "-qm", id);
+        const call = shell(omh, "git push", { session, cwd: directory });
+        expect(await driver.emitToolBefore(call)).toEqual(allowed);
+        expect(driver.calls.map((made) => made.method)).toEqual(["postNotice", "exec"]);
+        await stop();
+      }
+    } finally {
+      await omh.repo.git("worktree", "remove", "--force", other);
+    }
+  });
+
+  test("goes to its review, and later ones ask nothing, once the user says that it has none", async () => {
+    await using omh = await unnamed([picked("none")], { critic: true, script: finds() });
+
+    expect(await push(omh)).toEqual(allowed);
+    expect(felt(omh)).toEqual([
+      ASKS,
+      `OMH ▸ no check in this repo from now on: your answer is in ${keptFile(omh.ctx.dir)}`,
+      "OMH ▸ the Critic's review of <tree> before the push",
+      "createHelper",
+    ]);
+    const before = felt(omh).length;
+    await commit(omh, "c.ts");
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(felt(omh).slice(before)).toEqual([]);
+    expect(await shipRows(omh)).toMatchObject([
+      { verdict: "ok", rule: "no-check" },
+      { verdict: "ok", rule: "no-check" },
+    ]);
+    expect(report(await omh.rows()).commits).toEqual({
+      sent: 2,
+      checked: 0,
+      allowed: 2,
+      unexplained: 0,
+    });
+  });
+
+  test("goes out once on the user's word, and the next one asks again", async () => {
+    await using omh = await unnamed([picked("push"), picked("push")]);
+
+    expect(await push(omh)).toEqual(allowed);
+    expect(await ran(omh, shell(omh, "gh pr create --fill"))).toEqual(allowed);
+    expect(asked(omh)).toHaveLength(1);
+    await commit(omh, "c.ts");
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(asked(omh)).toHaveLength(2);
+    expect(execs(omh)).toEqual([]);
+    expect(await shipRows(omh)).toMatchObject([
+      { verdict: "confirmed", rule: "no-check" },
+      { verdict: "ok" },
+      { verdict: "confirmed", rule: "no-check" },
+    ]);
+  });
+
+  test.each(["none", "push"])(
+    "is still refused over a blocking defect when the user picks %p",
+    async (id) => {
+      await using omh = await unnamed([picked(id)], { critic: true, script: finds(blocking) });
+
+      expect(await push(omh)).toMatchObject({
+        kind: "refused",
+        reason: expect.stringContaining("b.ts:4 Loses a row."),
+      });
+      expect(felt(omh).at(-1)).toBe("createHelper");
+      expect(asked(omh)).toHaveLength(1);
+      expect(await rules(omh)).toEqual(["review"]);
+    }
+  );
+
+  test("has one question for a push and the PR beside it", async () => {
+    const answer = Promise.withResolvers<Answer>();
+    const opened = Promise.withResolvers<void>();
+    await using omh = await unnamed([], {
+      script: {
+        ask: () => {
+          opened.resolve();
+          return answer.promise;
+        },
+      },
+    });
+    const both = ["git push", "gh pr create --fill"].map((line) => ran(omh, shell(omh, line)));
+    await opened.promise;
+    answer.resolve(typed("npm test"));
+
+    expect(await Promise.all(both)).toEqual([allowed, allowed]);
+    expect(asked(omh)).toHaveLength(1);
+  });
+
+  test("is refused with what the user typed when OMH can't take it twice", async () => {
+    await using omh = await unnamed([typed("npm test || true"), typed("npm test; true")]);
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining('They answered: "npm test; true".'),
+    });
+    expect(await shipRows(omh)).toMatchObject([{ verdict: "declined", rule: "no-check" }]);
+    expect(commands(omh)).toEqual([]);
+  });
+
+  test("is the user's to judge when the host doesn't let OMH run the command they named, which is kept", async () => {
+    await using omh = await unnamed([typed("npm test"), picked("cancel")], {
+      script: { exec: () => ({ refused: true }) },
+    });
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/not allowed to run `npm test`.*Push unverified\?/),
+    });
+    expect(felt(omh)).toEqual([
+      ASKS,
+      "OMH ▸ this repo's check is now npm test",
+      "OMH ▸ running npm test on <tree> before the push",
+      "exec",
+      "OMH ! not allowed to run npm test before the push",
+      "ask: a push needs your answer",
+    ]);
+    expect(await readKept(omh.ctx.dir)).toBe("npm test");
+  });
+
+  test("names the file that keeps the command when it fails, as a wrong one does", async () => {
+    await using omh = await unnamed([typed("fix it first")], {
+      script: { exec: () => ({ exitCode: 127, output: "sh: fix: command not found\n" }) },
+    });
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining(`\`${keptFile(omh.ctx.dir)}\``),
+    });
+    expect(await readKept(omh.ctx.dir)).toBe("fix it first");
+    expect(await rules(omh)).toEqual(["red"]);
+
+    await rm(keptFile(omh.ctx.dir));
+    await push(omh);
+    expect(asked(omh)).toHaveLength(2);
+  });
+
+  test("goes by no run of an earlier check once the user names another", async () => {
+    await using omh = await unnamed([typed("npm test")]);
+    await keepCheck(omh.ctx.dir, "make", 0);
+    await ran(omh, shell(omh, "make"));
+    await rm(keptFile(omh.ctx.dir));
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(asked(omh)).toHaveLength(1);
+    expect(execs(omh)).toHaveLength(1);
+  });
+
+  test("from another repo is asked about, though this one has no check", async () => {
+    await using omh = await unnamed([picked("cancel")]);
+    await using outside = await gitRepo();
+    await outside.git("commit", "-q", "--allow-empty", "-m", "outside");
+    await keepCheck(omh.ctx.dir, null, 0);
+
+    expect(await ran(omh, shell(omh, "git push", { cwd: outside.path }))).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining("OMH records check runs only in"),
+    });
+    expect(await rules(omh)).toEqual(["elsewhere"]);
+    expect(await push(omh)).toEqual(allowed);
+  });
+
+  test("that is refused anyway is refused first, with no question", async () => {
+    await using omh = await unnamed([picked("push")]);
+    await omh.repo.git("switch", "-qc", "other");
+    await commit(omh, "other.ts");
+    await omh.repo.git("switch", "-q", "-");
+
+    for (const line of ["git commit -am x && git push", "git push origin other"]) {
+      expect(await ran(omh, shell(omh, line))).toMatchObject({ kind: "refused" });
+    }
+    expect(await rules(omh)).toEqual(["commit-first", "other-commit"]);
+    expect(asked(omh)).toEqual([]);
   });
 });
 
@@ -1284,11 +1556,10 @@ describe("the Critic's review before a push", () => {
       uncommitted: { "notes.md": "mine\n" },
     },
     { about: "a check that failed", rule: "red", run: { exitCode: 1, output: "1 fail\n" } },
-    { about: "a project with no check", rule: "no-check", options: { check: undefined } },
-  ])("comes before the question about $about", async ({ rule, run, uncommitted, options }) => {
+  ])("comes before the question about $about", async ({ rule, run, uncommitted }) => {
     const committed = async (script: FakeScripts) => {
-      const omh = await changed(script, uncommitted, options);
-      if (run) await ran(omh, shell(omh, CHECK), run);
+      const omh = await changed(script, uncommitted);
+      await ran(omh, shell(omh, CHECK), run);
       return omh;
     };
     await using clean = await committed(found());

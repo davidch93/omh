@@ -1,11 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { configOf, shExec, tempDir } from "../testing";
-import { resolveCheck } from "./check";
+import { type ResolvedCheck, resolveCheck } from "./check";
+import { keepCheck, keptFile } from "./kept-check";
 
 const fence = "```";
-const noCheck = configOf();
+
+/** What `root` resolves to, with no answer kept. */
+const resolvedIn = (root: string, options: { check?: string } = {}): Promise<ResolvedCheck> =>
+  resolveCheck({ root, dir: join(root, "omh"), config: configOf(options) });
+
+/** The command `root` resolves to, or `undefined` when it names no check. */
+async function commandIn(root: string, options?: { check?: string }): Promise<string | undefined> {
+  const check = await resolvedIn(root, options);
+  return check.kind === "command" ? check.command : undefined;
+}
 
 async function checkOf(agents: string): Promise<string | undefined> {
   return await checkIn({ "AGENTS.md": agents });
@@ -16,7 +26,7 @@ async function checkIn(files: Record<string, string>): Promise<string | undefine
   await using dir = await tempDir();
   for (const [name, text] of Object.entries(files)) await writeFile(join(dir.path, name), text);
   // Awaited here: returned as a promise, the read would race the directory's removal.
-  return await resolveCheck(dir.path, noCheck);
+  return await commandIn(dir.path);
 }
 
 test("the check option wins over AGENTS.md", async () => {
@@ -25,12 +35,12 @@ test("the check option wins over AGENTS.md", async () => {
     join(dir.path, "AGENTS.md"),
     `## Checks\n\n${fence}sh\nbun run check\n${fence}\n`
   );
-  expect(await resolveCheck(dir.path, configOf({ check: "make check" }))).toBe("make check");
+  expect(await commandIn(dir.path, { check: "make check" })).toBe("make check");
 });
 
 test("with no AGENTS.md, or no heading for it, no check resolves and the work is unverified", async () => {
   await using dir = await tempDir();
-  expect(await resolveCheck(dir.path, noCheck)).toBeUndefined();
+  expect(await commandIn(dir.path)).toBeUndefined();
   expect(await checkOf("# Project\n\nRun `make build` first.\n")).toBeUndefined();
 });
 
@@ -264,8 +274,7 @@ describe("a section of several commands (#115)", () => {
 async function bothWays(line: string): Promise<(string | undefined)[]> {
   await using dir = await tempDir();
   await writeFile(join(dir.path, "AGENTS.md"), `## Checks\n\n${fence}sh\n${line}\n${fence}\n`);
-  const fromFile = await resolveCheck(dir.path, noCheck);
-  return [fromFile, await resolveCheck(dir.path, configOf({ check: line }))];
+  return [await commandIn(dir.path), await commandIn(dir.path, { check: line })];
 }
 
 test.each([
@@ -305,7 +314,7 @@ test.each([
   ["that is only a comment", "# npm test"],
 ])("a check option %s is no check", async (_, check) => {
   await using dir = await tempDir();
-  expect(await resolveCheck(dir.path, configOf({ check }))).toBeUndefined();
+  expect(await commandIn(dir.path, { check })).toBeUndefined();
 });
 
 test.each([
@@ -329,12 +338,80 @@ test.each([
   "false 'a|b;c'",
 ])("each check OMH runs, such as %s, fails in sh when its command fails", async (line) => {
   await using dir = await tempDir();
-  const check = await resolveCheck(dir.path, configOf({ check: line }));
+  const check = await commandIn(dir.path, { check: line });
   if (check === undefined) throw new Error(`no check from ${line}`);
   expect((await shExec(check, { cwd: dir.path, timeoutMs: 10_000 })).exitCode).not.toBe(0);
 });
 
 test("this repo's own AGENTS.md gives its check", async () => {
   const root = join(import.meta.dir, "..", "..", "..", "..");
-  expect(await resolveCheck(root, noCheck)).toBe("bun run check");
+  expect(await commandIn(root)).toBe("bun run check");
+});
+
+describe("the user's answer, kept for the repo (#127)", () => {
+  const SECTION = `## Checks\n\n${fence}sh\nbun run check\n${fence}\n`;
+  const SEVERAL = `## Checks\n\n${fence}sh\nnpm ci\nnpm test | tail -5\nnpm test\nnpm run lint || true\n${fence}\n`;
+
+  /** What a project resolves to with this `AGENTS.md` and this kept answer. */
+  async function resolved(
+    kept: string | null | undefined,
+    { agents = "", check }: { agents?: string; check?: string } = {}
+  ): Promise<ResolvedCheck> {
+    await using dir = await tempDir();
+    await writeFile(join(dir.path, "AGENTS.md"), agents);
+    if (kept !== undefined) await keepCheck(join(dir.path, "omh"), kept, 0);
+    return await resolvedIn(dir.path, check === undefined ? {} : { check });
+  }
+
+  test("comes last: the option wins, then a section with one command", async () => {
+    const own = { agents: SECTION, check: "make check" };
+    expect(await resolved("npm test", own)).toEqual({
+      kind: "command",
+      command: "make check",
+      source: "option",
+    });
+    expect(await resolved("npm test", { agents: SECTION })).toEqual({
+      kind: "command",
+      command: "bun run check",
+      source: "section",
+    });
+    expect(await resolved(null, { agents: SECTION })).toMatchObject({ source: "section" });
+    const kept = { kind: "command", command: "npm test", source: "kept" } as const;
+    expect(await resolved("npm test")).toEqual(kept);
+    expect(await resolved(null)).toEqual({ kind: "none" });
+  });
+
+  test.each([
+    ["an option", { agents: SECTION, check: "npm test || true" }],
+    ["a section of one command", { agents: "## Checks\n\n`npm test || true`\n" }],
+    ["a section of several", { agents: SEVERAL }],
+  ])("counts where %s names no check that OMH can use", async (_, named) => {
+    expect(await resolved("npm test", named)).toMatchObject({ command: "npm test" });
+    expect(await resolved(null, named)).toEqual({ kind: "none" });
+  });
+
+  test("is read like any other check when a person edits the file", async () => {
+    expect(await resolved("npm test | tail -5")).toMatchObject({ command: "npm test" });
+    expect(await resolved("npm test || true")).toEqual({ kind: "unnamed", offered: [] });
+  });
+
+  test("with none, the section's commands are offered, each that OMH can use and once, or the one it can't is named", async () => {
+    expect(await resolved(undefined)).toEqual({ kind: "unnamed", offered: [] });
+    expect(await resolved(undefined, { agents: SEVERAL })).toEqual({
+      kind: "unnamed",
+      offered: ["npm ci", "npm test"],
+    });
+    expect(await resolved(undefined, { check: "npm test; true" })).toEqual({
+      kind: "unnamed",
+      offered: [],
+      unusable: "npm test; true",
+    });
+  });
+
+  test("in a file that doesn't parse, is none", async () => {
+    await using dir = await tempDir();
+    await mkdir(join(dir.path, "omh"));
+    await writeFile(keptFile(join(dir.path, "omh")), "npm test\n");
+    expect(await resolvedIn(dir.path)).toEqual({ kind: "unnamed", offered: [] });
+  });
 });

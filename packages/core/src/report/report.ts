@@ -61,7 +61,8 @@ export interface Report {
   repeated: Runs;
   /**
    * One per quest and tree that a push or a PR sent out. `checked`: on OMH's pass. `allowed`: on the
-   * user's yes, with no pass. `unexplained`: with neither, which only a bug in the guard can give.
+   * user's yes, or their word that the project has no check. `unexplained`: with neither, which only a
+   * bug in the guard can give.
    */
   commits: { sent: number; checked: number; allowed: number; unexplained: number };
   /** Each request in the quests' own sessions. */
@@ -327,7 +328,7 @@ function countOf(
   saidYes: boolean,
   passed: Passed
 ): "checked" | "allowed" | "unexplained" | undefined {
-  if (ship.verdict === "confirmed") return "allowed";
+  if (ship.verdict === "confirmed" || ship.rule === "no-check") return "allowed";
   if (passed(ship, ship.ts)) return "checked";
   return saidYes ? undefined : "unexplained";
 }
@@ -335,7 +336,8 @@ function countOf(
 function guardIn(ships: readonly RowOf<"ship">[]): Report["guard"] {
   const rules: Report["guard"]["rules"] = new Map();
   for (const { rule, verdict } of ships) {
-    if (rule === undefined) continue;
+    // With `ok` the rule says why no pass was needed, and nothing was refused or asked.
+    if (rule === undefined || verdict === "ok") continue;
     const { refused, asked } = rules.get(rule) ?? { refused: 0, asked: 0 };
     const refusal = verdict === "refused" ? 1 : 0;
     rules.set(rule, { refused: refused + refusal, asked: asked + 1 - refusal });

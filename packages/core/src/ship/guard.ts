@@ -14,7 +14,7 @@ import type { EntryOf } from "../trace/rows";
 import { createHeadMoves, type HeadMoves } from "./head-moves";
 import { type Attempt, createJudge, type Judge } from "./judge";
 import { movesHead, shipIn } from "./line";
-import type { ShipVerdict } from "./verdict";
+import { CANCEL, PUSH, type ShipVerdict } from "./verdict";
 
 /** Refuses the Conductor's pushes that `shipCheck` does not pass, and raises `shipped` for the rest. */
 export const shipGuard: OmhModule = {
@@ -122,7 +122,7 @@ async function decide(
       ...ruling,
     };
     if (tree !== undefined) row.tree = tree;
-    if (verdict.kind !== "ok" && verdict.rule !== undefined) row.rule = verdict.rule;
+    if (verdict.rule !== undefined) row.rule = verdict.rule;
     await ctx.trace.append(row);
   }
   return { refusal, tree, work: push?.leftOut?.quest.length === 0 ? push.workTree : undefined };
@@ -133,7 +133,10 @@ interface Ruling extends Pick<EntryOf<"ship">, "verdict" | "reason"> {
   refusal?: string;
 }
 
-/** Asks the user if the verdict says so. Only `Push` lets it run: the Conductor reads any text. */
+/**
+ * Asks the user if the verdict says so and nobody has yet. Only `Push` lets it run: the Conductor reads
+ * any text.
+ */
 async function settle(
   verdict: ShipVerdict,
   asks: (question: Question) => Promise<Answer>
@@ -144,15 +147,15 @@ async function settle(
     return { verdict: "refused", reason, refusal: reason };
   }
   const { question } = verdict;
-  const answer = await asks({
-    title: "a push needs your answer",
-    text: question,
-    options: [
-      { id: "push", label: "Push" },
-      { id: "cancel", label: "Don't push" },
-    ],
-  });
-  if (answer.kind === "option" && answer.id === "push") {
+  const answer =
+    verdict.kind === "answered"
+      ? verdict.answer
+      : await asks({
+          title: "a push needs your answer",
+          text: question,
+          options: [PUSH, CANCEL],
+        });
+  if (answer.kind === "option" && answer.id === PUSH.id) {
     return { verdict: "confirmed", reason: question };
   }
   return {

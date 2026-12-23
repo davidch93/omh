@@ -1,7 +1,9 @@
 // What the ship guard (#19) says of a push: let it run, refuse it or ask the user, and in which
 // words. Pure: `judge.ts` reads what it judges.
+import type { ResolvedCheck, UnnamedCheck } from "../gate/check";
+import { keptNote } from "../gate/kept-check";
 import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
-import type { Notice } from "../host/types";
+import type { Answer, Notice } from "../host/types";
 import { bullets, defectLines, nothingBlocking } from "../review/notices";
 import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
 import type { EntryOf } from "../trace/rows";
@@ -14,8 +16,9 @@ export interface Push extends Omit<Ship, "intoTail" | "sends"> {
   others: Sent[];
   /** What it sends by a name that git can't read, or not yet. */
   unread: Sent[];
-  /** The project's check, or `undefined` when none resolves. */
-  check: string | undefined;
+  check: ResolvedCheck;
+  /** The user lets this push go without a check, asked which one the project has. */
+  once: boolean;
   /** The tree of the commit pushed, or `undefined` before the first commit. */
   headTree: string | undefined;
   /** `undefined` when git could not hash it. */
@@ -35,10 +38,21 @@ export interface Push extends Omit<Ship, "intoTail" | "sends"> {
 type Rule = NonNullable<EntryOf<"ship">["rule"]>;
 
 export type ShipVerdict =
-  | { kind: "ok" }
+  /** `no-check`: the user said that the project has none. */
+  | { kind: "ok"; rule?: "no-check" }
   | { kind: "refuse"; rule: Rule; reason: string }
   /** `rule` is `undefined` only with no quest, where no row is written. */
-  | { kind: "ask"; rule: Rule | undefined; question: string };
+  | { kind: "ask"; rule: Rule | undefined; question: string }
+  /** The user was asked before the review, so OMH doesn't ask again. */
+  | { kind: "answered"; rule: Rule; question: string; answer: Answer };
+
+/** The answers to a question about a push. Only this one lets it run. */
+export const PUSH = { id: "push", label: "Push" };
+export const CANCEL = { id: "cancel", label: "Don't push" };
+
+export const WHICH_CHECK =
+  "Which command checks this project? OMH runs it before each push, and keeps your answer for this " +
+  "repo. Type it, or pick one.";
 
 const refuse = (rule: Rule, reason: string): ShipVerdict => ({ kind: "refuse", rule, reason });
 const ask = (rule: Rule | undefined, question: string): ShipVerdict => ({
@@ -105,20 +119,22 @@ export function uncheckedPush(check: string): Notice {
  * Conductor has not seen this failure, so it gets a turn to fix it. The same commit pushed again is a
  * question, and the refusal says so only for a user who has already said to push (#102), since the
  * user says yes to nearly every question. Beside a blocking defect, which is news to the user, it
- * leaves that out.
+ * leaves that out. `dir` is OMH's, where a check that the user named is kept: a wrong answer shows
+ * here first.
  */
-export function failedCheck(check: string, run: Receipt, back?: Back): ShipVerdict {
+export function failedCheck(run: Receipt, dir: string, back?: Back): ShipVerdict {
   const failed =
-    `OMH ran \`${check}\` on your working tree before the push, and it ` +
+    `OMH ran \`${run.command}\` on your working tree before the push, and it ` +
     `${ended(run, "fails")}. Fix it, or tell the user why not.`;
   const output = lastLines(run.tail, FAILURE_LINES) || "(no output)";
+  const evidence = [output, ...(run.kept ? [keptNote(dir)] : [])].join("\n\n");
   if (back?.review.verdict === "fix") {
-    return afterReview(refuse("red", `${failed}\n\n${output}`), back);
+    return afterReview(refuse("red", `${failed}\n\n${evidence}`), back);
   }
   return refuse(
     "red",
     `${failed} If the user has already told you to push in spite of it, push the same commit ` +
-      `again: OMH then asks them.\n\n${output}`
+      `again: OMH then asks them.\n\n${evidence}`
   );
 }
 
@@ -159,7 +175,7 @@ export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipV
  * names the one action that does. It asks when only the user can. A commit whose check failed is
  * asked about too: the user can push it from their own terminal, so a refusal would protect nothing.
  */
-export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdict {
+export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdict | UnnamedCheck {
   const { movesHead, others, unread, headTree: tree } = push;
   // Before every question too: a yes would be to a commit that nobody could read yet.
   if (movesHead) return commitFirst;
@@ -170,6 +186,7 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
   // It went out with a pass or the user's yes, so the PR opened for it asks nothing twice.
   if (tree === state?.shippedTree) return { kind: "ok" };
   const verdict = onReceipts(state, tree, push);
+  if (verdict.kind === "unnamed") return verdict;
   const review = state?.reviews.findLast((held) => held.tree === tree);
   return review ? withReview(verdict, review) : verdict;
 }
@@ -216,7 +233,7 @@ function sentAs(sent: Sent[], dir: string): string {
 function withReview(verdict: ShipVerdict, review: Review): ShipVerdict {
   const outcome = outcomeOf(review);
   if (verdict.kind === "ask") return { ...verdict, question: `${outcome} ${verdict.question}` };
-  const blocked = verdict.kind === "ok" && review.verdict === "fix";
+  const blocked = verdict.kind !== "refuse" && review.verdict === "fix";
   return blocked ? ask("review", `${outcome} Push anyway?`) : verdict;
 }
 
@@ -234,16 +251,16 @@ function outcomeOf(review: Review): string {
   );
 }
 
-/** What the runs of the check say of the push. */
-function onReceipts(state: QuestState | undefined, tree: string, push: Push): ShipVerdict {
-  const { check } = push;
-  if (check === undefined) {
-    return ask(
-      "no-check",
-      "No check that OMH can run: set `check`, or give AGENTS.md a Checks section with one command in " +
-        "a shell block, alone, as in `npm test`, or several joined by `&&`. Push unverified?"
-    );
-  }
+/**
+ * What the runs of the check say of the push. With no check, no earlier run says anything, and the
+ * user's word on that holds only in the session's own folder: this repo's "no check" lets nothing out
+ * of another one. So a missing check comes last, for a push that an answer can settle (#127).
+ */
+function onReceipts(
+  state: QuestState | undefined,
+  tree: string,
+  push: Push
+): ShipVerdict | UnnamedCheck {
   // The prompt that should have started one found no tree to start from.
   if (state === undefined) {
     return ask(
@@ -251,7 +268,8 @@ function onReceipts(state: QuestState | undefined, tree: string, push: Push): Sh
       "OMH has no quest in this session, so it recorded no check run. Push unverified?"
     );
   }
-  const receipt = receiptOn(state, tree);
+  const { check, once } = push;
+  const receipt = check.kind === "command" ? receiptOn(state, tree) : undefined;
   if (receipt?.exit === 0) return { kind: "ok" };
   if (receipt === undefined && !push.inRoot) {
     return ask(
@@ -260,8 +278,17 @@ function onReceipts(state: QuestState | undefined, tree: string, push: Push): Sh
         `for the commit you're pushing from \`${push.dir}\`. Push unverified?`
     );
   }
-  return withNoPass(state, tree, check, push);
+  if (check.kind === "command") return withNoPass(state, tree, check.command, push);
+  if (check.kind === "none") return { kind: "ok", rule: "no-check" };
+  return once ? saidOnce : check;
 }
+
+const saidOnce: ShipVerdict = {
+  kind: "answered",
+  rule: "no-check",
+  question: WHICH_CHECK,
+  answer: { kind: "option", id: PUSH.id },
+};
 
 /**
  * A run of the check reads the work tree, so it speaks for the commit only when the two match. What

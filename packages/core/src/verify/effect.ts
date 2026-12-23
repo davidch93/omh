@@ -28,6 +28,7 @@ export function joinOf(tree: string, ensured: Ensured): Join {
     ranCheck: ensured.kind === "receipt" && ensured.ran,
   };
   if (ensured.kind === "refused") return { ...join, refusedCheck: ensured.check };
+  if (ensured.kind === "unverified") return { ...join, noCheck: ensured.noCheck };
   const failing = join.check === "fail" ? receipt?.tail : undefined;
   return failing === undefined ? join : { ...join, failure: failureSignature(failing) };
 }

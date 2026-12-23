@@ -1,0 +1,113 @@
+// Asks the user which command checks the project, for a push that nothing else can settle (#127), and
+// keeps the answer for the repo. `judge.ts` then reads the push again, so an answer is judged like a
+// check that the project names itself.
+import { alone, type UnnamedCheck } from "../gate/check";
+import { keepCheck, keptFile } from "../gate/kept-check";
+import type { Answer, Notice, Question } from "../host/types";
+import type { ModuleContext } from "../runtime/module";
+import { createShare } from "../share";
+import { COMMAND_CHARS, cut, oneLine } from "../text";
+import { CANCEL, PUSH, WHICH_CHECK } from "./verdict";
+
+export type Named =
+  /** The repo has its answer: a command, or that there is no check. */
+  | { kind: "kept" }
+  /** This push goes without a check, and the next one asks again. */
+  | { kind: "once" }
+  /** The push may not run. `aborted`: the call was dropped while the user was asked. */
+  | { kind: "refused" | "aborted"; question: string; answer: Answer };
+
+export type NameCheck = (
+  session: string,
+  check: UnnamedCheck,
+  signal: AbortSignal
+) => Promise<Named>;
+
+/** Two pushes of one session at once, such as a push and its PR, share the question. */
+export function createNameCheck(ctx: ModuleContext): NameCheck {
+  const share = createShare<Named>();
+  return (session, check, signal) =>
+    share(session, signal, () => nameCheck(ctx, session, check, signal));
+}
+
+async function nameCheck(
+  ctx: ModuleContext,
+  session: string,
+  check: UnnamedCheck,
+  signal: AbortSignal
+): Promise<Named> {
+  const ask = async (unusable?: string) => {
+    const question = whichCheck(check.offered, unusable);
+    const answer = await ctx.host.ask({ id: session }, question, { signal });
+    return { question: question.text, answer, read: readAnswer(answer) };
+  };
+  let asked = await ask(check.unusable);
+  if (asked.read.kind === "unusable") asked = await ask(asked.read.command);
+  const { read, question, answer } = asked;
+  // Even one that came just then: nobody waits for the push any more.
+  if (signal.aborted) return { kind: "aborted", question, answer: { kind: "dismissed" } };
+  if (read.kind === "once") return read;
+  if (read.kind !== "keep") return { kind: "refused", question, answer };
+  await keepCheck(ctx.dir, read.command, ctx.now());
+  // Nothing named a check until now, so what the quest holds are runs of an earlier one.
+  await ctx.runner.update(session, (s) => ({ ...s, receipts: [] }));
+  // After an interrupt, a notice would restart the run the user stopped.
+  if (!signal.aborted) await ctx.host.postNotice({ id: session }, kept(read.command, ctx.dir));
+  return { kind: "kept" };
+}
+
+const NONE = { id: "none", label: "No check in this project" };
+/** More would push the other answers out of sight. */
+const OFFERED = 3;
+
+/**
+ * A command's option has the command itself as its id, so one picked reads as one typed. The others
+ * are words, so a user who types one means the option.
+ */
+export function whichCheck(offered: readonly string[], unusable?: string): Question {
+  const why = unusable
+    ? `OMH can't take \`${oneLine(unusable)}\` as the check: its exit code doesn't say whether it passed. `
+    : "";
+  return {
+    title: "a push needs this project's check",
+    text: `${why}${WHICH_CHECK}`,
+    options: [
+      ...offered.slice(0, OFFERED).map((command) => ({ id: command, label: oneLine(command) })),
+      NONE,
+      { ...PUSH, label: "Push this once without a check" },
+      CANCEL,
+    ],
+  };
+}
+
+type Read =
+  | { kind: "keep"; command: string | null }
+  | { kind: "once" }
+  | { kind: "no" }
+  | { kind: "unusable"; command: string };
+
+function readAnswer(answer: Answer): Read {
+  if (answer.kind === "dismissed") return { kind: "no" };
+  const said = answer.kind === "option" ? answer.id : answer.text.trim();
+  if (said === NONE.id) return { kind: "keep", command: null };
+  if (said === PUSH.id) return { kind: "once" };
+  if (said === CANCEL.id) return { kind: "no" };
+  const command = alone(said);
+  return command === undefined ? { kind: "unusable", command: said } : { kind: "keep", command };
+}
+
+/** The user sees what OMH took from their answer, and the Conductor learns which command to run. */
+function kept(command: string | null, dir: string): Notice {
+  if (command === null) {
+    return {
+      label: `OMH ▸ no check in this repo from now on: your answer is in ${keptFile(dir)}`,
+      text: "The user said that this project has no check, so OMH asks for none before a push.",
+    };
+  }
+  return {
+    label: `OMH ▸ this repo's check is now ${cut(command, COMMAND_CHARS)}`,
+    text:
+      `The user named the command that checks this project: \`${command}\`. OMH keeps their answer ` +
+      "for this repo, and a run of that command counts as the check from now on.",
+  };
+}
