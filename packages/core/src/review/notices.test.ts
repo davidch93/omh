@@ -43,7 +43,7 @@ test("minor defects are listed for the Conductor in the Critic's order, and coun
     {
       "label": "OMH ✓ Professor Snape (Critic) read 1a2b3c4 and found nothing that blocks it, and 1 minor defect",
       "text": 
-    "OMH: the Critic read the commit you're pushing and found nothing that blocks it, and 1 minor defect:
+    "OMH held this push while the Critic read its commit. The Critic is done, and found nothing that blocks it, and 1 minor defect:
     - README.md:12 Names the old flag.
 
     Tell the user about it, and don't fix it unless they ask: OMH reviews again only after a refusal, so nothing would review the fix."
@@ -54,7 +54,7 @@ test("minor defects are listed for the Conductor in the Critic's order, and coun
     {
       "label": "OMH ✓ Professor Snape (Critic) read 1a2b3c4 and found nothing that blocks it, and 2 minor defects",
       "text": 
-    "OMH: the Critic read the commit you're pushing and found nothing that blocks it, and 2 minor defects:
+    "OMH held this push while the Critic read its commit. The Critic is done, and found nothing that blocks it, and 2 minor defects:
     - src/b.ts:40 Prints a failed write and goes on.
     - README.md:12 Names the old flag.
 
@@ -103,7 +103,15 @@ test("a review that did not come back says why, and that the push is judged with
   expect(NoticeSchema.safeParse(long).success).toBe(true);
 });
 
-test("a review with no minor defect posts nothing", () => {
-  expect(reviewNotice(review("ship"), undefined)).toBeUndefined();
+test("a review that finds nothing says so, and that the push was held for it", () => {
+  expect(reviewNotice(review("ship"), undefined)).toMatchInlineSnapshot(`
+    {
+      "label": "OMH ✓ Professor Snape (Critic) read 1a2b3c4 and found nothing that blocks it",
+      "text": "OMH held this push while the Critic read its commit. The Critic is done, and found nothing that blocks it.",
+    }
+  `);
+});
+
+test("a review with blocking defects alone posts nothing: the refusal says it all", () => {
   expect(reviewNotice(review("fix", [blocking]), undefined)).toBeUndefined();
 });

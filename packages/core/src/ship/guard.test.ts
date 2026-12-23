@@ -4,10 +4,11 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keepCheck, keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
-import { treeHash } from "../git";
-import { AGENT, type Answer, type ToolCall } from "../host/types";
+import { treeHash, treeIn } from "../git";
+import { AGENT, type Answer, type Notice, type ToolCall } from "../host/types";
 import { MODULES, start } from "../plugin";
 import { report } from "../report/report";
+import { reviewNotice } from "../review/notices";
 import {
   conductorIdle,
   createFakeHost,
@@ -24,7 +25,7 @@ import {
 } from "../testing";
 import type { RowOf } from "../trace/rows";
 import { shipGuard } from "./guard";
-import { reviewing, runningCheck, uncheckedPush } from "./verdict";
+import { checkPassed, reviewing, runningCheck, uncheckedPush } from "./verdict";
 
 const CHECK = "bun run check";
 
@@ -67,6 +68,8 @@ const rules = async (omh: Started) => (await shipRows(omh)).map((row) => row.rul
 const verdicts = async (omh: Started) => (await shipRows(omh)).map((row) => row.verdict);
 const asked = (omh: Started) => omh.driver.calls.filter((call) => call.method === "ask");
 const execs = (omh: Started) => omh.driver.calls.filter((call) => call.method === "exec");
+const notices = (omh: Started) =>
+  omh.driver.calls.flatMap((call) => (call.method === "postNotice" ? [call.args[1]] : []));
 const openQuestion = (omh: Started) => omh.ctx.host.hasOpenQuestion({ id: "s1" });
 const answers = (answer: Answer): StartOptions => ({ script: { ask: () => answer } });
 const allowed = { kind: "allowed" } as const;
@@ -481,11 +484,15 @@ describe("a push that nothing has run the check for", () => {
 
     expect(await push(omh)).toEqual(allowed);
 
-    expect(omh.driver.calls.map((call) => call.method)).toEqual(["postNotice", "exec"]);
-    const [notice] = omh.driver.calls.flatMap((call) =>
-      call.method === "postNotice" ? [call.args[1]] : []
-    );
-    expect(notice).toEqual(runningCheck(CHECK, tree));
+    expect(omh.driver.calls.map((call) => call.method)).toEqual([
+      "postNotice",
+      "exec",
+      "postNotice",
+    ]);
+    expect(notices(omh)).toEqual([
+      runningCheck(CHECK, tree),
+      checkPassed({ command: CHECK, tree }),
+    ]);
     expect((await omh.rows()).slice(1)).toMatchObject([
       { kind: "receipt", by: "omh", exit: 0, tree, counted: true },
       { kind: "ship", verdict: "ok", tree },
@@ -502,6 +509,7 @@ describe("a push that nothing has run the check for", () => {
         /^OMH ran .+ OMH then asks them\.\n\n.+:\n<output>\n\(fail\) adds\n1 fail\n<\/output>$/
       ),
     });
+    expect(notices(omh)).toEqual([runningCheck(CHECK, await headOf(omh))]);
     expect(await push(omh)).toEqual(allowed);
 
     expect(execs(omh)).toHaveLength(1);
@@ -602,7 +610,12 @@ describe("a push that nothing has run the check for", () => {
 
     expect(await push(omh)).toEqual(allowed);
 
-    expect(omh.driver.calls.map((call) => call.method)).toEqual(["postNotice", "exec", "ask"]);
+    expect(omh.driver.calls.map((call) => call.method)).toEqual([
+      "postNotice",
+      "exec",
+      "postNotice",
+      "ask",
+    ]);
     expect(await shipRows(omh)).toMatchObject([
       { verdict: "confirmed", rule: "uncommitted", reason: expect.stringContaining("notes.md") },
     ]);
@@ -618,6 +631,10 @@ describe("a push that nothing has run the check for", () => {
       kind: "refused",
       reason: expect.stringContaining(" leaves out coverage.xml."),
     });
+    // The pass speaks for the tree that the run left, and not for the commit.
+    const left = treeIn(await treeHash(omh.repo.path)) ?? "";
+    expect(left).not.toBe(await headOf(omh));
+    expect(notices(omh).at(-1)).toEqual(checkPassed({ command: CHECK, tree: left }));
     expect(asked(omh)).toEqual([]);
     expect(await push(omh)).toEqual(allowed);
 
@@ -636,7 +653,12 @@ describe("a push that nothing has run the check for", () => {
     expect(omh.driver.calls).toEqual([]);
     expect(await push(omh)).toEqual(allowed);
 
-    expect(omh.driver.calls.map((call) => call.method)).toEqual(["postNotice", "exec", "ask"]);
+    expect(omh.driver.calls.map((call) => call.method)).toEqual([
+      "postNotice",
+      "exec",
+      "postNotice",
+      "ask",
+    ]);
   });
 
   test("is refused when the host drops the call during the run, which records nothing", async () => {
@@ -654,6 +676,7 @@ describe("a push that nothing has run the check for", () => {
     expect(await outcome).toMatchObject({ kind: "refused" });
     expect(await rules(omh)).toEqual(["no-receipt"]);
     expect((await omh.ctx.runner.read("s1"))?.receipts).toEqual([]);
+    expect(notices(omh)).toEqual([runningCheck(CHECK, await headOf(omh))]);
 
     omh.driver.script.exec = () => PASSES;
     expect(await push(omh)).toEqual(allowed);
@@ -1026,6 +1049,7 @@ describe("a push in a project whose check nothing names", () => {
       "OMH ▸ this repo's check is now npm test",
       "OMH ▸ running npm test on <tree> before the push",
       "exec",
+      "OMH ✓ npm test passed on <tree>",
     ]);
     await nextQuest(omh, "c.ts");
     expect(await push(omh)).toEqual(allowed);
@@ -1063,7 +1087,7 @@ describe("a push in a project whose check nothing names", () => {
       await commit({ repo }, `${id}.ts`);
       const call = shell({ repo }, "git push", { session });
       expect(await driver.emitToolBefore(call)).toEqual(allowed);
-      expect(driver.calls.map((made) => made.method)).toEqual(["postNotice", "exec"]);
+      expect(driver.calls.map((made) => made.method)).toEqual(["postNotice", "exec", "postNotice"]);
       await stop();
     }
   });
@@ -1077,6 +1101,7 @@ describe("a push in a project whose check nothing names", () => {
       `OMH ▸ no check in this repo from now on: your answer is in ${keptFile(omh.ctx.dir)}`,
       "OMH ▸ Professor Snape (Critic) is reading <tree> before the push",
       "createHelper",
+      "OMH ✓ Professor Snape (Critic) read <tree> and found nothing that blocks it",
     ]);
     const before = felt(omh).length;
     await commit(omh, "c.ts");
@@ -1334,8 +1359,14 @@ describe("the Critic's review before a push", () => {
 
   const helpers = (omh: Started) =>
     omh.driver.calls.flatMap((call) => (call.method === "createHelper" ? [call.args[0]] : []));
-  const notices = (omh: Started) =>
-    omh.driver.calls.flatMap((call) => (call.method === "postNotice" ? [call.args[1]] : []));
+  const passed = (tree: string) => checkPassed({ command: CHECK, tree });
+  const clean = (tree: string) =>
+    reviewNotice({ tree, verdict: "ship", defects: [] }, undefined) as Notice;
+  /** What a held push posted, its ends sorted by label: the check and the review end in any order. */
+  const held = ([opening, ...ends]: Notice[]) => [
+    opening,
+    ...ends.sort((a, b) => (a.label < b.label ? -1 : 1)),
+  ];
   const reviews = async (omh: Started) => (await omh.ctx.runner.read("s1"))?.reviews;
   const questions = (omh: Started) =>
     asked(omh).map((call) => (call.method === "ask" ? call.args[1].text : ""));
@@ -1349,7 +1380,7 @@ describe("the Critic's review before a push", () => {
 
     expect(helpers(omh)).toHaveLength(1);
     expect(helpers(omh)[0]?.prompt).toContain("\n1 file, +1 -0\n");
-    expect(notices(omh)).toEqual([reviewing(tree, CHECK)]);
+    expect(held(notices(omh))).toEqual([reviewing(tree, CHECK), clean(tree), passed(tree)]);
     expect(await reviews(omh)).toEqual([{ tree, verdict: "ship", defects: [] }]);
     expect((await omh.rows()).filter((row) => row.kind === "review")).toMatchObject([
       { verdict: "ship", blocking: 0, minor: 0 },
@@ -1381,7 +1412,11 @@ describe("the Critic's review before a push", () => {
 
     expect(helpers(omh)).toEqual([]);
     expect(await reviews(omh)).toMatchObject([{ verdict: "error" }]);
-    expect(notices(omh).at(-1)?.label).toStartWith("OMH ! no review of ");
+    expect(held(notices(omh))).toMatchObject([
+      {},
+      { label: expect.stringMatching(/^OMH ! no review of /) },
+      passed(await headOf(omh)),
+    ]);
   });
 
   test("runs beside OMH's run of the check: each has started before the other ends", async () => {
@@ -1410,7 +1445,8 @@ describe("the Critic's review before a push", () => {
     expect(await push(omh)).toEqual(allowed);
 
     expect(execs(omh)).toEqual([]);
-    expect(notices(omh)).toEqual([reviewing(await headOf(omh), undefined)]);
+    const tree = await headOf(omh);
+    expect(notices(omh)).toEqual([reviewing(tree, undefined), clean(tree)]);
   });
 
   test("with a blocking defect refuses the push once, then asks about the same commit", async () => {
@@ -1420,8 +1456,9 @@ describe("the Critic's review before a push", () => {
       kind: "refused",
       reason: expect.stringMatching(/- c0\.ts:4 Loses a row\.\n\n.*, then push again\.$/),
     });
-    expect(notices(omh)).toMatchObject([
+    expect(held(notices(omh))).toMatchObject([
       {},
+      passed(await headOf(omh)),
       { text: expect.stringContaining("- c1.ts:9 Names the old flag.") },
     ]);
     expect(asked(omh)).toEqual([]);
@@ -1429,7 +1466,7 @@ describe("the Critic's review before a push", () => {
 
     expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push anyway\?$/)]);
     expect(helpers(omh)).toHaveLength(1);
-    expect(notices(omh)).toHaveLength(2);
+    expect(notices(omh)).toHaveLength(3);
     expect(await shipRows(omh)).toMatchObject([
       { verdict: "refused", rule: "review", reason: expect.stringContaining("c0.ts:4") },
       { verdict: "confirmed", rule: "review" },
@@ -1440,12 +1477,14 @@ describe("the Critic's review before a push", () => {
     await using omh = await fixed(found(minor));
     const tree = await headOf(omh);
 
+    const before = notices(omh).length;
     expect(await push(omh)).toEqual(allowed);
 
     expect(helpers(omh)[1]?.prompt).toContain("\n- c0.ts:4 Loses a row.\n");
-    expect(notices(omh).slice(1)).toMatchObject([
+    expect(held(notices(omh).slice(before))).toMatchObject([
       reviewing(tree, CHECK),
       { text: expect.stringContaining("- c1.ts:9 Names the old flag.") },
+      passed(tree),
     ]);
     expect(await reviews(omh)).toMatchObject([{ verdict: "fix" }, { tree, verdict: "ship" }]);
     expect(await verdicts(omh)).toEqual(["refused", "ok"]);
@@ -1550,9 +1589,10 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toEqual(allowed);
 
-    expect(notices(omh)).toMatchObject([
+    expect(held(notices(omh))).toMatchObject([
       {},
       { text: expect.stringContaining("- c1.ts:9 Names the old flag.") },
+      passed(await headOf(omh)),
     ]);
     expect(notices(omh).some((notice) => notice.quiet)).toBe(false);
   });
@@ -1562,7 +1602,11 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toEqual(allowed);
 
-    expect(notices(omh)).toMatchObject([{}, { text: expect.stringContaining("ran past") }]);
+    expect(held(notices(omh))).toMatchObject([
+      {},
+      { text: expect.stringContaining("ran past") },
+      passed(await headOf(omh)),
+    ]);
     expect(await reviews(omh)).toMatchObject([{ verdict: "error" }]);
     await change(omh);
     expect(await push(omh)).toEqual(allowed);
@@ -1596,10 +1640,25 @@ describe("the Critic's review before a push", () => {
       kind: "refused",
       reason: expect.stringMatching(/<output>\n\(fail\) adds\n1 fail\n<\/output>.*c0\.ts:4/s),
     });
+    expect(notices(omh)).toEqual([reviewing(await headOf(omh), CHECK)]);
     expect(await push(omh)).toEqual(allowed);
 
     expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* 1 fail\. Push anyway\?$/)]);
     expect(await rules(omh)).toEqual(["red", "red"]);
+  });
+
+  test("that finds nothing is told also when the check beside it fails, which only the refusal tells", async () => {
+    await using omh = await changed({
+      ...found(),
+      exec: () => ({ exitCode: 1, output: "1 fail\n" }),
+    });
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/^OMH ran .+<output>\n1 fail\n<\/output>$/s),
+    });
+    const tree = await headOf(omh);
+    expect(notices(omh)).toEqual([reviewing(tree, CHECK), clean(tree)]);
   });
 
   test.each([
@@ -1616,22 +1675,24 @@ describe("the Critic's review before a push", () => {
       await ran(omh, shell(omh, CHECK), run);
       return omh;
     };
-    await using clean = await committed(found());
-    expect(await push(clean)).toEqual(allowed);
-    expect(notices(clean)).toEqual([reviewing(await headOf(clean), undefined)]);
-    expect(await reviews(clean)).toHaveLength(1);
-    expect(questions(clean)).toEqual([
+    await using read = await committed(found());
+    expect(await push(read)).toEqual(allowed);
+    const tree = await headOf(read);
+    expect(notices(read)).toEqual([reviewing(tree, undefined), clean(tree)]);
+    expect(await reviews(read)).toHaveLength(1);
+    expect(questions(read)).toEqual([
       expect.stringMatching(
         /^Professor Snape \(Critic\) read this commit and found nothing that blocks it\. .+\?$/
       ),
     ]);
-    expect(await rules(clean)).toEqual([rule]);
+    expect(await rules(read)).toEqual([rule]);
 
     await using blocked = await committed(found(blocking));
     expect(await push(blocked)).toMatchObject({
       kind: "refused",
       reason: expect.stringContaining("c0.ts:4"),
     });
+    expect(notices(blocked)).toEqual([reviewing(await headOf(blocked), undefined)]);
     expect(asked(blocked)).toEqual([]);
     expect(await push(blocked)).toEqual(allowed);
     expect(helpers(blocked)).toHaveLength(1);

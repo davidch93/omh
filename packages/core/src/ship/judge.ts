@@ -1,9 +1,10 @@
 // Judges one push for the ship guard (`guard.ts`): reads the commit and what is beside it, runs what
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
 import { resolveCheck, type UnnamedCheck } from "../gate/check";
-import { createEnsureReceipt, type EnsureReceipt, heldFor } from "../gate/receipts";
+import { createEnsureReceipt, type Ensured, type EnsureReceipt, heldFor } from "../gate/receipts";
 import { commitTree, headTree, type ReadOptions, topLevel, treeHash, treeIn } from "../git";
 import { openRefusal, type QuestState } from "../graph/quest";
+import type { Notice } from "../host/types";
 import { omhDir } from "../paths";
 import { unpublished } from "../review/change";
 import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
@@ -13,6 +14,7 @@ import type { Sent, Ship } from "./line";
 import { createNameCheck } from "./name-check";
 import {
   afterReview,
+  checkPassed,
   failedCheck,
   type Push,
   reviewing,
@@ -158,12 +160,11 @@ async function hold(
   { state, run, review }: Wait,
   signal: AbortSignal
 ): Promise<Seen> {
-  const { ctx, ensureReceipt, reviewOnce } = parts;
+  const { ctx, reviewOnce } = parts;
   const { session } = attempt;
   await sayWaiting(ctx, session, { run, review }, signal);
-  const update = (fn: (s: QuestState) => QuestState) => ctx.runner.update(session, fn);
   const [ran, reviewed] = await Promise.all([
-    run && ensureReceipt(state, run.tree, { signal, update }),
+    run && runCheck(parts, state, run.tree, signal),
     review && reviewOnce(review),
   ]);
   if (ran?.kind === "aborted" || reviewed?.kind === "aborted") {
@@ -183,9 +184,35 @@ async function hold(
   return { ...rest, verdict };
 }
 
+/** OMH's run of the check. Its pass is told at once, since the review often takes longer. */
+async function runCheck(
+  { ctx, ensureReceipt }: JudgeParts,
+  state: QuestState,
+  tree: string,
+  signal: AbortSignal
+): Promise<Ensured> {
+  const { session } = state;
+  const update = (fn: (s: QuestState) => QuestState) => ctx.runner.update(session, fn);
+  const ran = await ensureReceipt(state, tree, { signal, update });
+  if (ran.kind === "receipt" && ran.receipt.exit === 0) {
+    await say(ctx, session, checkPassed(ran.receipt), signal);
+  }
+  return ran;
+}
+
+/** Posts nothing after an interrupt, since a notice would restart the run the user stopped. */
+async function say(
+  { host }: ModuleContext,
+  session: string,
+  notice: Notice,
+  signal: AbortSignal
+): Promise<void> {
+  if (!signal.aborted) await host.postNotice({ id: session }, notice);
+}
+
 /** Says what the push waits for. */
 async function sayWaiting(
-  { host }: ModuleContext,
+  ctx: ModuleContext,
   session: string,
   { run, review }: Omit<Wait, "state">,
   signal: AbortSignal
@@ -193,8 +220,7 @@ async function sayWaiting(
   const notice = review
     ? reviewing(review.tree, run?.check)
     : run && runningCheck(run.check, run.tree);
-  // After an interrupt, a notice would restart the run the user stopped.
-  if (notice && !signal.aborted) await host.postNotice({ id: session }, notice);
+  if (notice) await say(ctx, session, notice, signal);
 }
 
 /**
@@ -202,15 +228,14 @@ async function sayWaiting(
  * was refused, the Conductor's own may have ended, and a refusal over a defect needs no such word.
  */
 async function sayUnchecked(
-  { host }: ModuleContext,
+  ctx: ModuleContext,
   session: string,
   check: string,
   verdict: ShipVerdict,
   signal: AbortSignal
 ): Promise<void> {
   const asks = verdict.kind === "ask" && verdict.rule === "no-receipt";
-  // Not after an interrupt, as before the run.
-  if (asks && !signal.aborted) await host.postNotice({ id: session }, uncheckedPush(check));
+  if (asks) await say(ctx, session, uncheckedPush(check), signal);
 }
 
 /**

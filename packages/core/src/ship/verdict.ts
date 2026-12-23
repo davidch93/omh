@@ -82,13 +82,26 @@ export const unreadable = (dir: string, reason: string): ShipVerdict =>
 /**
  * Posted while the push waits for OMH's run of the check on `tree`, the work tree. The Conductor
  * reads it with the push's own result, so the text says what a push that ran proves. It leaves out
- * the tree, which the Conductor took for a commit that was not the one it pushed.
+ * the tree, which the Conductor took for a commit that was not the one it pushed. Without "held", a
+ * small model took the push for one that hadn't waited (#135).
  */
 export function runningCheck(check: string, tree: string): Notice {
   const running = `running ${cut(check, COMMAND_CHARS)}`;
   return {
     label: `OMH ▸ ${running} on ${short(tree)} before the push`,
-    text: `OMH started ${running} before the push, which runs only if it passes.`,
+    text: `OMH held this push and started ${running}: the push runs only if it passes.`,
+  };
+}
+
+/**
+ * Posted when that run has passed. The review may still refuse the push, or the user say no, so it
+ * doesn't say that the push went out. A failed run is told by the refusal (`failedCheck`).
+ */
+export function checkPassed({ command, tree }: Pick<Receipt, "command" | "tree">): Notice {
+  const passed = `${cut(command, COMMAND_CHARS)} passed`;
+  return {
+    label: `OMH ✓ ${passed} on ${short(tree)}`,
+    text: `OMH held this push while it ran the check. ${passed}.`,
   };
 }
 
@@ -103,16 +116,16 @@ export function reviewing(tree: string, check: string | undefined): Notice {
     return {
       label: `OMH ▸ ${critic} is reading ${commit} before the push`,
       text:
-        "OMH started the Critic's review of the commit before the push, which runs only if the " +
-        "review finds nothing that blocks it.",
+        "OMH held this push and started the Critic's review of its commit: the push runs only if " +
+        "the review finds nothing that blocks it.",
     };
   }
   const running = `running ${cut(check, COMMAND_CHARS)}`;
   return {
     label: `OMH ▸ ${running} while ${critic} reads ${commit} before the push`,
     text:
-      `OMH started ${running} and the Critic's review of the commit before the push, which runs ` +
-      "only if the check passes and the review finds nothing that blocks it.",
+      `OMH held this push and started ${running} and the Critic's review of its commit: the push ` +
+      "runs only if the check passes and the review finds nothing that blocks it.",
   };
 }
 
