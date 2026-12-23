@@ -44,7 +44,7 @@ Add the plugin to your global OpenCode config:
 opencode plugin add "github:davidch93/omh#stable"
 ```
 
-In a git repo, a new session then runs the Conductor, and the prompt box says so. In v0.2.0 and earlier it doesn't yet: pick the Conductor in OpenCode's agent picker there, and name each project's check in its `AGENTS.md`, as below.
+In a git repo, a new session then runs the Conductor, and the prompt box says so.
 
 **If your OpenCode config sets anything under `agents.build`**, such as a model or a permission rule, copy it to `agents.conductor`: [the Conductor doesn't get it](docs/reference/configuration.md#opencodes-settings-for-the-conductor) otherwise.
 
