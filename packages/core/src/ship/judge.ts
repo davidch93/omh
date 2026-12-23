@@ -13,6 +13,7 @@ import {
   afterReview,
   failedCheck,
   type Push,
+  refusedCheck,
   reviewing,
   runningCheck,
   type ShipVerdict,
@@ -49,11 +50,17 @@ interface JudgeParts {
   ensureReceipt: EnsureReceipt;
   reviewOnce: ReviewOnce;
   /**
-   * By session, the quest and the tree of the commit last refused over the files it leaves out. In
-   * memory, so after a reload it may be refused once more.
+   * By session, the commit (`commitOf`) last refused over the files it leaves out. In memory, so
+   * after a reload it may be refused once more.
    */
   told: Map<string, string>;
+  /** The same for the commit whose check the host's permissions last kept OMH from running. */
+  checkRefused: Map<string, string>;
 }
+
+/** A commit as one quest pushes it. */
+const commitOf = (state: QuestState | undefined, tree: string | undefined) =>
+  JSON.stringify([state?.quest, tree]);
 
 export function createJudge(ctx: ModuleContext): Judge {
   const parts: JudgeParts = {
@@ -61,6 +68,7 @@ export function createJudge(ctx: ModuleContext): Judge {
     ensureReceipt: createEnsureReceipt(ctx),
     reviewOnce: createReviewOnce(ctx),
     told: new Map(),
+    checkRefused: new Map(),
   };
   return async (attempt, signal) => {
     const first = await look(parts, attempt, signal);
@@ -126,7 +134,7 @@ async function hold(
   { state, run, review }: Wait,
   signal: AbortSignal
 ): Promise<Judgement> {
-  const { ctx, ensureReceipt, reviewOnce } = parts;
+  const { ctx, ensureReceipt, reviewOnce, checkRefused } = parts;
   const { session } = attempt;
   const notice = review
     ? reviewing(review.tree, run?.check)
@@ -147,13 +155,17 @@ async function hold(
   if (run && ran?.kind === "receipt" && ran.receipt.exit !== 0) {
     return { ...first, verdict: failedCheck(run.check, ran.receipt, back) };
   }
+  if (ran?.kind === "refused") {
+    checkRefused.set(session, commitOf(state, first.push?.headTree));
+    return { ...first, verdict: refusedCheck(ran.check, back) };
+  }
   const { verdict, ...rest } = await look(parts, attempt, signal);
   return { ...rest, verdict: back ? afterReview(verdict, back) : verdict };
 }
 
 /** Reads what the push would send, and what is there beside it, and gives the verdict. */
 async function look(
-  { ctx, told }: JudgeParts,
+  { ctx, told, checkRefused }: JudgeParts,
   attempt: Attempt,
   signal: AbortSignal
 ): Promise<Judgement> {
@@ -162,9 +174,13 @@ async function look(
   const head = await headTree(dir, { signal });
   if (head.kind === "failed") return { state, verdict: unreadable(dir, head.reason) };
   const tree = treeIn(head);
-  const commit = JSON.stringify([state?.quest, tree]);
+  const commit = commitOf(state, tree);
   const read = await pushOf(ctx, attempt, state?.startTree, tree, signal);
-  const push = { ...read, told: told.get(session) === commit };
+  const push = {
+    ...read,
+    told: told.get(session) === commit,
+    checkRefused: checkRefused.get(session) === commit,
+  };
   const verdict = shipCheck(state, push);
   if (verdict.kind === "refuse" && verdict.rule === "uncommitted") told.set(session, commit);
   return { state, verdict, push };
@@ -176,7 +192,7 @@ async function pushOf(
   startTree: string | undefined,
   headTree: string | undefined,
   signal: AbortSignal
-): Promise<Omit<Push, "told">> {
+): Promise<Omit<Push, "told" | "checkRefused">> {
   const [work, top, check, beyond] = await Promise.all([
     treeHash(ship.dir, { signal }),
     topLevel(ship.dir, { signal }),

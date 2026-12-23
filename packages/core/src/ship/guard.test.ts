@@ -513,6 +513,36 @@ describe("a push that nothing has run the check for", () => {
     ]);
   });
 
+  test("is refused when OMH may not run the check, and pushed again asks the user without a run", async () => {
+    await using omh = await unchecked(() => ({ refused: true }));
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/^OMH was not allowed to run .+ Run it yourself, /),
+    });
+    expect(asked(omh)).toEqual([]);
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(execs(omh)).toHaveLength(1);
+    expect((await omh.rows()).slice(1)).toMatchObject([
+      { kind: "ship", verdict: "refused", rule: "no-receipt" },
+      { kind: "ship", verdict: "confirmed", rule: "no-receipt" },
+    ]);
+  });
+
+  test("that OMH may not run goes out on the Conductor's own, and the next commit's is tried again", async () => {
+    await using omh = await unchecked(() => ({ refused: true }));
+    await push(omh);
+    await ran(omh, shell(omh, CHECK));
+
+    expect(await push(omh)).toEqual(allowed);
+    expect(asked(omh)).toEqual([]);
+
+    await commit(omh, "b.ts");
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
+    expect(execs(omh)).toHaveLength(2);
+  });
+
   test("is judged as the same push when it comes back behind env", async () => {
     await using omh = await unchecked(() => ({ exitCode: 1, output: "1 fail\n" }));
 
@@ -582,6 +612,9 @@ describe("a push that nothing has run the check for", () => {
     expect(await outcome).toMatchObject({ kind: "refused" });
     expect(await rules(omh)).toEqual(["no-receipt"]);
     expect((await omh.ctx.runner.read("s1"))?.receipts).toEqual([]);
+
+    omh.driver.script.exec = () => PASSES;
+    expect(await push(omh)).toEqual(allowed);
   });
 
   test("is judged on the commit that HEAD names after the run", async () => {
@@ -1192,6 +1225,20 @@ describe("the Critic's review before a push", () => {
     await change(omh);
     expect(await push(omh)).toEqual(allowed);
     expect(helpers(omh)).toHaveLength(1);
+  });
+
+  test("comes also when OMH may not run the check, and its defects are in the user's question", async () => {
+    await using omh = await changed({ ...found(blocking), exec: () => ({ refused: true }) });
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/^OMH was not allowed to run .*c0\.ts:4/s),
+    });
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push unverified\?$/)]);
+    expect(helpers(omh)).toHaveLength(1);
+    expect(await rules(omh)).toEqual(["no-receipt", "no-receipt"]);
   });
 
   test("and a check that fails too give one refusal that holds both", async () => {

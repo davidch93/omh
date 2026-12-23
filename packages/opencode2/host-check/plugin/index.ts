@@ -1,6 +1,7 @@
 // The plugin the host check loads into OpenCode: the adapter's real host, started by core's real
 // `start`, with one probe module in place of OMH's features. The probe writes what each port call
 // saw as a JSON line to `options.out`, and acts on the `check:<name>` marker in a session's prompt.
+// In a project with `options.features`, OMH's own features run instead, on those options.
 import { appendFileSync } from "node:fs";
 import {
   AGENT,
@@ -44,29 +45,45 @@ const HELPERS = new Map<string | undefined, Helper>([
   ["helper-shell", { ...SUBMITS, prompt: PROBE.shellHelperPrompt, permissions: READ_ONLY }],
 ]);
 
-const OptionsSchema = z.object({ out: z.string(), debug: z.string() });
+const OptionsSchema = z.object({
+  out: z.string(),
+  debug: z.string(),
+  features: z.looseObject({}).optional(),
+});
 
 export default {
   id: "omh-host-check",
   setup: async (context: Plugin.Context) => {
-    const { out, debug } = OptionsSchema.parse(context.options);
+    const { out, debug, features } = OptionsSchema.parse(context.options);
     const write: Write = (row) =>
       appendFileSync(out, `${JSON.stringify({ ...row, t: Date.now() })}\n`);
     write({ event: "setup", version: context.app.version });
     // As the plugin's entry does: the server runs with the check's own `SHELL` and `AI_AGENT`.
     const { SHELL: shell, AI_AGENT: aiAgent } = process.env;
     const host = createOpenCodeHost(context, { log: createDebugLog(debug), shell, aiAgent });
+    const { directory } = context.location;
+    if (features) {
+      await writeEvaluations(context, write);
+      return start(host, { directory, options: features });
+    }
     await addReadTool(context);
     const probe: Module = {
       name: "probe",
       register: async (ctx) => {
-        await registerProbe(ctx.host, write, context.location.directory);
+        await registerProbe(ctx.host, write, directory);
         write({ event: "ready" });
       },
     };
-    return start(host, { directory: context.location.directory }, [probe]);
+    return start(host, { directory }, [probe]);
   },
 } satisfies Plugin.Plugin;
+
+/** Writes what the host asks its permission rules, for an agent's call and for OMH's. */
+async function writeEvaluations({ permission }: Plugin.Context, write: Write): Promise<void> {
+  await permission.hook("evaluate", ({ sessionID, agent, action, resources }) =>
+    write({ event: "evaluate", session: sessionID, asked: { agent, action, resources } })
+  );
+}
 
 /** A tool as another plugin of the user's may add it, which the host judges as a `read`. */
 async function addReadTool({ tool }: Plugin.Context): Promise<void> {
@@ -96,7 +113,8 @@ async function registerProbe(host: Host, write: Write, directory: string): Promi
     name: PROBE.conductorName,
     color: PROBE.conductorColor,
     prompt: PROBE.conductorPrompt,
-    permissions: { shell: { allow: ["echo"] }, subagents: [AGENT.explore] },
+    // `env` for `exec`, which the host judges as the Conductor's own call.
+    permissions: { shell: { allow: ["echo", "env"] }, subagents: [AGENT.explore] },
   });
   await host.registerAgent({
     id: AGENT.critic,
@@ -139,7 +157,8 @@ async function registerProbe(host: Host, write: Write, directory: string): Promi
     if (check === "ask") await probeAsk(host, idle.session, signal, write);
     if (check === "exec-env") {
       const options = { cwd: directory, timeoutMs: 10_000, signal, session: idle.session };
-      write({ event: "exec", session: idle.session.id, result: await host.exec("env", options) });
+      const result = await host.exec("env", options);
+      write({ event: "exec", session: idle.session.id, result });
     }
     const helper = HELPERS.get(check);
     if (helper && !helped.has(idle.session.id)) {

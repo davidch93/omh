@@ -556,6 +556,16 @@ test.each(["commit-first", "no-receipt", "other-commit", "unreadable"] as const)
   }
 );
 
+test("the user's answer to a push nothing could check sends nobody round", () => {
+  const q = questOf("s");
+  const answered = q.ship(100, "confirmed", { rule: "no-receipt" });
+  const later = [q.ship(150, "ok"), q.done(200, "shipped")];
+  const found = report([q.start(), q.request(60), answered, ...later]);
+
+  expect(secondsOf(found)).toEqual([[160, 0]]);
+  expect(found.guard.rules).toEqual(new Map([["no-receipt", { refused: 0, asked: 1 }]]));
+});
+
 test("a push refused over its files costs nothing: the Conductor left them out", () => {
   const q = questOf("s");
   const refused = q.ship(100, "refused", { tree: "t1", rule: "uncommitted" });

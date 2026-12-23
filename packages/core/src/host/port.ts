@@ -3,7 +3,7 @@ import type {
   AgentId,
   Answer,
   ExecOptions,
-  ExecResult,
+  ExecOutcome,
   Goal,
   HelperOptions,
   HelperResult,
@@ -36,7 +36,7 @@ import type {
  * |                   | or once the run has ended if it is `quiet` (#60)                          |
  * | `ask`             | the `question` tool, built on forms, or `session.form` in plugin context  |
  * | `createHelper`    | `session.create` without `parentID`, + a `submit` tool, then removal (#8) |
- * | `exec`            | none: the adapter runs the command through `run` in `proc.ts`             |
+ * | `exec`            | `permission.assert` as the shell tool asks it, then `run` in `proc.ts`    |
  * | `hasOpenQuestion` | `session.form.list`: the `question` tool is built on forms (#6)           |
  * | `activeGoal`      | the goal plugin's `get` RPC: OMH reads `/goal` and never sets it (#6)     |
  *
@@ -95,9 +95,11 @@ export interface HostPort {
   /**
    * OMH's own run of a shell command line, such as the check when no receipt matches the tree. It
    * gets the environment the host's shell tool gives the session's commands, so the line exits and
-   * prints as it does in the agent's run.
+   * prints as it does in the agent's run. It needs the permission the Conductor needs for the same
+   * line, so it may wait for the user first, however long: `timeoutMs` counts from the start of the
+   * command.
    */
-  exec(command: string, options: ExecOptions): Promise<ExecResult>;
+  exec(command: string, options: ExecOptions): Promise<ExecOutcome>;
   /** Counts the agent's questions and forms too, not only OMH's. Asked of the host, never cached. */
   hasOpenQuestion(session: SessionRef): Promise<boolean>;
   activeGoal(session: SessionRef): Promise<Goal | undefined>;

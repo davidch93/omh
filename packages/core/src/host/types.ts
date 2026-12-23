@@ -253,11 +253,17 @@ export const ExecResultSchema = z.object({
 });
 export type ExecResult = z.infer<typeof ExecResultSchema>;
 
+/**
+ * `refused`: a permission rule, or the user when a rule asks them, did not let OMH run the command, so
+ * nothing ran. An abort while the user is asked gives it too.
+ */
+export type ExecOutcome = ({ kind: "ran" } & ExecResult) | { kind: "refused" };
+
 export interface ExecOptions {
   cwd: string;
   timeoutMs: number;
   signal: AbortSignal;
-  /** The session whose shell commands the run stands in for: it gets their environment. */
+  /** The session whose shell commands the run stands in for: it gets their environment and rules. */
   session: SessionRef;
 }
 

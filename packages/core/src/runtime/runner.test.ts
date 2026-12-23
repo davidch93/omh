@@ -59,7 +59,7 @@ const checking = withVerify(async (ctx, signal) => {
     signal,
     session: s1,
   });
-  return joinFacts({ check: run.exitCode === 0 ? "pass" : "fail" });
+  return joinFacts({ check: run.kind === "ran" && run.exitCode === 0 ? "pass" : "fail" });
 });
 
 test("read sees every update queued before it, and a session with no quest reads and saves nothing", async () => {

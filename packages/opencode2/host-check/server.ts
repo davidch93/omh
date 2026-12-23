@@ -31,15 +31,8 @@ export interface Env {
    * `permissions` of its own, if any.
    */
   session(agent?: string, directory?: string, permissions?: readonly Rule[]): Promise<string>;
-  /**
-   * A second project, with the same model and probe, under `rules` and with the host's `experimental`
-   * settings, if any. Resolves to its directory.
-   */
-  projectUnder(
-    name: string,
-    rules: readonly Rule[],
-    experimental?: Readonly<Record<string, boolean>>
-  ): string;
+  /** A second project, with the same model and probe, under `rules`. Resolves to its directory. */
+  projectUnder(name: string, rules: readonly Rule[], setup?: ProjectSetup): string;
   /**
    * Runs `opencode run` against the server, on `agent` or the default one, and kills one still
    * running after `timeoutMs`.
@@ -57,6 +50,13 @@ export interface Rule {
   action: string;
   resource: string;
   effect: "allow" | "ask" | "deny";
+}
+
+export interface ProjectSetup {
+  /** The host's `experimental` settings. */
+  experimental?: Readonly<Record<string, boolean>>;
+  /** OMH's options, for its own features in place of the probe. */
+  features?: Readonly<Record<string, unknown>> | undefined;
 }
 
 /** The hardest case for OMH's own rules, which must hold over the project's (invariant 1). */
@@ -151,9 +151,9 @@ export async function startEnv(opencode: string): Promise<Env> {
       const own = { ...(agent ? { agent } : {}), ...(permissions ? { permissions } : {}) };
       return (await client.session.create({ location, ...own })).id;
     };
-    const projectUnder: Env["projectUnder"] = (name, rules, experimental) => {
+    const projectUnder: Env["projectUnder"] = (name, rules, { experimental, features } = {}) => {
       const directory = dir(name);
-      initProject(directory, model.url, probe, rules, experimental);
+      initProject(directory, model.url, { ...probe, features }, rules, experimental);
       return directory;
     };
     const runCli = async (message: string, timeoutMs: number, agent?: string): Promise<CliRun> => {
@@ -213,7 +213,7 @@ export async function startEnv(opencode: string): Promise<Env> {
 function initProject(
   project: string,
   modelUrl: string,
-  probe: { out: string; debug: string },
+  probe: { out: string; debug: string } & Pick<ProjectSetup, "features">,
   permissions: readonly Rule[],
   experimental: Readonly<Record<string, boolean>> = {}
 ) {

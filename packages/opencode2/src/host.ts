@@ -1,12 +1,13 @@
 // `HostPort` on OpenCode, wired from one piece per concern. Every registration holds its host
 // hooks only while it lives, so the plugin's stop leaves nothing behind and a reload starts with
 // exactly one of each.
-import { type HostPort, type Release, run } from "@omh/core";
+import type { HostPort, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { createAgents } from "./agents";
 import { createAsk } from "./ask";
 import type { Log } from "./debug";
 import { createEvents } from "./events";
+import { createExec } from "./exec";
 import { createHelpers, type LiveHelpers } from "./helpers";
 import { createContextHook } from "./hooks/context";
 import { createIdleHook } from "./hooks/idle";
@@ -80,17 +81,7 @@ export function createOpenCodeHost(
       holdHooks: () => both(tools.holdBefore, holdContext),
       log,
     }),
-    exec: async (command, { cwd, timeoutMs, signal, session }) => {
-      const { env, inherit } = shellEnvs.of(session.id);
-      // Which environment the run stood in, for the field to count (#108). Never its values.
-      log("exec", { session: session.id, environment: inherit ? "server" : "session" });
-      // One stream, in the order the command wrote it: `run` keeps stdout and stderr apart. The
-      // shell by its path, since the session's `PATH` need not name its folder.
-      const argv = ["/bin/sh", "-c", `exec 2>&1\n${command}`];
-      const result = await run(argv, { cwd, timeoutMs, signal, env, inherit });
-      const output = result.stdout + result.stderr;
-      return { exitCode: result.exitCode, output, ms: result.ms, timedOut: result.timedOut };
-    },
+    exec: createExec(ctx.permission, shellEnvs, log),
     hasOpenQuestion: queries.hasOpenQuestion,
     activeGoal: queries.activeGoal,
   };

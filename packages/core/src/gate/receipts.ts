@@ -161,6 +161,8 @@ export type Ensured =
   | { kind: "receipt"; receipt: Receipt; ran: boolean }
   /** No check resolves. */
   | { kind: "unverified" }
+  /** The host's permissions did not let OMH run `check`, so nothing was recorded. */
+  | { kind: "refused"; check: string }
   /** The caller's `signal` aborted while the check ran, so nothing was recorded. */
   | { kind: "aborted" };
 
@@ -204,6 +206,7 @@ async function runCheck(
   const options = { cwd: ctx.root, timeoutMs: ctx.config.checkTimeoutMs, signal };
   const ran = await ctx.host.exec(check, { ...options, session: { id: session } });
   if (signal.aborted) return { kind: "aborted" };
+  if (ran.kind === "refused") return { kind: "refused", check };
   const exit = ran.timedOut ? null : ran.exitCode;
   const tail = tailOf(ran.output);
   const receipt: Receipt = {

@@ -4,6 +4,7 @@ import { chmod, mkdir, readFile, realpath, rename, writeFile } from "node:fs/pro
 import { join } from "node:path";
 import { treeHash } from "../git";
 import { passing, QUEST_LIMITS, type QuestState } from "../graph/quest";
+import type { HostPort } from "../host/port";
 import { AGENT } from "../host/types";
 import { wire } from "../plugin";
 import {
@@ -548,6 +549,28 @@ describe("ensureReceipt", () => {
     expect(failed).toMatchObject({ receipt: { exit: 1, tree: started } });
     expect(await treeOf(omh)).not.toBe(started);
     expect(execs(omh)).toHaveLength(2);
+  });
+
+  test("a run the host did not allow records nothing, and names the check", async () => {
+    await using omh = await questing({ script: { exec: () => ({ refused: true }) } });
+    const ensure = createEnsureReceipt(omh.ctx);
+    const refused = await ensure(await quest(omh), await treeOf(omh), effectOf(omh));
+    expect(refused).toEqual({ kind: "refused", check: CHECK });
+    expect((await quest(omh)).receipts).toEqual([]);
+    expect(await receiptRows(omh)).toEqual([]);
+  });
+
+  test("aborted while the host asks the user for its permission, is no refusal", async () => {
+    await using omh = await questing();
+    const controller = new AbortController();
+    const exec: HostPort["exec"] = async () => {
+      controller.abort();
+      return { kind: "refused" };
+    };
+    const ensure = createEnsureReceipt({ ...omh.ctx, host: { ...omh.ctx.host, exec } });
+    const effect = effectOf(omh, controller.signal);
+    expect(await ensure(await quest(omh), await treeOf(omh), effect)).toEqual({ kind: "aborted" });
+    expect(await receiptRows(omh)).toEqual([]);
   });
 
   test("aborted, records nothing", async () => {

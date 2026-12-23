@@ -44,6 +44,12 @@ interface StubForm {
   state: { status: "pending" } | { status: "answered"; answer: unknown } | { status: "cancelled" };
 }
 
+interface StubRequest {
+  id: string;
+  sessionID: string;
+  metadata?: Record<string, unknown>;
+}
+
 export interface StubCall {
   method: string;
   input: unknown;
@@ -75,6 +81,10 @@ export interface Stub {
   /** The goal plugin's `get` result, by session. */
   goals: Map<string, unknown>;
   forms: Map<string, StubForm>;
+  /** What the project's rules say of every call that asks through `permission.assert`. */
+  permission: "allow" | "ask" | "deny";
+  /** The permission requests waiting for the user, by id. */
+  requests: Map<string, StubRequest>;
   /** Runs when the adapter prompts a session, as the host would start the run. */
   onPrompt: (input: { sessionID: string; text: string }) => Promise<void> | void;
   /** Live registrations, by hook (`session:prompt`, `tool:execute.before`) or transform kind. */
@@ -98,6 +108,9 @@ export function createStub(init: StubInit = {}): Stub {
   const subscribers = new Set<{ types: ReadonlySet<string>; push(event: StubEvent): void }>();
   const calls: StubCall[] = [];
   const forms = new Map<string, StubForm>();
+  const requests = new Map<string, StubRequest>();
+  /** What each open request's `assert` waits for. */
+  const replies = new Map<string, PromiseWithResolvers<void>>();
   let ids = 0;
 
   const record = (method: string, input?: unknown) => calls.push({ method, input });
@@ -156,6 +169,8 @@ export function createStub(init: StubInit = {}): Stub {
     messages: new Map(),
     goals: new Map(),
     forms,
+    permission: "allow",
+    requests,
     onPrompt: () => {},
     live: () => {
       const counts: Record<string, number> = {};
@@ -250,6 +265,26 @@ export function createStub(init: StubInit = {}): Stub {
     },
     permission: {
       hook: (name: string, callback: Callback) => register(`permission:${name}`, callback),
+      assert: async (input: Omit<StubRequest, "id">) => {
+        record("permission.assert", input);
+        if (stub.permission === "deny") throw new Error("Permission denied: shell");
+        if (stub.permission === "allow") return;
+        // The host opens a request a moment after the call.
+        await stub.settle();
+        const id = `per_${++ids}`;
+        const reply = Promise.withResolvers<void>();
+        replies.set(id, reply);
+        requests.set(id, { ...input, id });
+        await reply.promise;
+      },
+      list: async ({ sessionID }: { sessionID: string }) =>
+        [...requests.values()].filter((request) => request.sessionID === sessionID),
+      reply: async ({ requestID, decision }: { requestID: string; decision: string }) => {
+        requests.delete(requestID);
+        const reply = replies.get(requestID);
+        if (decision === "reject") reply?.reject(new Error("Permission declined"));
+        else reply?.resolve();
+      },
     },
     shell: {
       hook: (name: string, callback: Callback) => register(`shell:${name}`, callback),

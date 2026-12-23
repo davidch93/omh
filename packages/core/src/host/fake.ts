@@ -11,7 +11,7 @@ import {
   AnswerSchema,
   deliveryKey,
   type ExecOptions,
-  type ExecResult,
+  type ExecOutcome,
   type Goal,
   type HelperOptions,
   type HelperResult,
@@ -45,6 +45,8 @@ export interface FakeExec {
   output?: string;
   /** Reported, never waited: past `timeoutMs`, the run times out. */
   ms?: number;
+  /** The session's permissions did not let OMH run it, so the rest says nothing. */
+  refused?: boolean;
 }
 
 /** What a scripted helper did: each payload it passed to `submit`, in order, and how long it ran. */
@@ -171,15 +173,18 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     }
   };
 
-  const exec = async (command: string, options: ExecOptions): Promise<ExecResult> => {
+  const exec = async (command: string, options: ExecOptions): Promise<ExecOutcome> => {
     const run = scripted(script.exec, "exec");
     const done = await unlessAborted(options.signal, () => run(command, options));
-    if (done === ABORTED) return { exitCode: null, output: "", ms: 0, timedOut: false };
-    const { exitCode = 0, output = "", ms = 0 } = done;
-    if (ms > options.timeoutMs) {
-      return { exitCode: null, output, ms: options.timeoutMs, timedOut: true };
+    if (done === ABORTED) {
+      return { kind: "ran", exitCode: null, output: "", ms: 0, timedOut: false };
     }
-    return { exitCode, output, ms, timedOut: false };
+    const { exitCode = 0, output = "", ms = 0, refused = false } = done;
+    if (refused) return { kind: "refused" };
+    if (ms > options.timeoutMs) {
+      return { kind: "ran", exitCode: null, output, ms: options.timeoutMs, timedOut: true };
+    }
+    return { kind: "ran", exitCode, output, ms, timedOut: false };
   };
 
   const createHelper = async <T>(options: HelperOptions<T>): Promise<HelperResult<T>> => {

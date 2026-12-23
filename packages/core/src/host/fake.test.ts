@@ -400,7 +400,8 @@ describe("exec", () => {
 
     const result = await host.exec("bun test", { ...run, signal: neverAborts() });
 
-    expect(result).toEqual({ exitCode: 1, output: "1 fail", ms: 1_500, timedOut: false });
+    const ran = { exitCode: 1, output: "1 fail", ms: 1_500, timedOut: false };
+    expect(result).toEqual({ kind: "ran", ...ran });
   });
 
   test("a scripted duration past the timeout is a timeout", async () => {
@@ -408,7 +409,16 @@ describe("exec", () => {
 
     const result = await host.exec("bun test", { ...run, signal: neverAborts() });
 
-    expect(result).toEqual({ exitCode: null, output: "slow", ms: 60_000, timedOut: true });
+    const ran = { exitCode: null, output: "slow", ms: 60_000, timedOut: true };
+    expect(result).toEqual({ kind: "ran", ...ran });
+  });
+
+  test("a run the host does not allow has no result", async () => {
+    const { host } = createFakeHost({ exec: () => ({ refused: true }) });
+
+    const result = await host.exec("bun test", { ...run, signal: neverAborts() });
+
+    expect(result).toEqual({ kind: "refused" });
   });
 
   test("an abort ends a running command, and is not a timeout", async () => {
