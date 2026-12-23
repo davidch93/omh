@@ -60,14 +60,42 @@ export const ConfigSchema = z.strictObject({
 });
 export type Config = z.infer<typeof ConfigSchema>;
 
+/**
+ * The options that an earlier release had, which OMH ignores: an upgrade that refused one would leave
+ * its user with nothing checked. An option goes in when it is taken out, and only if ignoring it never
+ * checks less. One that fails that test stays an error.
+ */
+const REMOVED = new Set([
+  "small",
+  "riskPaths",
+  "nudge",
+  "guards",
+  "mask",
+  "budget",
+  "plan",
+  "flags.mask",
+  "flags.card",
+  "flags.escalate",
+  "flags.budget",
+]);
+
 export type ConfigResult = { kind: "ok"; config: Config } | { kind: "invalid"; error: string };
 
 /** `error` is one line for the user, naming each key that is wrong. */
 export function parseConfig(options: unknown): ConfigResult {
-  const parsed = ConfigSchema.safeParse(options ?? {});
+  const parsed = ConfigSchema.safeParse(withoutRemoved(options ?? {}));
   if (parsed.success) return { kind: "ok", config: parsed.data };
   const issues = parsed.error.issues.flatMap(describe);
   return { kind: "invalid", error: `OMH options are invalid: ${issues.join("; ")}` };
+}
+
+function withoutRemoved(value: unknown, prefix = ""): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !REMOVED.has(prefix + key))
+      .map(([key, inner]) => [key, withoutRemoved(inner, `${prefix}${key}.`)])
+  );
 }
 
 function describe(issue: z.core.$ZodIssue): string[] {

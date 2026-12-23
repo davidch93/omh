@@ -49,13 +49,30 @@ describe("parseConfig", () => {
     );
   });
 
-  test("the options that went are refused by name, as any unknown key is", () => {
-    expect(errorOf({ flags: { budget: false } })).toMatchInlineSnapshot(
-      `"OMH options are invalid: flags.budget: not an OMH option"`
-    );
-    // The `plan` section held one option, a cap on a plan's stops, and is refused whole.
-    expect(errorOf({ plan: {} })).toMatchInlineSnapshot(
-      `"OMH options are invalid: plan: not an OMH option"`
+  test("each option that v0.1.7 or v0.2.0 had and this version lacks is ignored, and one beside it holds", () => {
+    const flags = { mask: false, card: false, escalate: true, budget: false };
+    const removed = {
+      small: { files: 5, lines: 200 },
+      riskPaths: ["migrations/**"],
+      nudge: { files: 4, dirs: 1 },
+      guards: { testGlobs: ["test/**"], gateFiles: ["check.sh"] },
+      mask: { minChars: 500, minAgeTurns: 5, batchTurns: 10 },
+      budget: { tokens: 1_000, usd: 1, minutes: 10 },
+      plan: { maxStopsPerStep: 1 },
+    };
+
+    expect(configOf({ ...removed, flags })).toEqual(DEFAULTS);
+    expect(configOf({ ...removed, flags: { ...flags, critic: false } })).toEqual({
+      ...DEFAULTS,
+      flags: { critic: false },
+    });
+  });
+
+  test("beside an ignored option, one that OMH never had is still refused by name", () => {
+    const options = { small: {}, critc: { model: "provider/strong" }, scout: { budget: 1 } };
+
+    expect(errorOf(options)).toMatchInlineSnapshot(
+      `"OMH options are invalid: scout.budget: not an OMH option; critc: not an OMH option"`
     );
   });
 

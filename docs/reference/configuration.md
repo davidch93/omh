@@ -15,7 +15,7 @@ OMH reads its options from its entry in OpenCode's `plugins` list:
 
 Put the entry in the global `~/.config/opencode/opencode.json`, not in the project's: an entry left uncommitted in a project can be published by the agent's `git add -A`, or bring a question at a push.
 
-Every option may be left out, and an object given in part keeps the defaults of the keys it leaves out. With a key OMH does not know, or a wrong value, it does not load, and [nothing is checked](../../README.md#when-omh-isnt-running). OpenCode's footer then says that a plugin failed, and `/plugins` shows which key is wrong.
+Every option may be left out, and an object given in part keeps the defaults of the keys it leaves out. With a key OMH does not know, or a wrong value, it does not load, and [nothing is checked](../../README.md#when-omh-isnt-running). OpenCode's footer then says that a plugin failed, and `/plugins` shows which key is wrong. An option that an earlier version had, such as `small`, is ignored.
 
 `none` below means that the option has no default. A dotted name is a nested key, so `fix.maxRounds` is `{ "fix": { "maxRounds": 3 } }`.
 
