@@ -1,6 +1,6 @@
 // A scripted model behind OpenAI's chat completions API, so OpenCode runs a session with no
 // provider, no network and no tokens. Each request takes the first reply whose `when` occurs in it.
-// A request that offers no tools, such as a session's title or a compaction's summary, takes none.
+// A request that offers no tools, such as a session's title, takes none.
 
 export type Reply = {
   /** Text the request must contain. Left out, the reply serves any request. */
