@@ -153,17 +153,21 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     idle: Idle,
     signal: AbortSignal
   ): Promise<Applied | undefined> {
-    if (untouched(state, idle.background)) return undefined;
-    const hashed = await treeHash(root, { signal });
-    if (dropped(signal)) return undefined;
-    if (hashed.kind === "failed") {
-      await fault(state, "facts", hashed.reason);
-      return undefined;
-    }
-    if (state.node === "done" && shipped(state, hashed.tree)) return undefined;
-    if (hashed.tree === state.readyTree) return undefined;
+    if (untouched(state, idle.background) || !(await hasNewWork(state, signal))) return undefined;
     if (state.held) return { state: await startHeld(state, state.held), settled: DONE };
     return transition(state, { on: "edited" }, signal);
+  }
+
+  /** Whether the tree has changed since the quest's green, and at `done`, since its push. */
+  async function hasNewWork(state: QuestState, signal: AbortSignal): Promise<boolean> {
+    const hashed = await treeHash(root, { signal });
+    if (dropped(signal)) return false;
+    if (hashed.kind === "failed") {
+      await fault(state, "facts", hashed.reason);
+      return false;
+    }
+    if (state.node === "done" && shipped(state, hashed.tree)) return false;
+    return hashed.tree !== state.readyTree;
   }
 
   /** Reads the facts only where a stop can move the quest: elsewhere they would cost for nothing. */
@@ -287,6 +291,15 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       queues.run(session, async () => {
         const state = stopped.aborted ? undefined : await load(session);
         if (state?.held) await startHeld(state, state.held);
+      }),
+    // Not at `ready`: a rebase before the quest's first push changes the tree too, and the Critic has to
+    // get the ask that the work came from. Nor for a PR of the commit that went out, whose quest has
+    // the user's yes to it.
+    startNext: (session, pushed) =>
+      queues.run(session, async () => {
+        const state = stopped.aborted ? undefined : await load(session);
+        if (state?.node !== "done" || !state.held || pushed === state.shippedTree) return;
+        if (await hasNewWork(state, stopped)) await startHeld(state, state.held);
       }),
     drain: async () => {
       await queues.drained();

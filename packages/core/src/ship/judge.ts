@@ -77,6 +77,8 @@ export function createJudge(ctx: ModuleContext): Judge {
   };
   const nameCheck = createNameCheck(ctx);
   return async (attempt, signal) => {
+    const pushed = treeIn(await headTree(attempt.dir, { signal }));
+    await ctx.runner.startNext(attempt.session, pushed);
     // The answer comes first and the review after it, so no yes sends a commit out unread (#99). Each
     // turn takes an answer from the user, so it ends with them.
     let once = false;

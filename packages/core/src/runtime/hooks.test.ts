@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { treeHash } from "../git";
@@ -182,6 +182,53 @@ test("the first edit after that push starts the next quest from the same prompt"
     ask: "Push it, then add a footer",
     node: "build",
     startTree: green,
+  });
+});
+
+describe("a push of work done after that push", () => {
+  const next = async (omh: Started, pushed: string) => {
+    await omh.ctx.runner.startNext("s1", pushed);
+    return quest(omh);
+  };
+  const changes = (omh: Started) => writeFile(join(omh.repo.path, "footer.ts"), "added\n");
+
+  test("starts the next quest from the same prompt, though no edit of the Conductor's did it", async () => {
+    await using omh = await atReady();
+    const { green } = omh;
+    await omh.driver.emitUserPrompt(userPrompt("Push it, then add a footer"));
+    await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: green });
+    await changes(omh);
+
+    expect(await next(omh, "the footer's")).toMatchObject({
+      quest: 2,
+      ask: "Push it, then add a footer",
+      node: "build",
+      startTree: green,
+    });
+  });
+
+  test("starts none before the quest's own push, where a rebase changes the tree too", async () => {
+    await using omh = await atReady();
+    await omh.driver.emitUserPrompt(userPrompt("Rebase it and push"));
+    await changes(omh);
+
+    expect(await next(omh, "the rebased commit's")).toMatchObject({ quest: 1, node: "ready" });
+  });
+
+  test("starts none for a PR of the commit that went out, nor with nothing done since, nor with no prompt held", async () => {
+    await using omh = await atReady();
+    const { green } = omh;
+    await omh.driver.emitUserPrompt(userPrompt("Push it and open a PR"));
+    await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: "the commit's" });
+
+    expect(await next(omh, "a later commit's")).toMatchObject({ quest: 1, node: "done" });
+    await changes(omh);
+    expect(await next(omh, "the commit's")).toMatchObject({ quest: 1, node: "done" });
+
+    await using unasked = await atReady();
+    await unasked.ctx.runner.dispatch("s1", { on: "shipped", tree: green });
+    await changes(unasked);
+    expect(await next(unasked, "a later commit's")).toMatchObject({ quest: 1, node: "done" });
   });
 });
 
