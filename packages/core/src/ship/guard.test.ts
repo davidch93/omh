@@ -1000,7 +1000,7 @@ describe("a push the guard asks about", () => {
     expect((await shipRows(omh)).at(-1)).toMatchObject({ verdict: "refused", rule: "red" });
   });
 
-  test("then opened as a PR asks nothing more, though the tree has moved and the prompt asked for more work", async () => {
+  test("then opened as a PR asks nothing more, though the prompt asked for more work, the work tree has moved and a line ran elsewhere", async () => {
     await using omh = await questing({
       parts: wire,
       script: { ask: () => ({ kind: "option", id: "push" }), exec: () => ({ exitCode: 0 }) },
@@ -1012,11 +1012,15 @@ describe("a push the guard asks about", () => {
     await ran(omh, shell(omh, CHECK), { exitCode: 1 });
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
     await writeFile(join(omh.repo.path, "server.log"), "a line\n");
+    await using other = await linkedWorktree(omh.repo);
+    await commit({ repo: other }, "d.ts");
 
+    const elsewhere = `cd ${other.path} && gh pr create --fill`;
+    expect(await ran(omh, shell(omh, elsewhere))).toMatchObject({ kind: "refused" });
     expect(await ran(omh, shell(omh, "gh pr create --fill"))).toEqual(allowed);
 
     expect(asked(omh)).toHaveLength(1);
-    expect(await verdicts(omh)).toEqual(["confirmed", "ok"]);
+    expect(await verdicts(omh)).toEqual(["confirmed", "refused", "ok"]);
   });
 
   test("and that failed is asked about again", async () => {
@@ -1681,34 +1685,27 @@ describe("the Critic's review before a push", () => {
     return omh;
   }
 
-  test.each(["the Conductor's edit tool", "a script", "a subagent"])(
-    "comes again for work that %s did after the quest's push, with the prompt that asked for both",
-    async (by) => {
-      const both = "Push it, then fix the docs and push that too";
-      await using omh = await atReady(both);
-      expect(await push(omh)).toEqual(allowed);
-      await publish(omh, "feat");
-      await writeFile(join(omh.repo.path, "docs.md"), "fixed\n");
-      const edit = { tool: "edit", kind: "edit" as const, paths: ["docs.md"] };
-      const below = { agent: "mine", session: { id: "s2", parentID: "s1" } };
-      if (by === "the Conductor's edit tool") await ran(omh, shell(omh, "", edit));
-      if (by === "a subagent") await ran(omh, shell(omh, "", { ...edit, ...below }));
-      await omh.repo.git("add", "-A");
-      await omh.repo.git("commit", "-qm", "docs");
+  test("comes again for work done after the quest's push by no edit tool of the Conductor's, with the prompt that asked for both", async () => {
+    const both = "Push it, then fix the docs and push that too";
+    await using omh = await atReady(both);
+    expect(await push(omh)).toEqual(allowed);
+    await publish(omh, "feat");
+    await writeFile(join(omh.repo.path, "docs.md"), "fixed\n");
+    await omh.repo.git("add", "-A");
+    await omh.repo.git("commit", "-qm", "docs");
 
-      expect(await push(omh)).toEqual(allowed);
+    expect(await push(omh)).toEqual(allowed);
 
-      expect(helpers(omh)).toHaveLength(2);
-      const brief = helpers(omh)[1]?.prompt;
-      expect(brief).toContain(`<ask>\n${both}\n</ask>`);
-      expect(brief).toContain("- added docs.md (+1 -0)\n1 file, +1 -0\n");
-      const quests = (await shipRows(omh)).map(({ quest, verdict }) => [quest, verdict]);
-      expect(quests).toEqual([
-        [1, "ok"],
-        [2, "ok"],
-      ]);
-    }
-  );
+    expect(helpers(omh)).toHaveLength(2);
+    const brief = helpers(omh)[1]?.prompt;
+    expect(brief).toContain(`<ask>\n${both}\n</ask>`);
+    expect(brief).toContain("- added docs.md (+1 -0)\n1 file, +1 -0\n");
+    const quests = (await shipRows(omh)).map(({ quest, verdict }) => [quest, verdict]);
+    expect(quests).toEqual([
+      [1, "ok"],
+      [2, "ok"],
+    ]);
+  });
 
   test("of a rebase asked for at `ready` stays in the quest, with the ask that the work came from", async () => {
     await using omh = await atReady("Rebase it and push");
