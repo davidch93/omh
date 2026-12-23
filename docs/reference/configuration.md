@@ -173,7 +173,7 @@ Write a model as OpenCode's own config does: `provider/model`, or `provider/mode
 
 **To see which model each review ran on**, [read the trace](files.md#reading-the-trace).
 
-**The Conductor's effort level isn't passed on.** With none in `critic.model` or `agents.critic.model`, a review runs at the model's default. With a model or a level that OpenCode doesn't have, every review fails, and the push goes by the check alone. A line from OMH then says why.
+**The Conductor's effort level isn't passed on.** With none in `critic.model` or `agents.critic.model`, a review runs at the model's default. **Don't give the Critic `#persistent`**, which more models offer since OpenCode 2.6.7: OpenCode then tells the review to use a 24-hour budget, and OMH ends a review after `critic.timeoutMs`, 6 minutes by default. With a model or a level that OpenCode doesn't have, every review fails, and the push goes by the check alone. A line from OMH then says why.
 
 ## OpenCode's settings for the Conductor
 
