@@ -132,6 +132,6 @@ export function lineRefusal(
 ): string | undefined {
   const commands = commandsOf(line);
   if (!commands) return LINE_REFUSAL;
-  const checked = commands.filter((command) => !/^cd(?: |$)/.test(command));
+  const checked = commands.map(({ read }) => read).filter((command) => !/^cd(?: |$)/.test(command));
   return refusal(agent, SHELL, checked, rules);
 }

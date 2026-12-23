@@ -1,11 +1,12 @@
 // `exec` on OpenCode: OMH's own run of a shell line, in the session's environment, once the host's
 // `shell` permission lets the Conductor run that line (#132).
-import { AGENT, type HostPort, hidesCommands, run, splitCommands } from "@omh/core";
+import { AGENT, type HostPort, run, splitCommands } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { Log } from "./debug";
 import { METADATA } from "./metadata";
 import { SHELL } from "./rules";
 import type { ShellEnvs } from "./shell-env";
+import { commandsOf } from "./shell-line";
 
 type Permissions = Pick<Plugin.Context["permission"], "assert" | "list" | "reply">;
 
@@ -91,12 +92,19 @@ async function rejectOwn(permission: Permissions, sessionID: string): Promise<vo
   }
 }
 
+/** What the host leaves out of a command's name: a `!`, and what opens a subshell or a group. */
+const OPENING = /^(?:!\s+|[({]\s*)+/;
+
 /**
- * What the host's shell tool asks for the same line: each command as typed, but no `cd`. A line that
- * can run a command which isn't among them also asks as a whole, so no rule for the visible ones
- * lets it pass. `sh` stands before it, or a rule such as `npm *` would match its start.
+ * What the host's shell tool asks for the same line: each command as typed, but no `cd`. The check may
+ * come from a repo that the user only cloned, so a line that isn't plain commands also asks as a
+ * whole: what OMH reads in it is then a guess, and no rule for that lets the rest pass. `sh` stands
+ * before the whole, or a rule such as `npm *` would match its start.
  */
 export function resourcesOf(line: string): string[] {
-  const commands = splitCommands(line).filter((command) => !/^cd(?:\s|$)/.test(command));
-  return hidesCommands(line) ? [...commands, shellArgv(line).join(" ")] : commands;
+  const plain = commandsOf(line)?.map(({ typed }) => typed);
+  const commands = (plain ?? splitCommands(line))
+    .map((command) => command.replace(OPENING, ""))
+    .filter((command) => command !== "" && !/^cd(?:\s|$)/.test(command));
+  return plain ? commands : [...commands, shellArgv(line).join(" ")];
 }

@@ -1,12 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  endsInTail,
-  hidesCommands,
-  readsWhole,
-  splitCommands,
-  withoutComment,
-  wordsOf,
-} from "./commands";
+import { endsInTail, readsWhole, splitCommands, withoutComment, wordsOf } from "./commands";
 
 test.each([
   ["bun run check", ["bun run check"]],
@@ -171,21 +164,4 @@ test.each([
   ["(cd x && ls); ls", false],
 ])("%j is read as the shell reads it: %j", (script, whole) => {
   expect(readsWhole(script)).toBe(whole);
-});
-
-test.each([
-  ["npm test && npm run lint", false],
-  ['pytest -m "not (slow or gpu)"', false],
-  ["echo '$(rm a) `rm a`'", false],
-  ["echo \\(a\\)", false],
-  ["npm test 2>&1 | tail -5", false],
-  ["npm test -- $(git diff --name-only)", true],
-  ['npm test "$(git diff --name-only)"', true],
-  ["echo `date`", true],
-  ['echo "`date`"', true],
-  ["(cd web && npm test)", true],
-  ["diff <(npm test) want.txt", true],
-  ["sh <<EOF\nnpm test\nEOF", true],
-])("%j can run a command that splitting does not show: %j", (line, hides) => {
-  expect(hidesCommands(line)).toBe(hides);
 });

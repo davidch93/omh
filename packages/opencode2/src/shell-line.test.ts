@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { commandsOf } from "./shell-line";
 
+const read = (line: string) => commandsOf(line)?.map((command) => command.read);
+const typed = (line: string) => commandsOf(line)?.map((command) => command.typed);
+
 test.each<[string, string[]]>([
   ["git log --oneline", ["git log --oneline"]],
   [
@@ -10,7 +13,7 @@ test.each<[string, string[]]>([
   ["rg x \\\n  src", ["rg x  src"]],
   ["", []],
 ])("%j is plain commands", (line, commands) => {
-  expect(commandsOf(line)).toEqual(commands);
+  expect(read(line)).toEqual(commands);
 });
 
 test.each<[string, string[]]>([
@@ -21,7 +24,7 @@ test.each<[string, string[]]>([
   [`git show "HEAD@{1}"`, ["git show HEAD@{1}"]],
   ["ls \\$'a\\'; export X=1 #'", ["ls $a\\", "export X=1"]],
 ])("%j: quotes hold what is in them, and are removed", (line, commands) => {
-  expect(commandsOf(line)).toEqual(commands);
+  expect(read(line)).toEqual(commands);
 });
 
 test.each<[string, string[]]>([
@@ -29,7 +32,14 @@ test.each<[string, string[]]>([
   ["# it's\nls;#it's\ncat a", ["ls", "cat a"]],
   ["rg issue#3", ["rg issue#3"]],
 ])("%j: a comment is no command", (line, commands) => {
-  expect(commandsOf(line)).toEqual(commands);
+  expect(read(line)).toEqual(commands);
+});
+
+test.each<[string, string[]]>([
+  [`pytest  -m "not (a or b)" && ls 'a b' # it's`, [`pytest  -m "not (a or b)"`, "ls 'a b'"]],
+  ["ls \\$'a\\' && ls 'b'", ["ls \\$'a\\'", "ls 'b'"]],
+])("%j: each command is also there as typed", (line, commands) => {
+  expect(typed(line)).toEqual(commands);
 });
 
 test.each<[string, string[]]>([
@@ -39,7 +49,7 @@ test.each<[string, string[]]>([
   ["[[ -f a ]] && ls", ["[[ -f a ]]", "ls"]],
   ["ls \\\\\nexport X=1", ["ls \\", "export X=1"]],
 ])("%j: what the shell does besides its commands shows", (line, commands) => {
-  expect(commandsOf(line)).toEqual(commands);
+  expect(read(line)).toEqual(commands);
 });
 
 test.each([

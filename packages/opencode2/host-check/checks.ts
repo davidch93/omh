@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { basename, join } from "node:path";
 import { AGENT, type Idle, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { commitPackage, VERSION } from "../scripts/pack";
+import { resourcesOf } from "../src/exec";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/hooks/tools";
 import { kindOf } from "../src/vocabulary";
 import type { Reply, Request } from "./model";
@@ -990,6 +991,27 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // The host's own parser is the reference: a name it gives and OMH doesn't is a command that no
+    // rule of the user's sees.
+    name: "exec: OMH names each command of a line as the host does, or asks for the whole line too (#132)",
+    run: async (env) => {
+      const directory = env.projectUnder("check-names", ALLOW_ALL, checks("true"));
+      for (const [i, line] of NAMED.entries()) {
+        const marker = `check:names-${i}.`;
+        const { session, since } = await promptConductor(env, marker, directory, shell(line));
+        await inactive(env, session);
+        const [asked] = rows(env, "evaluate", session, since)
+          .map((r) => r.asked as { action: string; resources: string[] })
+          .filter(({ action }) => action === "shell");
+        const names = resourcesOf(line);
+        const whole = names.includes(`/bin/sh -c ${line}`);
+        const missed = (asked?.resources ?? []).filter((name) => !names.includes(name));
+        const seen = `for \`${line}\` the host names ${asked?.resources.join(", ")}, OMH ${names.join(", ")}`;
+        expect(asked !== undefined && (whole || missed.length === 0), seen);
+      }
+    },
+  },
+  {
     name: "exec: after the user's no at a push, OMH asks them about the push, and never for the check again (#132)",
     run: async (env) => {
       const directory = env.projectUnder("check-no-push", touches("ask"), checks(TOUCH));
@@ -1241,6 +1263,18 @@ const stopOf = (env: Env, session: string, since: number) =>
 /** What a check of OMH's own run leaves, outside the tree that OMH hashes. */
 const TOUCHED = ".git/omh-check-ran";
 const TOUCH = `touch ${TOUCHED}`;
+
+/** Lines that a check may be, or may try to pass as. The Conductor runs each, so none does anything. */
+const NAMED = [
+  "true a && CI=1 true b | true c",
+  "cd . && ! true a",
+  `true -m "not (a or b)" '*' && time true b # it's`,
+  "true a \\ # && true b",
+  "true \\$'\\' && true b && true 'c'",
+  "true a $(true b)",
+  "(cd . && true a)",
+  "true a > /dev/null",
+];
 
 /** A project whose shell rules say `effect` of a `touch`, and `rest` of any other line. */
 const touches = (effect: Rule["effect"], rest: Rule["effect"] = "allow"): Rule[] => [
