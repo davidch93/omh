@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keepCheck, keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
@@ -87,6 +87,12 @@ function bothWaiting({ ctx: { host } }: Started): Promise<void> {
   return both.promise;
 }
 
+/** What the Conductor reads for a call that may not run. */
+async function refusalOf(omh: Started, call: ToolCall): Promise<string> {
+  const outcome = await ran(omh, call);
+  return outcome.kind === "refused" ? outcome.reason : "";
+}
+
 describe("a push by the Conductor", () => {
   test("runs once the Conductor's own run of the check has passed on the commit", async () => {
     await using omh = await questing({ now: () => 7_000 });
@@ -142,15 +148,41 @@ describe("a push by the Conductor", () => {
       shell(omh, `cd ${other.path} && git push`),
       shell(omh, `git -C ${other.path} push`),
     ];
-    for (const call of pushes) {
-      expect(await ran(omh, call)).toMatchObject({
-        kind: "refused",
-        reason: expect.stringContaining(`the commit you're pushing from \`${other.path}\``),
-      });
-    }
-    expect(asked(omh)).toHaveLength(pushes.length);
+    const read: string[] = [];
+    for (const call of pushes) read.push(await refusalOf(omh, call));
+
+    expect(read[0]).toStartWith(`OMH: this push runs in \`${other.path}\`, and this session`);
+    const question = expect.stringContaining(`the commit you're pushing from \`${other.path}\``);
+    expect(read.slice(1)).toEqual([question, question]);
+    expect(await verdicts(omh)).toEqual(["refused", "declined", "declined"]);
     expect(await rules(omh)).toEqual(pushes.map(() => "elsewhere"));
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
+  });
+
+  test("from another worktree is refused once in a quest, with the move there, and then the user's to allow", async () => {
+    await using omh = await questing(answers({ kind: "option", id: "push" }));
+    await using other = await linkedWorktree(omh.repo);
+    await using third = await linkedWorktree(omh.repo);
+    await commit({ repo: other }, "b.ts");
+    await commit({ repo: third }, "c.ts");
+    await mkdir(join(other.path, "sub"));
+
+    // From a folder in it, the move is to its top, where OMH counts a run of the check.
+    const said = await refusalOf(omh, shell(omh, `cd ${join(other.path, "sub")} && git push`));
+    expect(said).toContain(`Move this session into \`${other.path}\` with`);
+    expect(asked(omh)).toEqual([]);
+
+    expect(await ran(omh, shell({ repo: other }, "git push"))).toEqual(allowed);
+    expect(await ran(omh, shell({ repo: third }, "git push"))).toEqual(allowed);
+    expect(asked(omh)).toHaveLength(2);
+    expect(await verdicts(omh)).toEqual(["refused", "confirmed", "confirmed"]);
+
+    await omh.driver.emitIdle(conductorIdle());
+    await omh.driver.emitUserPrompt(userPrompt("Push the other one again", { agent: AGENT.plan }));
+    await omh.driver.emitUserPrompt(userPrompt("Go"));
+    await commit({ repo: other }, "d.ts");
+    expect(await ran(omh, shell({ repo: other }, "git push"))).toMatchObject({ kind: "refused" });
+    expect(asked(omh)).toHaveLength(2);
   });
 
   test("that git cannot read the commit of is refused with git's reason", async () => {
@@ -1204,22 +1236,25 @@ describe("a push in a project whose check nothing names", () => {
 
     expect(await ran(omh, shell(omh, "git push", { cwd: outside.path }))).toMatchObject({
       kind: "refused",
-      reason: expect.stringContaining("OMH records check runs only in"),
+      reason: expect.stringContaining("OMH checks only"),
     });
     expect(await rules(omh)).toEqual(["elsewhere"]);
     expect(await push(omh)).toEqual(allowed);
   });
 
-  test("from another worktree is asked about, though this project has no check and its commit was red here", async () => {
+  test("from another worktree is refused and then asked about, though this project has no check and its commit was red here", async () => {
     await using omh = await unnamed([picked("cancel")]);
     await keepCheck(omh.ctx.dir, "make", 0);
     await ran(omh, shell(omh, "make"), { exitCode: 1 });
     await keepCheck(omh.ctx.dir, null, 0);
     await using other = await linkedWorktree(omh.repo, "--detach");
 
-    const refused = await ran(omh, shell({ repo: other }, "git push origin HEAD"));
-    expect(refused).toMatchObject({ kind: "refused" });
-    expect(await rules(omh)).toEqual(["elsewhere"]);
+    for (const questions of [0, 1]) {
+      const refused = await ran(omh, shell({ repo: other }, "git push origin HEAD"));
+      expect(refused).toMatchObject({ kind: "refused" });
+      expect(asked(omh)).toHaveLength(questions);
+    }
+    expect(await rules(omh)).toEqual(["elsewhere", "elsewhere"]);
   });
 
   test("that is refused anyway is refused first, with no question", async () => {
@@ -1694,6 +1729,9 @@ describe("the Critic's review before a push", () => {
     await using other = await linkedWorktree(omh.repo);
     await commit({ repo: other }, "d.ts");
     await refused(`git -C ${other.path} push`, "elsewhere");
+    expect(asked(omh)).toEqual([]);
+    await refused(`git -C ${other.path} push`, "elsewhere");
+    expect(asked(omh)).toHaveLength(1);
     await writeFile(join(omh.repo.path, "d.ts"), "//\n");
     await refused("git push", "uncommitted");
   });

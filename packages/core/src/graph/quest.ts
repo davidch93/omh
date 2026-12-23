@@ -102,6 +102,11 @@ export const QuestStateSchema = z.object({
   shippedTree: Tree.optional(),
   /** The work tree at that push, when all it holds beyond the commit was there before the quest. */
   shippedWork: Tree.optional(),
+  /**
+   * The ship guard has refused a push from a worktree that the session isn't in, and named the move
+   * there, so the next one is a question. Kept here, since a session that moves changes instances.
+   */
+  elsewhereRefused: z.literal(true).optional(),
   /** Whatever its verdict. A stop on the tree of a red one is not verified again (`judged`). */
   lastJoin: z
     .object({

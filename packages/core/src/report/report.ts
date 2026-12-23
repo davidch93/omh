@@ -269,6 +269,7 @@ const SENT_ROUND: ReadonlySet<Rule | undefined> = new Set([
   "commit-first",
   "other-commit",
   "unreadable",
+  "elsewhere",
 ]);
 
 /**
