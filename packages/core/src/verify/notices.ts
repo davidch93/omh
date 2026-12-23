@@ -51,7 +51,7 @@ export function createNotices(config: Config): Notices {
         label,
         text: dotted(
           result,
-          ...(join.check === "unverified" ? [NO_CHECK] : []),
+          ...(join.check === "unverified" ? [join.refusedCheck ? NOT_ALLOWED : NO_CHECK] : []),
           "Push or open a PR if the user asked for one; otherwise tell them it's ready."
         ),
       };
@@ -113,10 +113,18 @@ const NO_CHECK =
   "AGENTS.md a Checks section with one command in a shell block, alone, as in `npm test`, or several " +
   "joined by `&&`";
 
+/** For a deny rule, and for the user's own no when a rule asks them. */
+const NOT_ALLOWED =
+  "Tell the user no check ran: their permission rules, or their answer, did not let OMH run it";
+
 /** Names the command the result rests on, so a check that OMH read wrong shows at the first stop. */
 function checkResult(state: QuestState, join: Join): string {
-  if (join.check === "unverified")
-    return `no check it can run, so ${short(join.tree)} is unverified`;
+  if (join.check === "unverified") {
+    const why = join.refusedCheck
+      ? `not allowed to run ${cut(join.refusedCheck, COMMAND_CHARS)}`
+      : "no check it can run";
+    return `${why}, so ${short(join.tree)} is unverified`;
+  }
   const receipt = receiptOn(state, join.tree);
   // A pass whose tree could not be hashed afterwards is recorded for none.
   return receipt ? outcomeOf(receipt) : `the check passed on ${short(join.tree)}`;

@@ -233,6 +233,15 @@ export function hidesExitCode(line: string): boolean {
   return !joined || bare.includes("&>");
 }
 
+/**
+ * Whether `line` can run a command that `splitCommands` doesn't give as one: in a subshell, a `$(…)`,
+ * backticks or a heredoc. A bracket in quotes, as in `pytest -m "not (slow or gpu)"`, runs none.
+ */
+export function hidesCommands(line: string): boolean {
+  const quoted = [...line.matchAll(QUOTED)].map(([, double = ""]) => double);
+  return quoted.some((text) => /\$\(|`/.test(text)) || /[(`]|<</.test(line.replace(QUOTED, "_"));
+}
+
 /** A `$(…)` or backticks with none inside. */
 const SUBSTITUTION = /\$\([^()]*\)|`[^`]*`/g;
 

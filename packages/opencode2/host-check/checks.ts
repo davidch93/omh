@@ -1,7 +1,7 @@
 // One check per host behaviour the adapter relies on, each named for the port methods it proves and
 // the spike that first measured it. Each drives a session through the stub model and reads what the
 // probe plugin recorded. A check throws to fail.
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AGENT, type Idle, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { commitPackage, VERSION } from "../scripts/pack";
@@ -9,7 +9,7 @@ import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/h
 import { kindOf } from "../src/vocabulary";
 import type { Reply, Request } from "./model";
 import { PROBE, type Row } from "./probe";
-import { ALLOW_ALL, type Env, git, initRepo } from "./server";
+import { ALLOW_ALL, type Env, git, initRepo, type ProjectSetup, type Rule } from "./server";
 
 export interface Check {
   name: string;
@@ -651,7 +651,9 @@ export const CHECKS: readonly Check[] = [
     // user turns full Code Mode on, so each call in one is judged by its own name.
     name: "transformAgent: a Scout's script does no more than read, where OpenCode lets it run one (#55)",
     run: async (env) => {
-      const directory = env.projectUnder("full-code-mode", ALLOW_ALL, { full_codemode: true });
+      const directory = env.projectUnder("full-code-mode", ALLOW_ALL, {
+        experimental: { full_codemode: true },
+      });
       await scoutOnlyReads(env, "check:scout-script", directory);
     },
   },
@@ -924,6 +926,108 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // These projects come after the helpers: OMH in each hears of every session, and logs an error
+    // for one that is gone.
+    name: "exec: in a project that denies the check, OMH's run at a stop starts nothing, and the notice says why (#132)",
+    run: async (env) => {
+      const directory = env.projectUnder("check-denied", touches("deny"), checks(TOUCH));
+      const { session } = await promptConductor(env, "check:denied", directory, adds("denied"));
+      await untilRead(env, "check:denied", `not allowed to run ${TOUCH}`);
+      expect(!existsSync(join(directory, TOUCHED)), "the denied check ran");
+      await inactive(env, session);
+    },
+  },
+  {
+    name: "exec: OMH's run of a line asks for what the Conductor's own call of it asks, and an allowed one waits for nobody (#132)",
+    run: async (env) => {
+      const lines = [`${TOUCH} && touch .git/b`, `cd . && ${TOUCH}`, `CI=1 ${TOUCH}`];
+      for (const [i, line] of lines.entries()) {
+        const directory = env.projectUnder(`check-allowed-${i}`, ALLOW_ALL, checks(line));
+        const marker = `check:allowed-${i}`;
+        // The Conductor's run is for the tree before the change, so the stop needs OMH's.
+        const { session, since } = await promptConductor(
+          env,
+          marker,
+          directory,
+          shell(line),
+          adds("changed")
+        );
+        await untilRead(env, marker, `${line} passed on`);
+        await inactive(env, session);
+        const asked = rows(env, "evaluate", session, since)
+          .map((r) => r.asked as { action: string })
+          .filter(({ action }) => action === "shell")
+          .map((ask) => JSON.stringify(ask));
+        const seen = `for \`${line}\` the host was asked ${asked.join(" and ")}`;
+        expect(asked.length === 2 && asked[0] === asked[1], seen);
+      }
+    },
+  },
+  {
+    name: "exec: in a project that asks, OMH's run waits for the user's answer in its own session, and an `always` holds for the next (#132)",
+    run: async (env) => {
+      const directory = env.projectUnder("check-asked", touches("ask"), checks(TOUCH));
+      const file = join(directory, TOUCHED);
+      const answer = async (marker: string, decision: "once" | "always" | "reject") => {
+        rmSync(file, { force: true });
+        const { session } = await promptConductor(env, marker, directory, adds(decision));
+        const { id, action, resources } = await openRequest(env, session);
+        const asked = `${action} ${resources.join(", ")}`;
+        expect(asked === `shell ${TOUCH}`, `OMH's run asked for ${asked}`);
+        expect(!existsSync(file), "the check ran before the user answered");
+        await env.client.permission.reply({ sessionID: session, requestID: id, decision });
+        const said = decision === "reject" ? `not allowed to run ${TOUCH}` : `${TOUCH} passed on`;
+        await untilRead(env, marker, said);
+        const ran = existsSync(file);
+        expect(ran === (decision !== "reject"), `after ${decision}, ran is ${ran}`);
+        await inactive(env, session);
+      };
+      await answer("check:asked-reject", "reject");
+      await answer("check:asked-once", "once");
+      await answer("check:asked-always", "always");
+      await promptConductor(env, "check:asked-again", directory, adds("again"));
+      await untilRead(env, "check:asked-again", `${TOUCH} passed on`);
+    },
+  },
+  {
+    name: "exec: the user's interrupt closes OMH's request, at a stop and at a push, and the session takes the next prompt (#132)",
+    run: async (env) => {
+      const directory = env.projectUnder("check-interrupted", touches("ask"), checks(TOUCH));
+      const commits = shell("git add -A && git commit -qm probe");
+      for (const [marker, replies] of [
+        ["check:interrupted-stop", [adds("stop")]],
+        ["check:interrupted-push", [adds("push"), commits, shell("git push")]],
+      ] as const) {
+        const { session } = await promptConductor(env, marker, directory, ...replies);
+        await openRequest(env, session);
+        await env.client.session.interrupt({ sessionID: session });
+        await until(
+          async () => (await env.client.permission.list({ sessionID: session })).length === 0,
+          `${marker}: the request stayed open after the interrupt`
+        );
+        await inactive(env, session);
+        const next = `${marker}-next`;
+        await env.client.session.prompt({ sessionID: session, text: next });
+        await until(async () => withTools(env, next).length > 0, `${marker}: no next prompt ran`);
+        await env.client.session.interrupt({ sessionID: session });
+        await inactive(env, session);
+      }
+      expect(!existsSync(join(directory, TOUCHED)), "an interrupted check ran");
+    },
+  },
+  {
+    name: "exec: a check that can hide a command asks the user, though each command it shows is allowed (#132)",
+    run: async (env) => {
+      const hides = checks(`${TOUCH}$(true)`);
+      const directory = env.projectUnder("check-hides", touches("allow", "ask"), hides);
+      const { session } = await promptConductor(env, "check:hides", directory, adds("hides"));
+      await openRequest(env, session);
+      expect(!existsSync(join(directory, TOUCHED)), "the check ran before the user answered");
+      await env.client.session.interrupt({ sessionID: session });
+      await inactive(env, session);
+    },
+  },
+  {
     name: "the plugin entry: the built package installs from a git tag, and OpenCode lists it as active (#32)",
     run: async (env) => {
       const source = folder(env, "release");
@@ -1112,6 +1216,47 @@ async function prompt(
 
 const stopOf = (env: Env, session: string, since: number) =>
   env.waitFor((r) => r.event === "idle" && r.session === session, since);
+
+/** What a check of OMH's own run leaves, outside the tree that OMH hashes. */
+const TOUCHED = ".git/omh-check-ran";
+const TOUCH = `touch ${TOUCHED}`;
+
+/** A project whose shell rules say `effect` of a `touch`, and `rest` of any other line. */
+const touches = (effect: Rule["effect"], rest: Rule["effect"] = "allow"): Rule[] => [
+  ...ALLOW_ALL,
+  { action: "shell", resource: "*", effect: rest },
+  { action: "shell", resource: "touch *", effect },
+];
+
+/** OMH's own features with `check` as the project's check, and no Critic, which the stub can't play. */
+const checks = (check: string): ProjectSetup => ({
+  features: { check, flags: { critic: false } },
+});
+
+/** Adds a file, so the work tree is one that no check has run on. */
+const adds = (name: string): Reply => ({
+  tools: [{ name: "write", args: { path: `${name}.txt`, content: name } }],
+});
+
+/** As `prompt`, for the Conductor in a project of its own. */
+const promptConductor = (env: Env, marker: string, directory: string, ...replies: Reply[]) =>
+  prompt(env, marker, replies, AGENT.conductor, directory);
+
+/** Waits until the agent reads `text`, as in one of OMH's notices. */
+const untilRead = (env: Env, marker: string, text: string) =>
+  until(
+    async () => withTools(env, marker).some((request) => request.raw.includes(text)),
+    `the agent never read "${text}"`
+  );
+
+/** The permission request that waits for the user in the session, once there is one. */
+async function openRequest(env: Env, session: string) {
+  const open = () => env.client.permission.list({ sessionID: session });
+  await until(async () => (await open()).length > 0, "no permission request opened");
+  const [request] = await open();
+  if (!request) throw new Error("the permission request closed by itself");
+  return request;
+}
 
 /** The id of the form OMH's question opened in the session, once the probe sees it open. */
 async function openForm(env: Env, session: string, since: number): Promise<string> {

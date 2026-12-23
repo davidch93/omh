@@ -9,7 +9,7 @@ export interface Rule {
   effect: "allow" | "deny" | "ask";
 }
 
-const SHELL = "shell";
+export const SHELL = "shell";
 const EDIT = "edit";
 /** Asked with the started agent's id, by the subagent tool and by Code Mode's `agent()` (#23). */
 const SUBAGENT = "subagent";

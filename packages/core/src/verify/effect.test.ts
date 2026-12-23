@@ -64,6 +64,12 @@ describe("joinOf", () => {
       check: "unverified",
       ranCheck: false,
     });
+    expect(joinOf("t1", { kind: "refused", check: CHECK })).toEqual({
+      tree: "t1",
+      check: "unverified",
+      ranCheck: false,
+      refusedCheck: CHECK,
+    });
   });
 
   test("a run that did not finish is a failure, not a missing check", () => {
@@ -135,6 +141,21 @@ test("a stop on a changed tree posts verifying, runs the check, then posts its v
 
   expect(felt(omh)).toEqual([VERIFYING, "exec", PASSED]);
   expect(await quest(omh)).toMatchObject({ node: "ready" });
+});
+
+test("a check OMH may not run leaves the stop unverified, once for its tree", async () => {
+  await using omh = await questing(() => ({ refused: true }));
+
+  await stop(omh);
+  await stop(omh);
+
+  const said = `OMH ! not allowed to run ${CHECK}, so <tree> is unverified`;
+  expect(felt(omh)).toEqual([VERIFYING, "exec", said]);
+  expect(await quest(omh)).toMatchObject({
+    node: "ready",
+    receipts: [],
+    lastJoin: { check: "unverified" },
+  });
 });
 
 test("a tree that OMH's own run passed before the stop is verified without a run or a wait, quietly", async () => {

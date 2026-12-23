@@ -1,4 +1,5 @@
 export { appendPrivate } from "./files";
+export { hidesCommands, splitCommands } from "./gate/commands";
 export type { HostPort } from "./host/port";
 export { ToolRefusal } from "./host/port";
 export type {

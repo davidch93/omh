@@ -3,7 +3,15 @@ import type { Defect, Receipt, Review } from "../graph/quest";
 import { NoticeSchema } from "../host/types";
 import { questState } from "../testing";
 import type { Sent } from "./line";
-import { afterReview, failedCheck, type Push, reviewing, runningCheck, shipCheck } from "./verdict";
+import {
+  afterReview,
+  failedCheck,
+  type Push,
+  refusedCheck,
+  reviewing,
+  runningCheck,
+  shipCheck,
+} from "./verdict";
 
 const CHECK = "bun run check";
 const HEAD = "1a2b3c4d5e";
@@ -29,6 +37,7 @@ const push = (overrides: Partial<Push> = {}): Push => ({
   workTree: HEAD,
   leftOut: undefined,
   told: false,
+  checkRefused: false,
   root: "/repo",
   inRoot: true,
   ...overrides,
@@ -78,6 +87,33 @@ describe("OMH's run of the check before a push", () => {
 
       (no output)"
     `);
+  });
+
+  test("that the host did not allow refuses the push once, then asks about the same commit", () => {
+    expect(refusedCheck(CHECK)).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": "OMH was not allowed to run \`bun run check\` before the push: a permission rule or the user said no. Run it yourself, then push in a separate command. If you may not run it either, push the same commit again: OMH then asks the user.",
+        "rule": "no-receipt",
+      }
+    `);
+    expect(judge([], { checkRefused: true })).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "OMH was not allowed to run \`bun run check\`, so it has no result for the commit you're pushing (tree \`1a2b3c4\`). Push unverified?",
+        "rule": "no-receipt",
+      }
+    `);
+    const leftOut = { quest: ["b.ts"], earlier: ["notes.md"] };
+    const beside = judge([], { checkRefused: true, told: true, workTree: WORK, leftOut });
+    expect(beside.kind === "ask" && beside.question).toMatchInlineSnapshot(
+      `"OMH was not allowed to run \`bun run check\`, so it has no result for the commit you're pushing (tree \`1a2b3c4\`). It leaves out: b.ts, notes.md. Push unverified?"`
+    );
+  });
+
+  test("that the host did not allow leaves a commit to the result another run gave it", () => {
+    expect(judge([receipt(HEAD, 0)], { checkRefused: true })).toEqual({ kind: "ok" });
+    expect(judge([receipt(HEAD, 1)], { checkRefused: true })).toMatchObject({ rule: "red" });
   });
 });
 
@@ -147,6 +183,27 @@ describe("the Critic's review before a push", () => {
     `);
     const minor = defect("minor", "README.md");
     expect(afterReview({ kind: "ok" }, back(review("fix", a, minor, b)))).toEqual(refusal);
+  });
+
+  test("that blocks beside a check OMH was not allowed to run gives both, and no way round the defect", () => {
+    const fix = review("fix", defect("blocking", "src/a.ts"));
+    const refusal = refusedCheck(CHECK, back(fix));
+
+    expect(refusal).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": 
+      "OMH was not allowed to run \`bun run check\` before the push: a permission rule or the user said no. Run it yourself, then push in a separate command.
+
+      OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
+      - src/a.ts:3 Counts a failed batch as read.
+
+      Fix it, or tell the user why not, then push again."
+      ,
+        "rule": "no-receipt",
+      }
+    `);
+    expect(refusedCheck(CHECK, back(review("ship")))).toEqual(refusedCheck(CHECK));
   });
 
   test("that blocks and is the quest's last says that nothing reviews the fix", () => {

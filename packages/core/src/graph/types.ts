@@ -22,7 +22,7 @@ export type EventName = z.infer<typeof EventNameSchema>;
 export const QuestionKindSchema = z.enum(["escalation"]);
 export type QuestionKind = z.infer<typeof QuestionKindSchema>;
 
-/** `unverified` when the project has no check that OMH can run. */
+/** `unverified` when the project has no check that OMH can run, or its permissions refuse the run. */
 export const CheckResultSchema = z.enum(["pass", "fail", "unverified"]);
 
 /** What the runner reads at a stop, before `step` (`verify/facts.ts`, #21). */
@@ -45,6 +45,8 @@ export interface Join {
   ranCheck: boolean;
   /** On `fail`, the check's failure signature. */
   failure?: string;
+  /** On `unverified`, the check that the host's permissions did not let OMH run, for the notice. */
+  refusedCheck?: string;
 }
 
 /** The user's choice at `ask`: the ids of the question's options (#15). */

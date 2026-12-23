@@ -364,7 +364,7 @@ describe("the shell's environment", () => {
     await stub.fire("tool:execute.before", toolBefore({ command: "bun test | tail -5" }));
     await stub.fire("shell:create.before", created("set -o pipefail; bun test | tail -5"));
 
-    expect((await probe(host)).output).toBe("session");
+    expect(await probe(host)).toMatchObject({ output: "session" });
     await release();
     expect(stub.live()).toEqual({});
   });
@@ -377,7 +377,7 @@ describe("the shell's environment", () => {
     await expect(stub.fire("tool:execute.before", toolBefore({ command: "ls" }))).rejects.toThrow();
     await stub.fire("shell:create.before", created("ls"));
 
-    expect((await probe(host)).output).toBe("");
+    expect(await probe(host)).toMatchObject({ output: "" });
   });
 });
 

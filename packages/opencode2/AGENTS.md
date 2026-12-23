@@ -16,17 +16,18 @@ Under `src/`:
 - `shell-line.ts`: reads an allowlisted agent's shell line as plain commands, or refuses to, since the host's check passes over the rest of a line.
 - `helpers.ts`: read-only helper sessions that answer through one `submit` tool.
 - `notices.ts`: posts a notice, a quiet one a second after the session's run has ended.
-- `metadata.ts`: the mark on OMH's notices and questions, by which `tui.ts` knows them.
+- `metadata.ts`: the mark on OMH's notices, questions and permission requests, by which `tui.ts` and `exec.ts` know their own.
 - `ask.ts`, `queries.ts`: forms, and what OMH asks of a session.
 - `sessions.ts`, `events.ts`: session reads, and the host's event stream.
 - `safety.ts`: `withHostSafety`, `withRefusals` and the payload validator.
 - `shared.ts`: the registration primitives `once`, `shared`, `fanOut` and `both`.
 - `debug.ts`: the debug log, written only when `OMH_DEBUG=1`.
 - `version.ts`: the OpenCode releases the adapter loads on.
+- `exec.ts`: OMH's own run of the check, once the host's `shell` permission lets the Conductor run that line.
 - `shell-env.ts`: the environment the host's shell tool gives a session's commands, which OMH's own run of the check gets too: read at `shell` `create.before`, or the release's variables before the session's first shell call.
 - `testing.ts`: for tests, `createStub()`, a stub of the plugin context, and `stubHost()`, the adapter's `HostPort` over it, with payload builders.
 
-`host-check/` boots a private OpenCode on a stub model (`model.ts`) and loads `plugin/` instead of the plugin entry: the adapter's real host, started by core's `start()` with a probe module in place of OMH's features. The TUI loads `tui.ts` as it is. `checks.ts` holds one check per host behaviour.
+`host-check/` boots a private OpenCode on a stub model (`model.ts`) and loads `plugin/` instead of the plugin entry: the adapter's real host, started by core's `start()` with a probe module in place of OMH's features. A project made with `features` runs OMH's own instead, for a check of what a user gets. The TUI loads `tui.ts` as it is. `checks.ts` holds one check per host behaviour.
 
 `scripts/pack.ts` builds the package users install, `opencode-omh`: one bundle with core and assets inside, and a small one for the TUI. Its manifest has no `workspaces`, `scripts` or dependencies: OpenCode can't install a git package that has workspaces, or a script to build or install it.
 

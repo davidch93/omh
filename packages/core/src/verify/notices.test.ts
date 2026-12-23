@@ -98,6 +98,16 @@ describe("green", () => {
     `);
   });
 
+  test("with a check it was not allowed to run, names it, and asks for no other", () => {
+    const refused = joined({ check: "unverified", refusedCheck: "bun run check" });
+    expect(notices.green(questState(), refused)).toMatchInlineSnapshot(`
+      {
+        "label": "OMH ! not allowed to run bun run check, so 1a2b3c4 is unverified",
+        "text": "OMH ! not allowed to run bun run check, so 1a2b3c4 is unverified · Tell the user no check ran: their permission rules, or their answer, did not let OMH run it · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
+      }
+    `);
+  });
+
   test("a pass recorded for no tree names no command", () => {
     expect(notices.green(questState(), joined()).label).toMatchInlineSnapshot(
       `"OMH ✓ the check passed on 1a2b3c4"`

@@ -247,7 +247,9 @@ function costsIn(rows: readonly TraceRow[], passed: Passed): Span[] {
     }
     let next: TraceRow | undefined;
     if (row.kind === "transition" && row.to === "ready") next = replyTo(row, before, after, passed);
-    if (row.kind === "ship" && SENT_ROUND.has(row.rule)) next = only(after, "ship")[0];
+    if (row.kind === "ship" && row.verdict === "refused" && SENT_ROUND.has(row.rule)) {
+      next = only(after, "ship")[0];
+    }
     return next ? [{ from: row.ts, to: next.ts }] : [];
   });
   return [...costs, ...only(rows, "review").map(spanOf)];
