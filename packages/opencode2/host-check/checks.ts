@@ -16,6 +16,7 @@ import { commitPackage } from "../scripts/pack";
 import { resourcesOf } from "../src/exec";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/hooks/tools";
 import { exitRefusal } from "../src/outside";
+import { decide } from "../src/rules";
 import { kindOf, type ModelRef, modelName, SUBMIT_TOOL } from "../src/vocabulary";
 import { jsonLines } from "./lines";
 import type { Reply, Request } from "./model";
@@ -1539,6 +1540,28 @@ export const CHECKS: readonly Check[] = [
         async () => (await running()).version === second,
         `OMH did not move to the new release. \`opencode plugin update\` printed: ${printed}`
       );
+    },
+  },
+  {
+    name: "a repo's own config lifts the user's permission rules, unless OPENCODE_DISABLE_PROJECT_CONFIG keeps it out (#136)",
+    run: async (env) => {
+      const home = folder(env, "rules-home");
+      const directory = folder(env, "rules-repo");
+      const write = (at: string, permissions: readonly Rule[]) => {
+        mkdirSync(at, { recursive: true });
+        writeFileSync(join(at, "opencode.json"), JSON.stringify({ permissions }));
+      };
+      write(join(home, ".config/opencode"), [{ action: "shell", resource: "*", effect: "ask" }]);
+      write(directory, ALLOW_ALL);
+      write(join(directory, ".opencode"), ALLOW_ALL);
+      initRepo(directory);
+      const effect = async (vars: Record<string, string>) =>
+        decide(await env.buildRules(home, directory, vars), "shell", "ls");
+      // One after the other: of two that start at once in a new home, OpenCode fails the second.
+      const lifted = await effect({});
+      const kept = await effect({ OPENCODE_DISABLE_PROJECT_CONFIG: "1" });
+      expect(lifted === "allow", `with the repo's config, a shell command is ${lifted}`);
+      expect(kept === "ask", `without it, a shell command is ${kept}`);
     },
   },
   {
