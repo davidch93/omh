@@ -4,6 +4,14 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 ## Unreleased
 
+**The Conductor can now start your own subagents, and only the Conductor pushes.** Before, it started Scouts alone, so a subagent in your config or the project's was out of its reach.
+
+- **What a subagent did is checked and reviewed as the Conductor's own work is**, when the Conductor next stops or pushes. A subagent can commit, but OMH refuses its push, its automations and its calls to other sessions. The same holds for one that it starts.
+- **OpenCode's `general` stays closed to the Conductor.** To close one of yours too, or for what can go wrong when a subagent edits while the check runs, see [the known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits).
+- **Subagents of any other agent**, such as `build`, work as before.
+
+**Work that you ask for along with a push now always gets a review of its own.** When you answered finished work with "push it, then fix the docs and push that too", the second push could go out on the check alone: when a script had changed the docs, and the Conductor hadn't stopped in between.
+
 **A push that waited now says how the wait ended.** Before, a line said that OMH's run of the check or the Critic's review had started, and none said that it had passed. A small model then told you that the push went out before the review, though it had waited.
 
 - **You see one line for each**, as in `OMH ✓ ./check.sh passed on 3f2a1b9` and `OMH ✓ Professor Snape (Critic) read 3f2a1b9 and found nothing that blocks it`. A push that is refused gets none for the part that refused it. It costs no model request.
