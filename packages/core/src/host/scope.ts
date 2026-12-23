@@ -67,6 +67,7 @@ export function scopeHost(
     exec: (command, options) => host.exec(command, options),
     hasOpenQuestion: (session) => host.hasOpenQuestion(session),
     activeGoal: (session) => host.activeGoal(session),
+    topAgent: (session) => host.topAgent(session),
   };
 }
 

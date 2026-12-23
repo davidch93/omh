@@ -64,7 +64,10 @@ test("a registration the host refuses defers nothing", async () => {
 });
 
 test("every other call reaches the host as it is", async () => {
-  const { host, driver } = createFakeHost({ exec: () => ({ exitCode: 2, output: "red" }) });
+  const { host, driver } = createFakeHost({
+    exec: () => ({ exitCode: 2, output: "red" }),
+    topAgent: () => "build",
+  });
   const scoped = scopeHost(host, () => {}, running());
   driver.setOpenQuestion(session, true);
 
@@ -79,6 +82,7 @@ test("every other call reaches the host as it is", async () => {
   expect(driver.calls.map((call) => call.method)).toEqual(["postNotice", "exec"]);
   expect(result).toMatchObject({ exitCode: 2, output: "red" });
   expect(await scoped.hasOpenQuestion(session)).toBe(true);
+  expect(await scoped.topAgent(session)).toBe("build");
 });
 
 test.each(["the host drops the call", "the plugin stops"])(

@@ -258,7 +258,10 @@ export function createStub(init: StubInit = {}): Stub {
     },
     agent: {
       transform: (callback: Callback) => register("agent.transform", callback),
-      list: async () => ({ data: agents().filter((agent) => !agent.hidden) }),
+      list: async (input: unknown) => {
+        record("agent.list", input);
+        return { data: agents().filter((agent) => !agent.hidden) };
+      },
       get: async ({ agentID }: { agentID: string }) => {
         const data = agents().find((agent) => agent.id === agentID);
         if (!data) throw new Error(`no agent ${agentID}`);

@@ -342,6 +342,7 @@ describe("outbound calls", () => {
       ask: () => ({ kind: "option", id: "stop" }),
       exec: () => ({ exitCode: 0 }),
       createHelper: () => ({ submits: [{ ok: true }] }),
+      topAgent: () => "build",
     });
     const signal = neverAborts();
     const critic: AgentDef = { id: AGENT.critic, mode: "internal", permissions: { edit: "deny" } };
@@ -366,6 +367,7 @@ describe("outbound calls", () => {
     await host.exec("bun run check", run);
     await host.hasOpenQuestion(session);
     await host.activeGoal(session);
+    await host.topAgent(session);
 
     expect(driver.calls).toEqual([
       { method: "registerAgent", args: [critic] },
@@ -510,6 +512,14 @@ describe("ask", () => {
     await expect(host.ask(session, question, { signal: neverAborts() })).rejects.toThrow(
       'the question has no option "maybe"'
     );
+  });
+
+  test("the agent at a session's top is the script's to give, and a question about it rejects without one", async () => {
+    const { host } = createFakeHost({ topAgent: ({ parentID }) => parentID && "build" });
+
+    expect(await host.topAgent({ id: "s2", parentID: "s1" })).toBe("build");
+    expect(await host.topAgent(session)).toBeUndefined();
+    await expect(createFakeHost().host.topAgent(session)).rejects.toThrow("not scripted");
   });
 
   test("a question the agent asked counts as open, and a goal can be set", async () => {

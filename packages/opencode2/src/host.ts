@@ -64,7 +64,7 @@ export function createOpenCodeHost(
     submitFor: (session) => live.get(session)?.submit,
   });
   const usage = createUsageHook(deps);
-  const queries = createQueries(ctx, log);
+  const queries = createQueries(ctx, sessions, log);
   /** An agent OMH names holds `execute.before` too, for what no permission sees (#8). */
   const withToolBefore = (register: () => Promise<Release>) => both(tools.holdBefore, register);
 
@@ -89,5 +89,6 @@ export function createOpenCodeHost(
     exec: createExec(ctx.permission, shellEnvs, log),
     hasOpenQuestion: queries.hasOpenQuestion,
     activeGoal: queries.activeGoal,
+    topAgent: queries.topAgent,
   };
 }

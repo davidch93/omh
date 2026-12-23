@@ -20,7 +20,7 @@ Under `src/`:
 - `notices.ts`: posts a notice, a quiet one a second after the session's run has ended.
 - `metadata.ts`: the mark on OMH's notices, questions and permission requests, by which `tui.ts` and `permission.ts` know their own, and the one on a check that must open no request.
 - `ask.ts`, `queries.ts`: forms, and what OMH asks of a session.
-- `sessions.ts`, `events.ts`: session reads, and the host's event stream.
+- `sessions.ts`, `events.ts`: session reads, a subagent's chain of parents included, and the host's event stream.
 - `safety.ts`: `withHostSafety`, `withRefusals` and the payload validator.
 - `shared.ts`: the registration primitives `once`, `shared`, `fanOut` and `both`.
 - `debug.ts`: the debug log, written only when `OMH_DEBUG=1`.

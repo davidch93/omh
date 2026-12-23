@@ -40,6 +40,7 @@ import type {
  * | `exec`            | `permission.assert` as the shell tool asks it, then `run` in `proc.ts`    |
  * | `hasOpenQuestion` | `session.form.list`: the `question` tool is built on forms (#6)           |
  * | `activeGoal`      | the goal plugin's `get` RPC: OMH reads `/goal` and never sets it (#6)     |
+ * | `topAgent`        | `session.get`, from parent to parent, then the top one's agent (#152)     |
  *
  * Every handler returns a promise, so the adapter can catch a rejection. The rules of an agent OMH
  * registers or transforms hold over the project's and the session's through the host's
@@ -105,6 +106,11 @@ export interface HostPort {
   /** Counts the agent's questions and forms too, not only OMH's. Asked of the host, never cached. */
   hasOpenQuestion(session: SessionRef): Promise<boolean>;
   activeGoal(session: SessionRef): Promise<Goal | undefined>;
+  /**
+   * The agent that runs, at this moment, the session at the top of `session`'s chain of parents,
+   * however deep a subagent is. `undefined` when the host can't tell.
+   */
+  topAgent(session: SessionRef): Promise<string | undefined>;
 }
 
 /** Refuses a tool call from `onToolBefore`. The agent sees the message verbatim. */
