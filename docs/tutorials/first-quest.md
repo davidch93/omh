@@ -73,12 +73,11 @@ The push hasn't gone out yet. These lines come first:
 ```
 ◈ OMH ▸ this repo's check is now ./test.sh
 ◈ OMH ▸ running ./test.sh while Professor Snape (Critic) reads 26d2177 before the push
+◈ OMH ✓ ./test.sh passed on 26d2177
 ◈ OMH ✓ Professor Snape (Critic) read 26d2177 and found nothing that blocks it, and 1 minor defect
 ```
 
-OMH ran your check itself, on exactly the files in that commit. Meanwhile the Critic, a second agent that can only read, looked for what a test can't catch. Both passed, so the push went out. You may not get the third line: OMH writes it when the review has something to tell you.
-
-**Go by the lines that start with OMH.** The Conductor sums up the work in its own words, and a small model can get the order wrong, such as "the review came after the push". OMH holds the push until both are done.
+OMH ran your check itself, on exactly the files in that commit. Meanwhile the Critic, a second agent that can only read, looked for what a test can't catch. Both passed, so the push went out.
 
 See that it arrived, in another terminal in the project:
 
