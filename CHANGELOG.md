@@ -2,7 +2,9 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
-## Unreleased
+## 0.3.0
+
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.2.0.
 
 **The Conductor is now the default agent.** In a git repo, with OMH installed and no `default_agent` in your OpenCode config, new sessions run the Conductor where they ran `build`. Before, nothing was checked until you picked it, and nothing said so. An older session that never chose an agent moves to it too, such as one you go on with through `opencode run --continue`.
 
