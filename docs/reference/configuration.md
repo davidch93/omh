@@ -48,7 +48,7 @@ Where nothing names a check, a push has OMH ask you: **Which command checks this
 
 - **Type the command**, one that runs all of what CI runs. When `AGENTS.md` gives several, OMH offers up to three of them to pick from. To run more than one, type them joined by `&&`. OMH runs the command before the push, and at each stop and push from then on, always at the repo's root: for a package's own check, type `cd packages/app && npm test`.
 - **Push this once without a check**: the commit goes out, unless the Critic's review blocks it. The next one asks again. This is what a bare Enter picks in the TUI.
-- **No check in this project**: this push and later ones go out with no check, on [the Critic's review](#the-critic) alone, and OMH asks no more. A push from another folder is still a question.
+- **No check in this project**: this push and later ones go out with no check, on [the Critic's review](#the-critic) alone, and OMH asks no more. A push from [a folder that the session isn't in](#work-in-a-git-worktree) still needs your yes.
 - **Don't push**: nothing goes out, and the next push asks again.
 
 OMH keeps your command, or that there is none, for the whole repo: for later sessions, and in every worktree. It is in [`omh/check.json`](files.md), in the repo's git directory, so it is in no commit and nobody else gets it.
@@ -146,7 +146,7 @@ A review spends tokens of [the model it runs on](#models). To go by the check al
 ```
 
 - **A quest gets a review at its first push.** A push that publishes nothing new gets none, and neither does a quest that changed nothing. So when all you ask of a new session is to commit and push what an earlier one left, that goes out on the check alone.
-- **The review comes before you are asked to let a push out**, as when the check fails, and the question says what came of it. Only [which command checks the project](#answer-omhs-question) is asked before the review, since no answer to that sends a commit out unread. A push from another worktree gets no review, so there your yes sends it out unread.
+- **The review comes before you are asked to let a push out**, as when the check fails, and the question says what came of it. Only [which command checks the project](#answer-omhs-question) is asked before the review, since no answer to that sends a commit out unread. A push from [a folder that the session isn't in](#work-in-a-git-worktree) gets no review, so there your yes sends it out unread.
 - **It opens the issue or PR your prompt names**, with your own `gh`. Without `gh`, or for a task kept elsewhere, paste the text into the prompt: the Critic can't judge a change against a task it can't read.
 - **It gets your project's `AGENTS.md` with each review**, so what you want a review to look for can go anywhere in that file.
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. So it can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a rebase, or an amended commit that was already pushed, it is the whole branch again.
@@ -192,6 +192,23 @@ The Conductor is an agent of its own, so what OpenCode's config sets under `agen
 
 A rule in the config's top-level `permissions` holds for every agent, the Conductor too.
 
+## Work in a git worktree
+
+OMH checks the folder that the session is in. When the session moves to another worktree of the repo, its quest goes on there: OMH runs the check there, counts the Conductor's own runs there, and the Critic reads the change there. Any of these moves it:
+
+- **Ask the Conductor**, as in "do this in a new worktree, and open a PR". It makes the worktree and moves the session.
+- **`/worktrees`** in OpenCode's TUI makes a new worktree and moves the session into it. **`/cd <folder>`** moves it into a folder you already have.
+- **`opencode run --worktree "…"`** starts a new session in a new worktree.
+
+A worktree that OpenCode makes is under OpenCode's data folder, and it lacks:
+
+- **Installed packages.** The check can fail until they are there, so ask for the install first. OpenCode can also run a startup script of the project's in each worktree it makes.
+- **A branch.** The worktree starts on a detached `HEAD`, so the Conductor has to make a branch before it can open a PR.
+- **Work you haven't committed.** It stays in the folder you came from.
+- **OMH, if a project config that git doesn't track installs it.** OpenCode loads plugins for each folder, so keep OMH's entry in your global config.
+
+**A `cd` in a shell command doesn't move the session.** No check run there counts, and no review reads the change. So OMH refuses a quest's first push from such a worktree, and tells the Conductor to move the session there and push again. If it pushes from outside again, OMH asks you, and your yes sends the commit out with no check and no review. A push from another repo is that question at once.
+
 ## Known limits
 
 - **Only the Conductor is gated.** Work by another agent, such as `build`, passes no check and no guard. In a git repo the Conductor is the default agent, unless `default_agent` in OpenCode's config names another.
@@ -200,7 +217,7 @@ A rule in the config's top-level `permissions` holds for every agent, the Conduc
 - **A push can still outrun a commit.** OpenCode runs the commands that the agent sends together side by side. OMH refuses a push sent after a commit that still runs, but not one sent just before it. And it refuses only once for a commit left running in the background. The new commit can then go out unchecked.
 - **One commit a push.** OMH checks the commit that is checked out, so it refuses a push that sends another one, by the name of a branch or tag, or by sending all of them, as with `--tags`. A tag on the checked-out commit can go out with it. It reads the names before the command runs, so it also refuses a tag or branch made in the same command, and a name that only the shell knows, as in `git push origin "$BRANCH"`. One that the command moves, as with `git tag -f`, is checked where it was. OMH doesn't read what git's own config adds to a plain `git push`, through `push.default` or `remote.<name>.push`.
 - **Outside a git repo OMH does nothing.**
-- **One work tree per session.** OMH watches the one OpenCode was opened in. In another it counts no check run, and each push is a question, so open OpenCode in the worktree you want checked.
+- **OMH checks one folder at a time**, the one the session is in. A check run in another folder doesn't count, and a push from there goes out unchecked if you say yes. So [move the session](#work-in-a-git-worktree) to the worktree you want checked.
 - **The Conductor starts no subagent but Scouts**, so neither `general` nor one of your own. It can't schedule an automation, or start or prompt another session, either: no check or guard sees what is done there.
 - **An agent of your own called `critic` becomes OMH's.** With the Critic on, OpenCode no longer lists yours, it can only read, and its prompt goes into each review. Rename it, or turn the Critic off.
 - **OMH changes `explore` under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg`, `git log` and `gh issue view`, with no redirect, variable or `$(…)` and no `find` over the whole disk or home directory, whatever your config allows.

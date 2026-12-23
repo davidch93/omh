@@ -18,6 +18,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **A stop in such a project costs no model request any more.** One line says that OMH asks at the next push, and none does once you have said that there is no check.
 - **To change your answer**, delete `omh/check.json` in the repo's git directory: [the configuration page](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#answer-omhs-question) has the details.
 
+**Ask for work "in a new worktree", and OMH checks it there.** The Conductor now makes the worktree with OpenCode's own tool and moves the session into it. OMH follows a session that moves, also one that you move yourself with `/worktrees` or `/cd`. Before, nothing told the Conductor that a session can move, so it used `cd`, and no check run or review covers work done that way.
+
+- **OMH refuses a task's first push from a worktree that the session isn't in**, and tells the Conductor to move the session there. Before, each such push was a question to you. Now only a second one is.
+- **A new worktree has no installed packages**, so the check can fail there until they are: [the configuration page](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#work-in-a-git-worktree) says what else it lacks.
+
 **Before you change the version, take these options out of OMH's entry in your OpenCode config:** `flags.budget` and `plan.maxStopsPerStep`. With one of them left in, OMH doesn't load, and nothing is checked. Neither was of use: `flags.budget` could only turn off the count of a task's tokens and cost in the trace, which is now always kept, and `plan.maxStopsPerStep` was for plan steps that OMH never read.
 
 - **Nothing changes in how the Conductor runs a task**, but for a project that restricts shell commands and a repo that two accounts share, both below. This version takes out what no task could reach: a budget that never stopped anything, a check after each step of a plan, and host calls that no feature made.
