@@ -8,7 +8,7 @@ You need the Bun version that `package.json` pins, the GitHub CLI, `jq` and the 
 
 1. Set `version` in `packages/opencode2/package.json`, then run `bun install`, which copies it into `bun.lock`.
 2. Put its section at the top of `CHANGELOG.md`: rename `Unreleased` if it is there. A test compares both with the package.
-3. If the version takes an option out, check that `REMOVED` in `packages/core/src/config.ts` has it. Then OMH ignores the option, and an upgrade never stops on it. Only an option that OMH would check less without stays an error, and the changelog then says to take it out first.
+3. If the version takes an option out, check that `REMOVED` in `packages/core/src/config.ts` has it. Then OMH ignores the option, and an upgrade never stops on it. If OMH would check less by ignoring it, leave it out of `REMOVED`: it stays an error, and the changelog says to take it out first.
 4. Run `bun run check`, then `bun run host-check` on the oldest and the newest OpenCode release that OMH supports. It also installs the built package from a git tag, and upgrades it.
 5. Run [the smoke test](smoke-test.md), and paste the results into the PR.
 
@@ -57,7 +57,7 @@ Never move a version's tag: OpenCode keeps the commit it installed, so users wou
 git push --force origin "v$VERSION^{commit}:refs/tags/stable"
 ```
 
-Then upgrade as a user does: in a project that you have open in OpenCode, run `opencode plugin update`, and `/plugins` lists `omh` with the start of the new commit's id.
+Then upgrade as a user does: in a project that you have open in OpenCode, run `opencode plugin update`, and `/plugins` lists `omh` with the start of the new commit's id, without the word `failed`. Look for that word: when the new version can't load, `/plugins` lists it all the same, and the old one runs on until OpenCode restarts.
 
 From here on, new users install this version, and `opencode plugin update` moves the others to it. So this step comes last: `stable` only ever names a release that you have installed and tried. It is the one forced push in this repo, and the rulesets for `main` and for the `v*` tags don't hold it.
 
