@@ -28,6 +28,14 @@ updates:
           - version-update:semver-major
           - version-update:semver-minor
           - version-update:semver-patch
+      # Types ahead of the Bun that runs OMH let `tsc` pass a call that is missing there. That Bun is
+      # the one in `packageManager`, and the one inside OpenCode, which can be older. The types move
+      # by hand, once both have caught up.
+      - dependency-name: "@types/bun"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
     commit-message:
       prefix: chore
       include: scope
