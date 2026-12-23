@@ -172,23 +172,22 @@ describe("a helper's session", () => {
 });
 
 describe("the user's rules in a helper's session", () => {
-  /** What `check`, which its session's own rules allow, comes to while a helper lives. */
+  /** What the hook makes of a check that the host allows by the session's own rules. */
   async function judged(user: Stub["permission"], action: string, resource: string) {
     const { stub, host } = stubHost();
     stub.permission = user;
-    let judged: Record<string, unknown> = {};
+    let check: Record<string, unknown> = {};
     stub.onPrompt = async () => {
-      const check = { sessionID: helperID, agent: "critic", action, resources: [resource] };
-      const fired = { ...check, effect: "allow" };
-      judged = await stub.fire<Record<string, unknown>>("permission:evaluate", fired);
+      const call = { sessionID: helperID, agent: "critic", action, resources: [resource] };
+      check = await stub.fire("permission:evaluate", { ...call, effect: "allow" });
       await submit(stub, { verdict: "pass", notes: "" });
     };
     await host.createHelper(options());
     expect(stub.live()).toEqual({});
     expect(stub.requests.size).toBe(0);
     return {
-      effect: judged.effect,
-      message: judged.message,
+      effect: check.effect,
+      message: check.message,
       asked: stub.callsOf("permission.assert"),
     };
   }
