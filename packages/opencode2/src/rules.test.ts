@@ -168,14 +168,13 @@ describe("a refusal", () => {
   });
 });
 
-const refusedLine = (line: string, rules: readonly Rule[]) => {
-  const commands = commandsOf(line);
-  return commands ? lineRefusal("critic", commands, rules) : { message: LINE_REFUSAL };
-};
-
-describe("a line under an allowlist", () => {
-  const rules = helperRules(READ_ONLY);
-  const refused = (line: string) => refusedLine(line, rules)?.message;
+describe("under the Critic's rules", () => {
+  const rules = helperRules(CRITIC_PERMISSIONS);
+  const refusedLine = (line: string) => {
+    const commands = commandsOf(line);
+    return commands ? lineRefusal("critic", commands, rules) : { message: LINE_REFUSAL };
+  };
+  const refused = (line: string) => refusedLine(line)?.message;
 
   test.each([
     "git diff HEAD~1 -- src/a/b.ts | head -50",
@@ -240,7 +239,7 @@ describe("a line under an allowlist", () => {
   );
 
   test("a refusal keeps each command's name for the debug log", () => {
-    expect(refusedLine("git log | sort -u && gh api secret", rules)).toMatchObject({
+    expect(refusedLine("git log | sort -u && gh api secret")).toMatchObject({
       commands: ["sort", "gh"],
     });
   });
@@ -250,16 +249,13 @@ describe("a line under an allowlist", () => {
       `"OMH: this agent's shell runs plain commands only, joined by \`|\`, \`&&\`, \`||\`, \`;\` or a newline. It takes no redirect, variable, \`$(…)\`, loop or subshell, and a \`{\` only in quotes."`
     );
   });
-});
-
-describe("a `.env` file under the Critic's rules", () => {
-  const rules = helperRules(CRITIC_PERMISSIONS);
 
   test.each<[string, Rule["effect"]]>([
     [".env", "deny"],
     [".env.local", "deny"],
     ["sub/.env", "deny"],
     ["prod.env", "deny"],
+    [".env.sample", "deny"],
     [".env.example", "allow"],
     ["src/env.ts", "allow"],
   ])("`read` on %s: %s", (path, effect) => {
@@ -274,10 +270,11 @@ describe("a `.env` file under the Critic's rules", () => {
     ["cat '.env'", "cat .env"],
     ["head -5 sub/.env | cat", "head -5 sub/.env"],
     ["tail sub/.env", "tail sub/.env"],
-    // The Critic's `read` opens this one.
+    // OpenCode's own tools take these: `read` the first, and `grep` the second.
     ["cat .env.example", "cat .env.example"],
-  ])("%s is refused", (line, named) => {
-    expect(refusedLine(line, rules)?.message).toBe(`OMH: the critic agent may not run ${named}.`);
+    [`rg -F ".env" src`, "rg -F .env src"],
+  ])("%s names a `.env` file, or seems to, and is refused", (line, named) => {
+    expect(refused(line)).toBe(`OMH: the critic agent may not run ${named}.`);
   });
 
   test.each([
@@ -286,10 +283,10 @@ describe("a `.env` file under the Critic's rules", () => {
     String.raw`git log -G'import\.meta\.env'`,
     String.raw`rg -n '\.env' src`,
   ])("%s searches for the name, and runs", (line) => {
-    expect(refusedLine(line, rules)).toBeUndefined();
+    expect(refused(line)).toBeUndefined();
   });
 
-  // The security page names these.
+  // The security page says that these get through.
   test.each([
     "cat .e*",
     "cat prod.env",
@@ -297,13 +294,13 @@ describe("a `.env` file under the Critic's rules", () => {
     "grep KEY sub/.env",
     "grep -r KEY .",
     "rg --hidden KEY",
-  ])("%s can show what one holds, and runs", (line) => {
-    expect(refusedLine(line, rules)).toBeUndefined();
+  ])("%s can show what a `.env` file holds, and runs", (line) => {
+    expect(refused(line)).toBeUndefined();
   });
+});
 
-  test("a Scout's rules close none, so the host's decide", () => {
-    const scout = agentRules(READ_ONLY);
-    expect(decide(scout, "read", ".env")).toBeUndefined();
-    expect(refusedLine("cat .env", scout)).toBeUndefined();
-  });
+test("a Scout's rules close no `.env` file, so the host's decide", () => {
+  const rules = agentRules(READ_ONLY);
+  expect(decide(rules, "read", ".env")).toBeUndefined();
+  expect(decide(rules, "shell", "cat .env")).toBe("allow");
 });

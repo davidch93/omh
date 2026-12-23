@@ -60,9 +60,9 @@ export const READ_ONLY = { edit: "deny", shell: READ_ONLY_SHELL } satisfies Help
 
 /**
  * The Critic's own. A review starts by itself, with nobody there to answer, so it may not open what the
- * host by default asks its user about: a `.env` file (#159). In the shell, one in a folder is closed
- * only to the commands that print a file: a pattern takes `\` for `/`, so for any command it would also
- * refuse a search for `process\.env`.
+ * host by default asks its user about: a `.env` file (#159). In the shell, one in a folder is closed to
+ * `cat`, `head` and `tail` alone: a pattern takes `\` for `/`, so for every command it would also refuse
+ * a search for `process\.env`.
  */
 export const CRITIC_PERMISSIONS = {
   ...READ_ONLY,
