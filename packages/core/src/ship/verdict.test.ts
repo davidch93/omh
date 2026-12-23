@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { UnnamedCheck } from "../gate/check";
-import type { Defect, Receipt, Review } from "../graph/quest";
+import type { Defect, QuestState, Receipt, Review } from "../graph/quest";
 import { NoticeSchema } from "../host/types";
 import { questState } from "../testing";
 import type { Sent } from "./line";
@@ -47,6 +47,7 @@ const push = (overrides: Partial<Push> = {}): Push => ({
   checkRefused: false,
   root: "/repo",
   inRoot: true,
+  worktree: undefined,
   ...overrides,
 });
 
@@ -617,13 +618,13 @@ describe("shipCheck", () => {
     `);
   });
 
-  test("outside the work tree OMH records, asks, since no run there would give a receipt", () => {
+  test("from another repo, asks, since no run there would give a receipt", () => {
     const outside = { inRoot: false, dir: "/other" };
     const asks = judge([], outside);
     expect(asks).toMatchInlineSnapshot(`
       {
         "kind": "ask",
-        "question": "OMH records check runs only in \`/repo\`, where OpenCode was opened, so it has none for the commit you're pushing from \`/other\`. Push unverified?",
+        "question": "OMH checks only \`/repo\`, where this session is, so it has no check run and no review for the commit you're pushing from \`/other\`. Push unverified?",
         "rule": "elsewhere",
       }
     `);
@@ -633,6 +634,44 @@ describe("shipCheck", () => {
     );
     // The answer that this project has no check is about this one.
     for (const check of [UNNAMED, NONE]) expect(judge([], { ...outside, check })).toEqual(asks);
+  });
+
+  describe("from another worktree of the repo", () => {
+    const beside = { inRoot: false, dir: "/wt/sub", worktree: "/wt" };
+
+    test("refuses once in a quest, and names the move there, whatever the project's check is", () => {
+      const refuses = judge([], beside);
+      expect(refuses).toMatchInlineSnapshot(`
+        {
+          "kind": "refuse",
+          "reason": "OMH: this push runs in \`/wt\`, and this session is in \`/repo\`, so OMH has no check run and no review for the commit. Move this session into \`/wt\` with OpenCode's session move, then push again. If you can't, push again from here: OMH then asks the user.",
+          "rule": "elsewhere",
+        }
+      `);
+      for (const check of [UNNAMED, NONE]) {
+        expect(judge([], { ...beside, check })).toEqual(refuses);
+      }
+      expect(judge([receipt(HEAD, 0)], beside)).toEqual({ kind: "ok" });
+    });
+
+    test("asks after that, as from another repo", () => {
+      const refused = questState({ elsewhereRefused: true });
+      const { worktree: _, ...outside } = beside;
+      expect(shipCheck(refused, push(beside))).toEqual(judge([], outside));
+    });
+
+    test("claims no missing review of a commit that one read in the session's folder", () => {
+      const reviews: Review[] = [{ tree: HEAD, verdict: "ship", defects: [] }];
+      const said = (state: Partial<QuestState>) => {
+        const verdict = shipCheck(questState({ reviews, ...state }), push(beside));
+        if (verdict.kind === "refuse") return verdict.reason;
+        return verdict.kind === "ask" ? verdict.question : verdict.kind;
+      };
+      expect(said({})).toContain("so OMH has no check run for the commit.");
+      expect(said({ elsewhereRefused: true })).toMatchInlineSnapshot(
+        `"The Critic read this commit and found nothing that blocks it. OMH checks only \`/repo\`, where this session is, so it has no check run for the commit you're pushing from \`/wt/sub\`. Push unverified?"`
+      );
+    });
   });
 
   test("before the first commit there is nothing to push", () => {

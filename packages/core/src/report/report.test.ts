@@ -226,6 +226,8 @@ describe("a quest that stops on the tree it started on", () => {
       "worked in another worktree",
       async (omh) => {
         await using other = await linkedWorktree(omh.repo);
+        // The quest's first push from there is refused (#128), and later ones are the user's to allow.
+        await ran(omh, shell({ repo: other }, "git push"));
         await ship(omh, other);
       },
     ],
@@ -533,7 +535,7 @@ test("the user's prompt right after a green leaves no reply to count", () => {
   expect(secondsOf(report(rows))).toEqual([[130, 0]]);
 });
 
-test.each(["commit-first", "no-receipt", "other-commit", "unreadable"] as const)(
+test.each(["commit-first", "no-receipt", "other-commit", "unreadable", "elsewhere"] as const)(
   "the way round a push refused as %s costs its time, once, without the user's",
   (rule) => {
     const q = questOf("s");

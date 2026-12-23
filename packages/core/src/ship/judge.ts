@@ -2,8 +2,9 @@
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
 import { resolveCheck, type UnnamedCheck } from "../gate/check";
 import { createEnsureReceipt, type EnsureReceipt, heldFor } from "../gate/receipts";
-import { commitTree, headTree, topLevel, treeHash, treeIn } from "../git";
+import { commitTree, headTree, type ReadOptions, topLevel, treeHash, treeIn } from "../git";
 import { openRefusal, type QuestState } from "../graph/quest";
+import { omhDir } from "../paths";
 import { unpublished } from "../review/change";
 import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
 import type { ModuleContext } from "../runtime/module";
@@ -232,7 +233,12 @@ async function look(
   const push = { ...read, told: told.get(session) === commit, checkRefused, once };
   const state = quest && heldFor(quest, push.check);
   const verdict = shipCheck(state, push);
-  if (verdict.kind === "refuse" && verdict.rule === "uncommitted") told.set(session, commit);
+  if (verdict.kind === "refuse") {
+    if (verdict.rule === "uncommitted") told.set(session, commit);
+    if (verdict.rule === "elsewhere") {
+      await ctx.runner.update(session, (s) => ({ ...s, elsewhereRefused: true }));
+    }
+  }
   return { state, verdict, push };
 }
 
@@ -243,9 +249,9 @@ async function pushOf(
   headTree: string | undefined,
   signal: AbortSignal
 ): Promise<Omit<Push, "told" | "checkRefused" | "once">> {
-  const [work, top, check, beyond] = await Promise.all([
+  const [work, place, check, beyond] = await Promise.all([
     treeHash(ship.dir, { signal }),
-    topLevel(ship.dir, { signal }),
+    placeOf(ctx, ship.dir, { signal }),
     resolveCheck(ctx),
     beyondHead(ship, headTree, signal),
   ]);
@@ -260,8 +266,22 @@ async function pushOf(
     workTree,
     leftOut: await readLeftOut(ship.dir, trees, { signal }),
     root: ctx.root,
-    inRoot: top.kind === "ok" && top.dir === ctx.root,
+    ...place,
   };
+}
+
+/** Every worktree of a repo shares OMH's directory, which tells one from another repo. */
+async function placeOf(
+  { root, dir: own }: ModuleContext,
+  dir: string,
+  options: ReadOptions
+): Promise<Pick<Push, "inRoot" | "worktree">> {
+  const top = await topLevel(dir, options);
+  if (top.kind !== "ok") return { inRoot: false, worktree: undefined };
+  if (top.dir === root) return { inRoot: true, worktree: undefined };
+  const shared = await omhDir(dir);
+  const sameRepo = shared.kind === "ok" && shared.dir === own;
+  return { inRoot: false, worktree: sameRepo ? top.dir : undefined };
 }
 
 /** What the line sends that is not known to be the commit with `headTree`. */

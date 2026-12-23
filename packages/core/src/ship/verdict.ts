@@ -29,10 +29,12 @@ export interface Push extends Omit<Ship, "intoTail" | "sends"> {
   told: boolean;
   /** The host's permissions have just kept OMH from running the check for this push. */
   checkRefused: boolean;
-  /** The only work tree whose check runs give receipts. */
+  /** The work tree the session is in, the only one whose check runs give receipts. */
   root: string;
   /** The push runs in `root`, not in another worktree or repo. */
   inRoot: boolean;
+  /** The top of the other worktree of `root`'s repo that the push runs in, if it runs in one. */
+  worktree: string | undefined;
 }
 
 type Rule = NonNullable<EntryOf<"ship">["rule"]>;
@@ -272,16 +274,38 @@ function onReceipts(
   const { check, once } = push;
   const receipt = receiptOn(state, tree);
   if (receipt?.exit === 0) return { kind: "ok" };
-  if (receipt === undefined && !push.inRoot) {
-    return ask(
-      "elsewhere",
-      `OMH records check runs only in \`${push.root}\`, where OpenCode was opened, so it has none ` +
-        `for the commit you're pushing from \`${push.dir}\`. Push unverified?`
-    );
-  }
+  if (receipt === undefined && !push.inRoot) return fromElsewhere(state, tree, push);
   if (check.kind === "command") return withNoPass(state, tree, check.command, push);
   if (check.kind === "none") return { kind: "ok", rule: "no-check" };
   return once ? saidOnce : check;
+}
+
+/**
+ * For a commit that no run of the check and no review can reach from the session's folder. The session
+ * can move to another worktree of its repo, where both can, so the Conductor is told so, once in a
+ * quest (#128). A push from there after that is the user's to judge, as one from another repo is.
+ */
+function fromElsewhere(
+  state: QuestState,
+  tree: string,
+  { root, dir, worktree }: Push
+): ShipVerdict {
+  // The same commit may have been reviewed in `root`, where OMH was not allowed to run the check.
+  const reviewed = state.reviews.some((review) => review.tree === tree);
+  const lacks = reviewed ? "no check run" : "no check run and no review";
+  if (worktree !== undefined && !state.elsewhereRefused) {
+    return refuse(
+      "elsewhere",
+      `OMH: this push runs in \`${worktree}\`, and this session is in \`${root}\`, so OMH has ` +
+        `${lacks} for the commit. Move this session into \`${worktree}\` with OpenCode's session ` +
+        "move, then push again. If you can't, push again from here: OMH then asks the user."
+    );
+  }
+  return ask(
+    "elsewhere",
+    `OMH checks only \`${root}\`, where this session is, so it has ${lacks} for the commit you're ` +
+      `pushing from \`${dir}\`. Push unverified?`
+  );
 }
 
 const saidOnce: ShipVerdict = {
