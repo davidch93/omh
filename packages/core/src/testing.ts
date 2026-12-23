@@ -1,6 +1,6 @@
 // Test-only entry, `@omh/core/testing`. Production code never imports it: the boundary test checks.
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Config, parseConfig } from "./config";
@@ -85,13 +85,7 @@ export interface GitRepo extends AsyncDisposable {
 /** A new empty git repo, removed with its contents when its `await using` binding ends. */
 export async function gitRepo(): Promise<GitRepo> {
   const dir = await tempDir();
-  const identity = ["-c", "user.name=OMH", "-c", "user.email=omh@example.com"];
-  const git = async (...args: string[]) => {
-    const argv = ["git", ...identity, "-c", "commit.gpgsign=false", ...args];
-    const result = await run(argv, { cwd: dir.path, timeoutMs: 10_000 });
-    if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
-    return result.stdout;
-  };
+  const git = gitIn(dir.path);
   try {
     await git("init", "-q");
   } catch (failure) {
@@ -99,6 +93,39 @@ export async function gitRepo(): Promise<GitRepo> {
     throw failure;
   }
   return { path: dir.path, git, [Symbol.asyncDispose]: dir[Symbol.asyncDispose] };
+}
+
+/**
+ * A new worktree of `repo`, which must have a commit, removed when its `await using` binding ends. It
+ * is on a new branch at `HEAD`, unless `args` for `git worktree add` say otherwise. Its path is
+ * resolved through links, as OMH names one.
+ */
+export async function linkedWorktree(repo: GitRepo, ...args: string[]): Promise<GitRepo> {
+  const dir = await tempDir();
+  const path = await realpath(dir.path);
+  try {
+    await repo.git("worktree", "add", "-q", path, ...args);
+  } catch (failure) {
+    await dir[Symbol.asyncDispose]();
+    throw failure;
+  }
+  return {
+    path,
+    git: gitIn(path),
+    [Symbol.asyncDispose]: async () => {
+      await repo.git("worktree", "remove", "--force", path);
+    },
+  };
+}
+
+function gitIn(cwd: string): GitRepo["git"] {
+  const identity = ["-c", "user.name=OMH", "-c", "user.email=omh@example.com"];
+  return async (...args) => {
+    const argv = ["git", ...identity, "-c", "commit.gpgsign=false", ...args];
+    const result = await run(argv, { cwd, timeoutMs: 10_000 });
+    if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
+    return result.stdout;
+  };
 }
 
 /**
@@ -146,16 +173,17 @@ export interface Started extends AsyncDisposable {
 }
 
 export interface StartOptions extends Omit<StartInput, "directory"> {
+  /** Where it starts, such as a `linkedWorktree`, and gone with it. A new repo when left out. */
+  repo?: GitRepo;
   script?: FakeScripts;
   modules?: readonly OmhModule[];
   /** `stubParts()` when left out. */
   parts?: (ctx: FeatureContext) => RunnerParts;
 }
 
-/** OMH started on the fake host in a new git repo, both gone when its `await using` binding ends. */
+/** OMH started on the fake host in a git repo, both gone when its `await using` binding ends. */
 export async function startOnFake(options: StartOptions = {}): Promise<Started> {
-  const { script, modules = [], parts = stubParts, ...input } = options;
-  const repo = await gitRepo();
+  const { script, modules = [], parts = stubParts, repo = await gitRepo(), ...input } = options;
   const { host, driver } = createFakeHost(script);
   let ctx: ModuleContext | undefined;
   const probe: OmhModule = {

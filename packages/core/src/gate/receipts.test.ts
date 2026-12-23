@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { randomUUID } from "node:crypto";
-import { chmod, mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { treeHash } from "../git";
 import { passing, QUEST_LIMITS, type QuestState } from "../graph/quest";
@@ -10,6 +9,7 @@ import { wire } from "../plugin";
 import {
   conductorIdle,
   type FakeExec,
+  linkedWorktree,
   questState,
   ran,
   type Started,
@@ -182,21 +182,16 @@ describe("the Conductor's run of the check", () => {
     await using omh = await questing();
     await mkdir(join(omh.repo.path, "sub"));
     await omh.repo.git("commit", "--allow-empty", "-qm", "init");
-    const worktree = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
-    await omh.repo.git("worktree", "add", "-q", worktree);
+    await using worktree = await linkedWorktree(omh.repo);
     const elsewhere = [
       shell(omh, CHECK, { cwd: join(omh.repo.path, "sub") }),
-      shell(omh, CHECK, { cwd: worktree }),
+      shell(omh, CHECK, { cwd: worktree.path }),
       shell(omh, CHECK, { agent: AGENT.explore }),
       shell(omh, CHECK, { agent: AGENT.plan }),
       shell(omh, CHECK, { agent: "build" }),
       shell(omh, CHECK, { session: { id: "h1", parentID: "s1" } }),
     ];
-    try {
-      for (const call of elsewhere) await ran(omh, call);
-    } finally {
-      await omh.repo.git("worktree", "remove", "--force", worktree);
-    }
+    for (const call of elsewhere) await ran(omh, call);
     expect((await quest(omh)).receipts).toEqual([]);
     expect(await receiptRows(omh)).toEqual([]);
   });
