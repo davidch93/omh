@@ -3,10 +3,11 @@ export type Role = "conductor" | "critic" | "scout";
 /** Who a text is for. One that a model reads too is for the model. */
 export type Reader = "user" | "model";
 
-/** What a person sees for an agent. It never reaches an id, a file name or a text that a model reads. */
+/** How the user sees an agent. */
 export interface Persona {
+  /** Never in an id, a file name or a text that a model reads. */
   readonly character: string;
-  /** The role word, which is all that a model reads of the agent. */
+  /** The role word, for the user and a model alike. */
   readonly role: string;
   /** `<Character> — <Role>`, with an em dash: the agent's name in the host, whose picker shows the id. */
   readonly name: string;
