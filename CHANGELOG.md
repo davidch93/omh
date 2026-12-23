@@ -4,10 +4,12 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 ## Unreleased
 
-**The Conductor is now the default agent.** In a git repo, with OMH installed and no `default_agent` in your OpenCode config, new sessions run the Conductor where they ran `build`. Before, nothing was checked until you picked it, and nothing said so. `opencode run` with no `--agent` runs it too, and there nobody can answer a question from OMH: the run exits 1, and a push that needed your yes is refused.
+**The Conductor is now the default agent.** In a git repo, with OMH installed and no `default_agent` in your OpenCode config, new sessions run the Conductor where they ran `build`. Before, nothing was checked until you picked it, and nothing said so. An older session that never chose an agent moves to it too, such as one you go on with through `opencode run --continue`.
 
 - **To keep `build`, or any other agent**, set `default_agent` in OpenCode's config. One that you have set stays as it is.
-- **A script that must run another agent** names it, as in `opencode run --agent build "…"`.
+- **What your OpenCode config sets for `build` doesn't hold for the Conductor.** A command that you deny only under `agents.build` would now run. Copy such a rule, a model or a prompt to `agents.conductor`, or put the rule in the config's top-level `permissions`, which hold for every agent.
+- **The Conductor doesn't start `general` or a subagent of your own**, and it can't schedule an automation, as `build` can: no check sees what is done there.
+- **`opencode run` with no `--agent` runs it too**, and there nobody can answer a question from OMH: the run exits 1, and a push that needed your yes is refused. A script that must run another agent names it, as in `opencode run --agent build "…"`.
 
 **Before you change the version, take these options out of OMH's entry in your OpenCode config:** `flags.budget` and `plan.maxStopsPerStep`. With one of them left in, OMH doesn't load, and nothing is checked. Neither was of use: `flags.budget` could only turn off the count of a task's tokens and cost in the trace, which is now always kept, and `plan.maxStopsPerStep` was for plan steps that OMH never read.
 

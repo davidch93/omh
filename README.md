@@ -38,6 +38,8 @@ opencode plugin add "github:davidch93/omh#v0.2.0"
 
 In a git repo, a new session then runs the Conductor, and the prompt box says so. In v0.2.0 and earlier it doesn't yet: pick the Conductor in OpenCode's agent picker there.
 
+**If your OpenCode config sets anything under `agents.build`**, such as a model or a permission rule, copy it to `agents.conductor`: [the Conductor doesn't get it](docs/reference/configuration.md#opencodes-settings-for-the-conductor) otherwise.
+
 **Name each project's check** in its `AGENTS.md`: one command that runs what your CI runs. Join several with `&&`, or put them in a script: OMH takes no check from a list. Without this section it looks for one in the rest of the file, and may find none, or the wrong one.
 
 ````md
