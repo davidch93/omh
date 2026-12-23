@@ -97,10 +97,11 @@ async function rejectOwn(permission: Permissions, sessionID: string): Promise<vo
 const OPENING = /^(?:!\s+|[({]\s*)+/;
 
 /**
- * What the host's shell tool asks for the same line: each command as typed, but no `cd`. The check may
- * come from a repo that the user only cloned, so a line that isn't plain commands also asks as a
- * whole: what OMH reads in it is then a guess, and no rule for that lets the rest pass. `sh` stands
- * before the whole, or a rule such as `npm *` would match its start.
+ * What the host's shell tool asks for the same line: each command as typed, but no `cd`. It also names
+ * what that tool passes over, such as an `export`, which can change what the next command runs. The
+ * check may come from a repo that the user only cloned, so a line that isn't plain commands also asks
+ * as a whole: what OMH reads in it is then a guess, and no rule for that lets the rest pass. `sh`
+ * stands before the whole, or a rule such as `npm *` would match its start.
  */
 export function resourcesOf(line: string): string[] {
   const plain = commandsOf(line)?.map(({ typed }) => typed);
