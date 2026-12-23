@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { AGENT, type Idle, type SessionRef, type UsageUpdate, type UserPrompt } from "@omh/core";
-import { commitPackage, VERSION } from "../scripts/pack";
+import { commitPackage } from "../scripts/pack";
 import { resourcesOf } from "../src/exec";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/hooks/tools";
 import { exitRefusal } from "../src/outside";
@@ -1381,21 +1381,50 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    name: "the plugin entry: the built package installs from a git tag, and OpenCode lists it as active (#32)",
+    name: "the plugin entry: the built package installs from the tag `stable`, stays when the tag moves, and `opencode plugin update` then upgrades it, with an option left that a release took out (#32, #130)",
     run: async (env) => {
       const source = folder(env, "release");
       writeFileSync(join(source, "README.md"), "the source a release is built from\n");
       initRepo(source);
-      git(source, "tag", `v${VERSION}`, await commitPackage(source));
+      // As a release does, it moves `stable` to the package built from the source's last commit.
+      const release = async () => {
+        const commit = await commitPackage(source);
+        git(source, "tag", "--force", "stable", commit);
+        return commit;
+      };
+      const first = await release();
       // A project of its own, so OMH never meets the sessions of the other checks.
       const directory = folder(env, "installed");
-      const spec = `git+file://${source}#v${VERSION}`;
-      writeFileSync(join(directory, "opencode.json"), JSON.stringify({ plugins: [spec] }));
+      const entry = {
+        package: `git+file://${source}#stable`,
+        options: { small: { files: 3 }, flags: { budget: false } },
+      };
+      writeFileSync(join(directory, "opencode.json"), JSON.stringify({ plugins: [entry] }));
       initRepo(directory);
-      const plugin = await installed(env, directory);
+      const running = async () => {
+        const plugin = await installed(env, directory);
+        expect(
+          plugin.id === "omh" && plugin.state.status === "active",
+          `OpenCode lists it as ${JSON.stringify(plugin)}`
+        );
+        return plugin.source.type === "package" ? plugin.source.version : undefined;
+      };
       expect(
-        plugin.id === "omh" && plugin.state.status === "active",
-        `OpenCode lists it as ${JSON.stringify(plugin)}`
+        (await running()) === first,
+        "OpenCode did not install the commit that `stable` names"
+      );
+
+      git(source, "commit", "-q", "--allow-empty", "-m", "the source of the next release");
+      const second = await release();
+      // The host looks for a new release here, as it does at each start. Were `stable` a branch, it
+      // would install the release by itself within the 2 s.
+      await env.client.plugin.check({ location: { directory } });
+      await Bun.sleep(2_000);
+      expect((await running()) === first, "OpenCode upgraded OMH by itself");
+      const printed = await env.updatePlugins(directory);
+      await until(
+        async () => (await running()) === second,
+        `OMH did not move to the new release. \`opencode plugin update\` printed: ${printed}`
       );
     },
   },

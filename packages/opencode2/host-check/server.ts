@@ -42,6 +42,8 @@ export interface Env {
     timeoutMs: number,
     on?: { agent?: string; directory?: string }
   ): Promise<CliRun>;
+  /** Runs `opencode plugin update` against the server, in `directory`. Resolves to what it printed. */
+  updatePlugins(directory: string): Promise<string>;
   /**
    * Opens OpenCode's TUI in a terminal of its own, until it is disposed of: on `session` in the
    * project, or on a new one in `directory`.
@@ -189,6 +191,19 @@ export async function startEnv(opencode: string): Promise<Env> {
       clearTimeout(timer);
       return { exitCode, killed, stderr };
     };
+    const updatePlugins: Env["updatePlugins"] = async (directory) => {
+      const update = Bun.spawn([opencode, "plugin", "update", "--server", url], {
+        cwd: directory,
+        env: { ...isolated, PWD: directory, OPENCODE_PASSWORD: PASSWORD },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 20_000,
+      });
+      const { stdout, stderr } = update;
+      const printed = await Promise.all([stdout, stderr].map((from) => new Response(from).text()));
+      return printed.join("").trim();
+    };
     const openTui: Env["openTui"] = (on) => {
       const [directory, session] =
         "session" in on ? [project, ["--session", on.session]] : [on.directory, []];
@@ -217,7 +232,7 @@ export async function startEnv(opencode: string): Promise<Env> {
     };
     const shell = process.env.SHELL;
     const files = { version, root, project, debugLog, shell };
-    const drive = { session, projectUnder, runCli, openTui, waitFor, stop };
+    const drive = { session, projectUnder, runCli, updatePlugins, openTui, waitFor, stop };
     return { ...files, model, client, rows, ghRuns, ...drive };
   } catch (error) {
     await stop();
