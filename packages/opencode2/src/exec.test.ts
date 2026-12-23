@@ -171,12 +171,22 @@ test.each([
   ["npm run a && npm run b", ["npm run a", "npm run b"]],
   ["cd . && npm run a", ["npm run a"]],
   ["CI=1 npm run a", ["CI=1 npm run a"]],
-  ["npm run a 2>&1 | tail -5", ["npm run a 2>&1", "tail -5"]],
+  ["! grep -r TODO src && npm run a", ["grep -r TODO src", "npm run a"]],
+  ["npm run a \\$'\\' && npm run b && echo 'c'", ["npm run a \\$'\\'", "npm run b", "echo 'c'"]],
   ['pytest -m "not (slow or gpu)"', ['pytest -m "not (slow or gpu)"']],
   ["cdk synth", ["cdk synth"]],
-  ["npm run a $(npm run b)", ["npm run a $(npm run b)", "/bin/sh -c npm run a $(npm run b)"]],
-  ['npm run "`npm run b`"', ['npm run "`npm run b`"', '/bin/sh -c npm run "`npm run b`"']],
-  ["cd $(npm run a)", ["/bin/sh -c cd $(npm run a)"]],
-])("`%s` asks for each command it runs, and as a whole when it can hide one", (line, resources) => {
+])("`%s` asks for each of its commands, as the host's shell tool does", (line, resources) => {
   expect(resourcesOf(line)).toEqual(resources);
+});
+
+test.each([
+  ["npm run a $(npm run b)", ["npm run a $(npm run b)"]],
+  ['npm run "`npm run b`"', ['npm run "`npm run b`"']],
+  ["(cd web && npm run a)", ["npm run a)"]],
+  ["cd $(npm run a)", []],
+  ["npm run a > log", ["npm run a > log"]],
+  // The shell reads no comment here.
+  ["npm run a \\ # && npm run b", ["npm run a \\"]],
+])("`%s` is more than plain commands, so it also asks as a whole", (line, seen) => {
+  expect(resourcesOf(line)).toEqual([...seen, `/bin/sh -c ${line}`]);
 });

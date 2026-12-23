@@ -97,7 +97,7 @@ If your config asks about shell commands by default, or denies them, allow the c
 
 - **Where a rule asks**, OpenCode shows its prompt at the stop or before the push, and the check waits for your answer. **Always** holds for OMH's later runs too. `opencode run` without `--auto` answers no.
 - **Where a rule denies, or you say no**, the check doesn't run. The stop ends unverified, with a line that names the command. At a push, OMH asks you whether to push unverified. `opencode run` can't ask you that, so nothing is pushed and it exits 1.
-- **A check with a `$(…)`, backticks, a subshell or a heredoc** can hide a command from your rules. So OMH also asks for the whole line, as `/bin/sh -c <the check>`. Put such a check in a script, and allow that.
+- **A check that is more than plain commands** can hide one from your rules: a `$(…)`, backticks, a variable, a redirect, a `{…}` outside quotes, a subshell or a heredoc. So OMH also asks for the whole line, as `/bin/sh -c <the check>`. A rule that denies a single command may not see it in such a line. Put the check in a script, and allow that.
 
 OMH asks for `shell` alone. A check that enters a folder outside the project starts with no question about that folder, which the Conductor's own run would get, and your rules see only the script or the line they allow, not what it starts.
 
