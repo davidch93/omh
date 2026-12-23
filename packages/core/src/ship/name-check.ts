@@ -61,7 +61,7 @@ const OFFERED = 3;
  */
 export function whichCheck(offered: readonly string[], unusable?: string): Question {
   const why = unusable
-    ? `OMH can't take \`${oneLine(unusable)}\` as the check: its exit code doesn't say whether it passed. `
+    ? `OMH can't take \`${cut(unusable, COMMAND_CHARS)}\` as the check: its exit code doesn't say whether it passed. `
     : "";
   const join = offered.length > 1 ? " To run several, type them joined by `&&`." : "";
   return {
@@ -82,6 +82,9 @@ type Read =
   | { kind: "no" }
   | { kind: "unusable"; command: string };
 
+/** A command typed as Markdown has it. With the backticks, `sh` would run what the command prints. */
+const INLINE_CODE = /^`+([^`]+)`+$/;
+
 /**
  * An option's id or label, typed in any case, means that option. Kept as the check, `Cancel` would let
  * the push out: macOS runs its `/usr/bin/cancel`, which exits 0.
@@ -95,8 +98,9 @@ function readAnswer(answer: Answer): Read {
   if (word === NONE) return { kind: "keep", command: null };
   if (word === ONCE) return { kind: "once" };
   if (word === CANCEL) return { kind: "no" };
-  const command = alone(said);
-  return command === undefined ? { kind: "unusable", command: said } : { kind: "keep", command };
+  const typed = said.replace(INLINE_CODE, "$1");
+  const command = alone(typed);
+  return command === undefined ? { kind: "unusable", command: typed } : { kind: "keep", command };
 }
 
 /** The user sees what OMH took from their answer, and the Conductor learns which command to run. */
