@@ -36,7 +36,6 @@ const LAYERS = [
       "scouts",
       "readonly",
       "budget",
-      "map",
       "report",
     ],
   },

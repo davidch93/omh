@@ -1,5 +1,5 @@
-// The trace: `<dir>/events.jsonl`, one JSON row per line, append-only. `/map`, the metrics report
-// and the bench read it, and this module is the only reader and writer of the file.
+// The trace: `<dir>/events.jsonl`, one JSON row per line, append-only. The metrics report and the
+// bench read it, and this module is the only reader and writer of the file.
 import { Buffer } from "node:buffer";
 import { createReadStream } from "node:fs";
 import { join } from "node:path";
