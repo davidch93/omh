@@ -200,6 +200,8 @@ OMH checks the folder that the session is in. When the session moves to another 
 - **`/worktrees`** in OpenCode's TUI makes a new worktree and moves the session into it. **`/cd <folder>`** moves it into a folder you already have.
 - **`opencode run --worktree "…"`** starts a new session in a new worktree.
 
+A move that you make while OMH runs the check waits for the check to end. The session then stays in the worktree, so your next task goes on there, on the same branch. `/cd <folder>` takes it back. Do that before you remove the worktree, since no command runs in a folder that is gone.
+
 A worktree that OpenCode makes is under OpenCode's data folder, and it lacks:
 
 - **Installed packages.** The check can fail until they are there, so ask for the install first. OpenCode can also run a startup script of the project's in each worktree it makes.
