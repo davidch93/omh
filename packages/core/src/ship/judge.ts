@@ -80,7 +80,7 @@ export function createJudge(ctx: ModuleContext): Judge {
     for (;;) {
       const { verdict, ...seen } = await settled(parts, { ...attempt, once }, signal);
       if (verdict.kind !== "unnamed") return { ...seen, verdict };
-      const named = await nameCheck(attempt.session, verdict, signal);
+      const named = await nameCheck(attempt.session, signal);
       if (named.kind === "refused" || named.kind === "aborted") {
         const { question, answer } = named;
         return { ...seen, verdict: { kind: "answered", rule: "no-check", question, answer } };
