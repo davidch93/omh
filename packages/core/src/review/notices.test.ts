@@ -41,7 +41,7 @@ test("a defect is one line, under its severity", () => {
 test("minor defects are listed for the Conductor in the Critic's order, and counted for the user", () => {
   expect(reviewNotice(review("ship", [minor]), undefined)).toMatchInlineSnapshot(`
     {
-      "label": "OMH ✓ the Critic read 1a2b3c4 and found nothing that blocks it, and 1 minor defect",
+      "label": "OMH ✓ Professor Snape (Critic) read 1a2b3c4 and found nothing that blocks it, and 1 minor defect",
       "text": 
     "OMH: the Critic read the commit you're pushing and found nothing that blocks it, and 1 minor defect:
     - README.md:12 Names the old flag.
@@ -52,7 +52,7 @@ test("minor defects are listed for the Conductor in the Critic's order, and coun
   `);
   expect(reviewNotice(review("ship", [worse, minor]), undefined)).toMatchInlineSnapshot(`
     {
-      "label": "OMH ✓ the Critic read 1a2b3c4 and found nothing that blocks it, and 2 minor defects",
+      "label": "OMH ✓ Professor Snape (Critic) read 1a2b3c4 and found nothing that blocks it, and 2 minor defects",
       "text": 
     "OMH: the Critic read the commit you're pushing and found nothing that blocks it, and 2 minor defects:
     - src/b.ts:40 Prints a failed write and goes on.
@@ -67,7 +67,7 @@ test("minor defects are listed for the Conductor in the Critic's order, and coun
 test("beside a blocking defect, minor ones are listed alone, with the same rule: the refusal has the rest", () => {
   expect(reviewNotice(review("fix", [blocking, minor]), undefined)).toMatchInlineSnapshot(`
     {
-      "label": "OMH ✗ the Critic read 1a2b3c4 and found 1 blocking defect and 1 minor defect",
+      "label": "OMH ✗ Professor Snape (Critic) read 1a2b3c4 and found 1 blocking defect and 1 minor defect",
       "text": 
     "OMH: the Critic also found 1 minor defect in the commit you're pushing:
     - README.md:12 Names the old flag.
@@ -80,7 +80,7 @@ test("beside a blocking defect, minor ones are listed alone, with the same rule:
     reviewNotice(review("fix", [worse, blocking, blocking, minor]), undefined)
   ).toMatchInlineSnapshot(`
     {
-      "label": "OMH ✗ the Critic read 1a2b3c4 and found 2 blocking defects and 2 minor defects",
+      "label": "OMH ✗ Professor Snape (Critic) read 1a2b3c4 and found 2 blocking defects and 2 minor defects",
       "text": 
     "OMH: the Critic also found 2 minor defects in the commit you're pushing:
     - src/b.ts:40 Prints a failed write and goes on.

@@ -1,11 +1,12 @@
 // What the ship guard (#19) says of a push: let it run, refuse it or ask the user, and in which
 // words. Pure: `judge.ts` reads what it judges.
+import { nameOf, type Reader } from "@omh/assets";
 import type { ResolvedCheck, UnnamedCheck } from "../gate/check";
 import { keptNote } from "../gate/kept-check";
 import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
 import type { Answer, Notice } from "../host/types";
 import { bullets, defectLines, nothingBlocking } from "../review/notices";
-import { COMMAND_CHARS, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
+import { COMMAND_CHARS, capital, cut, FAILURE_LINES, lastLines, plural, short } from "../text";
 import type { EntryOf } from "../trace/rows";
 import type { LeftOut } from "./left-out";
 import type { Sent, Ship } from "./line";
@@ -43,8 +44,11 @@ export type ShipVerdict =
   /** `no-check`: the user said that the project has none. */
   | { kind: "ok"; rule?: "no-check" }
   | { kind: "refuse"; rule: Rule; reason: string }
-  /** `rule` is `undefined` only with no quest, where no row is written. */
-  | { kind: "ask"; rule: Rule | undefined; question: string }
+  /**
+   * `rule` is `undefined` only with no quest, where no row is written. `question` names no agent:
+   * `questionFor` tells each reader what came of `review`, the commit's, before it.
+   */
+  | { kind: "ask"; rule: Rule | undefined; question: string; review?: Review }
   /** The user was asked before the review, so OMH doesn't ask again. */
   | { kind: "answered"; rule: Rule; question: string; answer: Answer };
 
@@ -93,13 +97,22 @@ export function runningCheck(check: string, tree: string): Notice {
  * run of `check` beside it when there is one to make.
  */
 export function reviewing(tree: string, check: string | undefined): Notice {
-  const run = check === undefined ? "" : `running ${cut(check, COMMAND_CHARS)} and `;
-  const passes = check === undefined ? "" : "the check passes and ";
+  const critic = nameOf("critic", "user");
+  const commit = short(tree);
+  if (check === undefined) {
+    return {
+      label: `OMH ▸ ${critic} is reading ${commit} before the push`,
+      text:
+        "OMH started the Critic's review of the commit before the push, which runs only if the " +
+        "review finds nothing that blocks it.",
+    };
+  }
+  const running = `running ${cut(check, COMMAND_CHARS)}`;
   return {
-    label: `OMH ▸ ${run}the Critic's review of ${short(tree)} before the push`,
+    label: `OMH ▸ ${running} while ${critic} reads ${commit} before the push`,
     text:
-      `OMH started ${run}the Critic's review of the commit before the push, which runs only if ` +
-      `${passes}the review finds nothing that blocks it.`,
+      `OMH started ${running} and the Critic's review of the commit before the push, which runs ` +
+      "only if the check passes and the review finds nothing that blocks it.",
   };
 }
 
@@ -233,22 +246,34 @@ function sentAs(sent: Sent[], dir: string): string {
  * defects are a question of their own: the Conductor has read them, and pushes the same commit.
  */
 function withReview(verdict: ShipVerdict, review: Review): ShipVerdict {
-  const outcome = outcomeOf(review);
-  if (verdict.kind === "ask") return { ...verdict, question: `${outcome} ${verdict.question}` };
+  if (verdict.kind === "ask") return { ...verdict, review };
   const blocked = verdict.kind !== "refuse" && review.verdict === "fix";
-  return blocked ? ask("review", `${outcome} Push anyway?`) : verdict;
+  return blocked ? { kind: "ask", rule: "review", question: "Push anyway?", review } : verdict;
 }
 
-function outcomeOf(review: Review): string {
-  if (review.verdict === "error") return "The Critic's review of this commit did not come back.";
+/**
+ * The question in `reader`'s words: the user's for the form, a model's for the refusal after their no.
+ * The trace keeps the model's, so its rows don't change with the cast.
+ */
+export function questionFor(
+  verdict: Extract<ShipVerdict, { question: string }>,
+  reader: Reader
+): string {
+  const review = verdict.kind === "ask" ? verdict.review : undefined;
+  return review ? `${outcomeOf(review, reader)} ${verdict.question}` : verdict.question;
+}
+
+function outcomeOf(review: Review, reader: Reader): string {
+  const critic = nameOf("critic", reader);
+  if (review.verdict === "error") return `No review of this commit came back from ${critic}.`;
   if (review.verdict === "ship") {
-    return `The Critic read this commit and found ${nothingBlocking(review)}.`;
+    return `${capital(critic)} read this commit and found ${nothingBlocking(review)}.`;
   }
   const [first = "", ...others] = defectLines(review, "blocking");
   const defect = cut(first, DEFECT_CHARS).replace(/\.$/, "");
   const more = others.length > 0 ? ` (and ${others.length} more)` : "";
   return (
-    `The Critic found ${plural(others.length + 1, "blocking defect")} in ` +
+    `${capital(critic)} found ${plural(others.length + 1, "blocking defect")} in ` +
     `${commitOf(review.tree)}: ${defect}${more}.`
   );
 }

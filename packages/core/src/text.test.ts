@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { cut, lastLines } from "./text";
+import { capital, cut, lastLines } from "./text";
+
+test("capital starts a sentence, and changes no other letter", () => {
+  expect(capital("the Critic read it")).toBe("The Critic read it");
+  expect(capital("")).toBe("");
+});
 
 test("cut puts text on one line, and ends it with an ellipsis past the cap, between characters", () => {
   expect(cut("  two\n  lines ", 9)).toBe("two lines");

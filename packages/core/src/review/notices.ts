@@ -1,5 +1,6 @@
 // A review's defects in words, and its notice, which holds the minor ones. Pure. The refusal over the
 // blocking ones is the ship guard's (`ship/verdict.ts`).
+import { nameOf } from "@omh/assets";
 import type { Defect, Review } from "../graph/quest";
 import type { Notice } from "../host/types";
 import { cut, oneLine, plural, short } from "../text";
@@ -40,19 +41,20 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
   }
   const minor = defectLines(review, "minor");
   if (minor.length === 0) return undefined;
+  const read = `${nameOf("critic", "user")} read ${commit}`;
   const told = `${bullets(minor)}\n\n${leftToUser(minor.length)}`;
   if (review.verdict === "fix") {
     const also = plural(minor.length, "minor defect");
     const blocking = plural(defectLines(review, "blocking").length, "blocking defect");
     return {
-      label: `OMH ✗ the Critic read ${commit} and found ${blocking} and ${also}`,
+      label: `OMH ✗ ${read} and found ${blocking} and ${also}`,
       // It leaves out the reason below, since OMH can review the commit after a refusal.
       text: `OMH: the Critic also found ${also} in the commit you're pushing:\n${told}.`,
     };
   }
   const found = nothingBlocking(review);
   return {
-    label: `OMH ✓ the Critic read ${commit} and found ${found}`,
+    label: `OMH ✓ ${read} and found ${found}`,
     text:
       `OMH: the Critic read the commit you're pushing and found ${found}:\n${told}: OMH reviews ` +
       "again only after a refusal, so nothing would review the fix.",

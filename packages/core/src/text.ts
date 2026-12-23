@@ -9,6 +9,9 @@ export const FAILURE_LINES = 40;
 /** A tree's prefix, as OMH shows it. */
 export const short = (tree: string): string => tree.slice(0, 7);
 
+/** `text` with a capital first letter, to start a sentence. */
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 export const oneLine = (text: string): string => text.trim().replace(/\s+/g, " ");
 
 /** `text` on one line of at most `max` characters, the last an ellipsis when it is cut. */

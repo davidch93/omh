@@ -8,6 +8,7 @@ import {
   afterReview,
   failedCheck,
   type Push,
+  questionFor,
   reviewing,
   runningCheck,
   shipCheck,
@@ -54,6 +55,12 @@ const push = (overrides: Partial<Push> = {}): Push => ({
 /** The verdict in a quest that holds `held`. */
 const judge = (held: Receipt[], overrides?: Partial<Push>) =>
   shipCheck(questState({ receipts: held }), push(overrides));
+
+/** A question as each reader has it. */
+const worded = (verdict: ReturnType<typeof shipCheck>) =>
+  verdict.kind === "ask"
+    ? { user: questionFor(verdict, "user"), model: questionFor(verdict, "model") }
+    : verdict.kind;
 
 describe("OMH's run of the check before a push", () => {
   test("is announced to the user with the tree it runs on, and to the Conductor with what a push that ran proves", () => {
@@ -166,11 +173,11 @@ describe("the Critic's review before a push", () => {
     expect([reviewing(HEAD, undefined), reviewing(HEAD, CHECK)]).toMatchInlineSnapshot(`
       [
         {
-          "label": "OMH ▸ the Critic's review of 1a2b3c4 before the push",
+          "label": "OMH ▸ Professor Snape (Critic) is reading 1a2b3c4 before the push",
           "text": "OMH started the Critic's review of the commit before the push, which runs only if the review finds nothing that blocks it.",
         },
         {
-          "label": "OMH ▸ running bun run check and the Critic's review of 1a2b3c4 before the push",
+          "label": "OMH ▸ running bun run check while Professor Snape (Critic) reads 1a2b3c4 before the push",
           "text": "OMH started running bun run check and the Critic's review of the commit before the push, which runs only if the check passes and the review finds nothing that blocks it.",
         },
       ]
@@ -280,22 +287,29 @@ describe("the Critic's review before a push", () => {
   test("that blocks nothing is told in the question a push already had, and makes none of its own", () => {
     const asked = (held: Review, receipts: Receipt[] = [], overrides: Partial<Push> = {}) =>
       shipCheck(questState({ receipts, reviews: [held] }), push(overrides));
-    const question = (verdict: ReturnType<typeof shipCheck>) =>
-      verdict.kind === "ask" ? verdict.question : verdict.kind;
     const minor = defect("minor", "README.md");
     const beside = { workTree: WORK, leftOut: { quest: [], earlier: ["notes.md"] } };
 
-    expect(question(asked(review("ship"), [receipt(WORK, 0)], beside))).toMatchInlineSnapshot(
-      `"The Critic read this commit and found nothing that blocks it. The check passed with changes that this commit leaves out and that were there before this quest: notes.md. Push anyway?"`
-    );
-    expect(
-      question(asked(review("ship", minor), [receipt(HEAD, 1, "2 fail")]))
-    ).toMatchInlineSnapshot(
-      `"The Critic read this commit and found nothing that blocks it, and 1 minor defect. The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?"`
-    );
-    expect(question(asked(review("error"), [], { checkRefused: true }))).toMatchInlineSnapshot(
-      `"The Critic's review of this commit did not come back. OMH was not allowed to run \`bun run check\`, so it has no result for the commit you're pushing (tree \`1a2b3c4\`). Push unverified?"`
-    );
+    expect([
+      worded(asked(review("ship"), [receipt(WORK, 0)], beside)),
+      worded(asked(review("ship", minor), [receipt(HEAD, 1, "2 fail")])),
+      worded(asked(review("error"), [], { checkRefused: true })),
+    ]).toMatchInlineSnapshot(`
+      [
+        {
+          "model": "The Critic read this commit and found nothing that blocks it. The check passed with changes that this commit leaves out and that were there before this quest: notes.md. Push anyway?",
+          "user": "Professor Snape (Critic) read this commit and found nothing that blocks it. The check passed with changes that this commit leaves out and that were there before this quest: notes.md. Push anyway?",
+        },
+        {
+          "model": "The Critic read this commit and found nothing that blocks it, and 1 minor defect. The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?",
+          "user": "Professor Snape (Critic) read this commit and found nothing that blocks it, and 1 minor defect. The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?",
+        },
+        {
+          "model": "No review of this commit came back from the Critic. OMH was not allowed to run \`bun run check\`, so it has no result for the commit you're pushing (tree \`1a2b3c4\`). Push unverified?",
+          "user": "No review of this commit came back from Professor Snape (Critic). OMH was not allowed to run \`bun run check\`, so it has no result for the commit you're pushing (tree \`1a2b3c4\`). Push unverified?",
+        },
+      ]
+    `);
 
     for (const held of [review("ship", minor), review("error")]) {
       expect(asked(held, [receipt(HEAD, 0)])).toEqual({ kind: "ok" });
@@ -318,19 +332,21 @@ describe("the Critic's review before a push", () => {
       shipCheck(questState({ receipts: held, reviews: [fix] }), push(overrides));
     const passed = [receipt(HEAD, 0)];
 
-    expect(again(passed)).toMatchInlineSnapshot(`
-      {
-        "kind": "ask",
-        "question": "The Critic found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). Push anyway?",
-        "rule": "review",
-      }
-    `);
-    expect(again([receipt(HEAD, 1, "2 fail")])).toMatchInlineSnapshot(`
-      {
-        "kind": "ask",
-        "question": "The Critic found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?",
-        "rule": "red",
-      }
+    const failed = [receipt(HEAD, 1, "2 fail")];
+
+    expect(again(passed)).toMatchObject({ kind: "ask", rule: "review" });
+    expect(again(failed)).toMatchObject({ kind: "ask", rule: "red" });
+    expect([worded(again(passed)), worded(again(failed))]).toMatchInlineSnapshot(`
+      [
+        {
+          "model": "The Critic found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). Push anyway?",
+          "user": "Professor Snape (Critic) found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). Push anyway?",
+        },
+        {
+          "model": "The Critic found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?",
+          "user": "Professor Snape (Critic) found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?",
+        },
+      ]
     `);
     expect(again([])).toMatchObject({ kind: "refuse", rule: "no-receipt" });
     expect(again([receipt(WORK, 0)], { headTree: WORK })).toEqual({ kind: "ok" });
@@ -665,11 +681,11 @@ describe("shipCheck", () => {
       const said = (state: Partial<QuestState>) => {
         const verdict = shipCheck(questState({ reviews, ...state }), push(beside));
         if (verdict.kind === "refuse") return verdict.reason;
-        return verdict.kind === "ask" ? verdict.question : verdict.kind;
+        return verdict.kind === "ask" ? questionFor(verdict, "user") : verdict.kind;
       };
       expect(said({})).toContain("so OMH has no check run for the commit.");
       expect(said({ elsewhereRefused: true })).toMatchInlineSnapshot(
-        `"The Critic read this commit and found nothing that blocks it. OMH checks only \`/repo\`, where this session is, so it has no check run for the commit you're pushing from \`/wt/sub\`. Push unverified?"`
+        `"Professor Snape (Critic) read this commit and found nothing that blocks it. OMH checks only \`/repo\`, where this session is, so it has no check run for the commit you're pushing from \`/wt/sub\`. Push unverified?"`
       );
       const failed: Review[] = [{ tree: HEAD, verdict: "error", defects: [] }];
       expect(said({ reviews: failed })).toContain("no check run and no review for the commit.");
