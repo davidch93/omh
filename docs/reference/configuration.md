@@ -23,7 +23,7 @@ Every option may be left out, and an object given in part keeps the defaults of 
 
 | Option               | Default  | What it does                                                                                                                                                                                                  |
 | -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`              | none     | The project's check command. Left out, OMH [finds it in `AGENTS.md`](#the-check), which is the better place for it.                                                                                           |
+| `check`              | none     | The project's check command. Left out, OMH goes by [the one in `AGENTS.md`, or by your answer](#the-check), and most projects need no more.                                                                   |
 | `checkMatch`         | none     | A regular expression for other commands that count as a run of the check, such as a wrapper script. It must match the whole command, and no command with a `\|`, `;`, `&`, backtick, `$(` or `sh -c` matches. |
 | `checkTimeoutMs`     | `600000` | How long a run of the check may take, in milliseconds. Past it, the run counts as failed.                                                                                                                     |
 | `fix.maxRounds`      | `3`      | How many times a failing check goes back to the Conductor before OMH asks you. A failure that repeats unchanged asks sooner.                                                                                  |
@@ -36,11 +36,30 @@ Every option may be left out, and an object given in part keeps the defaults of 
 
 ## The check
 
-The check is the one command that says whether the project's work is good. OMH's guarantee is only as good as this command.
+The check is the one command that says whether the project's work is good. OMH's guarantee is only as good as this command. OMH takes the first of these that it finds:
+
+1. the [`check` option](#as-an-option)
+2. the command that the project's [`AGENTS.md`](#name-it-in-agentsmd) or `CLAUDE.md` names
+3. [your answer](#answer-omhs-question), kept from when OMH asked
+
+### Answer OMH's question
+
+Where nothing names a check, a push has OMH ask you: **Which command checks this project?**
+
+- **Type the command**, one that runs all of what CI runs. When `AGENTS.md` gives several, OMH offers up to three of them to pick from. OMH runs the command before the push, and at each stop and push from then on.
+- **No check in this project**: this push and later ones go out with no check, on [the Critic's review](#the-critic) alone, and OMH asks no more. A push from another folder is still a question.
+- **Push this once without a check**: the commit goes out, unless the Critic's review blocks it. The next one asks again.
+- **Don't push**: nothing goes out, and the next push asks again.
+
+OMH keeps your command, or that there is none, for the whole repo: for later sessions, and in every worktree. It is in [`omh/check.json`](files.md), in the repo's git directory, so it is in no commit and nobody else gets it.
+
+**To change your answer**, delete that file, and OMH asks at the next push. Do so too if you mistyped the command: OMH can't tell that from a check that fails, so the failure names the file. A check that you name in `AGENTS.md` later wins over your answer.
+
+Until you have answered, nothing is checked at a stop. OMH doesn't ask there, and a line says so: `OMH ▸ no check is named yet: OMH asks at the next push`.
 
 ### Name it in `AGENTS.md`
 
-Give it a `## Checks` section with one command, in a shell block:
+This shares the check with everyone who works on the project, and with their agents. Give the file a `## Checks` section with one command, in a shell block:
 
 ````md
 ## Checks
@@ -50,12 +69,12 @@ npm run check
 ```
 ````
 
-This section wins over every other one. Name one command that runs all of what CI runs. **A section that gives several commands names no check**: OMH can't tell which of them say that the work is good, and runs none. That holds for a list in one block and for two blocks.
+This section wins over every other one. Name one command that runs all of what CI runs. **A section that gives several commands names no check**: OMH can't tell which of them say that the work is good, so it goes by your answer, or asks. That holds for a list in one block and for two blocks.
 
 - **To run them all**, join them with `&&`, as in `cd web && npm run lint && npm test`. Over several lines, end each but the last in `&&`. Or put them behind one command, such as a script or `pre-commit run --all-files`.
 - **To mention another command**, such as one that fixes the format, put it in the text: beside a shell block, OMH doesn't read that.
 
-OMH doesn't judge the one command you name: `npm ci` alone passes and proves nothing.
+OMH doesn't judge the one command you name, here or in your answer: `npm ci` alone passes and proves nothing.
 
 After the first quest, the line `OMH ✓ <command> passed` shows which command OMH took.
 
@@ -63,21 +82,21 @@ After the first quest, the line `OMH ✓ <command> passed` shows which command O
 
 With no command under a heading named Checks or Check, OMH reads the sections headed Validation or Testing, then does the same in `CLAUDE.md`. In a section, the shell blocks come first. With none, it is the inline code, if the first reads as a command of two words or more. The search ends at the first section that gives a command, even when it gives several, and so no check.
 
-Under any other heading, such as Tests or Build and test, it finds nothing. The work is then unverified: the notice at the stop says so, and each push is a question.
+Under any other heading, such as Tests or Build and test, it finds nothing. It then goes by [your answer](#answer-omhs-question), or asks for one.
 
 ### As an option
 
-The `check` option wins over both files. Use it only where you can't edit `AGENTS.md`:
+The `check` option wins over both files and over your answer. For a repo whose `AGENTS.md` you can't edit, [answer OMH's question](#answer-omhs-question) instead, since the option reaches further:
 
 - In the global config it applies to every repo, whatever its own check is.
 - An entry for OMH in a project's own config replaces the global entry's options whole, so it has to repeat the others, such as `scout.model`. It must name the same version: with another one, the global entry loads and the project's is refused as a duplicate.
 
 ### Write it alone
 
-Whether it comes from a file or the option, write the check as one command, alone, as in `npm test`. OMH runs it through `sh` with no `pipefail`, and records the line's exit code as the check's, so nothing on the line may change it.
+Whether it comes from a file, the option or your answer, write the check as one command, alone, as in `npm test`. OMH runs it through `sh` with no `pipefail`, and records the line's exit code as the check's, so nothing on the line may change it.
 
 - **OMH drops** a trailing `2>&1` or `>/dev/null`, and one pipe into `tail` with at most a count, such as `| tail -50`, and runs what is left. The agent's own run of the line as written still counts.
-- **Any other form that can hide the check's exit code reads as no check**: commands joined by anything but `&&`, as in `npm test; echo done`, `npm test || true` or a line break, a pipe into anything else, an `&` at the end, or `&>`, which `sh` on Debian and Ubuntu reads as `&`. So does a line that runs no command, such as `CI=1` alone, on which `sh` exits 0. The work is then unverified, as with no check, and the notice at the stop and the question at a push say what to write.
+- **Any other form that can hide the check's exit code reads as no check**: commands joined by anything but `&&`, as in `npm test; echo done`, `npm test || true` or a line break, a pipe into anything else, an `&` at the end, or `&>`, which `sh` on Debian and Ubuntu reads as `&`. So does a line that runs no command, such as `CI=1` alone, on which `sh` exits 0. When a file or the option names one, OMH goes by your answer, or asks, and the question says why. When you type one, OMH doesn't keep it: it says why, and asks once more.
 - **Inside quotes, `$(…)` or backticks** none of these counts, so `npm test -- $(git diff --name-only | grep ts)` runs as written.
 
 ### How OMH runs it
@@ -127,7 +146,7 @@ A review spends tokens of [the model it runs on](#models). To go by the check al
 ```
 
 - **A quest gets a review at its first push.** A push that publishes nothing new gets none, and neither does a quest that changed nothing. So when all you ask of a new session is to commit and push what an earlier one left, that goes out on the check alone.
-- **The review comes before a question.** When OMH has to ask you about a push, as in a project with no check, the Critic reads the change first, and the question says what came of it. A push from another worktree gets no review, so there your yes sends it out unread.
+- **The review comes before you are asked to let a push out**, as when the check fails, and the question says what came of it. Only [which command checks the project](#answer-omhs-question) is asked before the review, since no answer to that sends a commit out unread. A push from another worktree gets no review, so there your yes sends it out unread.
 - **It opens the issue or PR your prompt names**, with your own `gh`. Without `gh`, or for a task kept elsewhere, paste the text into the prompt: the Critic can't judge a change against a task it can't read.
 - **It gets your project's `AGENTS.md` with each review**, so what you want a review to look for can go anywhere in that file.
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. So it can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a rebase, or an amended commit that was already pushed, it is the whole branch again.
@@ -176,7 +195,7 @@ A rule in the config's top-level `permissions` holds for every agent, the Conduc
 ## Known limits
 
 - **Only the Conductor is gated.** Work by another agent, such as `build`, passes no check and no guard. In a git repo the Conductor is the default agent, unless `default_agent` in OpenCode's config names another.
-- **A script has nobody to answer a question.** `opencode run` with no `--agent` runs the default agent, so the Conductor. OpenCode closes any question from OMH there, and the run exits 1. Its error ends in what OMH asked about: `OMH: a push needs your answer`, and that push is refused, or `OMH: the check still fails`. Name another agent for a script that is to run without OMH's checks.
+- **A script has nobody to answer a question.** `opencode run` with no `--agent` runs the default agent, so the Conductor. OpenCode closes any question from OMH there, and the run exits 1. Its error ends in what OMH asked about: `OMH: a push needs your answer` or `OMH: a push needs this project's check`, and that push is refused, or `OMH: the check still fails`. So for a script that pushes, name the check in `AGENTS.md`, or answer in the TUI first. Name another agent for a script that is to run without OMH's checks.
 - **The guard reads the command, not what it starts.** It can't see a push inside a shell script, a variable, a `$(…)` or quotes, as in `bash -c 'git push'`, or one by git's full path, as in `/usr/bin/git push`. It judges `env -C DIR git push` in the line's folder, not in `DIR`. And it takes `echo git push` for a push.
 - **A push can still outrun a commit.** OpenCode runs the commands that the agent sends together side by side. OMH refuses a push sent after a commit that still runs, but not one sent just before it. And it refuses only once for a commit left running in the background. The new commit can then go out unchecked.
 - **One commit a push.** OMH checks the commit that is checked out, so it refuses a push that sends another one, by the name of a branch or tag, or by sending all of them, as with `--tags`. A tag on the checked-out commit can go out with it. It reads the names before the command runs, so it also refuses a tag or branch made in the same command, and a name that only the shell knows, as in `git push origin "$BRANCH"`. One that the command moves, as with `git tag -f`, is checked where it was. OMH doesn't read what git's own config adds to a plain `git push`, through `push.default` or `remote.<name>.push`.
