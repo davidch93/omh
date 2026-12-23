@@ -2,7 +2,7 @@
 
 # OMH
 
-OMH is an OpenCode 2 plugin that takes a coding agent's work through one graph, declared in code. One agent, the Conductor, does the work its own way, and can send read-only Scouts to look things up. Each time it stops with changes, OMH makes sure your project's check passed on exactly those files. If the check fails, the work goes back with the failure. If it keeps failing, OMH asks you. Before the first push, a second agent, the Critic, reads the change.
+OMH is an OpenCode 2 plugin that takes a coding agent's work through one graph, declared in code. One agent, the Conductor, does the work its own way, and can send read-only Scouts to look things up, or hand a part to a subagent of your own. Each time it stops with changes, OMH makes sure your project's check passed on exactly those files. If the check fails, the work goes back with the failure. If it keeps failing, OMH asks you. Before the first push, a second agent, the Critic, reads the change.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ Each agent has a character's name beside its role, as in `OMH ✓ Professor Snap
 
 | Who                               | What it does                                      | Agent id                  |
 | --------------------------------- | ------------------------------------------------- | ------------------------- |
-| Headmaster Dumbledore (Conductor) | does the work, and is the only one that edits     | `conductor`               |
+| Headmaster Dumbledore (Conductor) | does the work, and is the only one that pushes    | `conductor`               |
 | Professor Snape (Critic)          | reads your change before a task's first push      | `critic`                  |
 | Hermione Granger (Scout)          | looks things up for the Conductor, and only reads | `explore`, OpenCode's own |
 

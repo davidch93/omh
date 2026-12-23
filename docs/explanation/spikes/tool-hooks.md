@@ -215,7 +215,7 @@ Every other tool on offer maps to `other`: `read`, `glob`, `grep`, `question`, `
 
 **An automation runs a shell command outside the hooks.** A Code Mode script cannot call `shell`, `edit` or `write`: `tools.shell(…)` fails with "Unknown tool 'shell'". But the script called `tools.automation.create` with `{ trigger: { type: "at", at: "in 3 seconds" }, action: { type: "shell", command: "pwd > automation-ran.txt; exit 9" } }`. Three seconds later the file appeared in the project, and no `execute.before` for a shell call ever fired. The only trace is the nested call `automation_create`, with `codemode: true` and the command in `input.action.command`. A `git push` scheduled this way would pass the ship guard. Invariant 2 says the Conductor's limits are the host's permissions, so the fix is to deny the Conductor the automation tools (#23).
 
-**Since 2.6.0 a script can call `shell`, `edit` and `write`.** Each such call reaches both hooks under its own name, with an id of its own, so the receipts and the ship guard read it like any other. A script can call `subagent` too, which asks the same permission as the model's own call, so the Conductor still starts no agent but a Scout. The host check proves both.
+**Since 2.6.0 a script can call `shell`, `edit` and `write`.** Each such call reaches both hooks under its own name, with an id of its own, so the receipts and the ship guard read it like any other. A script can call `subagent` too, which asks the same permission as the model's own call, so the Conductor still can't start `general` from one. The host check proves both.
 
 ## 7. Tree hash
 
