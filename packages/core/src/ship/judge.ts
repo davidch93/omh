@@ -279,7 +279,7 @@ async function placeOf(
   const top = await topLevel(dir, options);
   if (top.kind !== "ok") return { inRoot: false, worktree: undefined };
   if (top.dir === root) return { inRoot: true, worktree: undefined };
-  const shared = await omhDir(dir);
+  const shared = await omhDir(dir, options);
   const sameRepo = shared.kind === "ok" && shared.dir === own;
   return { inRoot: false, worktree: sameRepo ? top.dir : undefined };
 }
