@@ -35,7 +35,7 @@ Nothing here leaves your machine, but read this before you share a file.
 - **`runs/<session>.json` holds your words**: the quest's first prompt in full, the start of its five latest others, and in full the last one sent after the work passed. It also holds the last 4,096 characters printed by each of the latest 20 check runs, and the Critic's findings.
 - **`check.json` holds the command that you typed**, word for word.
 - **`events.jsonl` holds commands as the agent typed them**, before the shell expands them, for check runs and pushes. `$GITHUB_TOKEN` stays a name, but a token typed in literally lands in the file. It never holds a prompt, but it can hold what you typed when OMH asked you for the check. For a push that OMH refused or asked about, it can hold the end of the check's output and the Critic's findings.
-- **`debug.log` holds names and ids**: sessions, tools, exit codes and token counts, and no prompt or command. An `error` or `invalid` line can quote what went wrong, and an `exec` line what you typed when you didn't let OMH run the check.
+- **`debug.log` holds names and ids**: sessions, tools, exit codes and token counts. It holds no prompt, and of a command at most its name: a `refused` line names each command that a helper was refused, without its arguments. An `error` or `invalid` line can quote what went wrong, and an `exec` line what you typed when you didn't let OMH run the check.
 
 ## Reading the trace
 
