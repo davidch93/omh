@@ -2,8 +2,10 @@
 // the commit it pushes, unless the user says yes. It reads `HEAD^{tree}`, not the work tree, since a
 // push sends commits. When nothing has run the check, OMH runs it while the push waits (#60), and
 // with `flags.critic` on, the Critic reviews what a quest's first push would publish (#20), and once
-// more after a refusal (#17). The guard guides the Conductor and is no security boundary: a line can
-// hide a push from it, and the user can always push from their own terminal.
+// more after a refusal (#17). A subagent of the Conductor's pushes nothing: its commit goes out with
+// the Conductor's push, judged like any other (#152). The guard guides them and is no security
+// boundary: a line can hide a push from it, and the user can always push from their own terminal.
+import { isUnderConductor } from "../conductor";
 import { messageOf } from "../errors";
 import { createCalls } from "../gate/calls";
 import { overrule } from "../graph/quest";
@@ -16,7 +18,15 @@ import { type Attempt, createJudge, type Judge } from "./judge";
 import { movesHead, shipIn } from "./line";
 import { CANCEL, PUSH, questionFor, type ShipVerdict } from "./verdict";
 
-/** Refuses the Conductor's pushes that `shipCheck` does not pass, and raises `shipped` for the rest. */
+/** What a subagent of the Conductor's reads when it pushes. */
+const SUBAGENT_REFUSAL =
+  "OMH: a subagent may not push, because OMH checks and reviews what the Conductor pushes. " +
+  "Commit your work, and say in your report that it is ready to push.";
+
+/**
+ * Refuses the Conductor's pushes that `shipCheck` does not pass, and raises `shipped` for the rest.
+ * Refuses every push of its subagents.
+ */
 export const shipGuard: OmhModule = {
   name: "ship",
   register: async (ctx) => {
@@ -42,7 +52,8 @@ export const shipGuard: OmhModule = {
       return attempt.intoTail ? { pipefail: true } : undefined;
     };
     await ctx.host.onToolBefore(async (call, signal) => {
-      if (!isConductorShell(call)) return undefined;
+      if (call.kind !== "shell") return undefined;
+      if (call.agent !== AGENT.conductor) return refuseUnderConductor(ctx, call);
       // Before anything is awaited, since a push sent beside this call must find it.
       if (movesHead(call.command)) moves.start(call);
       const attempt = attemptOf(ctx, moves, call);
@@ -75,12 +86,14 @@ interface Judged extends Passed {
 
 type ShellCall = Extract<ToolCall, { kind: "shell" }>;
 
-/**
- * Judging the Conductor's calls alone is enough: the only subagents it may start are Scouts, whose
- * shell cannot push (#23).
- */
-const isConductorShell = (call: ToolCall): call is ShellCall =>
-  call.kind === "shell" && call.agent === AGENT.conductor;
+/** The host is asked who a subagent works for only when it pushes, so no other call waits for that. */
+async function refuseUnderConductor(
+  { host, config }: ModuleContext,
+  call: ShellCall
+): Promise<undefined> {
+  const pushes = shipIn(call.command, call.cwd, config.ship.patterns) !== undefined;
+  if (pushes && (await isUnderConductor(host, call))) throw new ToolRefusal(SUBAGENT_REFUSAL);
+}
 
 /** The push in `call`, if there is one. */
 function attemptOf(

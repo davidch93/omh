@@ -348,6 +348,28 @@ test("with no options, OMH's own modules review a quest's change of one line bef
   ]);
 });
 
+test("a stop while a subagent of the user's works checks nothing, and the one after its report checks its work", async () => {
+  await using omh = await startOnFake({
+    modules: MODULES,
+    parts: wire,
+    options: { check: "bun run check" },
+    script: { exec: () => ({ exitCode: 0 }) },
+  });
+  const { driver, repo } = omh;
+  const checked = () => driver.calls.filter((call) => call.method === "exec").length;
+  const node = async () => (await omh.ctx.runner.read("s1"))?.node;
+  await driver.emitUserPrompt(userPrompt("Have `mine` fix it"));
+  await ran(omh, shell(omh, "", { tool: "subagent", kind: "other" }));
+  await writeFile(join(repo.path, "a.ts"), "half of the fix\n");
+
+  await driver.emitIdle(conductorIdle({ background: { reports: 1, shells: 0 } }));
+  expect([await node(), checked()]).toEqual(["build", 0]);
+
+  await writeFile(join(repo.path, "a.ts"), "the fix\n");
+  await driver.emitIdle(conductorIdle());
+  expect([await node(), checked()]).toEqual(["ready", 1]);
+});
+
 test("the user reads the Critic's character beside its role, where the Conductor and the trace have the role", async () => {
   const defect = { path: "a.ts", line: 1, why: "Loses a row." };
   const minor = { ...defect, severity: "minor" };

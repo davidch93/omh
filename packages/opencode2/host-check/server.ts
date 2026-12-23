@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { OpenCode } from "@opencode/client/promise";
 import { jsonLines, wholeLines } from "./lines";
 import { type Model, startModel } from "./model";
-import { PROBE, type Row } from "./probe";
+import { PROBE, promptOf, type Row } from "./probe";
 
 type Client = ReturnType<typeof OpenCode.make>;
 
@@ -68,6 +68,8 @@ export interface ProjectSetup {
   features?: Readonly<Record<string, unknown>> | undefined;
   /** The config's `default_agent`. */
   defaultAgent?: string;
+  /** The config has a subagent of the project's own, `PROBE.projectAgent`. */
+  ownAgent?: boolean;
   /** With `false`, the project is a folder in no git repo. */
   git?: boolean;
 }
@@ -103,6 +105,8 @@ export async function startEnv(opencode: string): Promise<Env> {
     return path;
   };
   const project = dir("project");
+  const config = dir("config");
+  writeFileSync(join(config, "opencode.json"), JSON.stringify({ agents: own(PROBE.userAgent) }));
   const out = join(root, "probe.jsonl");
   const debugLog = join(root, "debug.log");
   const ghLog = join(root, "gh.log");
@@ -128,7 +132,7 @@ export async function startEnv(opencode: string): Promise<Env> {
       XDG_DATA_HOME: dir("xdg-data"),
       XDG_STATE_HOME: dir("xdg-state"),
       XDG_CACHE_HOME: dir("xdg-cache"),
-      OPENCODE_CONFIG_DIR: dir("config"),
+      OPENCODE_CONFIG_DIR: config,
     };
     server = Bun.spawn([opencode, "serve", "--hostname", "127.0.0.1", "--port", "0"], {
       cwd: project,
@@ -241,13 +245,18 @@ export async function startEnv(opencode: string): Promise<Env> {
   }
 }
 
+/** A subagent as a user writes one in a config's `agents`. */
+const own = (id: string) => ({
+  [id]: { mode: "subagent", description: "Does a part of the work.", system: promptOf(id) },
+});
+
 /** A git repo with one commit, unless `setup` says otherwise, whose config every agent reads. */
 function initProject(
   project: string,
   modelUrl: string,
   probe: { out: string; debug: string },
   permissions: readonly Rule[],
-  { experimental = {}, features, defaultAgent, git: repo = true }: ProjectSetup = {}
+  { experimental = {}, features, defaultAgent, ownAgent, git: repo = true }: ProjectSetup = {}
 ) {
   const limits = { capabilities: { tools: true }, limit: { context: 200_000, output: 32_000 } };
   const variants = [{ id: PROBE.level, body: { effort: PROBE.level } }];
@@ -261,7 +270,10 @@ function initProject(
         models: { "probe-model": limits, [PROBE.otherModel]: { ...limits, variants } },
       },
     },
-    agents: { explore: { model: `probe/${PROBE.otherModel}` } },
+    agents: {
+      explore: { model: `probe/${PROBE.otherModel}` },
+      ...(ownAgent ? own(PROBE.projectAgent) : {}),
+    },
     permissions,
     experimental,
     plugins: [{ package: `file://${PLUGIN}`, options: { ...probe, features } }],
@@ -280,9 +292,11 @@ export function initRepo(dir: string): void {
   git(dir, "commit", "-qm", "init");
 }
 
-export function git(dir: string, ...args: string[]): void {
+/** Resolves to what git printed. */
+export function git(dir: string, ...args: string[]): string {
   const result = Bun.spawnSync(["git", ...args], { cwd: dir, env: inherited() });
   if (result.exitCode !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr}`);
+  return result.stdout.toString().trim();
 }
 
 /**

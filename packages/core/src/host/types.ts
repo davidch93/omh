@@ -3,12 +3,16 @@
 // plain interfaces, at the end of the file.
 import { z } from "zod";
 
-/** Every agent id OMH names. `plan` and `explore` are the host's own agents: OMH transforms `explore`. */
+/**
+ * Every agent id OMH names. `plan`, `explore` and `general` are the host's own agents: OMH transforms
+ * `explore`.
+ */
 export const AGENT = {
   conductor: "conductor",
   critic: "critic",
   plan: "plan",
   explore: "explore",
+  general: "general",
 } as const;
 
 export const AgentIdSchema = z.enum(AGENT);
@@ -219,8 +223,8 @@ export const PermissionsSchema = z.object({
       }),
     ])
     .optional(),
-  /** The only agents it may start as subagents. Left out, the host's rules decide. */
-  subagents: z.array(AgentIdSchema).optional(),
+  /** The agents it may not start as subagents. On any other, the host's rules decide. */
+  subagents: z.object({ deny: z.array(AgentIdSchema) }).optional(),
 });
 export type Permissions = z.infer<typeof PermissionsSchema>;
 
