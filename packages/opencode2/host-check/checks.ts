@@ -1407,23 +1407,27 @@ export const CHECKS: readonly Check[] = [
           plugin.id === "omh" && plugin.state.status === "active",
           `OpenCode lists it as ${JSON.stringify(plugin)}`
         );
-        return plugin.source.type === "package" ? plugin.source.version : undefined;
+        return plugin.source;
       };
       expect(
-        (await running()) === first,
+        (await running()).version === first,
         "OpenCode did not install the commit that `stable` names"
       );
 
       git(source, "commit", "-q", "--allow-empty", "-m", "the source of the next release");
       const second = await release();
-      // The host looks for a new release here, as it does at each start. Were `stable` a branch, it
-      // would install the release by itself within the 2 s.
+      // The host starts to look for a new release here, as it does at each start, and then says that
+      // there is one. Were `stable` a branch, it would say so too, and install it within the 2 s.
       await env.client.plugin.check({ location: { directory } });
+      await until(
+        async () => (await running()).outdated === true,
+        "OpenCode never said that there is a new release"
+      );
       await Bun.sleep(2_000);
-      expect((await running()) === first, "OpenCode upgraded OMH by itself");
+      expect((await running()).version === first, "OpenCode upgraded OMH by itself");
       const printed = await env.updatePlugins(directory);
       await until(
-        async () => (await running()) === second,
+        async () => (await running()).version === second,
         `OMH did not move to the new release. \`opencode plugin update\` printed: ${printed}`
       );
     },
@@ -1450,8 +1454,9 @@ async function installed(env: Env, directory: string) {
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
     const { data } = await env.client.plugin.list({ location: { directory } });
-    const plugin = data.find(({ source }) => source.type === "package");
-    if (plugin) return plugin;
+    for (const { id, source, state } of data) {
+      if (source.type === "package") return { id, source, state };
+    }
     await Bun.sleep(100);
   }
   throw new Error("OpenCode lists no package plugin");
