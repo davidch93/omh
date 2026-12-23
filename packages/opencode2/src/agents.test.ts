@@ -291,6 +291,15 @@ describe("rules over the project's", () => {
     expect(asks.effect).toBe("ask");
   });
 
+  test("a check that only looks like one of OMH's own is held as any other", async () => {
+    const { evaluate } = await evaluating();
+    const metadata = { source: "omh", rulesOnly: true };
+    const push = { action: "shell", resources: ["git push"], metadata };
+    expect((await evaluate(push)).effect).toBe("deny");
+    const log = { action: "shell", resources: ["git log"], effect: "ask", metadata };
+    expect((await evaluate(log)).effect).toBe("ask");
+  });
+
   test("an agent whose shell is an allowlist runs no line in the background, or that does more than its commands", async () => {
     const { stub } = await evaluating();
     const run = (agent: string, input: Record<string, unknown>, sessionID = "ses_1") =>

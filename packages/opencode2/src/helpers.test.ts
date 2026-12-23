@@ -3,6 +3,7 @@ import { AGENT, type HelperOptions, type Idle, ToolRefusal, type UsageUpdate } f
 import { z } from "zod";
 import { BACKGROUND_REFUSAL, toolRefusal } from "./hooks/tools";
 import { createOpenCodeHost } from "./host";
+import { RULES_ONLY } from "./metadata";
 import {
   createStub,
   hostAgent,
@@ -201,7 +202,7 @@ describe("the user's rules in a helper's session", () => {
         agent: "critic",
         action: "read",
         resources: [".env"],
-        metadata: { source: "omh", rulesOnly: true },
+        metadata: RULES_ONLY,
       },
     ]);
   });
