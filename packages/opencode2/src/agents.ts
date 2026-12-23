@@ -90,7 +90,7 @@ export function createAgents(
     return deniedByUser(check, helper.parent);
   };
   const evaluate = async (check: PermissionEvaluation) => {
-    if (check.metadata?.rulesOnly === true) {
+    if (check.metadata?.rulesOnly === RULES_ONLY.rulesOnly) {
       // The user would see a request for a call that no session of theirs made. An ask denies nothing.
       if (check.effect === "ask") check.effect = "allow";
       return;
