@@ -7,11 +7,12 @@ import { wire } from "../plugin";
 import { shipGuard } from "../ship/guard";
 import {
   conductorIdle,
+  type GitRepo,
+  linkedWorktree,
   ran,
   type Started,
   shell,
   startOnFake,
-  tempDir,
   userPrompt,
 } from "../testing";
 import { createTrace } from "../trace/file";
@@ -212,29 +213,27 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
 
 describe("a quest that stops on the tree it started on", () => {
   /** Commits a new file in `cwd`, and pushes it from there. */
-  async function ship(omh: Started, cwd: string): Promise<void> {
-    await writeFile(join(cwd, "b.ts"), "export const b = 1;\n");
-    await omh.repo.git("-C", cwd, "add", "-A");
-    await omh.repo.git("-C", cwd, "commit", "-qm", "b");
-    await ran(omh, shell(omh, "check", { cwd }));
-    expect(await ran(omh, shell(omh, "git push", { cwd }))).toEqual({ kind: "allowed" });
+  async function ship(omh: Started, repo: GitRepo): Promise<void> {
+    await writeFile(join(repo.path, "b.ts"), "export const b = 1;\n");
+    await repo.git("add", "-A");
+    await repo.git("commit", "-qm", "b");
+    await ran(omh, shell({ repo }, "check"));
+    expect(await ran(omh, shell({ repo }, "git push"))).toEqual({ kind: "allowed" });
   }
 
   test.each<[string, (omh: Started) => Promise<void>]>([
     [
       "worked in another worktree",
       async (omh) => {
-        await using other = await tempDir();
-        const path = join(other.path, "other");
-        await omh.repo.git("worktree", "add", "-q", "-b", "other", path);
-        await ship(omh, path);
+        await using other = await linkedWorktree(omh.repo);
+        await ship(omh, other);
       },
     ],
     [
       "went back to its first branch",
       async (omh) => {
         await omh.repo.git("checkout", "-qb", "other");
-        await ship(omh, omh.repo.path);
+        await ship(omh, omh.repo);
         await omh.repo.git("checkout", "-q", "-");
       },
     ],

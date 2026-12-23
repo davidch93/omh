@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { realpath, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keepCheck, keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
@@ -13,6 +13,7 @@ import {
   createFakeHost,
   type FakeScripts,
   gitRepo,
+  linkedWorktree,
   ran,
   type Started,
   type StartOptions,
@@ -51,10 +52,10 @@ async function questing(
 }
 
 /** Writes `file` and commits the whole work tree. */
-async function commit(omh: Started, file: string): Promise<void> {
-  await writeFile(join(omh.repo.path, file), `// ${randomUUID()}\n`);
-  await omh.repo.git("add", "-A");
-  await omh.repo.git("commit", "-qm", file);
+async function commit({ repo }: Pick<Started, "repo">, file: string): Promise<void> {
+  await writeFile(join(repo.path, file), `// ${randomUUID()}\n`);
+  await repo.git("add", "-A");
+  await repo.git("commit", "-qm", file);
 }
 
 const headOf = async (omh: Started) => (await omh.repo.git("rev-parse", "HEAD^{tree}")).trim();
@@ -134,28 +135,21 @@ describe("a push by the Conductor", () => {
   test("from another worktree is judged on that worktree's commit, however the line gets there", async () => {
     await using omh = await questing(answers({ kind: "option", id: "cancel" }));
     await ran(omh, shell(omh, CHECK));
-    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
-    await omh.repo.git("worktree", "add", "-q", other);
-    await writeFile(join(other, "b.ts"), "export const b = 1;\n");
-    await omh.repo.git("-C", other, "add", "-A");
-    await omh.repo.git("-C", other, "commit", "-qm", "b");
+    await using other = await linkedWorktree(omh.repo);
+    await commit({ repo: other }, "b.ts");
     const pushes = [
-      shell(omh, "git push", { cwd: other }),
-      shell(omh, `cd ${other} && git push`),
-      shell(omh, `git -C ${other} push`),
+      shell({ repo: other }, "git push"),
+      shell(omh, `cd ${other.path} && git push`),
+      shell(omh, `git -C ${other.path} push`),
     ];
-    try {
-      for (const call of pushes) {
-        expect(await ran(omh, call)).toMatchObject({
-          kind: "refused",
-          reason: expect.stringContaining(`the commit you're pushing from \`${other}\``),
-        });
-      }
-      expect(asked(omh)).toHaveLength(pushes.length);
-      expect(await rules(omh)).toEqual(pushes.map(() => "elsewhere"));
-    } finally {
-      await omh.repo.git("worktree", "remove", "--force", other);
+    for (const call of pushes) {
+      expect(await ran(omh, call)).toMatchObject({
+        kind: "refused",
+        reason: expect.stringContaining(`the commit you're pushing from \`${other.path}\``),
+      });
     }
+    expect(asked(omh)).toHaveLength(pushes.length);
+    expect(await rules(omh)).toEqual(pushes.map(() => "elsewhere"));
     expect(await ran(omh, shell(omh, "git push"))).toEqual(allowed);
   });
 
@@ -332,20 +326,15 @@ describe("a push that names another branch or tag", () => {
 
   test("is refused over the commit that a push beside it sends from another worktree", async () => {
     await using omh = await branched();
-    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
-    await omh.repo.git("worktree", "add", "-q", other, "other");
-    try {
-      for (const [line, named] of [
-        [`git -C ${other} push && git push`, "the commit"],
-        [`git -C ${other} push origin other && git push origin main`, "`other`"],
-      ] as const) {
-        expect([line, await ran(omh, shell(omh, line))]).toEqual([
-          line,
-          { kind: "refused", reason: expect.stringContaining(`: ${named} in \`${other}\`. `) },
-        ]);
-      }
-    } finally {
-      await omh.repo.git("worktree", "remove", "--force", other);
+    await using other = await linkedWorktree(omh.repo, "other");
+    for (const [line, named] of [
+      [`git -C ${other.path} push && git push`, "the commit"],
+      [`git -C ${other.path} push origin other && git push origin main`, "`other`"],
+    ] as const) {
+      expect([line, await ran(omh, shell(omh, line))]).toEqual([
+        line,
+        { kind: "refused", reason: expect.stringContaining(`: ${named} in \`${other.path}\`. `) },
+      ]);
     }
   });
 });
@@ -1027,28 +1016,21 @@ describe("a push in a project whose check nothing names", () => {
   test("is asked about in no later session of the repo, nor in one of another worktree", async () => {
     await using omh = await unnamed([typed("npm test")]);
     expect(await push(omh)).toEqual(allowed);
-    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
-    await omh.repo.git("worktree", "add", "-q", other);
-    try {
-      for (const [id, directory] of [
-        ["s2", omh.repo.path],
-        ["s3", other],
-      ] as const) {
-        const { host, driver } = createFakeHost({ exec: () => ({ exitCode: 0 }) });
-        const options = { flags: { critic: false } };
-        const stop = await start(host, { directory, options }, [shipGuard, receipts]);
-        const session = { id };
-        await driver.emitUserPrompt(userPrompt("Push the branch", { session }));
-        await writeFile(join(directory, `${id}.ts`), "export {};\n");
-        await omh.repo.git("-C", directory, "add", "-A");
-        await omh.repo.git("-C", directory, "commit", "-qm", id);
-        const call = shell(omh, "git push", { session, cwd: directory });
-        expect(await driver.emitToolBefore(call)).toEqual(allowed);
-        expect(driver.calls.map((made) => made.method)).toEqual(["postNotice", "exec"]);
-        await stop();
-      }
-    } finally {
-      await omh.repo.git("worktree", "remove", "--force", other);
+    await using other = await linkedWorktree(omh.repo);
+    for (const [id, repo] of [
+      ["s2", omh.repo],
+      ["s3", other],
+    ] as const) {
+      const { host, driver } = createFakeHost({ exec: () => ({ exitCode: 0 }) });
+      const input = { directory: repo.path, options: { flags: { critic: false } } };
+      const stop = await start(host, input, [shipGuard, receipts]);
+      const session = { id };
+      await driver.emitUserPrompt(userPrompt("Push the branch", { session }));
+      await commit({ repo }, `${id}.ts`);
+      const call = shell({ repo }, "git push", { session });
+      expect(await driver.emitToolBefore(call)).toEqual(allowed);
+      expect(driver.calls.map((made) => made.method)).toEqual(["postNotice", "exec"]);
+      await stop();
     }
   });
 
@@ -1233,15 +1215,11 @@ describe("a push in a project whose check nothing names", () => {
     await keepCheck(omh.ctx.dir, "make", 0);
     await ran(omh, shell(omh, "make"), { exitCode: 1 });
     await keepCheck(omh.ctx.dir, null, 0);
-    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
-    await omh.repo.git("worktree", "add", "-q", "--detach", other);
-    try {
-      const refused = await ran(omh, shell(omh, "git push origin HEAD", { cwd: other }));
-      expect(refused).toMatchObject({ kind: "refused" });
-      expect(await rules(omh)).toEqual(["elsewhere"]);
-    } finally {
-      await omh.repo.git("worktree", "remove", "--force", other);
-    }
+    await using other = await linkedWorktree(omh.repo, "--detach");
+
+    const refused = await ran(omh, shell({ repo: other }, "git push origin HEAD"));
+    expect(refused).toMatchObject({ kind: "refused" });
+    expect(await rules(omh)).toEqual(["elsewhere"]);
   });
 
   test("that is refused anyway is refused first, with no question", async () => {
@@ -1676,14 +1654,9 @@ describe("the Critic's review before a push", () => {
   test("comes for no push from another worktree, whose commit may have its pass", async () => {
     await using omh = await changed();
     await ran(omh, shell(omh, CHECK));
-    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
-    await omh.repo.git("worktree", "add", "-q", "--detach", other);
+    await using other = await linkedWorktree(omh.repo, "--detach");
 
-    try {
-      expect(await ran(omh, shell(omh, `git -C ${other} push`))).toEqual(allowed);
-    } finally {
-      await omh.repo.git("worktree", "remove", "--force", other);
-    }
+    expect(await ran(omh, shell(omh, `git -C ${other.path} push`))).toEqual(allowed);
 
     expect(helpers(omh)).toEqual([]);
   });
@@ -1718,16 +1691,9 @@ describe("the Critic's review before a push", () => {
     await refused("git push", "commit-first", "m1");
     await refused("git push --all", "other-commit");
     await refused("git push origin nowhere", "unreadable");
-    const other = join(await realpath(join(omh.repo.path, "..")), `wt-${randomUUID()}`);
-    await omh.repo.git("worktree", "add", "-q", other);
-    try {
-      await writeFile(join(other, "d.ts"), "//\n");
-      await omh.repo.git("-C", other, "add", "-A");
-      await omh.repo.git("-C", other, "commit", "-qm", "d");
-      await refused(`git -C ${other} push`, "elsewhere");
-    } finally {
-      await omh.repo.git("worktree", "remove", "--force", other);
-    }
+    await using other = await linkedWorktree(omh.repo);
+    await commit({ repo: other }, "d.ts");
+    await refused(`git -C ${other.path} push`, "elsewhere");
     await writeFile(join(omh.repo.path, "d.ts"), "//\n");
     await refused("git push", "uncommitted");
   });
