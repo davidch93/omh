@@ -64,13 +64,20 @@ test("never hands an argument to a shell", async () => {
 // `sh` prints the pid of its child `sleep`, then waits for it.
 const PARENT_OF_SLEEP = ["sh", "-c", "sleep 5 & echo $!; wait"] as const;
 
-/** Whether the pid a script printed still runs. A killed process may stay a zombie until reaped. */
+/**
+ * Whether the pid a script printed still runs. A killed process takes a moment to end, and may then
+ * stay a zombie until reaped, so this asks again for 2 s, well within the 5 s its `sleep` would take.
+ */
 async function stillRuns(printed: string): Promise<boolean> {
   const pid = printed.trim();
   expect(pid).toMatch(/^\d+$/);
-  const { stdout } = await run(["ps", "-o", "stat=", "-p", pid], { cwd, timeoutMs: 5_000 });
-  const state = stdout.trim();
-  return state !== "" && !state.startsWith("Z");
+  const deadline = performance.now() + 2_000;
+  do {
+    const { stdout } = await run(["ps", "-o", "stat=", "-p", pid], { cwd, timeoutMs: 5_000 });
+    const state = stdout.trim();
+    if (state === "" || state.startsWith("Z")) return false;
+  } while (performance.now() < deadline);
+  return true;
 }
 
 test("a timeout kills the process and its children, and resolves within a second", async () => {
