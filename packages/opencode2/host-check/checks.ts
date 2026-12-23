@@ -1043,6 +1043,29 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    // OMH in each folder writes the same quest, so the first must be done with it by the move.
+    name: "onIdle, exec: a session moved while OMH runs the check at its stop goes once the check has ended (#128)",
+    run: async (env) => {
+      const directory = env.projectUnder("check-move", ALLOW_ALL, checks("sleep 2"));
+      const worktree = join(env.root, "check-moved");
+      git(directory, "worktree", "add", "-q", "--detach", worktree);
+      const marker = "check:move-at-stop";
+      const { session, since } = await promptConductor(env, marker, directory, adds("moved"));
+      // OMH's run asks for the host's permission right before it starts.
+      const asks = (r: Row) => (r.asked as { action?: string } | undefined)?.action === "shell";
+      await env.waitFor((r) => r.session === session && asks(r), since);
+      await env.client.session.move({ sessionID: session, directory: worktree });
+      const folder = async () =>
+        (await env.client.session.get({ sessionID: session })).location.directory;
+      const during = await folder();
+      expect(during === directory, `while the check ran, the session was in ${during}`);
+      await untilRead(env, marker, "sleep 2 passed on");
+      await inactive(env, session);
+      const after = await folder();
+      expect(after === worktree, `after the check, the session was in ${after}`);
+    },
+  },
+  {
     // The host's own parser is the reference: a name it gives and OMH doesn't is a command that no
     // rule of the user's sees.
     name: "exec: OMH names each command of a line as the host does, or asks for the whole line too (#132)",
