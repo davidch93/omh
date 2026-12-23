@@ -30,7 +30,7 @@ export const PROBE = {
   heldNotice: "probe-held-text",
   reviewMarker: "probe-review-first",
   helperPrompt: "probe-helper-prompt",
-  shellHelperPrompt: "probe-shell-helper-prompt",
+  criticPrompt: "probe-critic-prompt",
   /** A second model of the config's, which gives it to `explore`. Sessions run on the first. */
   otherModel: "probe-other",
   /** The second model's one effort level. Its requests hold this word. */

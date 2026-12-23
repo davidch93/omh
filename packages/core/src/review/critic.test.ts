@@ -6,7 +6,7 @@ import { CAST } from "@omh/assets";
 import { treeHash } from "../git";
 import type { FakeHelper } from "../host/fake";
 import { AGENT, type HelperOptions } from "../host/types";
-import { READ_ONLY } from "../readonly";
+import { CRITIC_PERMISSIONS, READ_ONLY } from "../readonly";
 import { questState, type Started, type StartOptions, startOnFake } from "../testing";
 import { changeBetween } from "./change";
 import { critic, type ReviewRequest, runCritic } from "./critic";
@@ -71,7 +71,7 @@ test("a review is one helper of the quest's session, with the brief and the user
     parent: { id: "s1" },
     agent: AGENT.critic,
     model: "some/model",
-    permissions: READ_ONLY,
+    permissions: CRITIC_PERMISSIONS,
     timeoutMs: 5_000,
     submit: { maxInvalid: 2 },
   });

@@ -282,11 +282,16 @@ export interface ExecOptions {
 
 /**
  * A helper only reads (invariant 1): besides reading, searching and `submit`, it may use only the
- * shell these allow. Both fields are required.
+ * shell these allow.
  */
 export type HelperPermissions = Omit<Permissions, "subagents"> & {
   edit: "deny";
   shell: "deny" | { allow: string[]; deny?: string[] };
+  /**
+   * The files that its `read` may not open, as patterns for a path in the project. `except` opens one
+   * that `deny` names, and lifts no rule of the user's. A search asks for no path, so none holds it.
+   */
+  read?: { deny: string[]; except: string[] };
 };
 
 export interface HelperOptions<T> {

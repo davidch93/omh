@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { AGENT, type Idle, type SessionRef, type UsageUpdate, type UserPrompt } from "@omh/core";
+import { CRITIC_PERMISSIONS } from "@omh/core/testing";
 import { commitPackage } from "../scripts/pack";
 import { resourcesOf } from "../src/exec";
 import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/hooks/tools";
@@ -579,7 +580,6 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
-    // The helper's session has nobody to answer, so one that asked would never submit.
     name: "createHelper: a read-only helper's shell leaves the project only by a link in it, as its `read` does, under a project that allows all, with no prompt (#134)",
     run: async (env) => {
       const { above, key } = outsideFiles(env);
@@ -610,8 +610,8 @@ export const CHECKS: readonly Check[] = [
       const lines = [...stays, ...leaves.map(([line]) => line), ...byLink];
       const outputs = await asHelper(env, directory, [
         ...lines.map((line) => shell(line)),
-        { tools: [{ name: "read", args: { path: "docs/keys/id_probe" } }] },
-        { tools: [{ name: "read", args: { path: above } }] },
+        readFile("docs/keys/id_probe"),
+        readFile(above),
       ]);
       for (const [i, line] of stays.entries()) {
         const output = outputs[i] ?? "";
@@ -638,22 +638,54 @@ export const CHECKS: readonly Check[] = [
     run: async (env) => {
       const directory = env.projectUnder("helper-rules", [
         ...ALLOW_ALL,
-        { action: "read", resource: "*.env", effect: "deny" },
-        { action: "shell", resource: "cat .env", effect: "deny" },
+        { action: "read", resource: "*.pem", effect: "deny" },
+        { action: "shell", resource: "cat *.pem", effect: "deny" },
         { action: "shell", resource: "head *", effect: "ask" },
         { action: SUBMIT_TOOL, resource: "*", effect: "deny" },
       ]);
-      writeFileSync(join(directory, ".env"), "probe-secret\n");
+      writeFileSync(join(directory, "key.pem"), "probe-secret\n");
       const [read = "", cat = "", asked = "", own = ""] = await asHelper(env, directory, [
-        { tools: [{ name: "read", args: { path: ".env" } }] },
-        shell("cat .env"),
+        readFile("key.pem"),
+        shell("cat key.pem"),
         shell("head -1 README.md"),
-        { tools: [{ name: "read", args: { path: "README.md" } }] },
+        readFile("README.md"),
       ]);
-      expect(read.includes("Permission denied: read"), `its \`read\` of .env read ${read}`);
-      expect(cat.includes("Permission denied: shell"), `its \`cat .env\` read ${cat}`);
+      expect(read.includes("Permission denied: read"), `its \`read\` of key.pem read ${read}`);
+      expect(cat.includes("Permission denied: shell"), `its \`cat key.pem\` read ${cat}`);
       expect(asked.includes("host check project"), `the line under "ask" read ${asked}`);
       expect(own.includes("host check project"), `its \`read\` of README.md read ${own}`);
+    },
+  },
+  {
+    name: "createHelper: the Critic opens no `.env` file but the example, with no rule of the user's and under a project that allows all, with no prompt (#159)",
+    run: async (env) => {
+      const files = [".env", ".env.local", ".env.example"];
+      const refused = [
+        readFile(".env"),
+        readFile(".env.local"),
+        shell("cat .env"),
+        shell('cat ".env"'),
+      ];
+      const runs = [readFile(".env.example"), shell("grep process.env a.ts")];
+      for (const [name, rules] of Object.entries({ "env-default": [], "env-allowed": ALLOW_ALL })) {
+        const directory = env.projectUnder(name, rules);
+        for (const file of files) writeFileSync(join(directory, file), "probe-text\n");
+        writeFileSync(join(directory, "a.ts"), "process.env.A; // probe-text\n");
+        const outputs = await asHelper(env, directory, [...refused, ...runs]);
+        const opened = outputs.map((output) => output.includes("probe-text"));
+        const expected = [...refused.map(() => false), ...runs.map(() => true)];
+        expect(opened.join() === expected.join(), `in ${name} it read ${outputs.join(" | ")}`);
+      }
+    },
+  },
+  {
+    // A name that OpenCode adds to its own belongs in `CRITIC_PERMISSIONS` too.
+    name: "createHelper: the files that OpenCode by default asks about before `read` opens one are those the Critic may not open (#159)",
+    run: async (env) => {
+      const rules = await env.buildRules(folder(env, "asks-home"), folder(env, "asks"), {});
+      const asked = rules.filter(({ action, effect }) => action === "read" && effect === "ask");
+      const names = asked.map(({ resource }) => resource).join();
+      expect(names === CRITIC_PERMISSIONS.read.deny.join(), `OpenCode asks about ${names}`);
     },
   },
   {
@@ -908,7 +940,7 @@ export const CHECKS: readonly Check[] = [
       ] as const) {
         const directory = env.projectUnder(`scout-outside-${name}`, rules);
         const { done } = await sendScout(env, `check:scout-outside-${name}`, directory, [
-          { tools: [{ name: "read", args: { path: above } }] },
+          readFile(above),
           shell(`cat ${above}`),
           shell("cat README.md"),
         ]);
@@ -954,7 +986,7 @@ export const CHECKS: readonly Check[] = [
       expect(no.includes(exitRefusal(AGENT.explore, [above])), `after a no, \`cat\` read ${no}`);
       expect(next.includes("host check project"), `the call after it read ${next}`);
 
-      const kept = await send("always", { tools: [{ name: "read", args: { path: above } }] }, cat);
+      const kept = await send("always", readFile(above), cat);
       const byRead = await open(kept.scout);
       const always = { sessionID: kept.scout, requestID: byRead, decision: "always" } as const;
       await env.client.permission.reply(always);
@@ -1594,20 +1626,23 @@ async function installed(env: Env, directory: string) {
   throw new Error("OpenCode lists no package plugin");
 }
 
-/** What a helper under `READ_ONLY` in the project read back for `line`, and for each of `refused`. */
+/** What a helper under the Critic's rules read back in the project for `line`, and for each of `refused`. */
 async function helperLines(env: Env, line: string, refused: readonly string[]) {
   const lines = [line, ...refused].map((command) => shell(command));
   const [plain = "", ...others] = await asHelper(env, env.project, lines);
   return { plain, others };
 }
 
-/** What a helper under `READ_ONLY` read back for each call in `replies`, once it has submitted. */
+/**
+ * What a helper under the Critic's rules read back for each call in `replies`, once it has submitted:
+ * one that waits for an answer never does.
+ */
 async function asHelper(env: Env, directory: string, replies: readonly Reply[]) {
   const submit = { tools: [{ name: "submit", args: { verdict: "ship" } }] };
-  const own = [...replies, submit].map((reply) => ({ when: PROBE.shellHelperPrompt, ...reply }));
+  const own = [...replies, submit].map((reply) => ({ when: PROBE.criticPrompt, ...reply }));
   const { session, since } = await prompt(
     env,
-    "check:helper-shell",
+    "check:helper-critic",
     [...own, { text: "parent stop" }],
     undefined,
     directory
@@ -1616,7 +1651,7 @@ async function asHelper(env: Env, directory: string, replies: readonly Reply[]) 
   const { result } = await env.waitFor(ended, since, 40_000);
   const { kind } = result as { kind: string };
   expect(kind === "submitted", `the helper ended as ${kind}`);
-  const outputs = toolOutputs(withTools(env, PROBE.shellHelperPrompt).slice(-1));
+  const outputs = toolOutputs(withTools(env, PROBE.criticPrompt).slice(-1));
   expect(outputs.length === replies.length, `the helper read ${outputs.length} results`);
   return outputs;
 }
@@ -1640,6 +1675,11 @@ const outsideIs = (effect: Rule["effect"]): Rule => ({
 
 function shell(command: string, args: Record<string, unknown> = {}) {
   return { tools: [{ name: "shell", args: { command, ...args } }] } satisfies Reply;
+}
+
+/** A call of OpenCode's `read`. */
+function readFile(path: string): Reply {
+  return { tools: [{ name: "read", args: { path } }] };
 }
 
 /** A Code Mode script. */

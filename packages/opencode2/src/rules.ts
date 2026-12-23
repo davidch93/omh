@@ -11,6 +11,7 @@ export interface Rule {
 
 export const SHELL = "shell";
 const EDIT = "edit";
+const READ = "read";
 /** Asked with the started agent's id, by the subagent tool and by Code Mode's `agent()` (#23). */
 const SUBAGENT = "subagent";
 
@@ -35,11 +36,13 @@ export function agentRules(permissions: Permissions): Rule[] {
 }
 
 /** A helper's: no tool but reading, searching, `submit` and the shell its caller allows. */
-export function helperRules(permissions: HelperPermissions): Rule[] {
+export function helperRules({ shell, read }: HelperPermissions): Rule[] {
   return [
     rule("deny", "*"),
-    ...["read", "glob", "grep", SUBMIT_TOOL].map((tool) => rule("allow", tool)),
-    ...(permissions.shell === "deny" ? [] : allowlist(permissions.shell)),
+    ...[READ, "glob", "grep", SUBMIT_TOOL].map((tool) => rule("allow", tool)),
+    ...(read?.deny ?? []).map((path) => rule("deny", READ, path)),
+    ...(read?.except ?? []).map((path) => rule("allow", READ, path)),
+    ...(shell === "deny" ? [] : allowlist(shell)),
   ];
 }
 

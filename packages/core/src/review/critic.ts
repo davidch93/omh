@@ -4,7 +4,7 @@
 import { CAST } from "@omh/assets";
 import { addReview, type QuestState, type Review } from "../graph/quest";
 import { AGENT, type HelperResult } from "../host/types";
-import { READ_ONLY } from "../readonly";
+import { CRITIC_PERMISSIONS, READ_ONLY } from "../readonly";
 import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
 import { createShare } from "../share";
 import { criticMessage, type ReviewSubmit, ReviewSubmitSchema } from "./brief";
@@ -86,7 +86,7 @@ async function ask(
     agent: AGENT.critic,
     prompt: message.text,
     ...(model === undefined ? {} : { model }),
-    permissions: READ_ONLY,
+    permissions: CRITIC_PERMISSIONS,
     submit: {
       description: "Report the defects you found, the blocking ones first, or an empty list.",
       schema: ReviewSubmitSchema,
