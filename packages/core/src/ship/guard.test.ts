@@ -1866,6 +1866,26 @@ describe("the Critic's review before a push", () => {
       expect(helpers(omh)).toHaveLength(before + 2);
     }
   );
+
+  test.each(["receipt", "review"] as const)(
+    "interrupted just as the %s is written, posts no line for it",
+    async (kind) => {
+      await using omh = await changed();
+      const call = new AbortController();
+      const { trace } = omh.ctx;
+      const append = trace.append.bind(trace);
+      trace.append = (row) => {
+        if (row.kind === kind) call.abort();
+        return append(row);
+      };
+
+      await omh.driver.emitToolBefore(shell(omh, "git push"), call.signal);
+
+      const tree = await headOf(omh);
+      const end = { receipt: passed(tree), review: clean(tree) }[kind];
+      expect(notices(omh)).not.toContainEqual(end);
+    }
+  );
 });
 
 describe("shipped", () => {
