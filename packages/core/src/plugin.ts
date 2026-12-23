@@ -1,7 +1,7 @@
 import { budget } from "./budget";
 import { conductor } from "./conductor";
 import { parseConfig } from "./config";
-import { closeDir } from "./files";
+import { restrictDir } from "./files";
 import { createEnsureReceipt, receipts } from "./gate/receipts";
 import { topLevel } from "./git";
 import type { HostPort } from "./host/port";
@@ -81,7 +81,7 @@ export async function start(
   const [dir, root] = await Promise.all([omhDir(directory), topLevel(directory)]);
   if (dir.kind !== "ok" || root.kind !== "ok") return async () => {};
   // Only the first write makes the directory, so opening a repo leaves nothing in it.
-  await closeDir(dir.dir);
+  await restrictDir(dir.dir);
   const controller = new AbortController();
   const cleanups: Cleanup[] = [];
   let stopping: Promise<void> | undefined;
