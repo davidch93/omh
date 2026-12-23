@@ -16,7 +16,7 @@ flowchart LR
   ready -->|pushed| done(["done"])
 ```
 
-Each agent has a character's name in OpenCode's agent picker and in what OMH tells you. Your OpenCode config takes its id:
+Each agent has a character's name beside its role, as in `OMH ✓ Professor Snape (Critic) read 3f2a1b9 and found …`. OpenCode's agent picker and your config go by its id:
 
 | Who                               | What it does                                      | Agent id                  |
 | --------------------------------- | ------------------------------------------------- | ------------------------- |
