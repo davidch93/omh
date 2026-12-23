@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OpenCode } from "@opencode/client/promise";
+import { z } from "zod";
 import { jsonLines, wholeLines } from "./lines";
 import { type Model, startModel } from "./model";
 import { PROBE, promptOf, type Row } from "./probe";
@@ -44,6 +45,11 @@ export interface Env {
   ): Promise<CliRun>;
   /** Runs `opencode plugin update` against the server, in `directory`. Resolves to what it printed. */
   updatePlugins(directory: string): Promise<string>;
+  /**
+   * The rules on `build` in `directory`, as a server of its own reads them for a user whose home is
+   * `home` and whose environment has `vars`.
+   */
+  buildRules(home: string, directory: string, vars: Record<string, string>): Promise<Rule[]>;
   /**
    * Opens OpenCode's TUI in a terminal of its own, until it is disposed of: on `session` in the
    * project, or on a new one in `directory`.
@@ -88,6 +94,20 @@ export interface Tui extends AsyncDisposable {
   /** Whether the TUI has drawn `text`, on one line and in one style, since it opened. */
   drew(text: string): boolean;
 }
+
+/** What `opencode debug agents` prints, as far as a check reads it. */
+const AgentsSchema = z.array(
+  z.object({
+    id: z.string(),
+    permissions: z.array(
+      z.object({
+        action: z.string(),
+        resource: z.string(),
+        effect: z.enum(["allow", "ask", "deny"]),
+      })
+    ),
+  })
+);
 
 const PASSWORD = "host-check";
 // OpenCode loads a `file://` plugin from a folder, as it does a package, and not from a lone file.
@@ -208,6 +228,22 @@ export async function startEnv(opencode: string): Promise<Env> {
       const printed = await Promise.all([stdout, stderr].map((from) => new Response(from).text()));
       return printed.join("").trim();
     };
+    const buildRules: Env["buildRules"] = async (home, directory, vars) => {
+      const xdg = ["CONFIG", "DATA", "STATE", "CACHE"].map((name) => [
+        `XDG_${name}_HOME`,
+        undefined,
+      ]);
+      const listed = Bun.spawn([opencode, "debug", "agents", "--standalone"], {
+        cwd: directory,
+        env: { ...inherited(), ...Object.fromEntries(xdg), HOME: home, PWD: directory, ...vars },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "ignore",
+        timeout: 20_000,
+      });
+      const agents = AgentsSchema.parse(await new Response(listed.stdout).json());
+      return agents.find(({ id }) => id === "build")?.permissions ?? [];
+    };
     const openTui: Env["openTui"] = (on) => {
       const [directory, session] =
         "session" in on ? [project, ["--session", on.session]] : [on.directory, []];
@@ -236,7 +272,16 @@ export async function startEnv(opencode: string): Promise<Env> {
     };
     const shell = process.env.SHELL;
     const files = { version, root, project, debugLog, shell };
-    const drive = { session, projectUnder, runCli, updatePlugins, openTui, waitFor, stop };
+    const drive = {
+      session,
+      projectUnder,
+      runCli,
+      updatePlugins,
+      buildRules,
+      openTui,
+      waitFor,
+      stop,
+    };
     return { ...files, model, client, rows, ghRuns, ...drive };
   } catch (error) {
     await stop();
