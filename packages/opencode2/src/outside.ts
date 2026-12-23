@@ -145,8 +145,8 @@ function pathsOf({ text, glob, tilde }: Word, home: string): string[] {
 }
 
 /**
- * What `read` asks for `path`, or `undefined` when it names nothing or lies in the project. A link
- * that leads out is outside, though `read` follows one without asking.
+ * What `read` asks for `path`, or `undefined` when it names nothing, or `read` would not ask. That tool
+ * goes by the path as typed, so it follows a link in the project out of it (host check).
  */
 async function outside(
   from: string,
@@ -157,9 +157,11 @@ async function outside(
   // Not normalised: the kernel takes a `..` from where a link before it leads, not from the link.
   const at = await real(isAbsolute(path) ? path : `${from}/${path}`);
   if (at === undefined || isInside(at, roots)) return undefined;
-  // As typed where that is outside too, so a rule of the user's matches it as it matches `read`.
   const typed = resolve(from, path);
-  const named = isInside(typed, roots) ? at : typed;
+  const byLink = isInside(typed, roots);
+  // A `..` past a link leads where `read` never goes, since it drops the two.
+  if (byLink && !/(?:^|\/)\.\.(?:\/|$)/.test(path)) return undefined;
+  const named = byLink ? at : typed;
   const isFolder = await stat(at).then(
     (found) => found.isDirectory(),
     () => false

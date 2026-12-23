@@ -102,21 +102,24 @@ test.each<[string, [string, string][]]>([
   expect(await repo.exits(line)).toEqual(exits);
 });
 
-// The host asks for no path through a link, and reads each `cd` from the line's first folder.
+test.each([
+  "cat docs/keys/id_probe",
+  "cat <project>/docs/keys/id_probe",
+  "cat docs/keys/id_*",
+  "rg x docs/keys",
+  "rg -L x docs",
+  "cd docs/keys && cat id_probe",
+])("`%s` follows a link out of it unasked, as `read` does", async (line) => {
+  await using repo = await beside();
+  expect(await repo.exits(line)).toEqual([]);
+});
+
+// `read` drops a link and the `..` after it. The host reads each `cd` from the line's first folder.
 test.each<[string, [string, string][]]>([
-  ["cat docs/keys/id_probe", [["docs/keys/id_probe", "/home/.ssh/*"]]],
-  ["rg x docs/keys", [["docs/keys", "/home/.ssh/*"]]],
   ["cat deep/../.env", [["deep/../.env", "/other/*"]]],
-  ["cd docs/keys && ls", [["docs/keys", "/home/.ssh/*"]]],
-  [
-    "cd deep && cat ../.env",
-    [
-      ["deep", "/other/deep/*"],
-      ["../.env", "/other/*"],
-    ],
-  ],
+  ["cd deep && cat ../.env", [["../.env", "/other/*"]]],
   ["cd src && cd ../../other && rg x", [["../../other", "/other/*"]]],
-])("`%s` leaves it through a link or a second `cd`", async (line, exits) => {
+])("`%s` leaves it by a `..` past a link or a second `cd`", async (line, exits) => {
   await using repo = await beside();
   expect(await repo.exits(line)).toEqual(exits);
 });
@@ -124,7 +127,8 @@ test.each<[string, [string, string][]]>([
 test("a `workdir` is where the line starts, and may itself lead out", async () => {
   await using repo = await beside();
   expect(await repo.exits("cat ../README.md && ls ..", "src")).toEqual([]);
-  expect(await repo.exits("rg x", "docs/keys")).toEqual([["docs/keys", "/home/.ssh/*"]]);
+  expect(await repo.exits("rg x", "docs/keys")).toEqual([]);
+  expect(await repo.exits("cat ../.env", "deep")).toEqual([["../.env", "/other/*"]]);
   expect(await repo.exits("cat .env", "../other")).toEqual([
     ["../other", "/other/*"],
     [".env", "/other/*"],
@@ -149,7 +153,6 @@ test("a project opened through a link, as under macOS's `/tmp`, is one folder by
   const linked = { ...repo.where, directory: repo.path("alias"), root: repo.path("alias") };
   expect(await repo.exits("cat src/a.ts <project>/README.md", undefined, linked)).toEqual([]);
   expect(await repo.exits("cat docs/keys/id_probe ../other/.env", undefined, linked)).toEqual([
-    ["docs/keys/id_probe", "/home/.ssh/*"],
     ["../other/.env", "/other/*"],
   ]);
 });

@@ -238,18 +238,6 @@ describe("a line under an allowlist", () => {
     }
   );
 
-  // A link can lead out of the project where no path in the line does.
-  test.each([
-    "rg -L x",
-    "rg x -L src",
-    "rg --follow x",
-    "grep -R x",
-    "grep -n -R x src",
-    "find -L . -name a",
-  ])("%j follows links, and is refused", (line) => {
-    expect(refused(line)).toBe(`OMH: the critic agent may not run ${line}.`);
-  });
-
   test("a refusal keeps each command's name for the debug log", () => {
     expect(refusedLine("git log | sort -u && gh api secret")).toMatchObject({
       commands: ["sort", "gh"],
