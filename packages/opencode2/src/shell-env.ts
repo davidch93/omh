@@ -85,7 +85,10 @@ export function createShellEnvs(
 ): ShellEnvs {
   /** The session of each line sent, until its `create.before`. A line sent twice is the latest's. */
   const lines = new Map<string, string>();
-  /** The environment of each session's latest shell call, as `create.before` read it. */
+  /**
+   * The environment of each session's latest shell call, as `create.before` read it. In memory, so
+   * after a reload or a move to another folder, OMH's run falls back until the next one.
+   */
   const seen = new Map<string, Env>();
   const fallback = fallbackVariables(version, aiAgent);
 
