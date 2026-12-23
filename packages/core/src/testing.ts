@@ -32,7 +32,7 @@ export type {
   ToolBeforeOutcome,
 } from "./host/fake";
 export { createFakeHost } from "./host/fake";
-export { READ_ONLY } from "./readonly";
+export { CRITIC_PERMISSIONS, READ_ONLY } from "./readonly";
 
 /** Session `s1`'s first quest, started at `build` on tree `t0`, with `overrides` on top. */
 export function questState(overrides: Partial<QuestState> = {}): QuestState {

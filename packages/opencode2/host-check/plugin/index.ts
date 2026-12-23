@@ -14,7 +14,7 @@ import {
   type ToolChange,
   ToolRefusal,
 } from "@omh/core";
-import { READ_ONLY } from "@omh/core/testing";
+import { CRITIC_PERMISSIONS, READ_ONLY } from "@omh/core/testing";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import { createDebugLog } from "../../src/debug";
@@ -43,7 +43,7 @@ const HELPERS = new Map<string | undefined, Helper>([
   ["helper-model", SUBMITS],
   ["helper-agent-model", { ...SUBMITS, agent: AGENT.explore }],
   ["helper-level", { ...SUBMITS, model: `probe/${PROBE.otherModel}#${PROBE.level}` }],
-  ["helper-shell", { ...SUBMITS, prompt: PROBE.shellHelperPrompt, permissions: READ_ONLY }],
+  ["helper-critic", { ...SUBMITS, prompt: PROBE.criticPrompt, permissions: CRITIC_PERMISSIONS }],
 ]);
 
 const OptionsSchema = z.object({

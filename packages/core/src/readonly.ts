@@ -1,5 +1,6 @@
-// The read-only rules every helper shares: the Scouts (#23) and the Critic (#20). Spike #8 measured
-// each writing form they refuse, under a project that allows all.
+// The helpers' read-only rules: those that the Scouts (#23) and the Critic (#20) share, and what the
+// Critic may not open besides. Spike #8 measured each writing form they refuse, under a project that
+// allows all.
 import type { HelperPermissions } from "./host/types";
 
 /**
@@ -56,6 +57,17 @@ export const READ_ONLY_SHELL = {
 };
 
 export const READ_ONLY = { edit: "deny", shell: READ_ONLY_SHELL } satisfies HelperPermissions;
+
+/**
+ * The Critic's own. A review starts by itself, with nobody there to answer, so it may not open what the
+ * host by default asks its user about: a `.env` file (#159). In the shell that holds a command that
+ * names one, its example included, and not a search that comes across one.
+ */
+export const CRITIC_PERMISSIONS = {
+  ...READ_ONLY,
+  shell: { ...READ_ONLY_SHELL, deny: [...READ_ONLY_SHELL.deny, "* .env*", "*/.env*"] },
+  read: { deny: ["*.env", "*.env.*"], except: ["*.env.example"] },
+} satisfies HelperPermissions;
 
 /**
  * `prompt` with its `{{shell}}` naming the commands a helper may run. The host's refusal names none,
