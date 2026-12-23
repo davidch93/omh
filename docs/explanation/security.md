@@ -49,7 +49,7 @@ OpenCode adds the project's `AGENTS.md` to each. Two more ways lead out:
 
 **With no rule of yours, an agent can open a `.env` file, and it goes to its model.** OpenCode asks you before its `read` tool opens one, but not before a shell command such as `cat .env`, or before a search.
 
-**The Critic may not open one**, since a review starts by itself, and nobody could answer in its session. OMH refuses it `read` on the files that OpenCode asks about by default, `*.env` and `*.env.*` but not `*.env.example`, and any shell command that names a file starting with `.env`. No rule of yours or of a repo's lifts that (host check, #159). For every other file, `ask` counts as yes there, and only `deny` stops the Critic (host check, #134).
+**The Critic may not open one**, since a review starts by itself, and nobody could answer in its session. OMH refuses it `read` on the files that OpenCode asks about by default, `*.env` and `*.env.*` but not `*.env.example`, and `cat`, `head` and `tail` on any file that starts with `.env`. No rule of yours or of a repo's lifts that (host check, #159). For every other file, `ask` counts as yes there, and only `deny` stops the Critic (host check, #134).
 
 These rules, at the top level of your OpenCode config, make it less likely for the other agents too:
 
@@ -65,9 +65,11 @@ These rules, at the top level of your OpenCode config, make it less likely for t
 }
 ```
 
+**The last rule also stops a search for `process\.env`**, since OpenCode reads a `\` in a command as a `/`. Leave it out if your agents need that search.
+
 **Neither is a lock.** Yours stop `read` and a command such as `cat .env`, or `cat .env.example`, and not `cat ".env"`, which only the Critic is refused. What still gets through, for the Critic too:
 
-- a search that comes across the file, such as `grep -r`, and OpenCode's `grep` tool when it is given the file or a pattern such as `*` for the files to search
+- a search that comes across the file, such as `grep -r`, and OpenCode's `grep` tool, which can open it even when git ignores it. The Critic may also give its shell's search one in a folder, as in `grep KEY api/.env`
 - a command that names it in another way, such as `cat .e*`, `cat prod.env` or `git show HEAD:.env`
 - the diff, when a commit holds the file
 

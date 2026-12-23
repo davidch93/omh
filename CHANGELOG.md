@@ -19,7 +19,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **The Critic no longer opens your `.env` files.** Before, with no rule of yours against it, a review could read one unasked and send it to the Critic's model. No option turns this off.
 
-- **`read` is refused on `*.env` and `*.env.*`**, the files OpenCode itself asks about by default, and so is a shell command that names one, such as `cat .env`. The Critic can still `read` a `.env.example`.
+- **`read` is refused on `*.env` and `*.env.*`**, the files OpenCode itself asks about by default, and so is a `cat`, `head` or `tail` on one. The Critic can still `read` a `.env.example`.
 - **It is no lock**, and it holds for the Critic alone. [What still gets through, and rules for the other agents](https://github.com/davidch93/omh/blob/main/docs/explanation/security.md#a-file-with-a-secret).
 
 ## 0.3.0
