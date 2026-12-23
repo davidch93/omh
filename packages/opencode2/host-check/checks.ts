@@ -1023,8 +1023,8 @@ export const CHECKS: readonly Check[] = [
       await env.client.permission.reply({ sessionID: session, requestID: id, decision: "reject" });
       const forms = () => env.client.session.form.list({ sessionID: session });
       await until(async () => (await forms()).length > 0, "no question about the push opened");
-      const title = (await forms())[0]?.title ?? "";
-      expect(title.endsWith("Push unverified?"), `OMH asked: ${title}`);
+      const asked = (await forms())[0]?.fields[0].description ?? "";
+      expect(asked.endsWith("Push unverified?"), `OMH asked: ${asked}`);
       const open = await env.client.permission.list({ sessionID: session });
       expect(open.length === 0, "a permission request was open beside the question");
       await env.client.session.interrupt({ sessionID: session });

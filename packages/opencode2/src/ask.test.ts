@@ -26,11 +26,12 @@ test("asks with one form field, offering each option and the user's own text", a
   expect(stub.callsOf("session.form.create")).toEqual([
     {
       sessionID: "ses_1",
-      title: "Ship without the check?",
+      title: "OMH",
       metadata: { source: "omh" },
       fields: [
         {
           key: "answer",
+          description: "Ship without the check?",
           type: "string",
           required: true,
           custom: true,

@@ -7,7 +7,8 @@ import { METADATA } from "./metadata";
 
 type Forms = Pick<Plugin.Context["session"]["form"], "create" | "get" | "cancel">;
 
-/** The one field of OMH's form. */
+/** Who asks: the form's title. The one field of the form holds the question. */
+const TITLE = "OMH";
 const FIELD = "answer";
 
 const DISMISSED: Answer = { kind: "dismissed" };
@@ -46,11 +47,13 @@ export function createAsk(forms: Forms, listen: Listen): Ask {
       if (signal.aborted) return DISMISSED;
       const form = await forms.create({
         sessionID: session.id,
-        title: question.text,
+        title: TITLE,
         metadata: METADATA,
         fields: [
           {
             key: FIELD,
+            // Where the host's own question tool puts it: its web app draws no form's title (#126).
+            description: question.text,
             type: "string",
             required: true,
             custom: true,
