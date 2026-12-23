@@ -63,8 +63,12 @@ const SPAWNERS: ReadonlySet<string> = new Set(["Bun.spawn", "Bun.spawnSync", "Bu
 const CHILD_PROCESS: ReadonlySet<string> = new Set(["node:child_process", "child_process"]);
 const ENV_READS: ReadonlySet<string> = new Set(["process.env", "Bun.env", "import.meta.env"]);
 const FILE_OWNER = "packages/core/src/files.ts";
-/** `mkdtemp` is not one: its directory is the user's alone, so what goes in there is too. */
-const FILE_MAKERS = /^(fs\.(appendFile|createWriteStream|mkdir|open|writeFile)(Sync)?|Bun\.write)$/;
+/**
+ * `fs.promises` and `Bun.file` count whole, since both can write. `mkdtemp` is not one: its directory
+ * is the user's alone, so what goes in there, such as the copy of git's index, is too.
+ */
+const FILE_MAKERS =
+  /^(fs\.(appendFile|createWriteStream|mkdir|open|writeFile)(Sync)?|fs\.promises|Bun\.(file|write))$/;
 const RUNTIME = "packages/core/src/runtime/";
 const STORE = `${RUNTIME}store.ts`;
 /** All that a feature codes against. `plugin.ts` wires the rest of `runtime/`. */
