@@ -843,6 +843,7 @@ describe("a push the guard asks about", () => {
     expect(outcome).toEqual(allowed);
     expect(asked(omh).map((call) => call.args[1])).toEqual([
       {
+        title: "a push needs your answer",
         text: question,
         options: [
           { id: "push", label: "Push" },

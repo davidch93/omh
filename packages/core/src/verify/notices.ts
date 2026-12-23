@@ -83,6 +83,7 @@ export function createEscalation(config: Config): RunnerParts["questions"]["esca
     const receipt = state.lastJoin && receiptOn(state, state.lastJoin.tree);
     const evidence = receipt ? [`${outcomeOf(receipt)}:`, tailOf(receipt, ASKED_TAIL_LINES)] : [];
     return {
+      title: "the check still fails",
       text: [
         `Still red after ${plural(fix, "fix round")}.`,
         ...evidence,

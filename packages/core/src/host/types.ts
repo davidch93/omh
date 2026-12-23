@@ -170,8 +170,12 @@ export type ToolChange = z.infer<typeof ToolChangeSchema>;
 export const UsageUpdateSchema = Spent.extend({ session: SessionRefSchema });
 export type UsageUpdate = z.infer<typeof UsageUpdateSchema>;
 
+const OneLineSchema = z.string().regex(/^[^\r\n]+$/);
+
 /** An answer carries the chosen option's `id`; the user sees its `label`. */
 export const QuestionSchema = z.object({
+  /** What it is about, for a place that shows no more, such as the error of a script's run. */
+  title: OneLineSchema,
   text: z.string().min(1),
   options: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })).min(1),
 });
@@ -187,7 +191,7 @@ export type Answer = z.infer<typeof AnswerSchema>;
 
 /** What `postNotice` posts: the user sees `label` as one line, and the agent reads only `text`. */
 export const NoticeSchema = z.object({
-  label: z.string().regex(/^[^\r\n]+$/),
+  label: OneLineSchema,
   text: z.string().min(1),
   /** Nothing for the agent to act on, so the run ends instead of continuing (`postNotice`). */
   quiet: z.boolean().optional(),

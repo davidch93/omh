@@ -5,7 +5,11 @@ import { AGENT, type Answer, type Release, type ToolCall, type UserPrompt } from
 
 const session = { id: "s1" };
 const running = () => new AbortController().signal;
-const question = { text: "Push unverified?", options: [{ id: "yes", label: "Push" }] };
+const question = {
+  title: "a push needs your answer",
+  text: "Push unverified?",
+  options: [{ id: "yes", label: "Push" }],
+};
 const push: ToolCall = {
   id: "m1/c1",
   step: "m1",

@@ -44,6 +44,7 @@ const nothing = { reports: 0, shells: 0 };
 const stop = { session, agent: AGENT.conductor, background: nothing };
 const notice = { label: "OMH ✓ check passed", text: "The check passed on this tree." };
 const question = {
+  title: "the check still fails",
   text: "The check still fails. Keep fixing?",
   options: [
     { id: "continue", label: "Keep fixing" },

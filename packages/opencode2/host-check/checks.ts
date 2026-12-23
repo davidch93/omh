@@ -411,6 +411,21 @@ export const CHECKS: readonly Check[] = [
     },
   },
   {
+    name: "ask: `opencode run` closes the question and exits 1, and its error says what OMH asked (#126)",
+    run: async (env) => {
+      const marker = "check:ask";
+      env.model.script({ when: marker, text: "stop" });
+      const since = Date.now();
+      const run = await env.runCli(marker, 10_000);
+      expect(run.exitCode === 1, `it exited ${run.exitCode}`);
+      expect(run.stderr.includes(`OMH: ${PROBE.questionTitle}`), `it printed ${run.stderr}`);
+      const { answer, session } = await env.waitFor((r) => r.event === "answered", since);
+      const given = JSON.stringify(answer);
+      expect(given === '{"kind":"dismissed"}', `the answer is ${given}`);
+      await inactive(env, String(session));
+    },
+  },
+  {
     name: "onToolBefore, ask: a shell call waits for the user's answer, and runs on a yes (#19)",
     run: async (env) => {
       const file = join(env.project, "probe-asked.txt");

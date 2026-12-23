@@ -119,6 +119,7 @@ export async function shExec(
 export function stubParts(): RunnerParts {
   const notice = (template: string) => () => ({ label: `OMH ${template}`, text: template });
   const question = (kind: string) => () => ({
+    title: kind,
     text: `${kind}?`,
     options: [
       { id: "continue" as const, label: "Continue" },
