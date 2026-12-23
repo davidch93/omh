@@ -70,8 +70,8 @@ describe("the checker", () => {
   ];
 
   // A repo that breaks no rule, while touching the edge of each: type positions and property names
-  // in the kernel, tests importing test code and writing files, and the owners that may spawn, read env
-  // and make a file.
+  // in the kernel, tests importing test code and writing files, and the owners that may spawn, read
+  // env and make a file.
   const CLEAN: Record<string, string> = {
     "packages/assets/src/index.ts": `import critic from "../prompts/critic.md" with { type: "text" };
       export const PROMPTS = { critic };`,
@@ -205,7 +205,9 @@ describe("the checker", () => {
       ["a test reads the environment", core("gate/check.test.ts"), "process.env.HOME;"],
       ["a feature makes a directory", FEATURE, `import { mkdir } from "node:fs/promises";`],
       ["a feature writes by an alias", FEATURE, `import * as f from "node:fs"; f.writeFileSync;`],
+      ["a feature writes by fs.promises", FEATURE, `import fs from "node:fs"; fs.promises.mkdir;`],
       ["a feature writes through Bun", FEATURE, `Bun.write("check.json", "");`],
+      ["a feature writes to a Bun file", FEATURE, `Bun.file("check.json").write("");`],
       ["the adapter appends to a file", ADAPTER, `import { appendFile } from "node:fs/promises";`],
     ],
   };

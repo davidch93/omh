@@ -52,7 +52,7 @@ What OMH does at runtime, in the user's project. Section 7 of `architecture.md` 
 
 - **Errors**: an expected failure is a value, a union tagged by `kind`. Throw only for a bug, or a `ToolRefusal`.
 - **Boundaries**: parse with Zod where data enters: host payloads, options, files read back, a helper's `submit`. No code past that point handles `unknown`.
-- **Formats**: each file OMH reads or writes has one owner module that parses and writes it, and other modules import that owner. The owner writes through core's `files.ts`, the only module that makes a file or a directory: for the user's account alone. _(tested)_
+- **Formats**: each file OMH reads or writes has one owner module that parses and writes it, and other modules import that owner. The owner writes through core's `files.ts`, the only module that makes a file or a directory, a temp directory aside: for the user's account alone. _(tested)_
 - **Repeats**: a hook may fire twice or out of order, so check before changing state. Prompts and tool calls carry the host's `id`, and usage arrives as running totals, so a repeat can be told apart.
 - **Time and randomness** are parameters wherever a test depends on them.
 - **Shape**: plain functions and `createX()` factories, a class only for an `Error` subclass, named exports only. No `index.ts` inside a folder: a package's only barrels are `src/index.ts` and `src/testing.ts`.
