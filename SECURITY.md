@@ -15,4 +15,4 @@ What the page above names as something that OMH doesn't protect you from is know
 
 ## Which versions get fixes
 
-The [latest release](https://github.com/davidch93/omh/releases/latest) only. A fix comes out as a new release, and [`opencode plugin update`](README.md#upgrade) installs it.
+The [latest release](https://github.com/davidch93/omh/releases/latest) only. A fix comes out as a new release, and [`opencode plugin update`](README.md#upgrade) installs it. If your config names a version, as in `#v0.3.0`, change that by hand.

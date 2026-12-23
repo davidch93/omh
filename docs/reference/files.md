@@ -30,7 +30,7 @@ Only your account, and one with administrator rights: `omh/` has the mode `0700`
 
 ## What they say about your work
 
-Nothing here leaves your machine, but read this before you share a file.
+OMH sends these files nowhere, but some of what they hold also goes to [your models](../explanation/security.md#what-it-sends). Read this before you share a file.
 
 - **`runs/<session>.json` holds your words**: the quest's first prompt in full, the start of its five latest others, and in full the last one sent after the work passed. It also holds the last 4,096 characters printed by each of the latest 20 check runs, and the Critic's findings.
 - **`check.json` holds the command that you typed**, word for word.
