@@ -17,7 +17,7 @@ All worktrees of a repo share this directory. You may delete it while OpenCode i
 
 ## Who can read them
 
-Only your account, and one with administrator rights: `omh/` has the mode `0700`, and OMH creates each file in it with `0600`. A directory that v0.2.0 or earlier left open is closed when OMH next starts in the repo. The files in it keep their mode, and no other account can reach them. On Windows, or a disk that keeps no modes, who can read them is up to the system.
+Only your account, and one with administrator rights: `omh/` has the mode `0700`, and OMH creates each file in it with `0600`. If another account can enter `omh/`, OMH closes it at its next start in the repo. The files already in it keep their mode, and no other account can reach them. On Windows, or a disk that keeps no modes, who can read them is up to the system.
 
 **`omh/` belongs to the account whose OMH wrote there first**, and OMH can keep nothing for another. For that one it checks no work at a stop, and each push is the question "OMH has no quest in this session". `ls -ld` on the directory names its owner. Two cases lead there:
 

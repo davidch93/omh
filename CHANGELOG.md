@@ -6,9 +6,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **Before you change the version, take these options out of OMH's entry in your OpenCode config:** `flags.budget` and `plan.maxStopsPerStep`. With one of them left in, OMH doesn't load, and nothing is checked. Neither was of use: `flags.budget` could only turn off the count of a task's tokens and cost in the trace, which is now always kept, and `plan.maxStopsPerStep` was for plan steps that OMH never read.
 
-- **Nothing changes in how a task runs.** This version takes out what no task could reach: a budget that never stopped anything, a check after each step of a plan, and host calls that no feature made.
+- **Nothing changes in how a task runs**, but for a repo that two accounts share, below. This version takes out what no task could reach: a budget that never stopped anything, a check after each step of a plan, and host calls that no feature made.
 - **The Conductor is no longer told to tick the boxes of a plan file.** OMH never read them.
-- **Only your account can read OMH's files.** They hold your prompts and the end of each check run, and on a machine with other accounts, earlier versions let those read them. OMH now closes its directory in a repo the next time it starts there. **In a repo that two accounts share, OMH now works only for the one that used it there first**: give each a clone of its own. [The files page](https://github.com/davidch93/omh/blob/main/docs/reference/files.md#who-can-read-them) has the details.
+- **Only your account can read OMH's files.** They hold your prompts and the end of each check run, and on a machine with other accounts, earlier versions let those read them. Now they can't, and in a repo where you already use OMH, that holds from its next start there. **In a repo that two accounts share, OMH now works only for the one that used it there first**: give each a clone of its own. [The files page](https://github.com/davidch93/omh/blob/main/docs/reference/files.md#who-can-read-them) has the details.
 - **To go back to v0.2.0, start a new session.** v0.2.0 sets aside the state that this version saved for a session, so a task in progress there starts over. This version reads what v0.2.0 saved.
 
 ## 0.2.0
