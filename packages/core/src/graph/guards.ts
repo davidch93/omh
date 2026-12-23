@@ -29,6 +29,13 @@ export const shipped = (s: QuestState, tree: string): boolean =>
   tree === s.shippedTree || tree === s.shippedWork;
 
 /**
+ * `tree` holds work from after the quest's green, and once it is `done`, from after its push. A rebase
+ * counts too, since a tree doesn't say whose work it holds.
+ */
+export const newWork = (s: QuestState, tree: string): boolean =>
+  tree !== s.readyTree && !(s.node === "done" && shipped(s, tree));
+
+/**
  * OMH has judged this very tree red, and another verify would only repeat the failure. Unless the
  * check has passed on it since: the fix was outside the tree, such as an install, or the failure was
  * a flaky one.

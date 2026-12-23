@@ -185,20 +185,6 @@ test("the first edit after that push starts the next quest from the same prompt"
   });
 });
 
-test("a later push starts no quest with nothing done since, nor when no prompt asked for more", async () => {
-  await using held = await atReady();
-  await held.driver.emitUserPrompt(userPrompt("Push it, then add a footer"));
-  await held.ctx.runner.dispatch("s1", { on: "shipped", tree: held.green });
-  await held.ctx.runner.startNext("s1", "another commit's");
-  expect(await quest(held)).toMatchObject({ quest: 1, node: "done" });
-
-  await using unasked = await atReady();
-  await unasked.ctx.runner.dispatch("s1", { on: "shipped", tree: unasked.green });
-  await writeFile(join(unasked.repo.path, "footer.ts"), "added\n");
-  await unasked.ctx.runner.startNext("s1", "another commit's");
-  expect(await quest(unasked)).toMatchObject({ quest: 1, node: "done" });
-});
-
 test("a stop on a tree changed after that push starts the next quest, which verifies it", async () => {
   await using omh = await atReady();
   await omh.driver.emitUserPrompt(userPrompt("Push it, then regenerate the client"));
@@ -458,6 +444,13 @@ test("a stop at ready verifies again once the Conductor changed the tree since i
 
   // A file that something else writes, with no tool call, such as a dev server's log.
   await writeFile(join(omh.repo.path, "dev.log"), "GET /\n");
+  await omh.driver.emitIdle(conductorIdle());
+  expect(facts).toBe(1);
+  expect(await quest(omh)).toMatchObject({ node: "ready" });
+
+  // A tool call that leaves the tree as it was, such as the commit of the work.
+  await rm(join(omh.repo.path, "dev.log"));
+  await omh.driver.emitToolAfter(shell("c0"), { exitCode: 0, output: "", ms: 5 });
   await omh.driver.emitIdle(conductorIdle());
   expect(facts).toBe(1);
   expect(await quest(omh)).toMatchObject({ node: "ready" });

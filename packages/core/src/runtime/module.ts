@@ -92,10 +92,10 @@ export interface Runner {
    */
   dispatch(session: string, event: Raised): Promise<Moved>;
   /**
-   * For a push of the commit with the tree `pushed`: starts the quest that a prompt held past the last
-   * push asked for, when this one sends work done since, whoever did it.
+   * Before a push is judged: starts the quest that a prompt held past the last push asked for, once
+   * `HEAD` has work from after that push, whoever did it.
    */
-  startNext(session: string, pushed: string | undefined): Promise<void>;
+  startNext(session: string): Promise<void>;
 }
 
 export type Facts = { kind: "ok"; stop: StopFacts } | { kind: "no-tree"; reason: string };
