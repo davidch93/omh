@@ -61,20 +61,22 @@ const NONE = { id: "none", label: "No check in this project" };
 const OFFERED = 3;
 
 /**
- * A command's option has the command itself as its id, so one picked reads as one typed. The others
- * are words, so a user who types one means the option.
+ * The first option keeps nothing, since a bare Enter in the TUI picks it: the check would be off for
+ * good, or be the first of a list, such as `npm ci`. A command's option has the command itself as its
+ * id, so one picked reads as one typed. The others are words, so a user who types one means the option.
  */
 export function whichCheck(offered: readonly string[], unusable?: string): Question {
   const why = unusable
     ? `OMH can't take \`${oneLine(unusable)}\` as the check: its exit code doesn't say whether it passed. `
     : "";
+  const join = offered.length > 1 ? " To run several, type them joined by `&&`." : "";
   return {
     title: "a push needs this project's check",
-    text: `${why}${WHICH_CHECK}`,
+    text: `${why}${WHICH_CHECK}${join}`,
     options: [
+      { ...PUSH, label: "Push this once without a check" },
       ...offered.slice(0, OFFERED).map((command) => ({ id: command, label: oneLine(command) })),
       NONE,
-      { ...PUSH, label: "Push this once without a check" },
       CANCEL,
     ],
   };

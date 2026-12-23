@@ -368,7 +368,7 @@ describe("shipCheck", () => {
       answer: { kind: "option", id: "push" },
     });
     expect(WHICH_CHECK).toMatchInlineSnapshot(
-      `"Which command checks this project? OMH runs it before each push, and keeps your answer for this repo. Type it, or pick one."`
+      `"Which command checks this project? OMH runs it at the repo's root before each push, and keeps your answer for this repo. Type it, or pick one."`
     );
   });
 
