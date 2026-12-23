@@ -7,6 +7,7 @@ import { questState } from "../testing";
 import type { Sent } from "./line";
 import {
   afterReview,
+  checkPassed,
   failedCheck,
   type Push,
   questionFor,
@@ -70,12 +71,23 @@ describe("OMH's run of the check before a push", () => {
     expect(runningCheck(CHECK, WORK)).toMatchInlineSnapshot(`
       {
         "label": "OMH ▸ running bun run check on 9f8e7d6 before the push",
-        "text": "OMH started running bun run check before the push, which runs only if it passes.",
+        "text": "OMH held this push and started running bun run check: the push runs only if it passes.",
       }
     `);
     const long = runningCheck(`make \\\n  ${"x".repeat(80)}`, WORK);
     expect(NoticeSchema.parse(long)).toEqual(long);
     expect(long.label).toContain(`running make \\ ${"x".repeat(52)}… on`);
+  });
+
+  test("that passed is told to both, and says that the push was held for it, not that it went out", () => {
+    expect(checkPassed({ command: CHECK, tree: WORK })).toMatchInlineSnapshot(`
+      {
+        "label": "OMH ✓ bun run check passed on 9f8e7d6",
+        "text": "OMH held this push while it ran the check. bun run check passed.",
+      }
+    `);
+    const long = checkPassed({ command: `make \\\n  ${"x".repeat(80)}`, tree: WORK });
+    expect(NoticeSchema.parse(long)).toEqual(long);
   });
 
   test("that fails refuses the push with the last 40 lines of its output, and says how a user who said to push is asked", () => {
@@ -183,11 +195,11 @@ describe("the Critic's review before a push", () => {
       [
         {
           "label": "OMH ▸ Professor Snape (Critic) is reading 1a2b3c4 before the push",
-          "text": "OMH started the Critic's review of the commit before the push, which runs only if the review finds nothing that blocks it.",
+          "text": "OMH held this push and started the Critic's review of its commit: the push runs only if the review finds nothing that blocks it.",
         },
         {
           "label": "OMH ▸ running bun run check while Professor Snape (Critic) reads 1a2b3c4 before the push",
-          "text": "OMH started running bun run check and the Critic's review of the commit before the push, which runs only if the check passes and the review finds nothing that blocks it.",
+          "text": "OMH held this push and started running bun run check and the Critic's review of its commit: the push runs only if the check passes and the review finds nothing that blocks it.",
         },
       ]
     `);

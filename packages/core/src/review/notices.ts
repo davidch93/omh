@@ -24,9 +24,10 @@ export function nothingBlocking(review: Review): string {
 
 /**
  * Posted while the push waits, so the Conductor reads it with the push's result. The check may still
- * fail, and the user say no, so the text never says that the push went out. Minor defects are always
- * told here, also beside a refusal (#118): the TUI folds a refusal away, and the user, who decides on
- * them, sees this label. A review with none has nothing to say.
+ * fail, and the user say no, so the text never says that the push went out. It says that OMH held the
+ * push, since a small model otherwise takes the review for one that came after it (#135). Minor
+ * defects are always told here, also beside a refusal (#118): the TUI folds a refusal away, and the
+ * user, who decides on them, sees this label.
  */
 export function reviewNotice(review: Review, failure: string | undefined): Notice | undefined {
   const commit = short(review.tree);
@@ -40,10 +41,11 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
     };
   }
   const minor = defectLines(review, "minor");
-  if (minor.length === 0) return undefined;
   const read = `${nameOf("critic", "user")} read ${commit}`;
   const told = `${bullets(minor)}\n\n${leftToUser(minor.length)}`;
   if (review.verdict === "fix") {
+    // The refusal says it all.
+    if (minor.length === 0) return undefined;
     const also = plural(minor.length, "minor defect");
     const blocking = plural(defectLines(review, "blocking").length, "blocking defect");
     return {
@@ -53,11 +55,15 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
     };
   }
   const found = nothingBlocking(review);
+  const rest =
+    minor.length === 0
+      ? "."
+      : `:\n${told}: OMH reviews again only after a refusal, so nothing would review the fix.`;
   return {
     label: `OMH ✓ ${read} and found ${found}`,
     text:
-      `OMH: the Critic read the commit you're pushing and found ${found}:\n${told}: OMH reviews ` +
-      "again only after a refusal, so nothing would review the fix.",
+      "OMH held this push while the Critic read its commit. The Critic is done, and found " +
+      `${found}${rest}`,
   };
 }
 
