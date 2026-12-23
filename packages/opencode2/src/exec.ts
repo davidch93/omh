@@ -88,7 +88,8 @@ async function untilAborted(pending: Promise<unknown>, signal: AbortSignal): Pro
 async function rejectOwn(permission: Permissions, sessionID: string): Promise<void> {
   for (const { id, metadata } of await permission.list({ sessionID })) {
     if (metadata?.source !== METADATA.source) continue;
-    await permission.reply({ sessionID, requestID: id, decision: "reject" });
+    // It fails when the user has just answered, and then nothing is left to close.
+    await permission.reply({ sessionID, requestID: id, decision: "reject" }).catch(() => {});
   }
 }
 

@@ -158,6 +158,22 @@ describe("the permission for a run", () => {
     }
   );
 
+  test("answered by the user as the run is aborted, starts nothing", async () => {
+    await using run = await asking("ask");
+    await run.opened();
+    const { permission } = run.stub.context;
+    const list = permission.list.bind(permission);
+    permission.list = async (input) => {
+      const open = await list(input);
+      await run.reply("once");
+      return open;
+    };
+    run.abort();
+
+    expect(await run.started).toMatchObject({ exitCode: null });
+    expect(run.wrote()).toBe(false);
+  });
+
   test("is not asked for once the run was aborted", async () => {
     const { stub, host } = stubHost();
     const options = { cwd: "/", timeoutMs: 10_000, signal: AbortSignal.abort(), session };
