@@ -1,15 +1,15 @@
 # Release OMH
 
-This guide publishes a version. Users install OMH from a git tag, with no registry. OpenCode builds nothing when it installs one, and can't install a package that has `workspaces`, as this repo's root does. So the tag names a commit that holds only the built package, and that commit's parent is the source on `main` it was built from.
+This guide publishes a version. Users install OMH from a git tag, with no registry: `stable`, which each release moves, or `v<version>`, which never moves. OpenCode builds nothing when it installs one, and can't install a package that has `workspaces`, as this repo's root does. So the tag names a commit that holds only the built package, and that commit's parent is the source on `main` it was built from.
 
 You need the Bun version that `package.json` pins, the GitHub CLI, `jq` and the OpenCode releases that `packages/opencode2/src/version.ts` supports.
 
 ## 1. Prepare the version, in a PR
 
 1. Set `version` in `packages/opencode2/package.json`, then run `bun install`, which copies it into `bun.lock`.
-2. Put the same version in the README's install command and in the example in `docs/reference/configuration.md`.
-3. Put its section at the top of `CHANGELOG.md`: rename `Unreleased` if it is there. A test compares all of these with the package.
-4. Run `bun run check`, then `bun run host-check` on the oldest and the newest OpenCode release that OMH supports. It also installs the built package from a git tag.
+2. Put its section at the top of `CHANGELOG.md`: rename `Unreleased` if it is there. A test compares both with the package.
+3. If the version takes an option out, check that `REMOVED` in `packages/core/src/config.ts` has it. Then OMH ignores the option, and an upgrade never stops on it. Only an option that OMH would check less without stays an error, and the changelog then says to take it out first.
+4. Run `bun run check`, then `bun run host-check` on the oldest and the newest OpenCode release that OMH supports. It also installs the built package from a git tag, and upgrades it.
 5. Run [the smoke test](smoke-test.md), and paste the results into the PR.
 
 ## 2. Build the package
@@ -49,4 +49,24 @@ gh release create "v$VERSION" --verify-tag --title "v$VERSION" \
   --notes "$(awk '/^## /{n++; next} n==1' CHANGELOG.md)"
 ```
 
-Never move a published tag: OpenCode keeps the commit it installed, so users would run different code under one version. Release a new version instead.
+Never move a version's tag: OpenCode keeps the commit it installed, so users would run different code under one version. Release a new version instead.
+
+## 5. Move `stable`
+
+```sh
+git push --force origin "v$VERSION^{commit}:refs/tags/stable"
+```
+
+Then upgrade as a user does: in a project that you have open in OpenCode, run `opencode plugin update`, and `/plugins` lists `omh` with the start of the new commit's id.
+
+From here on, new users install this version, and `opencode plugin update` moves the others to it. So this step comes last: `stable` only ever names a release that you have installed and tried. It is the one forced push in this repo, and the rulesets for `main` and for the `v*` tags don't hold it.
+
+**`stable` is a tag, and must never be a branch.** OpenCode follows a branch by itself, so each release would reach every user unasked, before they could read what it changes:
+
+| The entry names                 | At each start, and every 24 hours                           | `opencode plugin check` | `opencode plugin update`      |
+| ------------------------------- | ----------------------------------------------------------- | ----------------------- | ----------------------------- |
+| `#v0.2.0`, a tag that stays     | nothing                                                     | `current`               | `No plugin updates available` |
+| `#stable`, a tag that has moved | `/plugins` says `update available`                          | `update available`      | installs the new release      |
+| a branch that has moved         | installs the new release, whatever OpenCode's `update` says | `current`, once it has  | nothing is left to do         |
+
+Measured with `github:davidch93/omh` on OpenCode 2.5.1, 2.6.1 and 2.6.7, and [OpenCode's docs](https://opencode.ai/docs/plugins) say the same. An update takes effect at once, also over a version that failed to load. The host check holds the row of `stable`.

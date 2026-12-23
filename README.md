@@ -41,7 +41,7 @@ You need git and OpenCode 2.5 or 2.6, from 2.5.1 on: `opencode --version` says w
 Add the plugin to your global OpenCode config:
 
 ```sh
-opencode plugin add "github:davidch93/omh#v0.2.0"
+opencode plugin add "github:davidch93/omh#stable"
 ```
 
 In a git repo, a new session then runs the Conductor, and the prompt box says so. In v0.2.0 and earlier it doesn't yet: pick the Conductor in OpenCode's agent picker there, and name each project's check in its `AGENTS.md`, as below.
@@ -64,7 +64,17 @@ The line `OMH ✓ <command> passed` at the end of a task shows which check OMH t
 
 **Optional: a second model for the Critic.** It reads each change on the model you work on, unless [`critic.model`](docs/reference/configuration.md#pick-the-critics-model) names another.
 
-To upgrade, change the version in the config's `plugins` entry. Don't run `plugin add` again: with two entries, OpenCode keeps running the old version.
+### Upgrade
+
+In the folder of a project that you have open in OpenCode, run:
+
+```sh
+opencode plugin update
+```
+
+It updates your other plugins too. In a folder that OpenCode hasn't loaded yet, it can say `No plugin updates available` when there is one. OMH never upgrades by itself: `/plugins` says `update available` when there is a new release, and the [changelog](CHANGELOG.md) says what is in it.
+
+**If the `plugins` entry in your config names a version**, as in `#v0.2.0`, OMH stays on that version. To upgrade, change it to `#stable` by hand. Don't run `plugin add` for that: it adds a second entry, and OpenCode keeps running the old version.
 
 ## When OMH isn't running
 

@@ -24,7 +24,12 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **The session stays in the worktree when the task is done**, so your next task goes on there. `/cd <folder>` takes it back.
 - **A new worktree has no installed packages**, so the check can fail there until they are: [the configuration page](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#work-in-a-git-worktree) says what else it lacks.
 
-**Before you change the version, take these options out of OMH's entry in your OpenCode config:** `flags.budget` and `plan.maxStopsPerStep`. With one of them left in, OMH doesn't load, and nothing is checked. Neither was of use: `flags.budget` could only turn off the count of a task's tokens and cost in the trace, which is now always kept, and `plan.maxStopsPerStep` was for plan steps that OMH never read.
+**Upgrading is now one command, `opencode plugin update`.** To get there, change the version in OMH's entry in your OpenCode config one last time, to `github:davidch93/omh#stable`. Do that by hand: `plugin add` would add a second entry, and OpenCode would keep running the old version. [The README](https://github.com/davidch93/omh#upgrade) says where to run the command.
+
+- **OMH still never upgrades by itself.** With `#stable`, OpenCode's `/plugins` says when there is a new release. With a version, as in `#v0.2.0`, OMH stays on that one.
+- **An option that an earlier version had no longer stops OMH from loading**, so there is nothing to take out before you upgrade. These do nothing now: `small`, `riskPaths`, `nudge`, `guards`, `mask`, `budget`, `plan`, `flags.mask`, `flags.card`, `flags.escalate` and `flags.budget`. The last to go are `plan`, which OMH never used, and `flags.budget`, which could only turn off the count of a task's tokens and cost in the trace.
+
+**The rest of this version:**
 
 - **Nothing changes in how the Conductor runs a task**, but for a project that restricts shell commands and a repo that two accounts share, both below. This version takes out what no task could reach: a budget that never stopped anything, a check after each step of a plan, and host calls that no feature made.
 - **The Conductor is no longer told to tick the boxes of a plan file.** OMH never read them.
