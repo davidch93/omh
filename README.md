@@ -89,6 +89,7 @@ OMH never upgrades by itself: `/plugins` says `update available` when there is a
 
 ## Docs
 
+- [Your first quest](docs/tutorials/first-quest.md): a tutorial of ten minutes, from the install to a checked push
 - [Configuration](docs/reference/configuration.md): every option, how OMH finds and runs the check, and the known limits
 - [Files](docs/reference/files.md): what OMH writes in your repo's git directory
 - [Architecture](docs/explanation/architecture.md): how it works, and why
