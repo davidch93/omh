@@ -628,4 +628,13 @@ describe("agents and commands", () => {
 
     await expect(host.registerAgent(second)).resolves.toBeFunction();
   });
+
+  test("a default that is no primary agent is refused, since the host would pass over it", async () => {
+    const { host } = createFakeHost();
+    const hidden: AgentDef = { id: AGENT.critic, mode: "internal", default: true };
+
+    await expect(host.registerAgent(hidden)).rejects.toThrow(
+      'agent "critic" is no primary agent, so no default'
+    );
+  });
 });
