@@ -49,7 +49,7 @@ describe("parseConfig", () => {
     );
   });
 
-  test("each option that v0.1.7 or v0.2.0 had and this version lacks is ignored, and one beside it holds", () => {
+  test("an option that a release took out is ignored, and one beside it holds", () => {
     const flags = { mask: false, card: false, escalate: true, budget: false };
     const removed = {
       small: { files: 5, lines: 200 },
