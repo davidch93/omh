@@ -1036,9 +1036,7 @@ export const CHECKS: readonly Check[] = [
       const { session } = await promptConductor(env, marker, directory, ...replies);
       const { id } = await openRequest(env, session);
       await env.client.permission.reply({ sessionID: session, requestID: id, decision: "reject" });
-      const forms = () => env.client.session.form.list({ sessionID: session });
-      await until(async () => (await forms()).length > 0, "no question about the push opened");
-      const asked = (await forms())[0]?.fields[0].description ?? "";
+      const { asked } = await openQuestion(env, session);
       expect(asked.endsWith("Push unverified?"), `OMH asked: ${asked}`);
       const open = await env.client.permission.list({ sessionID: session });
       expect(open.length === 0, "a permission request was open beside the question");
@@ -1083,6 +1081,44 @@ export const CHECKS: readonly Check[] = [
       expect(!existsSync(join(directory, TOUCHED)), "the check ran before the user answered");
       await env.client.session.interrupt({ sessionID: session });
       await inactive(env, session);
+    },
+  },
+  {
+    name: "onIdle, postNotice: in a project with no check, `opencode run` that adds a file exits 0, and OMH's notice adds no request (#127)",
+    run: async (env) => {
+      const directory = env.projectUnder("unnamed-run", ALLOW_ALL, UNNAMED);
+      const marker = "check:unnamed-run";
+      env.model.script({ when: marker, ...adds("by-run") }, { when: marker, text: "done" });
+      const run = await env.runCli(marker, 10_000, { directory });
+      expect(run.exitCode === 0, `it exited ${run.exitCode} and printed ${run.stderr}`);
+      expect(existsSync(join(directory, "by-run.txt")), "the agent added no file");
+      const requests = withTools(env, marker).length;
+      expect(requests === 2, `the run took ${requests} requests`);
+    },
+  },
+  {
+    name: "ask, exec: at a push in a project with no check, the command the user types is kept, and runs once they allow it (#127)",
+    run: async (env) => {
+      const directory = env.projectUnder("unnamed-push", touches("ask"), UNNAMED);
+      const marker = "check:unnamed-push";
+      const commits = shell("git add -A && git commit -qm probe");
+      const replies = [adds("push"), commits, shell("git push"), { text: "done" }];
+      const { session } = await promptConductor(env, marker, directory, ...replies);
+      const { id, asked } = await openQuestion(env, session);
+      expect(asked.startsWith("Which command checks this project?"), `OMH asked: ${asked}`);
+      const answer = { answer: TOUCH };
+      await env.client.session.form.reply({ sessionID: session, formID: id, answer });
+      const request = { sessionID: session, requestID: (await openRequest(env, session)).id };
+      expect(!existsSync(join(directory, TOUCHED)), "the command ran before the user allowed it");
+      await env.client.permission.reply({ ...request, decision: "once" });
+      await untilRead(env, marker, `checks this project: \`${TOUCH}\``);
+      await inactive(env, session);
+      expect(existsSync(join(directory, TOUCHED)), "the command never ran");
+      const kept = readFileSync(join(directory, ".git/omh/check.json"), "utf8");
+      expect(kept.includes(`"command":"${TOUCH}"`), `OMH kept ${kept}`);
+      // The project has no remote, so git's own words show that the push went on.
+      const read = toolOutputs(env.model.requests(marker)).join(" | ");
+      expect(read.includes("push destination"), `the agent read ${read}`);
     },
   },
   {
@@ -1344,6 +1380,9 @@ const checks = (check: string): ProjectSetup => ({
   features: { check, flags: { critic: false } },
 });
 
+/** The same, with nothing that names a check. */
+const UNNAMED: ProjectSetup = { features: { flags: { critic: false } } };
+
 /** Adds a file, so the work tree is one that no check has run on. */
 const adds = (name: string): Reply => ({
   tools: [{ name: "write", args: { path: `${name}.txt`, content: name } }],
@@ -1373,6 +1412,15 @@ async function openRequest(env: Env, session: string) {
   const [request] = await open();
   if (!request) throw new Error("the permission request closed by itself");
   return request;
+}
+
+/** What OMH's own features ask in the session, and the id of the form, once there is one. */
+async function openQuestion(env: Env, session: string): Promise<{ id: string; asked: string }> {
+  const open = () => env.client.session.form.list({ sessionID: session });
+  await until(async () => (await open()).length > 0, "OMH asked nothing");
+  const [form] = await open();
+  if (!form) throw new Error("the question closed by itself");
+  return { id: form.id, asked: form.fields[0].description ?? "" };
 }
 
 /** The id of the form OMH's question opened in the session, once the probe sees it open. */
