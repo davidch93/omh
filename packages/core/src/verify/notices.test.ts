@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { QuestState, Receipt } from "../graph/quest";
-import type { Event, Join } from "../graph/types";
+import type { Event, Join, Unsettled } from "../graph/types";
 import { NoticeSchema, QuestionSchema } from "../host/types";
 import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { createEscalation, createNotices, unhashable } from "./notices";
@@ -117,9 +117,9 @@ describe("green", () => {
 
   test("with files that changed beside the check, names them, and what ends the questions", () => {
     const files = ["dev.log", "src/client.ts"];
-    const moved = { kind: "moved", check: "bun run check", tree: TREE, files } as const;
-    const join = joined({ check: "unverified", ranCheck: true, unsettled: { ...moved, files } });
-    expect(notices.green(questState(), join)).toMatchInlineSnapshot(`
+    const unsettled: Unsettled = { kind: "moved", check: "bun run check", tree: TREE, files };
+    const moved = joined({ check: "unverified", ranCheck: true, unsettled });
+    expect(notices.green(questState(), moved)).toMatchInlineSnapshot(`
       {
         "label": "OMH ! bun run check passed, but dev.log, src/client.ts changed while it ran, so 1a2b3c4 is unverified",
         "text": "OMH ! bun run check passed, but dev.log, src/client.ts changed while it ran, so 1a2b3c4 is unverified · Tell the user: as long as files change while the check runs, OMH asks them before a push. An untracked one that isn't part of the work can go in \`.git/info/exclude\` · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
