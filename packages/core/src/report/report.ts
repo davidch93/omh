@@ -231,7 +231,7 @@ function silencesIn(rows: readonly TraceRow[], waits: readonly Span[]): number[]
   });
 }
 
-/** A stop on a tree OMH had already judged, or after a refused push, or the user's interrupt. */
+/** A stop on a tree OMH had already judged, or the user's interrupt. */
 const isHalt = ({ on, to }: RowOf<"transition">) =>
   to === "build" && (on === "idle" || on === "interrupted");
 

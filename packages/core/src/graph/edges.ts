@@ -1,7 +1,7 @@
 // Every route a quest can take. The runtime, the tests and the trace all read this table, and
 // nothing else routes (invariant 3). Within one `from` and `on`, the first edge whose guard passes
 // wins, so order matters.
-import { awaitsRun, green, judged, pending, progressed, refused, shipped } from "./guards";
+import { awaitsRun, green, judged, pending, progressed, shipped } from "./guards";
 import type { Edge, Effect, NoticeTemplate, QuestionKind } from "./types";
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
@@ -9,15 +9,6 @@ const ask = (question: QuestionKind): Effect => ({ kind: "ask", question });
 
 export const EDGES: readonly Edge[] = [
   { from: "plan", on: "approved", to: "build", note: "you switch to the Conductor = approved" },
-  // The Conductor tells the user what the Critic found in work from before the quest, and what they
-  // answer is about that push. First, since a quest that pushed another branch before it would end too.
-  {
-    from: "build",
-    on: "idle",
-    to: "build",
-    when: (s, { stop }, cfg) => !stop.changed && refused(s, cfg) && !pending(stop),
-    note: "stops with no change after a refused push",
-  },
   // The ship guard let this work go out, on a pass or the user's yes (#19). Verifying it again would
   // cost a turn of the Conductor, for a notice about work it has already pushed. After a yes to a
   // red check, that notice would ask it to fix what the user just accepted (#58). A quest that pushed and

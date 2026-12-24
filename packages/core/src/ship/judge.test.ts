@@ -1367,36 +1367,61 @@ describe("the Critic's review before a push", () => {
     expect(questions(omh)).toEqual([]);
   });
 
-  describe("with a blocking defect in commits from before the quest, once the Conductor has told the user", () => {
-    async function told(next: string): Promise<Started> {
-      const omh = await changed(found(blocking), {}, {}, { parts: wire });
-      await omh.driver.emitUserPrompt(userPrompt("Push my branch", { agent: AGENT.plan }));
-      await omh.driver.emitUserPrompt(userPrompt("Go ahead"));
-      expect(await push(omh)).toMatchObject({ kind: "refused" });
+  describe("is kept for the session's next quest", () => {
+    /** The Conductor stops, which ends a quest that changed nothing, and the user says `next`. */
+    async function stopped(omh: Started, next: string): Promise<void> {
       await omh.driver.emitIdle(conductorIdle());
+      expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "done", outcome: "no-change" });
       await omh.driver.emitUserPrompt(userPrompt(next));
+    }
+    /** A quest that only pushes the commits from before it. */
+    async function earlier(script?: FakeScripts, options: object = {}): Promise<Started> {
+      const omh = await changed(script, {}, options, { parts: wire });
+      await omh.driver.emitUserPrompt(userPrompt("Now this branch", { agent: AGENT.plan }));
+      await omh.driver.emitUserPrompt(userPrompt("Push it"));
       return omh;
     }
 
-    test("asks about the same commit, with no other review", async () => {
-      await using omh = await told("Push it anyway");
-      expect((await rowsOf(omh, "transition")).at(-1)).toMatchObject({
-        ...{ quest: 2, from: "build", on: "idle", to: "build" },
-      });
+    test.each([1, 2])("a refused commit is then a question, with maxPerQuest %i", async (max) => {
+      await using omh = await earlier(found(blocking), { review: { maxPerQuest: max } });
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+      await stopped(omh, "Push it anyway");
 
+      expect(await ran(omh, shell(omh, "git push"), { exitCode: 1 })).toEqual(allowed);
+      await stopped(omh, "I have signed in, try again");
       expect(await push(omh)).toEqual(allowed);
 
       expect(helpers(omh)).toHaveLength(1);
-      expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .+\?$/)]);
+      const question = expect.stringMatching(/c0\.ts:4 .+\?$/);
+      expect(questions(omh)).toEqual([question, question]);
     });
 
-    test("reads the fix with the defects it has to close", async () => {
-      await using omh = await told("Fix it, then push");
-      await change(omh);
-      await push(omh);
+    test("a commit it let through goes out after a push that failed", async () => {
+      await using omh = await earlier();
+      expect(await ran(omh, shell(omh, "git push"), { exitCode: 1 })).toEqual(allowed);
+      await stopped(omh, "I have signed in, try again");
+      expect(await push(omh)).toEqual(allowed);
+      expect(helpers(omh)).toHaveLength(1);
+      expect(questions(omh)).toEqual([]);
+    });
+
+    test("work on another commit gets its own, and so does its fix", async () => {
+      await using omh = await earlier(found(blocking));
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+      await stopped(omh, "Leave that, and do this");
+      for (const reviews of [2, 3]) {
+        await change(omh);
+        expect(await push(omh)).toMatchObject({ kind: "refused" });
+        expect(helpers(omh)).toHaveLength(reviews);
+      }
+    });
+
+    test("but one that never came back is not", async () => {
+      await using omh = await earlier({ createHelper: ({ timeoutMs }) => ({ ms: timeoutMs + 1 }) });
+      expect(await ran(omh, shell(omh, "git push"), { exitCode: 1 })).toEqual(allowed);
+      await stopped(omh, "Try again");
+      expect(await push(omh)).toEqual(allowed);
       expect(helpers(omh)).toHaveLength(2);
-      expect(helpers(omh)[1]?.prompt).toContain("- c0.ts:4 Loses a row.");
-      expect(helpers(omh)[1]?.prompt).toContain("Fix it, then push");
     });
   });
 

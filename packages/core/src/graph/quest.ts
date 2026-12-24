@@ -22,6 +22,8 @@ export const QUEST_LIMITS = {
   followUps: 20,
   /** Of a prompt, a question and an answer each. A prompt can be a whole task, sent at `ready`. */
   followUpChars: 4_000,
+  /** A commit whose review fell out is read once more. */
+  earlierReviews: 5,
   /** Per review. The Critic's `submit` schema shares both, so every review it returns fits. */
   defects: 20,
   whyChars: 400,
@@ -142,6 +144,12 @@ export const QuestStateSchema = z.object({
   outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
   receipts: z.array(ReceiptSchema).max(QUEST_LIMITS.receipts),
   reviews: z.array(ReviewSchema),
+  /** Those of the session's earlier quests. None counts towards the quest's own (`reviewLeft`). */
+  earlierReviews: z
+    .array(ReviewSchema)
+    .max(QUEST_LIMITS.earlierReviews)
+    // Missing in a file that an earlier release wrote.
+    .default(() => []),
   /** The escalation ladder of the current red streak. Every green resets it. */
   attempts: z.object({ fix: Count, lastFailure: z.string().optional() }),
   budget: z.object({
@@ -218,6 +226,7 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     startTree: start.tree,
     receipts: [],
     reviews: [],
+    earlierReviews: [],
     attempts: { fix: 0 },
     shells: 0,
     reopened: 0,
@@ -241,6 +250,13 @@ export function passing(state: QuestState, tree: string): Receipt | undefined {
 export function receiptOn(state: QuestState, tree: string): Receipt | undefined {
   return passing(state, tree) ?? state.receipts.findLast((receipt) => receipt.tree === tree);
 }
+
+/**
+ * What the Critic said of the commit with `tree`, in this quest or an earlier one of the session. So the
+ * same commit is not read twice, and one that was refused before is a question when it is pushed again.
+ */
+export const reviewOn = ({ earlierReviews, reviews }: QuestState, tree: string) =>
+  [...earlierReviews, ...reviews].findLast((review) => review.tree === tree);
 
 /** The quest's last review, when it refused its commit and the user hasn't overruled it. */
 export function openRefusal({ reviews }: QuestState): Review | undefined {
@@ -323,10 +339,17 @@ export const freshRounds = (s: QuestState): QuestState => ({
 });
 
 /**
- * The session's next quest, fresh but for the receipts, which name their tree and check, and so still
- * hold. A child session's totals stay with its quest, or `seen` would grow by one per child for the
- * session's life. A child still running books its earlier usage again: an overcount.
+ * The session's next quest, fresh but for the receipts and the reviews. Each names its tree, so it still
+ * holds, but for a review that did not come back, since nobody read that commit. A child session's
+ * totals stay with its quest, or `seen` would grow by one per child for the session's life. A child
+ * still running books its earlier usage again: an overcount.
  */
 export function newQuest(prev: QuestState, start: QuestStart): QuestState {
-  return { ...firstQuest(prev.session, start), quest: prev.quest + 1, receipts: prev.receipts };
+  const read = [...prev.earlierReviews, ...prev.reviews].filter((r) => r.verdict !== "error");
+  return {
+    ...firstQuest(prev.session, start),
+    quest: prev.quest + 1,
+    receipts: prev.receipts,
+    earlierReviews: read.slice(-QUEST_LIMITS.earlierReviews),
+  };
 }

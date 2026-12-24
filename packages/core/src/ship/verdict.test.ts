@@ -687,6 +687,7 @@ describe("shipCheck", () => {
         return verdict.kind === "ask" ? questionFor(verdict, "user") : verdict.kind;
       };
       expect(said({})).toContain("so OMH has no check run for the commit.");
+      expect(said({ reviews: [], earlierReviews: reviews })).toBe(said({}));
       expect(said({ elsewhereRefused: true })).toMatchInlineSnapshot(
         `"Professor Snape (Critic) read this commit and found nothing that blocks it. OMH checks only \`/repo\`, where this session is, so it has no check run for the commit you're pushing from \`/wt/sub\`. Push unverified?"`
       );

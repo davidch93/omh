@@ -3,7 +3,7 @@
 import { nameOf, type Reader } from "@omh/assets";
 import type { UnnamedCheck } from "../gate/check";
 import { keptNote } from "../gate/kept-check";
-import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
+import { type QuestState, type Receipt, type Review, receiptOn, reviewOn } from "../graph/quest";
 import type { Unsettled } from "../graph/types";
 import type { Answer } from "../host/types";
 import { bullets, defectLines, nothingBlocking } from "../review/notices";
@@ -137,7 +137,7 @@ export function shipCheck(state: QuestState | undefined, push: Push): ShipVerdic
   if (tree === state?.shippedTree) return { kind: "ok" };
   const verdict = onReceipts(state, tree, push);
   if (verdict.kind === "unnamed") return verdict;
-  const review = state?.reviews.findLast((held) => held.tree === tree);
+  const review = state && reviewOn(state, tree);
   return review ? withReview(verdict, review) : verdict;
 }
 
@@ -252,7 +252,8 @@ function fromElsewhere(
 ): ShipVerdict {
   // The same commit may have been reviewed in `root`, where OMH was not allowed to run the check. A
   // review that did not come back read nothing.
-  const reviewed = state.reviews.some((held) => held.tree === tree && held.verdict !== "error");
+  const review = reviewOn(state, tree);
+  const reviewed = review !== undefined && review.verdict !== "error";
   const lacks = reviewed ? "no check run" : "no check run and no review";
   if (worktree !== undefined && !state.elsewhereRefused) {
     return refuse(
