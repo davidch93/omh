@@ -15,7 +15,7 @@ import {
   type Review,
   withAnswers,
   withFollowUp,
-  withHeld,
+  withHeldFollowUp,
 } from "./quest";
 
 const receipt = (tree: string, overrides: Partial<Receipt> = {}): Receipt => ({
@@ -199,7 +199,6 @@ describe("newQuest", () => {
 describe("what the user says after the ask", () => {
   const first = { question: "Keep the old name?", answer: "Yes" };
   const second = { question: "With the year?", answer: "No" };
-  const start = { ask: "Then the docs", tree: "t2", node: "build", at: 9, spent: SPENT } as const;
   const held = { ask: "Now a footer", followUps: [], tree: "t1", at: 5 };
 
   test("is one list of prompts and answers, in the order they came", () => {
@@ -224,17 +223,14 @@ describe("what the user says after the ask", () => {
     }
   });
 
-  test("follows the held prompt in a second one too, and the next quest starts from that one's tree", () => {
-    const s = withHeld(questState({ node: "ready" }), {
-      ...start,
-      ask: "Now a footer",
-      tree: "t1",
+  test("follows the held prompt in a second one too, which gives the next quest its time and not its tree", () => {
+    const answered = { ...held, followUps: [second] };
+    const s = questState({ node: "ready", held: answered });
+
+    expect(withHeldFollowUp(s, answered, "Go on", 9)).toEqual({
+      ...s,
+      held: { ...held, followUps: [second, "Go on"], at: 9 },
     });
-    expect(s.held).toEqual({ ...held, at: 9 });
-
-    const { held: both } = withHeld(withAnswers(s, [second]), { ...start, ask: "Go on" });
-
-    expect(both).toEqual({ ask: "Now a footer", followUps: [second, "Go on"], tree: "t2", at: 9 });
   });
 
   test("adds nothing with no answer, or once the quest is done with no prompt held", () => {
@@ -252,8 +248,11 @@ describe("what the user says after the ask", () => {
     const answered = [{ question: `${long}🔥`, answer: `${long}🔥` }];
 
     expect(withAnswers(questState({ followUps: full }), answered).followUps).toEqual(latest);
-    const s = questState({ held: { ...held, followUps: full } });
+    const prompted = { ...held, followUps: full };
+    const s = questState({ held: prompted });
     expect(withAnswers(s, answered).held?.followUps).toEqual(latest);
+    const { held: after } = withHeldFollowUp(s, prompted, `${long}🔥`, 5);
+    expect(after?.followUps).toEqual([...full.slice(1), long]);
   });
 });
 

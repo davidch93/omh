@@ -8,12 +8,13 @@ import { EDGES } from "../graph/edges";
 import { newWork, untouched } from "../graph/guards";
 import {
   firstQuest,
+  type Held,
   NOTHING_SPENT,
   newQuest,
   type QuestStart,
   type QuestState,
   withFollowUp,
-  withHeld,
+  withHeldFollowUp,
 } from "../graph/quest";
 import { firstNode, step } from "../graph/step";
 import type { Edge, Event } from "../graph/types";
@@ -62,8 +63,6 @@ interface Applied {
   edge?: Edge;
   settled: Promise<void>;
 }
-
-type Held = NonNullable<QuestState["held"]>;
 
 /** Where a stop can move the quest, so the only nodes where its facts are worth reading. */
 const MOVED_BY_STOPS = new Set(EDGES.filter((e) => e.on === "idle").map((e) => e.from));
@@ -214,8 +213,14 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
    * push in a quest with no change and no review.
    */
   async function hold(prompt: UserPrompt, state: QuestState): Promise<void> {
+    if (state.held) {
+      await keep(state, withHeldFollowUp(state, state.held, prompt.text, now()), stopped);
+      return;
+    }
     const start = await startOf(prompt);
-    if (start !== undefined) await keep(state, withHeld(state, start), stopped);
+    if (start === undefined) return;
+    const { ask, tree, at } = start;
+    await keep(state, { ...state, held: { ask, followUps: [], tree, at } }, stopped);
   }
 
   /** No tree, no quest: the prompt runs without OMH, and the next one tries again. */

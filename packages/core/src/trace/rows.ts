@@ -52,9 +52,10 @@ const totals = {
 };
 
 /**
- * A quest's first prompt, at `stats.startedAt`. A quest that nothing later closes, such as one
- * left at `ready` when the user opens a new session, writes no `done` row. This row and its last
- * transition still give its wall clock and totals, so a report counts more than the closed quests.
+ * A quest's first prompt, at `stats.startedAt`: the time of the last, when several came at `ready`
+ * before its work began. A quest that nothing later closes, such as one left at `ready` when the user
+ * opens a new session, writes no `done` row. This row and its last transition still give its wall clock
+ * and totals, so a report counts more than the closed quests.
  */
 const StartRowSchema = rowOf("start", {
   node: NodeSchema.extract(["plan", "build"]),
