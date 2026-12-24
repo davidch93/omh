@@ -7,7 +7,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 **The Conductor can now start your own subagents, and only the Conductor pushes.** Before, it started Scouts alone, so a subagent in your config or the project's was out of its reach.
 
 - **What a subagent did is checked and reviewed together with the Conductor's own work**, when the Conductor next stops or pushes. A subagent can commit, but OMH refuses its push, its automations and its calls to other sessions. The same holds for one that it starts.
-- **OpenCode's `general` stays closed to the Conductor.** To close one of yours too, or for what can go wrong when a subagent edits while the check runs, see [the known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits).
+- **OpenCode's `general` stays closed to the Conductor.** To close one of yours too, or for what can go wrong when a subagent commits while a push is judged, see [the known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits).
 - **Subagents of any other agent**, such as `build`, work as before.
 
 **Work that you ask for along with a push now gets a review of its own, whoever did it.** When you answered finished work with "push it, then fix the docs and push that too", the second push could go out on the check alone: when a script had changed the docs, and the Conductor hadn't stopped in between. If the Critic refuses the first push, the rest is still part of the same task, as before.
@@ -16,6 +16,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 - **You see one line for each**, as in `OMH ✓ ./check.sh passed on 3f2a1b9` and `OMH ✓ Professor Snape (Critic) read 3f2a1b9 and found nothing that blocks it`. A push that is refused gets none for the part that refused it. It costs no model request.
 - **The agent reads that OMH held the push for them**, and a mark on each line of a failing check's output sets it apart from OMH's own words. Before, a small model could follow an instruction that a test printed, as if it were yours.
+
+**A pass no longer counts when something else changed the files while the check ran.** Before, an edit during the run could count as checked, though the check had read the file before it, and a broken commit could go out as passed. The edit could come from a command that the agent sent beside the check, a subagent, another session in the folder, or a command left running in the background.
+
+- **OMH then runs the check again**, at the next stop or push, and that run decides. A check that fixes files itself still counts in one run, and so does one beside a command that changes nothing.
+- **When the files change during both of OMH's runs, a push is a question to you**, and it says why. That is so beside a dev server that keeps writing a file which git doesn't ignore, and there OMH's run at a stop is made twice too. [The known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits) say how to end that, and which edits OMH can't see.
 
 **The Critic no longer opens your `.env` files.** Before, with no rule of yours against it, a review could read one unasked and send it to the Critic's model. No option turns this off.
 
