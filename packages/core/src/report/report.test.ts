@@ -252,7 +252,7 @@ describe("a quest that stops on the tree it started on", () => {
     await omh.driver.emitIdle(conductorIdle());
 
     const [quest] = report(await omh.rows()).quests;
-    expect(quest).toMatchObject({ outcome: "no-change", changed: true });
+    expect(quest).toMatchObject({ outcome: "shipped", changed: true });
   });
 
   test.each([
@@ -437,6 +437,17 @@ test("quests that only read don't dilute what OMH cost the others", () => {
   expect(text).toMatch(/OMH's overhead where .* 37\.5% .*\| 1 quest /);
   expect(text).toMatch(/Its tool calls, median .*\| 1 quest /);
   expect(text).toMatch(/changed nothing, median +\| 1\.7 min .*\| 2 quests /);
+});
+
+test("a quest that ended on what others had pushed changed nothing, also after a push of its first tree (#165)", () => {
+  const q = questOf("s");
+  const stop = q.move(100, { from: "build", on: "idle", to: "done", tree: "t1" }, 0);
+  const pulled = report([q.start(), stop, q.done(100, "no-change", 0)]);
+  const push = q.ship(20, "ok", { tree: "t0" });
+  const pushed = report([q.start(), push, stop, q.done(100, "shipped", 0)]);
+
+  expect(pulled.quests).toMatchObject([{ changed: false, guarded: false }]);
+  expect(pushed.quests).toMatchObject([{ changed: false, guarded: true }]);
 });
 
 test("a quest that only pushed counts in the overhead: OMH had its commit to check", () => {

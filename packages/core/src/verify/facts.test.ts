@@ -1,14 +1,20 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keepCheck } from "../gate/kept-check";
 import type { Receipt } from "../graph/quest";
-import { wire } from "../plugin";
+import { MODULES, wire } from "../plugin";
 import {
+  callsTo,
   conductorIdle,
   type GitRepo,
+  gitRepo,
+  questOf,
   questState,
+  rowsOf,
   type Started,
+  shExec,
+  shell,
   startOnFake,
   treeOf,
   userPrompt,
@@ -175,4 +181,144 @@ test("a hash that an interrupt cut short posts nothing, and the next stop still 
   expect(posted(omh)).toEqual([]);
   await facts(questState(), conductorIdle(), live());
   expect(posted(omh)).toHaveLength(1);
+});
+
+describe("a stop on a commit that a remote already has (#165)", () => {
+  const CHECK = "test ! -e red.ts";
+  const PULL = "git pull -q --ff-only origin main";
+  const commitAs = (file: string) => `git add -A && git commit -qm ${file}`;
+
+  /**
+   * A quest in a repo on `main`, one commit behind its `origin`: there someone has added `red.ts`, which
+   * fails the check. `origin` has a branch `feat` too, with a file of its own.
+   */
+  async function behind() {
+    const repo = await gitRepo();
+    const { git } = repo;
+    const commit = async (file: string) => {
+      await writeFile(join(repo.path, file), `${file}\n`);
+      await git("add", "-A");
+      await git("commit", "-qm", file);
+    };
+    // So a line that the Conductor runs can commit too.
+    await git("config", "user.name", "OMH");
+    await git("config", "user.email", "omh@example.com");
+    const origin = join(repo.path, ".git", "origin.git");
+    await git("init", "-q", "--bare", origin);
+    await git("remote", "add", "origin", origin);
+    await commit("a.ts");
+    await commit("b.ts");
+    await git("branch", "-M", "main");
+    await git("switch", "-qc", "feat");
+    await commit("feat.ts");
+    await git("switch", "-q", "--detach", "main");
+    await commit("red.ts");
+    await git("push", "-q", "origin", "feat", "HEAD:refs/heads/main");
+    await git("switch", "-q", "main");
+    await git("branch", "-qD", "feat");
+
+    const omh = await startOnFake({
+      repo,
+      modules: MODULES,
+      parts: wire,
+      options: { check: CHECK, flags: { critic: false } },
+      script: { exec: shExec },
+    });
+    await omh.driver.emitUserPrompt(userPrompt("Do it"));
+    /** Each line in the Conductor's shell, for real. */
+    const sh = async (...lines: string[]) => {
+      for (const line of lines) {
+        const call = shell(omh, line);
+        expect(await omh.driver.emitToolBefore(call)).toEqual({ kind: "allowed" });
+        const done = await shExec(line, { cwd: repo.path, timeoutMs: 10_000 });
+        expect({ line, ...done }).toEqual({ line, exitCode: 0, output: "" });
+        await omh.driver.emitToolAfter(call, { exitCode: 0, output: "", ms: 1 });
+      }
+    };
+    const edit = async (file: string) => {
+      const call = shell(omh, "", { tool: "edit", kind: "edit", paths: [file] });
+      await omh.driver.emitToolBefore(call);
+      await writeFile(join(repo.path, file), `${file}\n`);
+      await omh.driver.emitToolAfter(call, { exitCode: null, output: "", ms: null });
+    };
+    /** What a stop, with these shells left running, made of the quest. */
+    const stop = async (...shells: string[]) => {
+      await omh.driver.emitIdle(conductorIdle({ background: { reports: 0, shells } }));
+      const { node, outcome } = await questOf(omh);
+      return { node, outcome, runs: callsTo(omh, "exec").length, notices: posted(omh) };
+    };
+    return { ...omh, sh, edit, stop };
+  }
+
+  test.each([
+    ["a pull of main", PULL],
+    ["a switch to a published branch", "git switch -q feat"],
+    ["a checkout of an older commit", "git switch -q --detach HEAD~1"],
+  ])("runs no check and says nothing after %s", async (_, line) => {
+    await using omh = await behind();
+    await omh.sh(line);
+
+    expect(await omh.stop()).toEqual({ node: "done", outcome: "no-change", runs: 0, notices: [] });
+  });
+
+  test.each([
+    ["one commit ahead of it", [PULL, `touch c.ts && ${commitAs("c.ts")}`]],
+    ["beside an uncommitted file", [PULL, "touch notes.md"]],
+    ["merged into a published branch", ["git switch -q feat", "git merge -q origin/main"]],
+    ["with no remote left to go by", [PULL, "git remote remove origin"]],
+    [
+      "when git can't read what a remote has",
+      [PULL, `echo ${"1".repeat(40)} > .git/refs/remotes/origin/lost`],
+    ],
+  ])("runs the check %s", async (_, lines) => {
+    await using omh = await behind();
+    await omh.sh(...lines);
+
+    expect(await omh.stop()).toMatchObject({ node: "build", runs: 1 });
+  });
+
+  test("runs the check on the quest's own edits when they went out by a command the guard can't see", async () => {
+    await using omh = await behind();
+    await omh.sh("git switch -qc fix");
+    await omh.edit("red.ts");
+    await omh.sh(commitAs("red.ts"), "bash -c 'git push -q origin fix'");
+
+    expect(await omh.stop()).toMatchObject({
+      node: "build",
+      runs: 1,
+      notices: [expect.any(String), expect.stringContaining("round 1 of 3")],
+    });
+    expect(await rowsOf(omh, "ship")).toEqual([]);
+  });
+
+  describe("ends a quest that pushed its work as shipped", () => {
+    async function pushed() {
+      const omh = await behind();
+      await omh.sh("git switch -qc fix");
+      await omh.edit("c.ts");
+      await omh.sh(commitAs("c.ts"), "git push -q origin fix");
+      return omh;
+    }
+    /** The one run is the push's own. */
+    const SHIPPED = { node: "done", outcome: "shipped", runs: 1 };
+
+    test.each([
+      ["on that work", []],
+      ["back on main as it was", ["git switch -q main"]],
+      ["back on main with others' work in it", ["git switch -q main", PULL]],
+    ])("%s", async (_, lines) => {
+      await using omh = await pushed();
+      await omh.sh(...lines);
+
+      expect(await omh.stop()).toMatchObject(SHIPPED);
+    });
+
+    test("once the Conductor's own run of the check in the background has ended", async () => {
+      await using omh = await pushed();
+      await omh.sh("git switch -q main", PULL);
+
+      expect(await omh.stop(CHECK)).toMatchObject({ node: "build", runs: 1 });
+      expect(await omh.stop()).toMatchObject(SHIPPED);
+    });
+  });
 });

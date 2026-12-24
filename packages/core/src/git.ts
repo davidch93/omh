@@ -196,6 +196,16 @@ export async function publishedTrees(
   return { kind: "ok", tree, others };
 }
 
+/**
+ * Whether a remote already has the commit `HEAD` names, going by the repo's remote-tracking refs. No
+ * when git can't tell.
+ */
+export async function onRemote(cwd: string, { signal }: ReadOptions = {}): Promise<boolean> {
+  const args = ["rev-list", "--max-count=1", "HEAD", "--not", "--remotes"];
+  const missing = await git(cwd, args, { signal });
+  return missing.exitCode === 0 && missing.stdout === "";
+}
+
 /** The root of the work tree holding `cwd`, resolved through links. */
 export async function topLevel(
   cwd: string,

@@ -14,7 +14,8 @@ export interface QuestFigures {
   /**
    * A transition, or a push that went out, names a tree other than the one it started on. The push
    * counts for a quest that works in another worktree, or goes back to its first branch, and so stops
-   * on the tree it started on.
+   * on the tree it started on. The move into `done` doesn't: after a pull its tree is another one, with
+   * no work of the quest's in it (#165).
    */
   changed: boolean;
   /** It changed something or pushed. In any other, such as a question, OMH had nothing to check. */
@@ -133,7 +134,8 @@ function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
   const last = transitions.at(-1);
   const totals = done ?? last;
   const waits = waitsIn(rows);
-  const changed = [...transitions, ...only(rows, "ship").filter(wentOut)].some(
+  const moves = transitions.filter((move) => move.to !== "done");
+  const changed = [...moves, ...only(rows, "ship").filter(wentOut)].some(
     (r) => r.tree !== undefined && r.tree !== start.tree
   );
   const figures: QuestFigures = {

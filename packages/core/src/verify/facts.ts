@@ -2,9 +2,9 @@
 import { resolveCheck } from "../gate/check";
 import { endsInCheck } from "../gate/check-line";
 import { heldFor } from "../gate/record";
-import { treeHash } from "../git";
+import { headTree, onRemote, type ReadOptions, treeHash, treeIn } from "../git";
 import { pending } from "../graph/guards";
-import { passing } from "../graph/quest";
+import { passing, type QuestState } from "../graph/quest";
 import type { FeatureContext, RunnerParts } from "../runtime/module";
 import { unhashable } from "./notices";
 
@@ -44,14 +44,31 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
     }
     const { tree } = hashed;
     const held = heldFor(state, check);
+    const changed =
+      tree !== state.startTree && !(await isPublished(ctx.root, state, tree, { signal }));
     return {
       kind: "ok",
       stop: {
         tree,
-        changed: tree !== state.startTree,
+        changed,
         needsCheck: check.kind === "command" && passing(held, tree) === undefined,
         ...waits,
       },
     };
   };
+}
+
+/**
+ * The work tree is a commit that a remote already has, as after a pull, so it holds no work of the quest's
+ * to check. Unless the quest edited files and the ship guard saw no push: they may have gone out by a
+ * command it can't read, such as `gt submit`, and then this stop is the only check they get.
+ */
+async function isPublished(
+  root: string,
+  { stats, shippedTree }: QuestState,
+  tree: string,
+  options: ReadOptions
+): Promise<boolean> {
+  if (stats.editCalls > 0 && shippedTree === undefined) return false;
+  return treeIn(await headTree(root, options)) === tree && (await onRemote(root, options));
 }

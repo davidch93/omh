@@ -63,7 +63,7 @@ bun run --silent omh:report --since 2026-12-21 <your project>/.git/omh
 
 - **The directory** is the one found at the top of this page. Name several to read their traces as one.
 - **`--since`** keeps the quests that started on that day or later. Without it, the report covers every quest in the trace.
-- **A quest that changed nothing**, such as a question or a review, has a time of its own. The targets for a quest's time, tool calls and overhead leave it out: OMH had nothing to check there, so it would only hide the others. One that only pushed counts in the overhead. Work that a quest pushed counts as a change wherever it was made, such as in another worktree.
+- **A quest that changed nothing**, such as a question, a review or a pull, has a time of its own. The targets for a quest's time, tool calls and overhead leave it out: OMH had nothing to check there, so it would only hide the others. One that only pushed counts in the overhead. Work that a quest pushed counts as a change wherever it was made, such as in another worktree.
 - **Missing data** shows as `n/a (no rows)`, never as 0. `n` is how many quests, runs or commits a value comes from.
 
 It prints a Markdown table, ready to post: it names no command, path, session or branch. `--silent` keeps Bun from printing the command first, which names your directory.
