@@ -13,6 +13,7 @@ import {
   QuestStateSchema,
   type Receipt,
   type Review,
+  reviewLeft,
   withAnswers,
   withFollowUp,
   withHeldFollowUp,
@@ -185,14 +186,31 @@ test("passing: a receipt with exit 0 for exactly that tree", () => {
 });
 
 describe("newQuest", () => {
-  test("counts up and starts afresh, keeping only the receipts", () => {
+  test("counts up and starts afresh, keeping only the receipts and the reviews", () => {
     const next = newQuest(frozen(structuredClone(FULL)), START);
 
     expect(next).toEqual({
       ...firstQuest(FULL.session, START),
       quest: 4,
       receipts: FULL.receipts,
+      earlierReviews: FULL.reviews,
     });
+  });
+
+  test("keeps the latest reviews that came back, and none of them counts as its own", () => {
+    const review = (tree: string, verdict: Review["verdict"] = "ship"): Review => ({
+      ...{ tree, verdict, defects: [] },
+    });
+    const earlierReviews = ["t1", "t2", "t3", "t4"].map((tree) => review(tree));
+    const reviews = [review("t5", "error"), review("t6"), review("t7", "fix")];
+
+    const next = newQuest(questState({ earlierReviews, reviews }), START);
+
+    const kept = next.earlierReviews.map(({ tree }) => tree);
+    expect(kept).toEqual(["t2", "t3", "t4", "t6", "t7"]);
+    expect(kept).toHaveLength(QUEST_LIMITS.earlierReviews);
+    expect(reviewLeft(next, 1)).toBe(true);
+    expect(QuestStateSchema.parse(next)).toEqual(next);
   });
 });
 
