@@ -1,7 +1,7 @@
 // The agent's stops, and the notices posted at one.
 import type { Idle } from "@omh/core";
 import { type Check, expect } from "../check";
-import { inactive, prompt, stopOf, until } from "../drive";
+import { inactive, prompt, stopOf, untilInInbox } from "../drive";
 import { PROBE } from "../probe";
 import { shell } from "../replies";
 import { repliesIn, rows, withTools } from "../seen";
@@ -35,10 +35,7 @@ export const STOPS: readonly Check[] = [
         { text: "second stop" },
       ]);
       await stopOf(env, session, since);
-      await until(async () => {
-        const inbox = await env.client.session.inbox.list({ sessionID: session });
-        return JSON.stringify(inbox).includes(PROBE.quietNotice);
-      }, "the quiet notice never reached the session's inbox");
+      await untilInInbox(env, session, PROBE.quietNotice);
       await inactive(env, session);
       const requests = () => withTools(env, "check:quiet-notice");
       expect(requests().length === 1, `the first run took ${requests().length} requests, not 1`);
@@ -66,12 +63,9 @@ export const STOPS: readonly Check[] = [
       const run = await env.runCli(marker, 10_000);
       expect(!run.killed, "`opencode run` had not exited after 10 s");
       expect(run.exitCode === 0, `\`opencode run\` exited ${run.exitCode}: ${run.stderr}`);
-      const { session } = await env.waitFor((r) => r.event === "idle", since);
-      await until(async () => {
-        const inbox = await env.client.session.inbox.list({ sessionID: String(session) });
-        return JSON.stringify(inbox).includes(PROBE.quietNotice);
-      }, "the quiet notice never reached the session's inbox");
-      await inactive(env, String(session));
+      const session = String((await env.waitFor((r) => r.event === "idle", since)).session);
+      await untilInInbox(env, session, PROBE.quietNotice);
+      await inactive(env, session);
       const taken = withTools(env, marker).length - earlier;
       expect(taken === 1, `the run took ${taken} requests, not 1`);
     },

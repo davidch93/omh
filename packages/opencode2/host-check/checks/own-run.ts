@@ -3,7 +3,16 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { resourcesOf } from "../../src/exec";
 import { type Check, expect } from "../check";
-import { inactive, openRequest, prompt, promptConductor, stopOf, until, untilRead } from "../drive";
+import {
+  inactive,
+  openRequest,
+  prompt,
+  promptConductor,
+  stopOf,
+  until,
+  untilInInbox,
+  untilRead,
+} from "../drive";
 import { checks, TOUCH, TOUCHED } from "../projects";
 import { adds, shell } from "../replies";
 import { callOf, only, outputOf, rows, toolOutputs, withTools } from "../seen";
@@ -202,9 +211,13 @@ export const OWN_RUN: readonly Check[] = [
       const directory = env.projectUnder("unnamed-run", ALLOW_ALL, UNNAMED);
       const marker = "check:unnamed-run";
       env.model.script({ when: marker, ...adds("by-run") }, { when: marker, text: "done" });
+      const since = Date.now();
       const run = await env.runCli(marker, 10_000, { directory });
       expect(run.exitCode === 0, `it exited ${run.exitCode} and printed ${run.stderr}`);
       expect(existsSync(join(directory, "by-run.txt")), "the agent added no file");
+      const session = String((await env.waitFor((r) => r.event === "evaluate", since)).session);
+      await untilInInbox(env, session, "no check yet");
+      await inactive(env, session);
       const requests = withTools(env, marker).length;
       expect(requests === 2, `the run took ${requests} requests`);
     },

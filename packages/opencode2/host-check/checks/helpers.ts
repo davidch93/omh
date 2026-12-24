@@ -62,8 +62,7 @@ export const HELPERS: readonly Check[] = [
         result === '{"kind":"submitted","value":{"verdict":"ship"},"model":"probe/probe-model"}',
         `the helper ended ${result}`
       );
-      const [first] = env.model.requests(PROBE.helperPrompt);
-      const offered = first?.tools.join(",");
+      const offered = withTools(env, PROBE.helperPrompt).at(-1)?.tools.join(",");
       const reading = ["glob", "grep", PROBE.readTool, "read", "submit"].join(",");
       expect(offered === reading, `the helper was offered ${offered}`);
       // A child session posts its last message into its parent, which then runs again (#8).
