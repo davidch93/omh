@@ -28,7 +28,7 @@ export const CheckResultSchema = z.enum(["pass", "fail", "unverified"]);
 /** What the runner reads at a stop, before `step` (`verify/facts.ts`, #21). */
 export interface StopFacts {
   tree: string;
-  /** `tree !== state.startTree`. */
+  /** Since the quest started, and not only to a commit that a remote already has (#165). */
   changed: boolean;
   /** The project's check has no pass on this tree yet, so verifying this stop may take a run of it. */
   needsCheck: boolean;

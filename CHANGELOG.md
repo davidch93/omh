@@ -29,6 +29,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **It gets more of what you say after your first prompt**: the latest 20 prompts and answers, up to 4,000 characters of each, where it was five prompts of 1,000. If you send several prompts once the work has passed, it gets them all, and not the last one alone. They are kept in [the files on your machine](https://github.com/davidch93/omh/blob/main/docs/reference/files.md).
 - **A prompt that you send while a script is at work no longer hides what the script did.** When it followed another prompt, after work that had passed, the script's changes so far could go out with no review.
 
+**"Pull main" no longer has the agent fix what others merged.** Before, OMH checked the files at any stop where they weren't as the task had found them, also right after a pull or a switch to a merged branch, and sent a failure there back to the agent.
+
+- **A stop on a commit that a remote already has runs no check** and says nothing, as long as nothing is uncommitted. OMH goes by your last fetch. A merge or a rebase that isn't pushed yet is checked as before.
+- **Work that the agent edited and sent out by a command OMH can't see**, such as `gt submit`, is still checked at the stop. [The known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits) say when it isn't.
+
 **The Critic no longer opens your `.env` files.** Before, with no rule of yours against it, a review could read one unasked and send it to the Critic's model. No option turns this off.
 
 - **`read` is refused on `*.env` and `*.env.*`**, the files OpenCode itself asks about by default, and `cat`, `head` and `tail` on any file that starts with `.env`. The Critic can still `read` a `.env.example`.

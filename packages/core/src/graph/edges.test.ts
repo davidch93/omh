@@ -154,6 +154,7 @@ test("while the Conductor's own run of the check goes on, only a stop on the tre
   expect(stops({})).toBeUndefined();
   expect(stops({}, { changed: false })).toBeUndefined();
   expect(stops({ shippedTree: "t1" })).toBe("done");
+  expect(stops({ shippedTree: "t2" }, { changed: false })).toBeUndefined();
 });
 
 /** The nodes that a quest could never end from. */

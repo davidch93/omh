@@ -17,6 +17,7 @@ import {
   diff,
   diffStat,
   headTree,
+  onRemote,
   publishedTrees,
   topLevel,
   treeHash,
@@ -341,6 +342,9 @@ test("once the signal aborts, every read fails", async () => {
   ]);
 
   expect(new Set(reads.map((read) => read.kind))).toEqual(new Set(["failed"]));
+  await repo.git("update-ref", "refs/remotes/origin/main", head);
+  expect(await onRemote(repo.path)).toBe(true);
+  expect(await onRemote(repo.path, { signal })).toBe(false);
 });
 
 test("the top level is the work tree's root from any directory in it, resolved through links", async () => {

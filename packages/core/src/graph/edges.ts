@@ -11,12 +11,16 @@ export const EDGES: readonly Edge[] = [
   { from: "plan", on: "approved", to: "build", note: "you switch to the Conductor = approved" },
   // The ship guard let this work go out, on a pass or the user's yes (#19). Verifying it again would
   // cost a turn of the Conductor, for a notice about work it has already pushed. After a yes to a
-  // red check, that notice would ask it to fix what the user just accepted (#58).
+  // red check, that notice would ask it to fix what the user just accepted (#58). A quest that pushed and
+  // then stops with no change, such as back on the main branch, has shipped too (#165).
   {
     from: "build",
     on: "idle",
     to: "done",
-    when: (s, { stop }) => shipped(s, stop.tree) && !pending(stop),
+    when: (s, { stop }, cfg) =>
+      !pending(stop) &&
+      (shipped(s, stop.tree) ||
+        (s.shippedTree !== undefined && !stop.changed && !awaitsRun(s, stop, cfg))),
     outcome: "shipped",
     note: "stops on the tree it pushed",
   },

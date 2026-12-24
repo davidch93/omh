@@ -120,6 +120,18 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    name: "Pushed, then a stop with no change on another tree: that ends the quest as shipped too",
+    moves: [
+      { event: { on: "shipped", tree: "t1" }, to: "build" },
+      stopTo("build", { tree: "t2", changed: false, goalActive: true }),
+      {
+        ...stopTo("done", { tree: "t2", changed: false }),
+        state: { outcome: "shipped" },
+        effects: [],
+      },
+    ],
+  },
+  {
     name: "Pushed twice: only the latest push's work tree counts",
     moves: [
       { event: { on: "shipped", tree: "t1", work: "w1" }, to: "build" },
