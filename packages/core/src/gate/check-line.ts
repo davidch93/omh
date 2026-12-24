@@ -144,11 +144,16 @@ const GROUPED = / && \{ (git .*); \}$/s;
 
 /**
  * Whether a shell ends with its run of the check, by its line as the host runs it: one that counts, with
- * what OMH put before it and around its git commands. One that goes on to start a server doesn't (#164).
+ * what OMH put before it and around its git commands. One that goes on to start a server doesn't. A `cd`
+ * before it may lead anywhere, since the host doesn't list the shell's folder (#164).
  */
 export function endsInCheck(line: string, check: string, options: MatchOptions): boolean {
-  const typed = line.replace(PREFIX, "").replace(GROUPED, " && $1");
-  return countedRun(typed, check, options) !== undefined;
+  const sent = line.replace(PREFIX, "");
+  // The check may hold such braces, or such a `cd`, itself.
+  const typed = [sent, sent.replace(GROUPED, " && $1")];
+  return [...typed, ...typed.map((one) => one.replace(CD, ""))].some(
+    (one) => countedRun(one, check, options) !== undefined
+  );
 }
 
 interface GitCommand {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { joinFacts, questState, stopFacts } from "../testing";
-import { green, judged, pending, progressed, shipped } from "./guards";
-import type { QuestState, Receipt } from "./quest";
+import { configOf, joinFacts, questState, stopFacts } from "../testing";
+import { awaitsRun, green, judged, pending, progressed, shipped } from "./guards";
+import type { QuestState, Receipt, Review } from "./quest";
 import type { Join } from "./types";
 
 const RECEIPT: Receipt = {
@@ -45,6 +45,36 @@ describe("pending", () => {
       background: { reports: row.reports, shells: row.shells },
     });
     expect(pending(stop)).toBe(row.pending);
+  });
+});
+
+describe("awaitsRun", () => {
+  const review = (verdict: Review["verdict"], overruled?: true): Review => ({
+    ...{ tree: "t0", verdict, defects: [] },
+    ...(overruled ? { overruled } : {}),
+  });
+  const refused = review("fix");
+
+  const cases: { name: string; reviews: Review[]; awaits: boolean }[] = [
+    { name: "no review yet", reviews: [], awaits: true },
+    { name: "a refusal, whose fix is due a review", reviews: [refused], awaits: true },
+    { name: "a review that let the push out", reviews: [review("ship")], awaits: false },
+    { name: "a review that failed", reviews: [review("error")], awaits: false },
+    { name: "a refusal that the user overruled", reviews: [review("fix", true)], awaits: false },
+    { name: "as many as the quest gets", reviews: [refused, refused], awaits: false },
+  ];
+  test.each(cases)("after $name: $awaits", ({ reviews, awaits }) => {
+    expect(awaitsRun(questState({ reviews }), stopFacts({ checking: true }), configOf())).toBe(
+      awaits
+    );
+  });
+
+  test("a quest that never gets a review waits, and a stop with nothing to run doesn't", () => {
+    const never = configOf({ review: { maxPerQuest: 0 } });
+    expect(awaitsRun(questState(), stopFacts({ checking: true }), never)).toBe(true);
+    const passed = stopFacts({ checking: true, needsCheck: false });
+    expect(awaitsRun(questState(), passed, configOf())).toBe(false);
+    expect(awaitsRun(questState(), stopFacts(), configOf())).toBe(false);
   });
 });
 

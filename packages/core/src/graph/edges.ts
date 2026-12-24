@@ -1,7 +1,7 @@
 // Every route a quest can take. The runtime, the tests and the trace all read this table, and
 // nothing else routes (invariant 3). Within one `from` and `on`, the first edge whose guard passes
 // wins, so order matters.
-import { green, judged, pending, progressed, shipped } from "./guards";
+import { awaitsRun, green, judged, pending, progressed, shipped } from "./guards";
 import type { Edge, Effect, NoticeTemplate, QuestionKind } from "./types";
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
@@ -29,14 +29,11 @@ export const EDGES: readonly Edge[] = [
     when: (s, { stop }) => judged(s, stop) && !pending(stop),
     note: "stops on a tree OMH already judged",
   },
-  // While the Conductor's own run of the check goes on in the background, OMH's would be a second one
-  // beside it, and its failure is still to be fixed. Its end brings the next stop (#164). The edge for a
-  // push doesn't wait: the next prompt has to start a quest of its own, or its push gets no review.
   {
     from: "build",
     on: "idle",
     to: "verify",
-    when: (_, { stop }) => stop.changed && !pending(stop) && !stop.checking,
+    when: (s, { stop }, cfg) => stop.changed && !pending(stop) && !awaitsRun(s, stop, cfg),
     effects: [notice("verifying"), { kind: "verify" }],
     note: "stops, tree changed",
   },
@@ -44,7 +41,8 @@ export const EDGES: readonly Edge[] = [
     from: "build",
     on: "idle",
     to: "done",
-    when: (_, { stop }) => !stop.changed && !pending(stop) && !stop.checking,
+    // A fix of what the Conductor's own run finds would be in no quest after `done`, so this waits too.
+    when: (s, { stop }, cfg) => !stop.changed && !pending(stop) && !awaitsRun(s, stop, cfg),
     outcome: "no-change",
     note: "stops, no change",
   },

@@ -248,6 +248,10 @@ export function openRefusal({ reviews }: QuestState): Review | undefined {
   return last?.verdict === "fix" && !last.overruled ? last : undefined;
 }
 
+/** A push of the quest can still get a review: its first, or the one for the commit after a refusal (#17). */
+export const reviewLeft = (s: QuestState, maxPerQuest: number): boolean =>
+  s.reviews.length < maxPerQuest && (s.reviews.length === 0 || openRefusal(s) !== undefined);
+
 /**
  * Stores a review. One that refuses a push at `ready` also tells what the prompt held there asks for:
  * to ship this quest. So it is a follow-up, and so is what followed it, or the edit that fixes the

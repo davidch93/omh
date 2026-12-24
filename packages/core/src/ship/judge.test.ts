@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { keepCheck, keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
 import type { Unsettled } from "../graph/types";
-import { AGENT, type Answer, type Notice } from "../host/types";
+import { AGENT, type Answer, type Notice, type ToolCall } from "../host/types";
 import { start, wire } from "../plugin";
 import { report } from "../report/report";
 import { reviewNotice } from "../review/notices";
@@ -936,16 +936,50 @@ describe("the Critic's review before a push", () => {
     expect(notices(omh)).toEqual([reviewing(tree, undefined), clean(tree)]);
   });
 
-  test("comes for the next prompt's work too, when a run of the check outlives the push", async () => {
-    await using omh = await changed(found(), {}, {}, { parts: wire });
-    expect(await push(omh)).toEqual(allowed);
-    await omh.driver.emitIdle(conductorIdle({ background: { reports: 0, shells: [CHECK] } }));
+  describe("comes for the next prompt's work too, when a run of the check outlives the quest's review", () => {
+    const beside = (omh: Started) =>
+      omh.driver.emitIdle(conductorIdle({ background: { reports: 0, shells: [CHECK] } }));
+    const edit = async (omh: Started, file: string) => {
+      const path = join(omh.repo.path, file);
+      await writeFile(path, `// ${randomUUID()}\n`);
+      const call = { ...shell(omh, ""), tool: "edit", kind: "edit", paths: [path] } as ToolCall;
+      await ran(omh, call);
+    };
+    /** The Critic's reviews once the user has asked for more, which is made and pushed. */
+    const reviewsAfterMore = async (omh: Started) => {
+      await omh.driver.emitUserPrompt(userPrompt("Now the other file"));
+      await edit(omh, "other.ts");
+      await omh.repo.git("add", "-A");
+      await omh.repo.git("commit", "-qm", "other");
+      await push(omh);
+      return helpers(omh).length;
+    };
 
-    await omh.driver.emitUserPrompt(userPrompt("Now the other file"));
-    await change(omh);
+    test("after the push", async () => {
+      await using omh = await changed(found(), {}, {}, { parts: wire });
+      expect(await push(omh)).toEqual(allowed);
+      await beside(omh);
+      expect(await reviewsAfterMore(omh)).toBe(2);
+    });
 
-    expect(await push(omh)).toEqual(allowed);
-    expect(helpers(omh)).toHaveLength(2);
+    test("after more work on what was pushed", async () => {
+      await using omh = await changed(found(), {}, {}, { parts: wire });
+      expect(await push(omh)).toEqual(allowed);
+      await edit(omh, "notes.ts");
+      await beside(omh);
+      expect(await reviewsAfterMore(omh)).toBe(2);
+    });
+
+    test("after a push that only the check refused, and its fix", async () => {
+      let exitCode = 1;
+      const script = { ...found(), exec: () => ({ exitCode }) };
+      await using omh = await changed(script, {}, {}, { parts: wire });
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+      exitCode = 0;
+      await edit(omh, "fix.ts");
+      await beside(omh);
+      expect(await reviewsAfterMore(omh)).toBe(2);
+    });
   });
 
   test("with a blocking defect refuses the push once, then asks about the same commit", async () => {

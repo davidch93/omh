@@ -443,6 +443,17 @@ describe("git commands after the check", () => {
   );
 });
 
+test("a check that ends in braces of its own is read as it is", () => {
+  const check = "./gen && { git diff --exit-code; }";
+  expect(endsInCheck(`set -o pipefail; ${check}`, check, repo)).toBe(true);
+});
+
+test("a `cd` before the check may lead anywhere, such as to a link to the root", () => {
+  expect(endsInCheck("cd /link && ./check | tail -5", "./check", repo)).toBe(true);
+  expect(endsInCheck("cd /link && cd web && ./check", "cd web && ./check", repo)).toBe(true);
+  expect(endsInCheck("cd web && ./check", "cd web && ./check", repo)).toBe(true);
+});
+
 test.each([
   "npm start",
   "./check && npm start",

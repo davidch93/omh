@@ -62,21 +62,21 @@ All routing lives in one table, `graph/edges.ts` (#12), which the runtime, the t
 
 Within one node and event, the first edge whose edge guard passes wins. With no match the quest stays where it is, so a second `idle` that arrives while `verify` runs does nothing. Each event carries what its edges read (a stop for `idle`, a join for `joined`, the user's choice for `answered`, the pushed tree for `shipped`), so none can arrive without it. The edge into `ask` records which question it asks, saved with the transition, so the answer finds it after a restart. Each edge into `done` records how the quest ended: `no-change`, `shipped` or `abandoned`.
 
-| From     | On            | Edge guard                                            | To       | Bound    | Effects                           |
-| -------- | ------------- | ----------------------------------------------------- | -------- | -------- | --------------------------------- |
-| `plan`   | `approved`    |                                                       | `build`  |          |                                   |
-| `build`  | `idle`        | the tree it pushed, nothing pending                   | `done`   |          |                                   |
-| `build`  | `idle`        | a tree OMH already judged red, nothing pending        | `build`  |          |                                   |
-| `build`  | `idle`        | tree changed, nothing pending, no own check running   | `verify` |          | notice `verifying`, run the check |
-| `build`  | `idle`        | tree unchanged, nothing pending, no own check running | `done`   |          |                                   |
-| `verify` | `interrupted` |                                                       | `build`  | the user |                                   |
-| `verify` | `joined`      | green                                                 | `ready`  |          | notice `green`                    |
-| `verify` | `joined`      | red, rounds left, progress made                       | `build`  | fix      | notice `red`                      |
-| `verify` | `joined`      |                                                       | `ask`    |          | ask about the failure             |
-| `ready`  | `edited`      | rounds left without the user                          | `build`  | reopened |                                   |
-| `ready`  | `shipped`     |                                                       | `done`   |          |                                   |
-| `ask`    | `answered`    | the user chose to stop                                | `done`   |          |                                   |
-| `ask`    | `answered`    |                                                       | `build`  |          |                                   |
+| From     | On            | Edge guard                                          | To       | Bound    | Effects                           |
+| -------- | ------------- | --------------------------------------------------- | -------- | -------- | --------------------------------- |
+| `plan`   | `approved`    |                                                     | `build`  |          |                                   |
+| `build`  | `idle`        | the tree it pushed, nothing pending                 | `done`   |          |                                   |
+| `build`  | `idle`        | a tree OMH already judged red, nothing pending      | `build`  |          |                                   |
+| `build`  | `idle`        | tree changed, nothing pending, no run to wait for   | `verify` |          | notice `verifying`, run the check |
+| `build`  | `idle`        | tree unchanged, nothing pending, no run to wait for | `done`   |          |                                   |
+| `verify` | `interrupted` |                                                     | `build`  | the user |                                   |
+| `verify` | `joined`      | green                                               | `ready`  |          | notice `green`                    |
+| `verify` | `joined`      | red, rounds left, progress made                     | `build`  | fix      | notice `red`                      |
+| `verify` | `joined`      |                                                     | `ask`    |          | ask about the failure             |
+| `ready`  | `edited`      | rounds left without the user                        | `build`  | reopened |                                   |
+| `ready`  | `shipped`     |                                                     | `done`   |          |                                   |
+| `ask`    | `answered`    | the user chose to stop                              | `done`   |          |                                   |
+| `ask`    | `answered`    |                                                     | `build`  |          |                                   |
 
 Green means the check did not fail. So work that no check speaks for still counts as green, and the ship guard stands between it and a push (#19). A join names the tree its receipt speaks for, which after a check that fixes files is the tree it left, so the next stop finds that tree already judged (#21).
 
@@ -86,9 +86,10 @@ The Conductor often pushes before its first stop: it edits, runs the check, comm
 
 **A stop waits for the Conductor's own run of the check** (#164). The user can move that run to the background, and so can its timeout or the Conductor itself. The Conductor then often stops to wait for it. OMH's own run would go beside it, on the same files: on the trial's machine that took two to four times as long as one run, and one of five went red only because both wrote the same folder. So a stop on a changed tree waits at `build`, with no notice. The run's end wakes the Conductor, and OMH runs the check at the stop after that, since the first run's exit code reaches no hook.
 
-- **OMH goes by the shell's line**, which the host lists at each stop, so a reload loses nothing. It doesn't list the folder, so the same line run in a subfolder holds a stop too, until it ends. A line that `countedRun` reads ends in the check, or in git commands after it. It is read as the host runs it, so without what OMH put in: a `set -o pipefail`, and braces around the git commands. One that goes on to start a server holds nothing.
+- **OMH goes by the shell's line**, which the host lists at each stop, so a reload loses nothing. It doesn't list the folder, so a run in a subfolder holds a stop too, until it ends. A line that `countedRun` reads ends in the check, or in git commands after it. It is read as the host runs it, so without what OMH put in: a `set -o pipefail`, and braces around the git commands. One that goes on to start a server holds nothing.
 - **A stop on an unchanged tree waits too.** The run may fail, and a fix after `done` would be in no quest, so no stop would verify it.
-- **A stop on the tree just pushed doesn't.** That push is settled. If the quest stayed open, a prompt sent before the run ends would join it, and the quest has had its review, so that work would go out unread.
+- **A quest that has had its review doesn't wait**, unless that review refused the commit, since the fix is due another. Held at `build`, the quest would take in a prompt sent before the run ends, and that work would go out unread. So there the two runs can still go side by side.
+- **Nor does a stop on a tree that has its pass**, since OMH has nothing to run.
 
 A stop on the tree of a red join changes nothing (#21). The `red` notice tells the Conductor to fix the failures or tell the user why not, and telling the user stops on the same tree. So does a question in plain text. Verifying that tree again would repeat the failure, which reads as no progress, and OMH would ask the user while they still read the reply. So the quest stays at `build` with no notice, the run ends, and the next move is the user's. The ship guard still stands between that tree and a push.
 
