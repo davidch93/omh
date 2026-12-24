@@ -31,7 +31,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **"Pull main" no longer has the agent fix what others merged.** Before, OMH checked the files at any stop where they weren't as the task had found them, also right after a pull or a switch to a merged branch, and sent a failure there back to the agent.
 
-- **A stop on a commit that a remote already has runs no check** and says nothing. OMH goes by your last fetch. A merge or a rebase that isn't pushed yet is checked as before, and so is a stop with uncommitted files, with a command left running, such as a dev server, or with work of the agent's own in the same task that OMH hasn't seen pushed.
+- **A stop on a commit that a remote already has runs no check** and says nothing. OMH goes by your last fetch. A merge or a rebase that isn't pushed yet is checked as before, and so is a stop with uncommitted files, with a command left running, such as a dev server, or in a task where the agent has edited files, or OMH has already checked it, with no push that OMH has seen.
 - **Work that goes out by a command OMH can't see**, such as `gt submit`, can now miss its check at the stop. [The known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits) say when.
 
 **The Critic no longer opens your `.env` files.** Before, with no rule of yours against it, a review could read one unasked and send it to the Critic's model. No option turns this off.

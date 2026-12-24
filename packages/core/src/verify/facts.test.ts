@@ -341,6 +341,13 @@ describe("a stop on a commit that a remote already has (#165)", () => {
       expect(await omh.stop()).toMatchObject(SHIPPED);
     });
 
+    test("but not while a shell is left running on others' work", async () => {
+      await using omh = await pushed();
+      await omh.sh("git switch -q main", PULL);
+
+      expect(await omh.stop("npm run dev")).toMatchObject({ node: "build", runs: 2 });
+    });
+
     test("once the Conductor's own run of the check in the background has ended", async () => {
       await using omh = await pushed();
       await omh.sh("git switch -q main");

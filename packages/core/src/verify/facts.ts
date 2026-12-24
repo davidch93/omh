@@ -61,8 +61,9 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
 }
 
 /**
- * The quest did work, and the ship guard saw no push of it. It may have gone out by a command the guard
- * can't read, such as `gt submit`, and then this stop is the only check it gets.
+ * The quest edited files, or OMH has checked it before, and the ship guard saw no push of it. Its work
+ * may have gone out by a command the guard can't read, such as `gt submit`, and then this stop is the
+ * only check it gets.
  */
 const holdsWork = ({ stats, lastJoin, shippedTree }: QuestState): boolean =>
   shippedTree === undefined && (stats.editCalls > 0 || lastJoin !== undefined);
