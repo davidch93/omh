@@ -5,11 +5,11 @@ import type { Plugin } from "@opencode/plugin";
 import type { AgentEditor } from "@opencode/plugin/promise/agent";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { Log } from "./debug";
-import type { Live } from "./helpers";
 import { RULES_ONLY } from "./metadata";
-import { agentRules, type Rule, refusal } from "./rules";
+import { agentRules, type Rule, refusal } from "./permissions/rules";
+import { both, once, released, shared } from "./registrations";
 import { describe, messageOf, withHostSafety } from "./safety";
-import { both, once, released, shared } from "./shared";
+import type { Live } from "./sessions/helpers";
 import { modelName, modelRef, SUBMIT_TOOL } from "./vocabulary";
 
 type HostAgent = ReturnType<AgentEditor["list"]>[number];

@@ -10,23 +10,28 @@ Under `src/`:
 - `tui.ts`: the part OpenCode's terminal UI loads, the package's `./tui`. It shows OMH's question, which the TUI drops on its own (anomalyco/opencode#68534).
 - `host.ts`: wires `HostPort` from the modules below, and nothing else.
 - `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `usage`), each built on `handlers.ts`. `context.ts` serves no port method: the host's `context` hook, held while a helper lives, offers that helper's session its `submit` tool. `inflight.ts` aborts a running hook's signal when the user interrupts.
-- `vocabulary.ts`: the one map from OpenCode's tool names, argument keys and token counts to OMH's words.
-- `experimental.ts`: every experimental OpenCode call, each behind one function.
-- `agents.ts`, `rules.ts`: the agents OMH registers or transforms, and their permissions as host rules kept over the project's and the session's. For a helper, `agents.ts` also keeps the user's denies, which its session's rules would lift.
-- `shell-line.ts`: reads a shell line as plain commands, or refuses to: an allowlisted agent's, since the host's check passes over the rest of a line, and OMH's own run's, for its permission.
-- `outside.ts`: where an allowlisted agent's shell line leaves the project, and the `external_directory` permission it asks for that.
-- `permission.ts`: asks the host's permission for what the host doesn't ask by itself, and closes the request when the run is interrupted.
-- `helpers.ts`: read-only helper sessions that answer through one `submit` tool.
-- `notices.ts`: posts a notice, a quiet one a second after the session's run has ended.
-- `metadata.ts`: the mark on OMH's notices, questions and permission requests, by which `tui.ts` and `permission.ts` know their own, and the one on a check that must open no request.
-- `ask.ts`, `queries.ts`: forms, and what OMH asks of a session.
-- `sessions.ts`, `events.ts`: session reads, a subagent's chain of parents included, and the host's event stream.
-- `safety.ts`: `withHostSafety`, `withRefusals` and the payload validator.
-- `shared.ts`: the registration primitives `once`, `shared`, `fanOut` and `both`.
-- `debug.ts`: the debug log, written only when `OMH_DEBUG=1`.
-- `version.ts`: the OpenCode releases the adapter loads on.
+- `permissions/`: what an agent may do, and what the host is asked.
+  - `rules.ts`: OMH's permissions as host rules.
+  - `unseen.ts`: refuses, in the tool hook, what the rules on an agent deny and no permission check sees.
+  - `shell-line.ts`: reads a shell line as plain commands, or refuses to: an allowlisted agent's, since the host's check passes over the rest of a line, and OMH's own run's, for its permission.
+  - `outside.ts`: where an allowlisted agent's shell line leaves the project, and the `external_directory` permission it asks for that.
+  - `request.ts`: asks the host's permission for what the host doesn't ask by itself, and closes the request when the run is interrupted.
+- `sessions/`: what OMH reads of a session and does in one.
+  - `sessions.ts`, `events.ts`: session reads, a subagent's chain of parents included, and the host's event stream.
+  - `ask.ts`, `queries.ts`: forms, and what OMH asks of a session.
+  - `notices.ts`: posts a notice, a quiet one a second after the session's run has ended.
+  - `helpers.ts`: read-only helper sessions that answer through one `submit` tool.
+- `agents.ts`: the agents OMH registers or transforms, their rules kept over the project's and the session's. For a helper it also keeps the user's denies, which its session's rules would lift.
 - `exec.ts`: OMH's own run of the check, once the host's `shell` permission lets the Conductor run that line.
 - `shell-env.ts`: the environment the host's shell tool gives a session's commands, which OMH's own run of the check gets too: read at `shell` `create.before`, or the release's variables before the session's first shell call.
+- `vocabulary.ts`: the one map from OpenCode's tool names, argument keys and token counts to OMH's words.
+- `experimental.ts`: every experimental OpenCode call, each behind one function.
+- `metadata.ts`: the mark on OMH's notices, questions and permission requests, by which `tui.ts` and `permissions/request.ts` know their own, and the one on a check that must open no request.
+- `safety.ts`: `withHostSafety`, `withRefusals` and the payload validator.
+- `registrations.ts`: `once`, `released`, `shared`, `fanOut` and `both`, by which a host registration is held while something needs it and released once.
+- `remember.ts`: a map that keeps its newest entries.
+- `debug.ts`: the debug log, written only when `OMH_DEBUG=1`.
+- `version.ts`: the OpenCode releases the adapter loads on.
 - `testing.ts`: for tests, `createStub()`, a stub of the plugin context, and `stubHost()`, the adapter's `HostPort` over it, with payload builders.
 
 `host-check/` boots a private OpenCode on a stub model (`model.ts`) and loads `plugin/` instead of the plugin entry: the adapter's real host, started by core's `start()` with a probe module in place of OMH's features. A project made with `features` runs OMH's own instead, for a check of what a user gets. The TUI loads `tui.ts` as it is. `checks.ts` holds one check per host behaviour.

@@ -4,9 +4,9 @@
 // empties. One posted right then keeps it waiting: up to 2.6.6 for good (#64), from 2.6.7 for 2 s.
 import type { HostPort, Notice, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
+import { METADATA } from "../metadata";
+import { shared } from "../registrations";
 import type { HostEvent, Listen } from "./events";
-import { METADATA } from "./metadata";
-import { shared } from "./shared";
 
 const RUN_ENDS: ReadonlySet<HostEvent["type"]> = new Set([
   "session.execution.succeeded",

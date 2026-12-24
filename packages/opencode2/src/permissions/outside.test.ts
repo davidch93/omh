@@ -3,9 +3,9 @@ import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AGENT } from "@omh/core";
 import { READ_ONLY, tempDir } from "@omh/core/testing";
+import { hostAgent, interruptedEvent, logged, stubHost, stubSession, toolBefore } from "../testing";
 import { exitRefusal, reachOf, unknownRefusal } from "./outside";
 import { commandsOf } from "./shell-line";
-import { hostAgent, interruptedEvent, logged, stubHost, stubSession, toolBefore } from "./testing";
 
 /** A project beside another repo and a home folder, and `at` to read a line there. */
 async function beside() {

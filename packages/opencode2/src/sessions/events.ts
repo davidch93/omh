@@ -1,9 +1,9 @@
 // The host's event stream, subscribed to only the types v0 reads, while anything listens.
 import type { Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
-import type { Log } from "./debug";
-import { describe, withHostSafety } from "./safety";
-import { type FanOut, fanOut } from "./shared";
+import type { Log } from "../debug";
+import { type FanOut, fanOut } from "../registrations";
+import { describe, withHostSafety } from "../safety";
 
 const TYPES = [
   "session.usage.updated",

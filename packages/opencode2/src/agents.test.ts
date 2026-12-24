@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AGENT, type AgentDef, ToolRefusal } from "@omh/core";
-import { BACKGROUND_REFUSAL, toolRefusal } from "./hooks/tools";
+import { BACKGROUND_REFUSAL, toolRefusal } from "./permissions/unseen";
 import { hostAgent, logged, stubHost, stubSession, toolBefore } from "./testing";
 
 const projectRules = [

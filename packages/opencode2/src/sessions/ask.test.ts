@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Answer, Question } from "@omh/core";
+import { createStub, replyForm, type Stub, stubHost } from "../testing";
 import { createAsk } from "./ask";
 import { createEvents } from "./events";
-import { createStub, replyForm, type Stub, stubHost } from "./testing";
 
 const question: Question = {
   title: "a push needs your answer",

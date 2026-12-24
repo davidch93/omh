@@ -7,8 +7,9 @@ import type { Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import type { Log } from "./debug";
+import { released, shared } from "./registrations";
+import { remember } from "./remember";
 import type { Validate } from "./safety";
-import { released, remember, shared } from "./shared";
 import { atLeast } from "./version";
 
 type Env = Readonly<Record<string, string>>;

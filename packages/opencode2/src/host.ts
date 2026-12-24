@@ -4,22 +4,23 @@
 import type { HostPort, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { createAgents } from "./agents";
-import { createAsk } from "./ask";
 import type { Log } from "./debug";
-import { createEvents } from "./events";
 import { createExec } from "./exec";
-import { createHelpers, type LiveHelpers } from "./helpers";
 import { createContextHook } from "./hooks/context";
 import { createIdleHook } from "./hooks/idle";
 import { createPromptHook } from "./hooks/prompt";
 import { createToolHooks, hasPipefail } from "./hooks/tools";
 import { createUsageHook } from "./hooks/usage";
-import { createNotices, type Wait } from "./notices";
-import { createExitCheck } from "./outside";
-import { createQueries } from "./queries";
+import { createExitCheck } from "./permissions/outside";
+import { createUnseenCheck } from "./permissions/unseen";
+import { both } from "./registrations";
 import { createValidator } from "./safety";
-import { createSessions } from "./sessions";
-import { both } from "./shared";
+import { createAsk } from "./sessions/ask";
+import { createEvents } from "./sessions/events";
+import { createHelpers, type LiveHelpers } from "./sessions/helpers";
+import { createNotices, type Wait } from "./sessions/notices";
+import { createQueries } from "./sessions/queries";
+import { createSessions } from "./sessions/sessions";
 import { createShellEnvs } from "./shell-env";
 
 export interface HostOptions {
@@ -51,9 +52,12 @@ export function createOpenCodeHost(
   const shellEnvs = createShellEnvs(ctx, { ...deps, version: ctx.app.version, aiAgent });
   const tools = createToolHooks(ctx, {
     ...deps,
-    rulesOn: agents.rulesOn,
-    allowlisted: agents.allowlisted,
-    refuseExit: createExitCheck(ctx.permission, { directory, root: project.directory, home }),
+    refuseUnseen: createUnseenCheck({
+      rulesOn: agents.rulesOn,
+      allowlisted: agents.allowlisted,
+      refuseExit: createExitCheck(ctx.permission, { directory, root: project.directory, home }),
+      log,
+    }),
     pipefail: hasPipefail(shell),
     shellLines: shellEnvs,
   });

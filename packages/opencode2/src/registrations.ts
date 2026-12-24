@@ -1,3 +1,4 @@
+// What the adapter holds in the host, and how it lets go: each registration is released once.
 import type { Release } from "@omh/core";
 
 /** `fn` runs on the first call only; every later call resolves once that run has. */
@@ -77,15 +78,6 @@ export function fanOut<F>(open: () => Promise<Release>): FanOut<F> {
       return members.size;
     },
   };
-}
-
-/** Sets `key` as the newest entry, and drops the oldest once `map` holds more than `limit`. */
-export function remember<K, V>(map: Map<K, V>, key: K, value: V, limit: number): void {
-  map.delete(key);
-  map.set(key, value);
-  if (map.size <= limit) return;
-  const [oldest] = map.keys();
-  if (oldest !== undefined) map.delete(oldest);
 }
 
 /** Holds `first`, then `second`; releases them in reverse, and `first` alone if `second` fails. */

@@ -15,9 +15,10 @@ import { AGENT, type Idle, type SessionRef, type UsageUpdate, type UserPrompt } 
 import { CRITIC_PERMISSIONS } from "@omh/core/testing";
 import { commitPackage } from "../scripts/pack";
 import { resourcesOf } from "../src/exec";
-import { BACKGROUND_REFUSAL, hasPipefail, PIPEFAIL, toolRefusal } from "../src/hooks/tools";
-import { exitRefusal } from "../src/outside";
-import { decide } from "../src/rules";
+import { hasPipefail, PIPEFAIL } from "../src/hooks/tools";
+import { exitRefusal } from "../src/permissions/outside";
+import { decide } from "../src/permissions/rules";
+import { BACKGROUND_REFUSAL, toolRefusal } from "../src/permissions/unseen";
 import { kindOf, type ModelRef, modelName, SUBMIT_TOOL } from "../src/vocabulary";
 import { jsonLines } from "./lines";
 import type { Reply, Request } from "./model";

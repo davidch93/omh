@@ -3,7 +3,7 @@
 // names. So OMH asks for those, and the user's one rule holds both tools (#134).
 import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { type Asked, type Permission, refusalOf } from "./permission";
+import { type Asked, type Permission, refusalOf } from "./request";
 import { type LineRefusal, matches } from "./rules";
 import { nameOf, type PlainCommand, type Word } from "./shell-line";
 

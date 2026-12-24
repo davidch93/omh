@@ -2,8 +2,8 @@
 import type { Answer, Question, SessionRef } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
+import { METADATA } from "../metadata";
 import type { Listen } from "./events";
-import { METADATA } from "./metadata";
 
 type Forms = Pick<Plugin.Context["session"]["form"], "create" | "get" | "cancel">;
 

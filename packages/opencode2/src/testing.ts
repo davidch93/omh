@@ -3,7 +3,7 @@
 import type { HostPort } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { createOpenCodeHost, type HostOptions } from "./host";
-import type { Rule } from "./rules";
+import type { Rule } from "./permissions/rules";
 import type { ModelRef, Usage } from "./vocabulary";
 
 // biome-ignore lint/suspicious/noExplicitAny: a hook's payload is the host's to type, per hook.

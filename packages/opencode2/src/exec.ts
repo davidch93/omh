@@ -2,10 +2,10 @@
 // `shell` permission lets the Conductor run that line (#132).
 import { AGENT, type HostPort, run, splitCommands } from "@omh/core";
 import type { Log } from "./debug";
-import { type Permission, refusalOf } from "./permission";
-import { SHELL } from "./rules";
+import { type Permission, refusalOf } from "./permissions/request";
+import { SHELL } from "./permissions/rules";
+import { commandsOf } from "./permissions/shell-line";
 import type { ShellEnvs } from "./shell-env";
-import { commandsOf } from "./shell-line";
 
 export function createExec(
   permission: Permission,

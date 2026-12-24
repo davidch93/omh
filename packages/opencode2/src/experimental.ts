@@ -3,7 +3,7 @@
 import type { Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { SessionIdle } from "@opencode/plugin/promise/session";
-import { released } from "./shared";
+import { released } from "./registrations";
 
 type Session = Plugin.Context["session"];
 

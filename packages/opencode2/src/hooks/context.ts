@@ -4,9 +4,9 @@ import type { Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { SessionHooks } from "@opencode/plugin/promise/session";
 import type { Log } from "../debug";
-import type { SubmitTool } from "../helpers";
+import { released, shared } from "../registrations";
 import { withHostSafety } from "../safety";
-import { released, shared } from "../shared";
+import type { SubmitTool } from "../sessions/helpers";
 import { SUBMIT_TOOL } from "../vocabulary";
 
 /** One model request, as the host hands it over before it sends it. */

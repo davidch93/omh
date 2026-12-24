@@ -3,8 +3,8 @@
 import type { HostPort } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
-import type { Log } from "./debug";
-import { withHostSafety } from "./safety";
+import type { Log } from "../debug";
+import { withHostSafety } from "../safety";
 import type { Sessions } from "./sessions";
 
 /** The goal plugin that ships with OpenCode, which OMH reads and never sets (#6). */

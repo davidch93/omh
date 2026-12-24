@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { hostAgent, logged, stubHost, stubSession } from "./testing";
+import { hostAgent, logged, stubHost, stubSession } from "../testing";
 
 describe("the agent at the top of a session's chain", () => {
   const sessions = () => [
