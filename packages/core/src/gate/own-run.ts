@@ -96,8 +96,9 @@ async function runCheck(
   if (verdict === undefined) return ensured;
   const row = { command, exit, tree: verdict.tree, ms: ran.ms, by: "omh" } as const;
   if (verdict.moved) {
-    await traceRun(ctx, session, state.quest, { ...row, counted: false, reason: "moved" });
     const files = await changedPaths(ctx.root, tree, verdict.tree, { signal });
+    if (signal.aborted) return { kind: "aborted" };
+    await traceRun(ctx, session, state.quest, { ...row, counted: false, reason: "moved" });
     return { kind: "moved", check: command, tree: verdict.tree, files: files ?? [] };
   }
   receipt.tree = verdict.tree;
