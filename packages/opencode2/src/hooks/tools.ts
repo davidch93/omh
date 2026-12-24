@@ -20,6 +20,7 @@ import { remember } from "../remember";
 import { withHostSafety, withRefusals } from "../safety";
 import type { ShellEnvs } from "../shell-env";
 import {
+  answeredIn,
   callId,
   DEFAULT_SHELL_TIMEOUT_MS,
   kindOf,
@@ -149,7 +150,8 @@ export function createToolHooks(
       ran.delete(key);
       if (after.size === 0 || !result) return;
       const pipefail = seen?.pipefail ?? false;
-      const parsed = validate("tool result", ToolResultSchema, { ...result, pipefail });
+      const answered = answeredIn(p, outcome, validate);
+      const parsed = validate("tool result", ToolResultSchema, { ...result, answered, pipefail });
       const toolCall = seen?.call ?? (await readCall(p));
       if (parsed && toolCall) await after.each((fn) => fn(toolCall, parsed));
     });

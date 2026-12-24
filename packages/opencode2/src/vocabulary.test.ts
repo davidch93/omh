@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createValidator } from "./safety";
 import {
+  answeredIn,
   countJobs,
   kindOf,
   modelName,
@@ -32,7 +33,7 @@ describe("the tool map", () => {
     ["grep", "read"],
     ["webfetch", "read"],
     ["websearch", "read"],
-    ["question", "question"],
+    ["question", "read"],
     ["skill", "other"],
     ["subagent", "delegate"],
     ["execute", "delegate"],
@@ -134,13 +135,55 @@ describe("a tool call", () => {
   });
 });
 
+describe("the answers to a question call", () => {
+  const options = [{ label: "Keep it", description: "Both work until v2." }, { label: "Drop it" }];
+  const input = {
+    questions: [
+      { question: "The old name?", header: "Name", options },
+      { question: "Which pages?", header: "Pages", options: [], multiple: true },
+    ],
+  };
+  const text = 'User has answered your questions: "The old name?"="Keep it"';
+  const completed = (output: unknown) =>
+    ({ status: "completed", result: { output, content: text } }) as const;
+
+  test("come from the call's data, each with its question and the options it gave", () => {
+    const outcome = completed({ answers: [["Keep it"], ["a.md", "b.md"]] });
+
+    expect(answeredIn({ tool: "question", input }, outcome, validate)).toEqual([
+      {
+        question: "The old name?\n- Keep it: Both work until v2.\n- Drop it",
+        answer: "Keep it",
+      },
+      { question: "Which pages?", answer: "a.md, b.md" },
+    ]);
+  });
+
+  test("leave out a question that the user did not answer", () => {
+    const outcome = completed({ answers: [[], ["a.md"]] });
+
+    const answered = answeredIn({ tool: "question", input }, outcome, validate);
+
+    expect(answered).toEqual([{ question: "Which pages?", answer: "a.md" }]);
+  });
+
+  test("are none for a failed call, another tool, or data that OMH can't read", () => {
+    const answers = completed({ answers: [["Keep it"], []] });
+    const failed = { status: "error", error: { message: "Nobody can answer" } } as const;
+
+    expect(answeredIn({ tool: "question", input }, failed, validate)).toBeUndefined();
+    expect(answeredIn({ tool: "read", input }, answers, validate)).toBeUndefined();
+    expect(answeredIn({ tool: "question", input: {} }, answers, validate)).toBeUndefined();
+    expect(answeredIn({ tool: "question", input }, completed(text), validate)).toBeUndefined();
+  });
+});
+
 describe("a tool result", () => {
   test("a shell call reports its exit code, output and time in milliseconds", () => {
     const output = { exitCode: 2, output: "boom\n", wallTimeSeconds: 1.2345 };
     expect(toToolResult("shell", { status: "completed", result: { output } }, validate)).toEqual({
       exitCode: 2,
       output: "boom\n",
-      failed: false,
       ms: 1235,
     });
   });
@@ -154,20 +197,11 @@ describe("a tool result", () => {
     expect(toToolResult("read", { status: "completed", result: { content } }, validate)).toEqual({
       exitCode: null,
       output: "line 1\nline 2",
-      failed: false,
       ms: null,
     });
     expect(
       toToolResult("edit", { status: "completed", result: { content: "done" } }, validate)
     ).toMatchObject({ output: "done" });
-  });
-
-  test("a call that failed reports the host's error, and says that it is one", () => {
-    const message = "This non-interactive run cannot ask the user questions.";
-    const outcome = { status: "error", error: { message } } as const;
-    const failed = { exitCode: null, output: message, failed: true, ms: null };
-    expect(toToolResult("question", outcome, validate)).toEqual(failed);
-    expect(toToolResult("shell", outcome, validate)).toEqual(failed);
   });
 });
 

@@ -80,7 +80,7 @@ test("an update that breaks the schema rejects, keeps the saved state, and the n
   const { runner } = omh.ctx;
   const before = await runner.read("s1");
 
-  const overflowing = runner.update("s1", (s) => ({ ...s, followUps: Array(6).fill("again") }));
+  const overflowing = runner.update("s1", (s) => ({ ...s, shells: -1 }));
 
   await expect(overflowing).rejects.toThrow();
   expect(await runner.read("s1")).toEqual(before);

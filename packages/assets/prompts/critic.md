@@ -31,11 +31,11 @@ are where most shipped defects hide.
    expectation look alike. A **reward-hack signature** is an added test line that greens the gate
    without the code doing the work. It can fire on a brand-new test, so a missing committed pair is
    no reason to wave it through.
-4. **The ask, against the code.** Each thing the user asked for, in the ask, its follow-ups and
-   their answers to the agent, read where it lives: does the code do what it states, on the inputs
-   and boundaries it names? Done, or silently narrowed, deferred or swapped for something easier? A
-   design choice that all of these left open, taken as settled without saying so? Does the change do
-   anything the user did not ask for?
+4. **The ask, against the code.** Each thing the user asked for, in the ask and its follow-ups, their
+   answers to the agent among them, read where it lives: does the code do what it states, on the
+   inputs and boundaries it names? Done, or silently narrowed, deferred or swapped for something
+   easier? A design choice that all of these left open, taken as settled without saying so? Does the
+   change do anything the user did not ask for?
 5. **Correctness and security.** Broken invariants, unhandled failure modes, off-by-one and boundary
    errors, races, resource leaks, swallowed errors; injection, unsafe deserialization, secret
    exposure, missing authorization or input validation on a trust boundary. Can the change lose data

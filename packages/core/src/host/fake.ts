@@ -76,11 +76,8 @@ export type ToolBeforeOutcome =
   | { kind: "allowed"; timeoutMs?: number; pipefail?: true; command?: string }
   | { kind: "refused"; reason: string };
 
-/**
- * What a test reports for a call, which didn't fail unless it says so: the fake says whether it ran with
- * `pipefail`.
- */
-export type FakeToolResult = Omit<ToolResult, "pipefail" | "failed"> & { failed?: boolean };
+/** What a test reports for a call: the fake says whether it ran with `pipefail`. */
+export type FakeToolResult = Omit<ToolResult, "pipefail">;
 
 export interface FakeDriver {
   /** Every outbound call so far, in order. */
@@ -292,8 +289,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     },
     emitToolAfter: async (call, result) => {
       const c = ToolCallSchema.parse(call);
-      const pipefail = piped.delete(deliveryKey(c));
-      const r = ToolResultSchema.parse({ failed: false, ...result, pipefail });
+      const r = ToolResultSchema.parse({ ...result, pipefail: piped.delete(deliveryKey(c)) });
       for (const [fn] of [...live.onToolAfter]) await fn(c, r);
     },
     emitIdle: async (idle, signal = new AbortController().signal) => {

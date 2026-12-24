@@ -328,14 +328,16 @@ export async function ran(
   return before;
 }
 
-/** A question of the Conductor's in `s1` that got `text` back, by default the user's answer. */
+/** A question of the Conductor's in `s1` that the user answered. */
 export async function asked(
   omh: Pick<Started, "driver" | "repo">,
-  text: string,
-  { failed = false, ...call }: Partial<ToolCall> & { failed?: boolean } = {}
+  question: string,
+  answer: string,
+  call: Partial<ToolCall> = {}
 ): Promise<void> {
-  const question = shell(omh, "", { tool: "question", kind: "question", ...call } as ToolCall);
-  await ran(omh, question, { exitCode: null, output: text, failed, ms: null });
+  const asking = shell(omh, "", { tool: "question", kind: "read", ...call } as ToolCall);
+  const answered = [{ question, answer }];
+  await ran(omh, asking, { exitCode: null, output: "", answered, ms: null });
 }
 
 /** A stop of the Conductor in primary session `s1`, with no job running. */

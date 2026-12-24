@@ -29,7 +29,8 @@ const TOOLS: Readonly<Record<string, ToolKind>> = {
   grep: "read",
   webfetch: "read",
   websearch: "read",
-  question: "question",
+  // It waits for the user, for as long as they take.
+  question: "read",
   skill: "other",
   subagent: "delegate",
   // A script reaches files only through the calls it makes: its runtime has no file system (#163).
@@ -192,15 +193,51 @@ export function toToolResult(
   kind: ToolKind,
   outcome: ToolOutcome,
   validate: Validate
-): Omit<ToolResult, "pipefail"> | undefined {
-  const failed = outcome.status === "error";
-  if (failed) return { exitCode: null, output: outcome.error.message, failed, ms: null };
-  const { output, content } = outcome.result;
-  if (kind !== "shell") return { exitCode: null, output: textOf(content), failed, ms: null };
-  const shell = validate("shell result", ShellOutputSchema, output);
+): { exitCode: number | null; output: string; ms: number | null } | undefined {
+  if (outcome.status === "error")
+    return { exitCode: null, output: outcome.error.message, ms: null };
+  if (kind !== "shell") return { exitCode: null, output: textOf(outcome.result.content), ms: null };
+  const shell = validate("shell result", ShellOutputSchema, outcome.result.output);
   if (!shell) return undefined;
   const ms = Math.round(shell.wallTimeSeconds * 1000);
-  return { exitCode: shell.exitCode, output: shell.output, failed, ms };
+  return { exitCode: shell.exitCode, output: shell.output, ms };
+}
+
+const QuestionArgsSchema = z.looseObject({
+  questions: z.array(
+    z.looseObject({
+      question: z.string(),
+      options: z
+        .array(z.looseObject({ label: z.string(), description: z.string().optional() }))
+        .default([]),
+    })
+  ),
+});
+/** For each question, the labels that the user picked or the text they typed, or nothing. */
+const AnswersSchema = z.looseObject({ answers: z.array(z.array(z.string())) });
+
+/**
+ * Each question of a `question` call that the user answered. A label often means little without its
+ * description, and an own answer can name an option, so the options come with the question. Read from
+ * the call's data: its text leaves them out, and gives `Unanswered` like an answer (#162).
+ */
+export function answeredIn(
+  { tool, input }: Pick<ToolSite, "tool" | "input">,
+  outcome: ToolOutcome,
+  validate: Validate
+): ToolResult["answered"] {
+  if (tool !== "question" || outcome.status === "error") return undefined;
+  const args = validate("question call", QuestionArgsSchema, input);
+  const given = validate("question result", AnswersSchema, outcome.result.output);
+  if (!args || !given) return undefined;
+  return args.questions.flatMap(({ question, options }, i) => {
+    const answer = given.answers[i]?.join(", ");
+    if (!answer) return [];
+    const offered = options.map(({ label, description }) =>
+      description ? `- ${label}: ${description}` : `- ${label}`
+    );
+    return [{ question: [question, ...offered].join("\n"), answer }];
+  });
 }
 
 const ContentSchema = z.union([
