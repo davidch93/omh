@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { QUEST_LIMITS, type Receipt } from "../graph/quest";
-import { AGENT } from "../host/types";
+import { AGENT, type ToolCall } from "../host/types";
 import { wire } from "../plugin";
 import {
   callsTo,
@@ -12,6 +12,7 @@ import {
   questOf,
   ran,
   rowsOf,
+  type Started,
   shell,
   treeOf,
 } from "../testing";
@@ -310,6 +311,108 @@ describe("the Conductor's run of the check", () => {
       receipts: [{ command: CHECK, exit: 0, tree: await treeOf(omh.ctx.root), by: "agent" }],
     });
     expect(callsTo(omh, "exec")).toEqual([]);
+  });
+});
+
+describe("a run of the check beside other work", () => {
+  const edit = (omh: Started, text: string) => writeFile(join(omh.repo.path, "a.ts"), text);
+  const EXITED = { exitCode: 0, output: "", ms: 1 };
+
+  /** The Conductor's run of the check in step `m1`, which exits `exitCode` once `during` is over. */
+  async function checked(omh: Started, during: () => Promise<void>, exitCode = 0): Promise<void> {
+    const run = shell(omh, CHECK, { step: "m1" });
+    await omh.driver.emitToolBefore(run);
+    await during();
+    await omh.driver.emitToolAfter(run, { ...EXITED, exitCode });
+  }
+
+  const others: [string, Partial<ToolCall>][] = [
+    ["another call of its step", { step: "m1", kind: "edit", paths: ["a.ts"], tool: "edit" }],
+    ["a subagent", { session: { id: "h1", parentID: "s1" }, agent: "build" }],
+    ["another session in the folder", { session: { id: "s2" } }],
+  ];
+  test.each(others)(
+    "is no receipt when %s changes a file meanwhile, and OMH then runs the check on what is there",
+    async (_, overrides) => {
+      const exec = () => ({ exitCode: 1, output: "1 fail\n" });
+      await using omh = await questing({ script: { exec } });
+      await checked(omh, async () => {
+        const other = shell(omh, "echo broken > a.ts", overrides);
+        await omh.driver.emitToolBefore(other);
+        await edit(omh, "broken\n");
+        await omh.driver.emitToolAfter(other, EXITED);
+      });
+      const tree = await treeOf(omh.ctx.root);
+
+      expect((await questOf(omh)).receipts).toEqual([]);
+      expect(await rowsOf(omh, "receipt")).toMatchObject([
+        { command: CHECK, exit: 0, tree, by: "agent", counted: false, reason: "moved" },
+      ]);
+      const ensure = createEnsureReceipt(omh.ctx);
+      expect(await ensure(await questOf(omh), tree, effectOf(omh))).toMatchObject({
+        ran: true,
+        receipt: { exit: 1, tree },
+      });
+    }
+  );
+
+  test("is no receipt while a shell in the background changes files, and one again after a stop that lists none", async () => {
+    await using omh = await questing();
+    await ran(omh, shell(omh, "npm run codegen"), { exitCode: null });
+    await checked(omh, () => edit(omh, "generated\n"));
+    await omh.driver.emitIdle(conductorIdle({ background: { reports: 0, shells: 1 } }));
+    await checked(omh, () => edit(omh, "generated again\n"));
+    expect((await questOf(omh)).receipts).toEqual([]);
+
+    await omh.driver.emitIdle(conductorIdle());
+    // The check's own fix now.
+    await checked(omh, () => edit(omh, "formatted\n"));
+
+    const counted = (await rowsOf(omh, "receipt")).map((row) => row.counted);
+    expect(counted).toEqual([false, false, true]);
+    expect((await questOf(omh)).receipts).toMatchObject([
+      { exit: 0, tree: await treeOf(omh.ctx.root) },
+    ]);
+  });
+
+  test("is a receipt when that changes nothing, so the next stop runs nothing", async () => {
+    await using omh = await questing({ parts: wire });
+    await edit(omh, "export const a = 1;\n");
+    await checked(omh, async () => {
+      await ran(omh, shell(omh, "ls", { step: "m1" }));
+    });
+    await omh.driver.emitIdle(conductorIdle());
+
+    expect(await questOf(omh)).toMatchObject({ node: "ready", receipts: [{ exit: 0 }] });
+    expect(callsTo(omh, "exec")).toEqual([]);
+  });
+
+  test("that fails names the tree it started on, whatever changed meanwhile", async () => {
+    await using omh = await questing();
+    const started = await treeOf(omh.ctx.root);
+    await checked(
+      omh,
+      async () => {
+        await ran(omh, shell(omh, "echo x > a.ts", { step: "m1" }));
+        await edit(omh, "x\n");
+      },
+      1
+    );
+
+    expect((await questOf(omh)).receipts).toMatchObject([{ exit: 1, tree: started }]);
+  });
+
+  test("is no receipt when git could not hash the tree it started on, as it may have changed", async () => {
+    await using omh = await questing();
+    const [git, away] = [join(omh.repo.path, ".git"), join(omh.repo.path, ".git-away")];
+    const run = shell(omh, CHECK, { step: "m1" });
+    await rename(git, away);
+    await omh.driver.emitToolBefore(run);
+    await rename(away, git);
+    await ran(omh, shell(omh, "echo x > a.ts", { step: "m1" }));
+    await omh.driver.emitToolAfter(run, EXITED);
+
+    expect(await rowsOf(omh, "receipt")).toMatchObject([{ counted: false, reason: "moved" }]);
   });
 });
 

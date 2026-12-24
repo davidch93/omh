@@ -3,25 +3,28 @@
 // (`own-run.ts`) only when no receipt matches the tree that is asked about.
 import { realpath } from "node:fs/promises";
 import { createCalls } from "../calls";
-import { treeHash } from "../git";
+import { treeHash, treeIn } from "../git";
 import type { Receipt } from "../graph/quest";
 import { AGENT, type ToolCall, type ToolResult } from "../host/types";
 import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
 import { type NamedCheck, resolveCheck } from "./check";
 import { type CountedRun, countedRun, type MatchOptions, runsCheck } from "./check-line";
-import { leftTree, recordReceipt, tailOf, traceRun, verdictTree } from "./record";
+import { leftTree, type RunStart, recordReceipt, tailOf, traceRun, verdictOf } from "./record";
 
 /** The Conductor's runs of the check, witnessed through the tool hooks. */
 export const receipts: OmhModule = {
   name: "receipts",
   register: async (ctx) => {
-    /** The tree each counted run started on. */
-    const starts = createCalls<string>();
+    /** Each counted run, as it started. */
+    const starts = createCalls<RunStart>();
     await ctx.host.onToolBefore(async (call, signal) => {
+      // The ship guard's hook comes first (`plugin.ts`), so a push that it holds is not at work beside
+      // OMH's own run for it.
+      ctx.atWork.start(call);
       const run = await conductorRun(ctx, call);
       if (!run?.counted) return undefined;
-      const start = await treeHash(ctx.root, { signal });
-      if (start.kind === "ok") starts.set(call, start.tree);
+      const beside = ctx.atWork.watch(call);
+      starts.set(call, { tree: treeIn(await treeHash(ctx.root, { signal })), beside });
       // Past the shell's own timeout the host moves the run to the background, where its exit code
       // reaches no hook, and OMH would run the check again on the same tree (#5).
       const timeoutMs = ctx.config.checkTimeoutMs;
@@ -29,50 +32,74 @@ export const receipts: OmhModule = {
       if (form === "plain") return { timeoutMs };
       return { timeoutMs, pipefail: true, ...(joined === undefined ? {} : { command: joined }) };
     });
-    await ctx.host.onToolAfter((call, result) => witness(ctx, call, result, starts.take(call)));
+    await ctx.host.onToolAfter(async (call, result) => {
+      ctx.atWork.end(call, result);
+      await witness(ctx, call, result, starts.take(call));
+    });
   },
 };
 
-/**
- * Records what a run of the check gives (`givenBy`). A row for a run that gave no receipt names the
- * tree the run left. `start` is the tree the run started on, when OMH saw it start.
- */
+/** Records what a run of the check gives. `start` is there when OMH saw the run start. */
 async function witness(
   ctx: ModuleContext,
   call: ToolCall,
   result: ToolResult,
-  start: string | undefined
+  start: RunStart | undefined
 ): Promise<void> {
   const run = await conductorRun(ctx, call);
   const gives = run && givenBy(run, result);
   if (run === undefined || gives === undefined) return;
   // A row names its tree, so with no tree nothing is written: the stop's facts say so once
   // (`verify/facts.ts`).
-  const tree =
-    gives.kind === "receipt"
-      ? await verdictTree(ctx, gives.exit, start, ctx.signal)
-      : await leftTree(ctx);
-  if (tree === undefined || ctx.signal.aborted) return;
-  // A commit's hook may have rewritten files after the check read them, and committed that.
-  const unseen = run.counted?.records && tree !== start;
+  const outcome = await outcomeOf(ctx, run, gives, start);
+  if (outcome === undefined || ctx.signal.aborted) return;
+  const { tree } = outcome;
   const session = call.session.id;
   const { exitCode: exit, ms, output } = result;
   const ran = { command: run.command, exit, tree, ms: ms ?? 0, by: "agent" } as const;
-  if (gives.kind === "row" || unseen) {
+  if (!outcome.counted) {
+    const { reason } = outcome;
     const quest = (await ctx.runner.read(session))?.quest;
-    const reason = gives.kind === "row" ? gives.reason : "form";
     if (quest !== undefined)
       await traceRun(ctx, session, quest, { ...ran, counted: false, reason });
     return;
   }
   const at = ctx.now();
-  const { command } = gives;
+  const { command } = outcome;
   const tail = tailOf(output);
   const check = { command: run.check.command, source: run.check.source };
-  const own = { command, exit: gives.exit, tail, at, check, callId: call.id };
+  const own = { command, exit: outcome.exit, tail, at, check, callId: call.id };
   const receipt: Receipt = { ...ran, ...own };
   const quest = await recordReceipt((fn) => ctx.runner.update(session, fn), receipt);
   if (quest !== undefined) await traceRun(ctx, session, quest, { ...ran, counted: true });
+}
+
+type Outcome =
+  | { counted: true; tree: string; command: string; exit: number }
+  | { counted: false; tree: string; reason: "form" | "no-exit" | "moved" };
+
+/**
+ * Whether the run is a receipt, and the tree that its row names, which is the one the run left if it
+ * is none. `undefined` when git could not hash that.
+ */
+async function outcomeOf(
+  ctx: ModuleContext,
+  run: CheckRun,
+  gives: Given,
+  start: RunStart | undefined
+): Promise<Outcome | undefined> {
+  if (gives.kind === "row") {
+    const tree = await leftTree(ctx);
+    return tree === undefined ? undefined : { counted: false, tree, reason: gives.reason };
+  }
+  const { command, exit } = gives;
+  const verdict = await verdictOf(ctx, exit, start, ctx.signal);
+  if (verdict === undefined) return undefined;
+  const { tree, moved } = verdict;
+  // A commit's hook may have rewritten files after the check read them, and committed that.
+  const rewritten = run.counted?.records && tree !== start?.tree;
+  if (rewritten || moved) return { counted: false, tree, reason: rewritten ? "form" : "moved" };
+  return { counted: true, tree, command, exit };
 }
 
 type Given =

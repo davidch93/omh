@@ -1,6 +1,6 @@
 // The Conductor's shell calls that can move `HEAD` and may still run (#85). The host runs a step's
 // calls side by side, so for a push sent beside a `git commit`, `HEAD` may still name the old commit.
-import { deliveryKey, type ToolCall, type ToolResult } from "../host/types";
+import { deliveryKey, mayStillRun, type ToolCall, type ToolResult } from "../host/types";
 
 export interface HeadMoves {
   /** `call` can move `HEAD`, and may now run. */
@@ -39,8 +39,7 @@ export function createHeadMoves(): HeadMoves {
       const key = deliveryKey(call);
       const move = moves.get(key);
       if (move === undefined) return;
-      // A call that failed, such as one the user interrupted, reports no time either.
-      if (result?.exitCode === null && result.ms !== null) move.background = true;
+      if (result !== undefined && mayStillRun(result)) move.background = true;
       else moves.delete(key);
     },
     hold: (push) => {

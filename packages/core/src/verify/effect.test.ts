@@ -75,6 +75,14 @@ describe("joinOf", () => {
     });
   });
 
+  test("a pass that something else moved the tree under is a pass on the tree it left", () => {
+    expect(joinOf("t1", { kind: "moved", check: CHECK, tree: "t2" })).toEqual({
+      tree: "t2",
+      check: "pass",
+      ranCheck: true,
+    });
+  });
+
   test("a run that did not finish is a failure, not a missing check", () => {
     expect(joinOf("t1", ran(null))).toMatchObject({ check: "fail", failure: failureSignature("") });
   });
@@ -205,6 +213,43 @@ test("a shell the Conductor left running that ends after the green is its work: 
   await stopWith(1);
 
   expect(felt(omh)).toEqual([VERIFYING, "exec", PASSED, VERIFYING, "exec", PASSED]);
+});
+
+/** The Conductor sends `line` to the background, where the host stops telling of it. */
+async function leaveRunning(omh: Started, line: string): Promise<void> {
+  await ran(omh, shell(omh, line), { exitCode: null, output: "moved to the background" });
+}
+
+test("beside a dev server that logs into the tree, a stop runs the check twice and says that it passed", async () => {
+  let omh: Started | undefined;
+  let lines = 0;
+  await using started = await questing(async () => {
+    if (omh) await writeFile(join(omh.repo.path, "dev.log"), `${lines++}\n`);
+    return { exitCode: 0 };
+  });
+  omh = started;
+  await leaveRunning(omh, "npm run dev");
+  const running = conductorIdle({ background: { reports: 0, shells: 1 } });
+
+  await omh.driver.emitIdle(running);
+  await omh.driver.emitIdle(running);
+
+  expect(felt(omh)).toEqual([VERIFYING, "exec", "exec", "OMH ✓ the check passed on <tree>"]);
+  expect(await quest(omh)).toMatchObject({ node: "ready", receipts: [] });
+});
+
+test("a shell in the background that has ended by the stop costs a check that fixes files no second run", async () => {
+  let omh: Started | undefined;
+  await using started = await questing(async () => {
+    if (omh) await change(omh, "formatted");
+    return { exitCode: 0 };
+  });
+  omh = started;
+  await leaveRunning(omh, "npm run codegen");
+
+  await stop(omh);
+
+  expect(felt(omh)).toEqual([VERIFYING, "exec", PASSED]);
 });
 
 test("a Conductor that runs a tool after every green while the tree moves is stopped by the cap", async () => {

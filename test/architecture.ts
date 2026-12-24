@@ -28,6 +28,7 @@ const LAYERS = [
       "git",
       "commands",
       "calls",
+      "at-work",
       "paths",
       "files",
       "trace",

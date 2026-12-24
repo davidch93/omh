@@ -3,6 +3,7 @@
 import { nameOf, type Reader } from "@omh/assets";
 import type { UnnamedCheck } from "../gate/check";
 import { keptNote } from "../gate/kept-check";
+import type { Unsettled } from "../gate/own-run";
 import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
 import type { Answer } from "../host/types";
 import { bullets, defectLines, nothingBlocking } from "../review/notices";
@@ -18,8 +19,8 @@ export interface Push extends PushFacts {
   once: boolean;
   /** In this quest, the guard has already refused this commit over the files it leaves out. */
   told: boolean;
-  /** The host's permissions have just kept OMH from running the check for this push. */
-  checkRefused: boolean;
+  /** Why OMH's run of the check, just made for this push, gave no receipt. */
+  unsettled: Unsettled["kind"] | undefined;
 }
 
 type Rule = NonNullable<EntryOf<"ship">["rule"]>;
@@ -279,9 +280,9 @@ const saidOnce: ShipVerdict = {
  * A run of the check reads the work tree, so it speaks for the commit only when the two match. What
  * the quest changed, the Conductor can commit, so that comes first. Then `no-receipt` means that a
  * run settles the push, or tells the user what they are asked about, so `judge.ts` makes that run.
- * The Conductor reads its refusal only when the run could not settle it. When the host's permissions
- * refuse that run, the push is the user's to judge at once, as with no check: the Conductor's own run
- * needs the same permission, so sending it to try would only ask the user again.
+ * The Conductor reads its refusal only when the run could not settle it. When that run gave no receipt,
+ * the push is the user's to judge at once, as with no check, since the Conductor's own would do no
+ * better: it needs the permission that the host refused, or runs beside what moved the tree.
  *
  * Not all that changed during the quest is the Conductor's: the user may have edited a file, or the
  * check written one. So a commit is refused over its files once, and pushed again it is a question.
@@ -292,13 +293,13 @@ function withNoPass(
   state: QuestState,
   tree: string,
   check: string,
-  { workTree, leftOut, told, checkRefused }: Push
+  { workTree, leftOut, told, unsettled }: Push
 ): ShipVerdict {
   const receipt = receiptOn(state, tree);
   const run = workTree === undefined ? undefined : receiptOn(state, workTree);
-  const unsettled = leftOut !== undefined && leftOut.quest.length > 0;
+  const unfinished = leftOut !== undefined && leftOut.quest.length > 0;
   // A commit that failed on its own is the user's to judge, unless the fix is what it leaves out.
-  if (unsettled && !told && (run?.exit === 0 || receipt === undefined)) {
+  if (unfinished && !told && (run?.exit === 0 || receipt === undefined)) {
     return refuse(
       "uncommitted",
       `OMH: ${commitOf(tree)} leaves out ${listed(leftOut.quest)}. Commit what this change needs, ` +
@@ -314,8 +315,11 @@ function withNoPass(
   }
   if (run !== undefined) return askBeside(run, leftOut);
   const latest = state.receipts.findLast(({ at }) => at >= state.stats.startedAt);
-  if (unsettled && told && latest !== undefined) return askOutdated(latest, leftOut);
-  if (checkRefused) return askUnchecked(tree, check, leftOut);
+  // A pass of OMH's on files that moved is newer than that.
+  if (unsettled !== "moved" && unfinished && told && latest !== undefined) {
+    return askOutdated(latest, leftOut);
+  }
+  if (unsettled !== undefined) return askUnchecked(unsettled, tree, check, leftOut);
   return refuse(
     "no-receipt",
     `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
@@ -349,14 +353,19 @@ function askOutdated(run: Receipt, { quest, earlier }: LeftOut): ShipVerdict {
   );
 }
 
-/** Nothing has a result for the commit, and OMH was not allowed to get one. */
-function askUnchecked(tree: string, check: string, leftOut: LeftOut | undefined): ShipVerdict {
+/** Nothing has a result for the commit, and OMH's own run gave none. */
+function askUnchecked(
+  why: Unsettled["kind"],
+  tree: string,
+  check: string,
+  leftOut: LeftOut | undefined
+): ShipVerdict {
+  const ran =
+    why === "refused"
+      ? `OMH was not allowed to run \`${check}\`, so it`
+      : `\`${check}\` passed, but something else changed the files while it ran, so OMH`;
   const also = leftOut ? ` It leaves out: ${listed([...leftOut.quest, ...leftOut.earlier])}.` : "";
-  return ask(
-    "no-receipt",
-    `OMH was not allowed to run \`${check}\`, so it has no result for ${commitOf(tree)}.${also} ` +
-      "Push unverified?"
-  );
+  return ask("no-receipt", `${ran} has no result for ${commitOf(tree)}.${also} Push unverified?`);
 }
 
 const changesIn = ({ quest, earlier }: LeftOut) =>

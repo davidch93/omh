@@ -42,7 +42,7 @@ const push = (overrides: Partial<Push> = {}): Push => ({
   workTree: HEAD,
   leftOut: undefined,
   told: false,
-  checkRefused: false,
+  unsettled: undefined,
   root: "/repo",
   inRoot: true,
   worktree: undefined,
@@ -120,7 +120,7 @@ describe("OMH's run of the check before a push", () => {
   });
 
   test("that the host did not allow says that no check speaks for the push, and asks the user", () => {
-    expect(judge([], { checkRefused: true })).toMatchInlineSnapshot(`
+    expect(judge([], { unsettled: "refused" })).toMatchInlineSnapshot(`
       {
         "kind": "ask",
         "question": "OMH was not allowed to run \`bun run check\`, so it has no result for the commit you're pushing (tree \`1a2b3c4\`). Push unverified?",
@@ -128,15 +128,42 @@ describe("OMH's run of the check before a push", () => {
       }
     `);
     const leftOut = { quest: ["b.ts"], earlier: ["notes.md"] };
-    const beside = judge([], { checkRefused: true, told: true, workTree: WORK, leftOut });
+    const beside = judge([], { unsettled: "refused", told: true, workTree: WORK, leftOut });
     expect(beside.kind === "ask" && beside.question).toMatchInlineSnapshot(
       `"OMH was not allowed to run \`bun run check\`, so it has no result for the commit you're pushing (tree \`1a2b3c4\`). It leaves out: b.ts, notes.md. Push unverified?"`
     );
   });
 
   test("that the host did not allow leaves a commit to the result another run gave it", () => {
-    expect(judge([receipt(HEAD, 0)], { checkRefused: true })).toEqual({ kind: "ok" });
-    expect(judge([receipt(HEAD, 1)], { checkRefused: true })).toMatchObject({ rule: "red" });
+    expect(judge([receipt(HEAD, 0)], { unsettled: "refused" })).toEqual({ kind: "ok" });
+    expect(judge([receipt(HEAD, 1)], { unsettled: "refused" })).toMatchObject({ rule: "red" });
+  });
+
+  test("that passed on files that something else changed says so, and asks the user", () => {
+    const moved = { unsettled: "moved" } as const;
+    expect(judge([], moved)).toMatchInlineSnapshot(`
+      {
+        "kind": "ask",
+        "question": "\`bun run check\` passed, but something else changed the files while it ran, so OMH has no result for the commit you're pushing (tree \`1a2b3c4\`). Push unverified?",
+        "rule": "no-receipt",
+      }
+    `);
+    // Pushed again beside a dev server's log. OMH's run is newer than the quest's last receipt.
+    const leftOut = { quest: ["dev.log"], earlier: [] };
+    const beside = { ...moved, told: true, workTree: WORK, leftOut };
+    const latest = receipt("t0", 1);
+    const asked = judge([latest], beside);
+    expect(asked.kind === "ask" && asked.question).toMatchInlineSnapshot(
+      `"\`bun run check\` passed, but something else changed the files while it ran, so OMH has no result for the commit you're pushing (tree \`1a2b3c4\`). It leaves out: dev.log. Push unverified?"`
+    );
+    expect(judge([latest], { ...beside, unsettled: undefined })).toMatchObject({ rule: "red" });
+  });
+
+  test("that passed on files that something else changed still has the quest's own committed first", () => {
+    const leftOut = { quest: ["b.ts"], earlier: [] };
+    const beside = { unsettled: "moved", workTree: WORK, leftOut } as const;
+    expect(judge([], beside)).toMatchObject({ kind: "refuse", rule: "uncommitted" });
+    expect(judge([receipt(HEAD, 0)], beside)).toEqual({ kind: "ok" });
   });
 });
 
@@ -266,7 +293,7 @@ describe("the Critic's review before a push", () => {
     expect([
       worded(asked(review("ship"), [receipt(WORK, 0)], beside)),
       worded(asked(review("ship", minor), [receipt(HEAD, 1, "2 fail")])),
-      worded(asked(review("error"), [], { checkRefused: true })),
+      worded(asked(review("error"), [], { unsettled: "refused" })),
     ]).toMatchInlineSnapshot(`
       [
         {

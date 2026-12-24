@@ -1,5 +1,6 @@
 // The contract between the features and the runtime: what a feature exports, the context it gets, the
 // runner as it sees it, and the pieces it gives the runner. Types only.
+import type { AtWork } from "../at-work";
 import type { Config } from "../config";
 import type { QuestState } from "../graph/quest";
 import type {
@@ -36,6 +37,11 @@ export interface FeatureContext {
    * `onToolBefore` handler's signal aborts with `signal` too, so it needs no second one.
    */
   host: ScopedHost;
+  /**
+   * What else may change files while the check runs, for the gate to ask. The runner's stop hook and the
+   * receipts' tool hooks tell it of the sessions.
+   */
+  atWork: AtWork;
   /** The plugin's options, with every default filled in. */
   config: Config;
   /**

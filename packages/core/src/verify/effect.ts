@@ -17,10 +17,12 @@ export function createVerify(ensureReceipt: EnsureReceipt): RunnerParts["effects
 /**
  * The join of a stop on `tree`. It names the tree its receipt speaks for: a check that fixes files
  * and passes leaves another tree than the stop's, and a join on the stop's would have the next stop
- * verify and announce the fixed one again. `aborted` reads as `unverified`, since the runner drops
- * the join of an aborted stop.
+ * verify and announce the fixed one again. A pass that is no receipt, since something else `moved` the
+ * tree, is a pass here for the same reason, and the ship guard stands between it and a push. `aborted`
+ * reads as `unverified`, since the runner drops the join of an aborted stop.
  */
 export function joinOf(tree: string, ensured: Ensured): Join {
+  if (ensured.kind === "moved") return { tree: ensured.tree, check: "pass", ranCheck: true };
   const receipt = ensured.kind === "receipt" ? ensured.receipt : undefined;
   const join: Join = {
     tree: receipt?.tree ?? tree,

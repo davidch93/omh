@@ -1,0 +1,68 @@
+// What else is at work in the folder while the check runs (#163): the calls of every session there,
+// until their results, and the shells they left in the background. The host runs the calls of one step
+// side by side, and a second session or a subagent beside them, so a check can pass on files that one
+// of these changes after it has read them.
+import {
+  AGENT,
+  deliveryKey,
+  type Idle,
+  mayStillRun,
+  type ToolCall,
+  type ToolResult,
+} from "./host/types";
+
+export interface AtWork {
+  /** `call` may now run. One that OMH still holds, such as a push, does nothing yet. */
+  start(call: ToolCall): void;
+  end(call: ToolCall, result: ToolResult): void;
+  /** A stop, of any session. No hook tells of the end of a shell in the background, so this does. */
+  stopped(idle: Idle): void;
+  /**
+   * Watches a run of the check from now on. The result says whether anything else was at work at some
+   * point since. `own` is the call that makes the run, if one does.
+   */
+  watch(own?: ToolCall): () => boolean;
+}
+
+/** OMH holds these to reading, their shell included (invariant 1). */
+const READERS: ReadonlySet<string> = new Set([AGENT.critic, AGENT.explore]);
+
+export function createAtWork(): AtWork {
+  const calls = new Map<string, { session: string; step: string }>();
+  /** The sessions that left a shell running. */
+  const shells = new Set<string>();
+  let started = 0;
+  /**
+   * Ends the session's calls of the steps before `step`, or of all. A step starts once the one before
+   * is over, so what is left of that never ran, such as a call whose permission the user refused. A
+   * script's calls are of the script's own step.
+   */
+  const over = (session: string, step?: string) => {
+    for (const [key, call] of calls) {
+      if (call.session === session && call.step !== step) calls.delete(key);
+    }
+  };
+  return {
+    start: (call) => {
+      if (call.kind === "read" || READERS.has(call.agent)) return;
+      const { session, step } = call;
+      over(session.id, step);
+      calls.set(deliveryKey(call), { session: session.id, step });
+      started += 1;
+    },
+    end: (call, result) => {
+      if (calls.delete(deliveryKey(call)) && mayStillRun(result)) shells.add(call.session.id);
+    },
+    stopped: ({ session, background }) => {
+      over(session.id);
+      if (background.shells > 0) shells.add(session.id);
+      else shells.delete(session.id);
+    },
+    watch: (own) => {
+      const ownKey = own && deliveryKey(own);
+      const already = shells.size > 0 || [...calls.keys()].some((key) => key !== ownKey);
+      const before = started;
+      return () => already || started > before;
+    },
+  };
+}

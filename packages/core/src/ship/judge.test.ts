@@ -140,10 +140,28 @@ describe("a push that nothing has run the check for", () => {
 
     const { calls } = omh.driver;
     expect(calls.map((call) => call.method)).toEqual(["postNotice", "exec", "postNotice", "ask"]);
-    expect(calls[2]?.args[1]).toEqual(uncheckedPush(CHECK));
+    expect(calls[2]?.args[1]).toEqual(uncheckedPush({ kind: "refused", check: CHECK }));
     expect((await omh.rows()).slice(1)).toMatchObject([
       { kind: "ship", verdict: "confirmed", rule: "no-receipt" },
     ]);
+  });
+
+  test("asks the user in the same call when something else moved the files in both of OMH's runs, and says so", async () => {
+    await using omh = await unchecked(async (_, { cwd }) => {
+      await ran(omh, shell(omh, "make", { session: { id: "s2" } }));
+      await write(cwd, "a.ts");
+      return PASSES;
+    }, {});
+    // Told of the file once, so only the run is left to settle.
+    await push(omh);
+    await push(omh);
+
+    const moved = { kind: "moved", check: CHECK, tree: "any" } as const;
+    expect(notices(omh).filter(({ label }) => label.includes("✓"))).toEqual([]);
+    expect(notices(omh).at(-1)).toEqual(uncheckedPush(moved));
+    expect(callsTo(omh, "ask")).toHaveLength(1);
+    expect(await rules(omh)).toEqual(["uncommitted", "no-receipt"]);
+    expect(await verdicts(omh)).toEqual(["refused", "confirmed"]);
   });
 
   test.each([
@@ -1131,11 +1149,11 @@ describe("the Critic's review before a push", () => {
       reason: expect.stringMatching(/^OMH: the Critic read .*c0\.ts:4/s),
     });
     expect(questions(omh)).toEqual([]);
-    expect(notices(omh)).not.toContainEqual(uncheckedPush(CHECK));
+    expect(notices(omh)).not.toContainEqual(uncheckedPush({ kind: "refused", check: CHECK }));
     expect(await push(omh)).toEqual(allowed);
 
     expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push unverified\?$/)]);
-    expect(notices(omh)).toContainEqual(uncheckedPush(CHECK));
+    expect(notices(omh)).toContainEqual(uncheckedPush({ kind: "refused", check: CHECK }));
     expect(helpers(omh)).toHaveLength(1);
     expect(await rules(omh)).toEqual(["review", "no-receipt"]);
   });

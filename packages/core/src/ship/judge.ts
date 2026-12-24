@@ -1,7 +1,7 @@
 // Judges one push for the ship guard (`guard.ts`): reads the commit and what is beside it, runs what
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
 import type { UnnamedCheck } from "../gate/check";
-import { createEnsureReceipt, type EnsureReceipt } from "../gate/own-run";
+import { createEnsureReceipt, type EnsureReceipt, type Unsettled } from "../gate/own-run";
 import { heldFor } from "../gate/record";
 import { headTree, treeIn } from "../git";
 import { openRefusal, type QuestState } from "../graph/quest";
@@ -178,11 +178,11 @@ async function hold(
   if (run && ran?.kind === "receipt" && ran.receipt.exit !== 0) {
     return { ...first, verdict: failedCheck(ran.receipt, ctx.dir, back) };
   }
-  const refused = ran?.kind === "refused";
-  const { verdict: read, ...rest } = await look(parts, attempt, signal, refused);
+  const unsettled = ran?.kind === "refused" || ran?.kind === "moved" ? ran : undefined;
+  const { verdict: read, ...rest } = await look(parts, attempt, signal, unsettled?.kind);
   if (read.kind === "unnamed") return { ...rest, verdict: read };
   const verdict = back ? afterReview(read, back) : read;
-  if (refused) await sayUnchecked(ctx, session, ran.check, verdict, signal);
+  if (unsettled) await sayUnchecked(ctx, session, unsettled, verdict, signal);
   return { ...rest, verdict };
 }
 
@@ -210,28 +210,28 @@ async function sayWaiting(
 
 /**
  * Says that nothing checked the push, when that is what the user is about to be asked. While OMH's run
- * was refused, the Conductor's own may have ended, and a refusal over a defect needs no such word.
+ * settled nothing, the Conductor's own may have ended, and a refusal needs no such word.
  */
 async function sayUnchecked(
   ctx: ModuleContext,
   session: string,
-  check: string,
+  unsettled: Unsettled,
   verdict: ShipVerdict,
   signal: AbortSignal
 ): Promise<void> {
   const asks = verdict.kind === "ask" && verdict.rule === "no-receipt";
-  if (asks) await say(ctx, session, uncheckedPush(check), signal);
+  if (asks) await say(ctx, session, uncheckedPush(unsettled), signal);
 }
 
 /**
- * Reads what the push would send, and what is there beside it, and gives the verdict. `checkRefused`:
- * the host's permissions have just kept OMH from running the check for it.
+ * Reads what the push would send, and what is there beside it, and gives the verdict. `unsettled`: why
+ * OMH's run of the check, just made for it, gave no receipt.
  */
 async function look(
   { ctx, told }: JudgeParts,
   attempt: Asked,
   signal: AbortSignal,
-  checkRefused = false
+  unsettled?: Unsettled["kind"]
 ): Promise<Seen> {
   const { session, dir, once } = attempt;
   const quest = await ctx.runner.read(session);
@@ -240,7 +240,7 @@ async function look(
   const tree = treeIn(head);
   const commit = JSON.stringify([quest?.quest, tree]);
   const read = await readPush(ctx, attempt, quest?.startTree, tree, signal);
-  const push = { ...read, told: told.get(session) === commit, checkRefused, once };
+  const push = { ...read, told: told.get(session) === commit, unsettled, once };
   const state = quest && heldFor(quest, push.check);
   const verdict = shipCheck(state, push);
   if (verdict.kind === "refuse") {
