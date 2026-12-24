@@ -34,7 +34,9 @@ Under `src/`:
 - `version.ts`: the OpenCode releases the adapter loads on.
 - `testing.ts`: for tests, `createStub()`, a stub of the plugin context, and `stubHost()`, the adapter's `HostPort` over it, with payload builders.
 
-`host-check/` boots a private OpenCode on a stub model (`model.ts`) and loads `plugin/` instead of the plugin entry: the adapter's real host, started by core's `start()` with a probe module in place of OMH's features. A project made with `features` runs OMH's own instead, for a check of what a user gets. The TUI loads `tui.ts` as it is. `checks.ts` holds one check per host behaviour.
+`host-check/` boots a private OpenCode on a stub model (`model.ts`) and loads `plugin/` instead of the plugin entry: the adapter's real host, started by core's `start()` with a probe module in place of OMH's features. A project made with `features` runs OMH's own instead, for a check of what a user gets. The TUI loads `tui.ts` as it is.
+
+There is one check per host behaviour, in `checks/` by what it is about, and `checks.ts` lists them in the order they run. They share `check.ts` (what a check is), `projects.ts` (what they run in), `replies.ts` (what the model says), `drive.ts` (runs a session and waits) and `seen.ts` (reads what came of it).
 
 `scripts/pack.ts` builds the package users install, `opencode-omh`: one bundle with core and assets inside, and a small one for the TUI. Its manifest has no `workspaces`, `scripts` or dependencies: OpenCode can't install a git package that has workspaces, or a script to build or install it.
 
@@ -55,4 +57,4 @@ Under `src/`:
 bun run host-check [path/to/opencode]
 ```
 
-A host behaviour that OMH starts to rely on, and no check covers, gets one in `host-check/checks.ts`, named for the port methods it proves. [check-an-opencode-release.md](../../docs/how-to/check-an-opencode-release.md) explains how to read a failure and widen the supported range. [smoke-test.md](../../docs/how-to/smoke-test.md) covers what only a person can see in the TUI.
+A host behaviour that OMH starts to rely on, and no check covers, gets one in the file for it under `host-check/checks/`, named for the port methods it proves. [check-an-opencode-release.md](../../docs/how-to/check-an-opencode-release.md) explains how to read a failure and widen the supported range. [smoke-test.md](../../docs/how-to/smoke-test.md) covers what only a person can see in the TUI.

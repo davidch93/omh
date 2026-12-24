@@ -1,6 +1,6 @@
 # Security
 
-This page is for you if you are deciding whether to install OMH. It says what OMH runs, reads, keeps and sends, what holds each agent, and what OMH doesn't protect you from. Each claim links to the code, the test or the setting that holds it. A "host check" is [a test on a real OpenCode](../../packages/opencode2/host-check/checks.ts), which CI runs every day, and the number beside it is in the test's name.
+This page is for you if you are deciding whether to install OMH. It says what OMH runs, reads, keeps and sends, what holds each agent, and what OMH doesn't protect you from. Each claim links to the code, the test or the setting that holds it. A "host check" is [a test on a real OpenCode](../../packages/opencode2/host-check/checks), which CI runs every day, and the number beside it is in the test's name.
 
 To report a hole, see [`SECURITY.md`](../../SECURITY.md).
 
