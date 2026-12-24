@@ -12,26 +12,11 @@ import {
   questOf,
   ran,
   rowsOf,
-  type Started,
-  type StartOptions,
   shell,
-  startOnFake,
   treeOf,
-  userPrompt,
 } from "../testing";
+import { CHECK, OF_CHECK, questing } from "../testing/gate";
 import { createEnsureReceipt } from "./own-run";
-import { receipts } from "./receipts";
-
-const CHECK = "bun run check";
-/** What a receipt names when the `check` option gives `CHECK`. */
-const OF_CHECK = { command: CHECK, source: "option" } as const;
-
-/** OMH on the fake host with the receipts module, `check` set and a quest started in `s1`. */
-async function questing(options: StartOptions = {}): Promise<Started> {
-  const omh = await startOnFake({ modules: [receipts], options: { check: CHECK }, ...options });
-  await omh.driver.emitUserPrompt(userPrompt("Fix the failing test"));
-  return omh;
-}
 
 describe("onToolBefore", () => {
   test("keeps the Conductor's run of the check in the foreground, with pipefail when piped", async () => {

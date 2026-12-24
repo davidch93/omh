@@ -3,11 +3,16 @@ import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CAST } from "@omh/assets";
-import { treeHash } from "../git";
-import type { FakeHelper } from "../host/fake";
 import { AGENT, type HelperOptions } from "../host/types";
 import { CRITIC_PERMISSIONS, READ_ONLY } from "../readonly";
-import { questState, type Started, type StartOptions, startOnFake } from "../testing";
+import {
+  type FakeHelper,
+  questState,
+  type Started,
+  type StartOptions,
+  startOnFake,
+  treeOf,
+} from "../testing";
 import { changeBetween } from "./change";
 import { critic, type ReviewRequest, runCritic } from "./critic";
 
@@ -27,8 +32,7 @@ async function reviewing(
   const omh = await startOnFake({ options, now: () => at, script: { createHelper } });
   const hash = async () => {
     await writeFile(join(omh.repo.path, "a.ts"), `${randomUUID()}\n`);
-    const hashed = await treeHash(omh.repo.path);
-    return hashed.kind === "ok" ? hashed.tree : "";
+    return treeOf(omh.repo.path);
   };
   const [from, tree] = [await hash(), await hash()];
   const change = await changeBetween(omh.repo.path, from, tree);

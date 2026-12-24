@@ -283,11 +283,19 @@ test("each way out of verify reads as green or red, as the notice it posts says"
   const q = questOf("s");
   for (const { from, on, to, note, effects = [] } of EDGES) {
     if (from !== "verify" || on !== "joined") continue;
-    const passed = effects.some((e) => e.kind === "notice" && /^(green|step)$/.test(e.template));
+    const passed = effects.some((e) => e.kind === "notice" && e.template === "green");
     const { stops } = report([q.start(), q.move(10, { from, on, to, note })]);
 
     expect([note, stops]).toEqual([note, { verified: 1, red: passed ? 0 : 1 }]);
   }
+});
+
+test("in an older trace, a green join that led on to the plan's next step reads as green", () => {
+  const q = questOf("s");
+  const note = "green, plan steps left";
+  const joined = q.move(10, { from: "verify", on: "joined", to: "build", note });
+
+  expect(report([q.start(), joined]).stops).toEqual({ verified: 1, red: 0 });
 });
 
 test("a quest with no start row is left out", () => {

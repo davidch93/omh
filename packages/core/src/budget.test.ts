@@ -3,6 +3,8 @@ import { budget } from "./budget";
 import { AGENT, type UsageUpdate } from "./host/types";
 import {
   conductorIdle,
+  questOf,
+  rowsOf,
   type Started,
   type StartOptions,
   startOnFake,
@@ -32,13 +34,10 @@ const SECOND = usage({ input: 9_500, cacheRead: 19_000, output: 300, usd: 0.5 })
 const THIRD = usage({ input: 10_000, cacheRead: 34_000, output: 600, usd: 0.75 });
 
 async function bookedBy(omh: Started) {
-  const state = await omh.ctx.runner.read("s1");
-  if (state === undefined) throw new Error("no quest in s1");
-  const { tokens, usd } = state.budget;
-  return { tokens, usd, steps: state.stats.steps };
+  const { budget, stats } = await questOf(omh);
+  return { tokens: budget.tokens, usd: budget.usd, steps: stats.steps };
 }
 
-const requests = async (omh: Started) => (await omh.rows()).filter((row) => row.kind === "request");
 /** The rows of `s1`'s first two requests, written at 7 ms. */
 const ROW = { v: 1, kind: "request", ts: 7, session: "s1", quest: 1 } as const;
 const FIRST_ROW = { ...ROW, input: 9_000, cache_read: 5_000, output: 100, usd: 0.25 };
@@ -51,7 +50,7 @@ test("each report books one request and writes its row, and the next transition 
   await omh.driver.emitUsage(SECOND);
 
   expect(await bookedBy(omh)).toEqual({ tokens: 9_800, usd: 0.5, steps: 2 });
-  expect(await requests(omh)).toEqual([FIRST_ROW, SECOND_ROW]);
+  expect(await rowsOf(omh, "request")).toEqual([FIRST_ROW, SECOND_ROW]);
   await omh.driver.emitIdle(conductorIdle());
   const moved = (await omh.rows()).find((row) => row.kind === "transition");
   expect(moved).toMatchObject({ steps: 2, tokens: 9_800, usd: 0.5 });
@@ -66,7 +65,7 @@ test("a repeated report books nothing, and neither does one that comes late", as
   await omh.driver.emitUsage(SECOND);
   await omh.driver.emitUsage(FIRST);
   expect(await omh.ctx.runner.read("s1")).toEqual(before);
-  expect(await requests(omh)).toHaveLength(2);
+  expect(await rowsOf(omh, "request")).toHaveLength(2);
 
   await omh.driver.emitUsage(THIRD);
   expect(await bookedBy(omh)).toMatchObject({ tokens: 10_600, usd: 0.75, steps: 3 });
@@ -91,7 +90,7 @@ test("a helper's report books into its parent's quest, from its own totals, and 
   await omh.driver.emitUsage(SECOND);
 
   expect(await bookedBy(omh)).toEqual({ tokens: 9_800 + 780, usd: 0.75, steps: 2 });
-  expect(await requests(omh)).toEqual([
+  expect(await rowsOf(omh, "request")).toEqual([
     FIRST_ROW,
     { ...ROW, helper: "h1", input: 400, cache_read: 0, output: 50, usd: 0.125 },
     { ...ROW, helper: "h1", input: 300, cache_read: 400, output: 30, usd: 0.125 },
@@ -115,7 +114,7 @@ test("a request reported after the quest's end is that quest's row, and not the 
   await omh.driver.emitUsage(THIRD);
 
   expect(await bookedBy(omh)).toEqual({ tokens: 800, usd: 0.25, steps: 1 });
-  expect((await requests(omh)).map((row) => row.quest)).toEqual([1, 1, 2]);
+  expect((await rowsOf(omh, "request")).map((row) => row.quest)).toEqual([1, 1, 2]);
 });
 
 test("a session that worked before its first quest books only what came after the prompt", async () => {

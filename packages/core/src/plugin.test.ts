@@ -400,7 +400,7 @@ test.each([
   "bun run check 2>&1 | tail -40",
   "sed -i s/8/21/ a.ts\nbun run check 2>&1 | grep -E 'ERROR|BUILD' | head -20",
 ])(
-  "OMH's own pieces take a Direct quest from prompt to ready on the Conductor's own %j, with one quiet notice and no run",
+  "OMH's own pieces take a quest from prompt to ready on the Conductor's own %j, with one quiet notice and no run",
   async (command) => {
     await using omh = await startOnFake({
       modules: MODULES,
@@ -796,16 +796,6 @@ describe("a session that moves into another worktree of its repo (#128)", () => 
     expect(await quest(root)).toMatchObject({ quest: 1, node: "ready" });
     expect(calls(root, "exec")).toEqual([]);
   });
-});
-
-test("a quest that starts in the plan agent and switches with no plan writes no fault", async () => {
-  await using omh = await startOnFake({ parts: wire });
-
-  await omh.driver.emitUserPrompt(userPrompt("Plan the migration", { agent: AGENT.plan }));
-  await omh.driver.emitUserPrompt(userPrompt("Go"));
-
-  expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "build" });
-  expect((await omh.rows()).map((row) => row.kind)).toEqual(["start", "prompt", "transition"]);
 });
 
 test("start registers the runner's hooks once, then each module, which gets root, trace, now and runner", async () => {

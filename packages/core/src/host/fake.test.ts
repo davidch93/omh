@@ -140,40 +140,6 @@ describe("inbound hooks", () => {
     expect(ran).toEqual(["first", "guard", "last", "first", "guard"]);
   });
 
-  test("a call the host drops aborts its handler's signal, so a pending ask closes", async () => {
-    const { host, driver } = createFakeHost({ ask: () => new Promise(() => {}) });
-    const answers: Answer[] = [];
-    await host.onToolBefore(async (call, signal) => {
-      answers.push(await host.ask(call.session, question, { signal }));
-    });
-    const dropped = new AbortController();
-
-    const pending = driver.emitToolBefore(shell("git push"), dropped.signal);
-    expect(await host.hasOpenQuestion(session)).toBe(true);
-    dropped.abort();
-    await pending;
-
-    expect(answers).toEqual([{ kind: "dismissed" }]);
-    expect(await host.hasOpenQuestion(session)).toBe(false);
-  });
-
-  test("an interrupt during a stop aborts the idle handler's signal, so a pending ask closes", async () => {
-    const { host, driver } = createFakeHost({ ask: () => new Promise(() => {}) });
-    const answers: Answer[] = [];
-    await host.onIdle(async (idle, signal) => {
-      answers.push(await host.ask(idle.session, question, { signal }));
-    });
-    const interrupted = new AbortController();
-
-    const pending = driver.emitIdle(stop, interrupted.signal);
-    expect(await host.hasOpenQuestion(session)).toBe(true);
-    interrupted.abort();
-    await pending;
-
-    expect(answers).toEqual([{ kind: "dismissed" }]);
-    expect(await host.hasOpenQuestion(session)).toBe(false);
-  });
-
   test("the run after an interrupt can stop while the interrupted stop's handler still runs", async () => {
     const { host, driver } = createFakeHost();
     const { promise: lingering, resolve: finish } = Promise.withResolvers<void>();
@@ -610,7 +576,7 @@ describe("createHelper", () => {
   });
 });
 
-describe("agents and commands", () => {
+describe("agents", () => {
   test("agent() applies each live transform in order", async () => {
     const { host, driver } = createFakeHost();
     const explore: AgentDef = { id: AGENT.explore, mode: "subagent" };

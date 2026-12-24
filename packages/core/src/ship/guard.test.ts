@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { receipts } from "../gate/receipts";
-import { treeHash } from "../git";
 import { AGENT, type SessionRef, type ToolCall } from "../host/types";
 import { MODULES, wire } from "../plugin";
 import {
@@ -17,6 +16,7 @@ import {
   shell,
   startOnFake,
   tempDir,
+  treeOf,
   userPrompt,
 } from "../testing";
 import {
@@ -698,11 +698,9 @@ describe("shipped", () => {
     await beside.repo.git("stash", "--include-untracked", "-q");
     await ran(beside, shell(beside, CHECK));
     await beside.repo.git("stash", "pop", "-q");
-    const work = await treeHash(beside.repo.path);
+    const work = await treeOf(beside.repo.path);
     await ran(beside, shell(beside, "git push"));
-    expect((await beside.ctx.runner.read("s1"))?.shippedWork).toBe(
-      work.kind === "ok" ? work.tree : "no tree"
-    );
+    expect((await beside.ctx.runner.read("s1"))?.shippedWork).toBe(work);
   });
 
   test("names the tree the guard judged, not one committed later in the line", async () => {

@@ -29,16 +29,7 @@ import type {
 } from "./runtime/module";
 import type { RowOf, TraceRow } from "./trace/rows";
 
-export type {
-  FakeCall,
-  FakeDriver,
-  FakeExec,
-  FakeHelper,
-  FakeHost,
-  FakeScripts,
-  FakeToolResult,
-  ToolBeforeOutcome,
-} from "./host/fake";
+export type { FakeExec, FakeHelper, FakeScripts } from "./host/fake";
 export { createFakeHost } from "./host/fake";
 export { CRITIC_PERMISSIONS, READ_ONLY } from "./readonly";
 
@@ -72,6 +63,15 @@ export function stopFacts(overrides: Partial<StopFacts> = {}): StopFacts {
 /** A green join on tree `t1`: the check had passed before the stop. */
 export function joinFacts(overrides: Partial<Join> = {}): Join {
   return { tree: "t1", check: "pass", ranCheck: false, ...overrides };
+}
+
+/** Freezes `value` and everything it holds, so a mutation throws. */
+export function frozen<T>(value: T): T {
+  if (typeof value === "object" && value !== null) {
+    Object.freeze(value);
+    for (const inner of Object.values(value)) frozen(inner);
+  }
+  return value;
 }
 
 /** A new empty directory, removed with its contents when its `await using` binding ends. */
