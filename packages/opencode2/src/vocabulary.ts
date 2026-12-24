@@ -33,8 +33,9 @@ const TOOLS: Readonly<Record<string, ToolKind>> = {
   // own answer, so neither is a read.
   question: "other",
   skill: "other",
-  subagent: "other",
-  execute: "other",
+  subagent: "delegate",
+  // A script reaches files only through the calls it makes: its runtime has no file system (#163).
+  execute: "delegate",
   // The rest are Code Mode's, called from an `execute` script. Since 2.6.0 these two are on by
   // default, ask no permission, and take any agent, so a session they reach can edit and push.
   opencode_session_create: "session",

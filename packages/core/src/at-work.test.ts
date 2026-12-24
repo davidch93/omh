@@ -48,11 +48,12 @@ describe("a run of the check", () => {
     expect(second()).toBe(true);
   });
 
-  test("has another session's call beside it, and not one that only reads", () => {
+  test("has another session's call beside it, and not one that only reads or only makes other calls", () => {
     const atWork = createAtWork();
     const session = { id: "s2" };
     for (const reads of [
       call({ kind: "read", tool: "grep" }),
+      call({ kind: "delegate", tool: "execute" }),
       call({ session, agent: AGENT.explore }),
       call({ session, agent: AGENT.critic }),
       call({ session, agent: AGENT.critic, kind: "other", tool: "submit" }),

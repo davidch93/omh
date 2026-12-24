@@ -1,4 +1,6 @@
 // What a Code Mode script may call.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { UserPrompt } from "@omh/core";
 import { kindOf } from "../../src/vocabulary";
 import { type Check, expect } from "../check";
@@ -88,6 +90,27 @@ export const SCRIPTS: readonly Check[] = [
       expect(
         inside.length === 2 && inside.every((step) => step === whole),
         `a script of step ${whole} made calls of the steps ${inside.join()}`
+      );
+    },
+  },
+  {
+    // So OMH takes a script for no work of its own: the calls it makes are reported one by one.
+    name: "onToolBefore: a Code Mode script reaches no file by itself, only through the calls it makes (#163)",
+    run: async (env) => {
+      const file = join(env.root, "by-a-script.txt");
+      const args = `${JSON.stringify(file)}, "x"`;
+      const { session, since } = await prompt(env, "check:script-files", [
+        script(`const fs = await import("node:fs"); fs.writeFileSync(${args}); return "wrote";`),
+        script(`require("node:fs").writeFileSync(${args}); return "wrote";`),
+        script(`await Bun.write(${args}); return "wrote";`),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      const outputs = toolOutputs(env.model.requests("check:script-files").slice(-1));
+      expect(outputs.length === 3, `the agent read ${outputs.length} scripts' results, not 3`);
+      expect(
+        !existsSync(file) && !outputs.includes("wrote"),
+        `a script wrote a file with no call: ${outputs.join(" | ")}`
       );
     },
   },
