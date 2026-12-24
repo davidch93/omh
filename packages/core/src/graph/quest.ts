@@ -20,6 +20,9 @@ export const QUEST_LIMITS = {
   tailChars: 4_096,
   followUps: 5,
   followUpChars: 1_000,
+  answers: 5,
+  /** More than a follow-up's, since an answer comes with its question. */
+  answerChars: 2_000,
   /** Per review. The Critic's `submit` schema shares both, so every review it returns fits. */
   defects: 20,
   whyChars: 400,
@@ -86,6 +89,15 @@ const UsageTotalsSchema = z.object({
 export type UsageTotals = z.infer<typeof UsageTotalsSchema>;
 export const NOTHING_SPENT: UsageTotals = { input: 0, cacheRead: 0, output: 0, usd: 0 };
 
+/**
+ * What the user answered to the Conductor's questions (#162), each as the host gave it to the Conductor:
+ * the question, then the answer. A quest saved before v0.4.0 has none.
+ */
+const AnswersSchema = z
+  .array(z.string().max(QUEST_LIMITS.answerChars))
+  .max(QUEST_LIMITS.answers)
+  .default(() => []);
+
 export const QuestStateSchema = z.object({
   v: z.literal(QUEST_VERSION),
   session: z.string().min(1),
@@ -94,6 +106,7 @@ export const QuestStateSchema = z.object({
   /** The quest's first prompt, verbatim. */
   ask: z.string(),
   followUps: z.array(z.string().max(QUEST_LIMITS.followUpChars)).max(QUEST_LIMITS.followUps),
+  answers: AnswersSchema,
   node: NodeSchema,
   startTree: Tree,
   /** The tree that went green on entering `ready`. */
@@ -163,9 +176,9 @@ export const QuestStateSchema = z.object({
    * ship this quest's work, for new work, or both: a push ships this quest, and an edit closes it
    * and starts the next from the prompt. The runner keeps it while the quest waits at `ready`, and
    * at `done` after that push. If the Critic refuses the push at `ready`, it is a follow-up instead
-   * (`addReview`).
+   * (`addReview`). An answer given while it is held is about it, and goes where it goes.
    */
-  held: z.object({ ask: z.string(), tree: Tree, at: EpochMs }).optional(),
+  held: z.object({ ask: z.string(), tree: Tree, at: EpochMs, answers: AnswersSchema }).optional(),
 });
 export type QuestState = z.infer<typeof QuestStateSchema>;
 
@@ -179,6 +192,8 @@ export interface QuestStart {
   at: number;
   /** The session's totals before the quest, which it is not charged for. */
   spent: UsageTotals;
+  /** Given while the prompt was held. */
+  answers?: string[];
 }
 
 export function firstQuest(session: string, start: QuestStart): QuestState {
@@ -188,6 +203,7 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     quest: 1,
     ask: start.ask,
     followUps: [],
+    answers: start.answers ?? [],
     node: start.node,
     startTree: start.tree,
     receipts: [],
@@ -225,15 +241,16 @@ export function openRefusal({ reviews }: QuestState): Review | undefined {
 /**
  * Stores a review. One that refuses a push at `ready` also tells what the prompt held there asks for:
  * to ship this quest. So it is a follow-up, or the edit that fixes the defects would start a quest
- * that knows neither them nor the ask. At `done` this quest has shipped, so a prompt still held asks
- * for the next one.
+ * that knows neither them nor the ask. Its answers come with it. At `done` this quest has shipped, so a
+ * prompt still held asks for the next one.
  */
 export function addReview(s: QuestState, review: Review): QuestState {
   const { held, ...rest } = s;
   const reviews = [...s.reviews, review];
   const refusedAtReady = review.verdict === "fix" && s.node === "ready";
   if (!refusedAtReady || held === undefined) return { ...s, reviews };
-  return withFollowUp({ ...rest, reviews }, held.ask);
+  const answers = [...s.answers, ...held.answers].slice(-QUEST_LIMITS.answers);
+  return withFollowUp({ ...rest, answers, reviews }, held.ask);
 }
 
 /** For the user's yes to a push of the commit with `tree`, whether or not the push then succeeds. */
@@ -244,13 +261,25 @@ export function overrule(s: QuestState, tree: string): QuestState {
   return { ...s, reviews };
 }
 
-/**
- * For a prompt that the quest goes on with. It keeps the latest, each cut between characters, so the
- * state stays within its caps.
- */
+/** A text cut between characters, so the state stays within its caps. */
+const firstOf = (text: string, chars: number): string => [...text].slice(0, chars).join("");
+
+/** For a prompt that the quest goes on with. It keeps the latest. */
 export function withFollowUp(s: QuestState, text: string): QuestState {
-  const cut = [...text].slice(0, QUEST_LIMITS.followUpChars).join("");
+  const cut = firstOf(text, QUEST_LIMITS.followUpChars);
   return freshRounds({ ...s, followUps: [...s.followUps, cut].slice(-QUEST_LIMITS.followUps) });
+}
+
+/**
+ * For a question of the Conductor's that the user answered. Unlike a prompt, it gives no fresh rounds:
+ * the Conductor decides when to ask, so a question must not lift a cap. A quest at `done` with no prompt
+ * held is over, and keeps no answer.
+ */
+export function withAnswer(s: QuestState, text: string): QuestState {
+  const cut = firstOf(text, QUEST_LIMITS.answerChars);
+  const added = (answers: string[]) => [...answers, cut].slice(-QUEST_LIMITS.answers);
+  if (s.held) return { ...s, held: { ...s.held, answers: added(s.held.answers) } };
+  return s.node === "done" ? s : { ...s, answers: added(s.answers) };
 }
 
 /**

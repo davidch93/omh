@@ -102,7 +102,7 @@ test.each([
 });
 
 test("a prompt held at `ready` is a follow-up, since the push may carry what it asks for", () => {
-  const held = { ask: "Rename it too, then push", tree: "t1", at: 0 };
+  const held = { ask: "Rename it too, then push", tree: "t1", at: 0, answers: [] };
 
   expect(renderChecklist(questState({ followUps: ["Be brief"], held }), change, "")).toContain(
     "<follow-up>\nBe brief\n</follow-up>\n<follow-up>\nRename it too, then push\n</follow-up>"
