@@ -448,12 +448,6 @@ test("a check that ends in braces of its own is read as it is", () => {
   expect(endsInCheck(`set -o pipefail; ${check}`, check, repo)).toBe(true);
 });
 
-test("a `cd` before the check may lead anywhere, such as to a link to the root", () => {
-  expect(endsInCheck("cd /link && ./check | tail -5", "./check", repo)).toBe(true);
-  expect(endsInCheck("cd /link && cd web && ./check", "cd web && ./check", repo)).toBe(true);
-  expect(endsInCheck("cd web && ./check", "cd web && ./check", repo)).toBe(true);
-});
-
 test.each([
   "npm start",
   "./check && npm start",
@@ -461,6 +455,7 @@ test.each([
   "./check && { git add a; npm start; }",
   "npm start & ./check",
   "./check &",
-])("a shell that runs %j may go on after the check", (line) => {
+  "cd web && ./check",
+])("a shell that runs %j may go on after the check, or runs another", (line) => {
   expect(endsInCheck(line, "./check", repo)).toBe(false);
 });

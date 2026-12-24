@@ -48,11 +48,11 @@ test("a tool call of an unknown kind, or without one of its kind's fields, is re
 });
 
 test("a stop without the session's agent is refused", () => {
-  const background = { reports: 0, shells: [] };
+  const rest = { cwd: "/repo", background: { reports: 0, shells: [] } };
   const stops = [
-    { session, agent: AGENT.explore, background },
-    { session, agent: "", background },
-    { session, background },
+    { session, agent: AGENT.explore, ...rest },
+    { session, agent: "", ...rest },
+    { session, ...rest },
   ];
 
   expect(stops.map((stop) => IdleSchema.safeParse(stop).success)).toEqual([true, false, false]);

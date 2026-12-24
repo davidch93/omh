@@ -118,7 +118,7 @@ test.each(["the user interrupts", "the plugin stops"])(
     });
 
     const pending = driver.emitIdle(
-      { session, agent: AGENT.conductor, background: { reports: 0, shells: [] } },
+      { session, agent: AGENT.conductor, cwd: "/repo", background: { reports: 0, shells: [] } },
       interrupted.signal
     );
     expect(await host.hasOpenQuestion(session)).toBe(true);

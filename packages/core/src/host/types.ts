@@ -73,6 +73,8 @@ export const IdleSchema = z.object({
   session: SessionRefSchema,
   /** The agent the session runs, which may be one OMH does not name. */
   agent: z.string().min(1),
+  /** The session's directory as the host names it, so perhaps through a link. */
+  cwd: z.string().min(1),
   background: z.object({
     /**
      * Jobs whose end brings this session a report it has not read: its Scouts and other subagents, a
