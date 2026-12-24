@@ -169,6 +169,8 @@ async function registerProbe(host: Host, write: Write, directory: string): Promi
     }
   });
 
+  await host.onRunEnd(async (session) => write({ event: "runEnd", session }));
+
   await host.onUsage(async (usage) => {
     write({ event: "usage", session: usage.session.id, usage });
   });

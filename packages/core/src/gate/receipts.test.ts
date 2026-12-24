@@ -400,6 +400,18 @@ describe("a run of the check beside other work", () => {
     ]);
   });
 
+  test("is a receipt for the files it fixed once a subagent's run has ended on a call that the user refused", async () => {
+    await using omh = await questing();
+    const session = { id: "h1", parentID: "s1" };
+    await omh.driver.emitToolBefore(shell(omh, "rm a.ts", { session, agent: "build" }));
+    await omh.driver.emitRunEnd(session.id);
+    await checked(omh, () => edit(omh, "formatted\n"));
+
+    expect((await questOf(omh)).receipts).toMatchObject([
+      { exit: 0, tree: await treeOf(omh.ctx.root) },
+    ]);
+  });
+
   test("is no receipt when OMH did not see it start, as it can't tell what was beside it", async () => {
     await using omh = await questing();
     await omh.driver.emitToolAfter(shell(omh, CHECK), EXITED);

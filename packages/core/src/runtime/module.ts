@@ -38,7 +38,7 @@ export interface FeatureContext {
    */
   host: ScopedHost;
   /**
-   * What else may change files while the check runs, for the gate to ask. The runner's stop hook and the
+   * What else may change files while the check runs, for the gate to ask. The runner's hooks and the
    * receipts' tool hooks tell it of the sessions.
    */
   atWork: AtWork;
