@@ -17,7 +17,7 @@ const INTERRUPTED: ToolResult = { ...LEFT_RUNNING, ms: null };
 const stop = (shells = 0, id = "s1", agent: string = AGENT.conductor): Idle => ({
   session: { id },
   agent,
-  background: { reports: 0, shells },
+  background: { reports: 0, shells: Array<string>(shells).fill("npm run dev") },
 });
 const watched = (options = {}) => createAtWork(configOf(options));
 /** Whether a run that starts and ends now has anything beside it. */

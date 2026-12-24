@@ -5,7 +5,7 @@ import type { Plugin } from "@opencode/plugin";
 import { hookIdle, type SessionIdle } from "../experimental";
 import { both } from "../registrations";
 import { withHostSafety } from "../safety";
-import { countJobs } from "../vocabulary";
+import { backgroundOf } from "../vocabulary";
 import { createHandlers, type HookDeps } from "./handlers";
 import { createInFlight } from "./inflight";
 
@@ -25,7 +25,7 @@ export function createIdleHook(
         if (handlers.size === 0) return;
         const facts = await sessions.facts(p.sessionID);
         const agent = await sessions.agentOf(facts);
-        const background = countJobs(p.sessionID, p.background);
+        const background = backgroundOf(p.sessionID, p.background);
         const idle = validate("idle", IdleSchema, { session: facts.ref, agent, background });
         if (idle) await handlers.each((fn) => fn(idle, signal));
       } finally {

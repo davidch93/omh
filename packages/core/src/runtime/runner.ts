@@ -153,7 +153,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     idle: Idle,
     signal: AbortSignal
   ): Promise<Applied | undefined> {
-    if (untouched(state, idle.background)) return undefined;
+    if (untouched(state, idle.background.shells.length)) return undefined;
     const hashed = await treeHash(root, { signal });
     if (dropped(signal)) return undefined;
     if (hashed.kind === "failed") {

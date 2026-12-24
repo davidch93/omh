@@ -29,7 +29,7 @@ test("a stop's facts hold the tree as it is, changed since the quest started", a
   await using omh = await startOnFake({ options: { check: "bun run check" } });
   const facts = createFacts(omh.ctx);
   const startTree = await treeOf(omh.repo.path);
-  const background = { reports: 1, shells: 2 };
+  const background = { reports: 1, shells: ["npm run dev", "npm run codegen"] };
   const still = await facts(questState({ startTree }), conductorIdle({ background }), live());
   await writeFile(join(omh.repo.path, "a.ts"), "export const a = 1;\n");
 
@@ -41,7 +41,8 @@ test("a stop's facts hold the tree as it is, changed since the quest started", a
       needsCheck: true,
       asking: false,
       goalActive: false,
-      background,
+      background: { reports: 1, shells: 2 },
+      checking: false,
     },
   });
   expect(await facts(questState({ startTree }), conductorIdle(), live())).toMatchObject({
@@ -72,6 +73,26 @@ test("a stop needs its check once something names one, until that very check pas
   expect(await needsCheck(run("npm test", { tree: "another" }))).toBe(true);
   expect(await needsCheck(run("make"))).toBe(true);
   expect(await needsCheck(run("npm test"))).toBe(false);
+});
+
+test("a shell left running is the Conductor's own run of the check by its line, for as long as something names that check", async () => {
+  await using omh = await startOnFake({ options: { checkMatch: "npm test --shard \\d" } });
+  const facts = createFacts(omh.ctx);
+  const checking = async (...shells: string[]) => {
+    const idle = conductorIdle({ background: { reports: 0, shells } });
+    const read = await facts(questState(), idle, live());
+    return read.kind === "ok" && read.stop.checking;
+  };
+
+  expect(await checking("npm test")).toBe(false);
+  await keepCheck(omh.ctx.dir, "npm test", 0);
+  expect(await checking()).toBe(false);
+  expect(await checking("npm run dev", "")).toBe(false);
+  expect(await checking("npm run dev", "npm test")).toBe(true);
+  expect(await checking(`cd ${omh.ctx.root} && npm test | tail -5`)).toBe(true);
+  expect(await checking("npm test --shard 2")).toBe(true);
+  await keepCheck(omh.ctx.dir, null, 0);
+  expect(await checking("npm test")).toBe(false);
 });
 
 test("an open form and a running goal are read from the host at each stop", async () => {
@@ -106,13 +127,15 @@ test("stops whose tree cannot be hashed stay at build, and tell the Conductor on
   expect(rows.at(-1)).toMatchObject({ during: "facts", reason: expect.stringContaining("nested") });
 });
 
-test("a pending stop, which would verify nothing anyway, posts nothing, and the next one tells", async () => {
-  await using omh = await startOnFake();
+test("a stop that waits, and would verify nothing anyway, posts nothing, and the next one tells", async () => {
+  await using omh = await startOnFake({ options: { check: "npm test" } });
   await breakTree(omh.repo);
   const facts = createFacts(omh.ctx);
   const session = { id: "s1" };
 
-  await facts(questState(), conductorIdle({ background: { reports: 1, shells: 0 } }), live());
+  await facts(questState(), conductorIdle({ background: { reports: 1, shells: [] } }), live());
+  const checking = conductorIdle({ background: { reports: 0, shells: ["npm test"] } });
+  await facts(questState(), checking, live());
   omh.driver.setGoal(session, { text: "Make the suite pass" });
   await facts(questState(), conductorIdle(), live());
   omh.driver.setGoal(session, undefined);

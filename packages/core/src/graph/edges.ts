@@ -29,11 +29,14 @@ export const EDGES: readonly Edge[] = [
     when: (s, { stop }) => judged(s, stop) && !pending(stop),
     note: "stops on a tree OMH already judged",
   },
+  // While the Conductor's own run of the check goes on in the background, OMH's would be a second one
+  // beside it, and its failure is still to be fixed. Its end brings the next stop (#164). The edge for a
+  // push doesn't wait: the next prompt has to start a quest of its own, or its push gets no review.
   {
     from: "build",
     on: "idle",
     to: "verify",
-    when: (_, { stop }) => stop.changed && !pending(stop),
+    when: (_, { stop }) => stop.changed && !pending(stop) && !stop.checking,
     effects: [notice("verifying"), { kind: "verify" }],
     note: "stops, tree changed",
   },
@@ -41,7 +44,7 @@ export const EDGES: readonly Edge[] = [
     from: "build",
     on: "idle",
     to: "done",
-    when: (_, { stop }) => !stop.changed && !pending(stop),
+    when: (_, { stop }) => !stop.changed && !pending(stop) && !stop.checking,
     outcome: "no-change",
     note: "stops, no change",
   },

@@ -56,6 +56,7 @@ export function stopFacts(overrides: Partial<StopFacts> = {}): StopFacts {
     asking: false,
     goalActive: false,
     background: { reports: 0, shells: 0 },
+    checking: false,
     ...overrides,
   };
 }
@@ -345,7 +346,7 @@ export function conductorIdle(overrides: Partial<Idle> = {}): Idle {
   return {
     session: { id: "s1" },
     agent: AGENT.conductor,
-    background: { reports: 0, shells: 0 },
+    background: { reports: 0, shells: [] },
     ...overrides,
   };
 }

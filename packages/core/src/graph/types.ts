@@ -35,8 +35,10 @@ export interface StopFacts {
   /** A form is open outside a tool call. */
   asking: boolean;
   goalActive: boolean;
-  /** As `Idle.background` reports them (#4, #6). */
+  /** How many jobs of each kind `Idle.background` holds (#4, #6). */
   background: { reports: number; shells: number };
+  /** One of those shells is the Conductor's own run of the check (#164). */
+  checking: boolean;
 }
 
 /** OMH's own run of `check` gave no receipt, and why. */

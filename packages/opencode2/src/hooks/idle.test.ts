@@ -22,13 +22,13 @@ describe("stops", () => {
     await stub.fire(
       "session:experimental.idle",
       idle("ses_1", [
-        { kind: "shell", sessionID: "ses_1", jobID: "j1" },
+        { kind: "shell", sessionID: "ses_1", jobID: "j1", command: "bun dev" },
         { kind: "subagent", sessionID: "ses_child", jobID: "j2" },
-        { kind: "shell", sessionID: "ses_child", jobID: "j3" },
+        { kind: "shell", sessionID: "ses_child", jobID: "j3", command: "bun test" },
       ])
     );
     expect(seen).toEqual([
-      { session: { id: "ses_1" }, agent: "plan", background: { reports: 2, shells: 1 } },
+      { session: { id: "ses_1" }, agent: "plan", background: { reports: 2, shells: ["bun dev"] } },
     ]);
   });
 

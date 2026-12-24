@@ -205,17 +205,59 @@ test("a dev server that writes a log into the tree does not loop: each stop afte
 
 test("a shell the Conductor left running that ends after the green is its work: the tree it left is verified", async () => {
   await using omh = await questing(() => ({ exitCode: 0 }));
-  const stopWith = (shells: number) =>
+  const stopWith = (...shells: string[]) =>
     omh.driver.emitIdle(conductorIdle({ background: { reports: 0, shells } }));
-  await stopWith(2);
+  await stopWith("npm run dev", "npm run codegen");
   await writeFile(join(omh.repo.path, "client.ts"), "generated\n");
 
   // The dev server still runs, and the codegen's end woke the Conductor, which only replied.
-  await stopWith(1);
+  await stopWith("npm run dev");
   await writeFile(join(omh.repo.path, "dev.log"), "GET /\n");
-  await stopWith(1);
+  await stopWith("npm run dev");
 
   expect(felt(omh)).toEqual([VERIFYING, "exec", PASSED, VERIFYING, "exec", PASSED]);
+});
+
+describe("a stop while the Conductor's own run of the check goes on in the background", () => {
+  const beside = (omh: Started, ...shells: string[]) =>
+    omh.driver.emitIdle(conductorIdle({ background: { reports: 0, shells } }));
+
+  test("runs and says nothing, and the stop that its end brings runs the check once", async () => {
+    await using omh = await questing(() => ({ exitCode: 0 }));
+
+    await beside(omh, "npm run dev", `set -o pipefail; ${CHECK} 2>&1 | tail -20`);
+    expect(felt(omh)).toEqual([]);
+    expect(await quest(omh)).toMatchObject({ node: "build" });
+
+    await beside(omh, "npm run dev");
+    expect(felt(omh)).toEqual([VERIFYING, "exec", PASSED]);
+    expect(await quest(omh)).toMatchObject({ node: "ready" });
+  });
+
+  test("keeps a quest with no change open, so a fix of what the run finds is verified", async () => {
+    await using omh = await questing(() => ({ exitCode: 0 }));
+    await omh.repo.git("clean", "-qf");
+
+    await beside(omh, CHECK);
+    await change(omh, "fixed");
+    await stop(omh);
+
+    expect(felt(omh)).toEqual([VERIFYING, "exec", PASSED]);
+  });
+
+  test("leaves `ready` with work from after the green, and waits at `build`", async () => {
+    await using omh = await questing(() => ({ exitCode: 0 }));
+    await stop(omh);
+    await change(omh, "second");
+    await ran(omh, shell(omh, CHECK), { exitCode: null });
+
+    await beside(omh, CHECK);
+    expect(felt(omh)).toEqual([VERIFYING, "exec", PASSED]);
+    expect(await quest(omh)).toMatchObject({ node: "build" });
+
+    await stop(omh);
+    expect(felt(omh).slice(3)).toEqual([VERIFYING, "exec", PASSED]);
+  });
 });
 
 /** The Conductor sends `line` to the background, where the host stops telling of it. */
@@ -232,7 +274,7 @@ test("beside a dev server that logs into the tree, the first stop runs the check
   });
   omh = started;
   await leaveRunning(omh, "npm run dev");
-  const running = conductorIdle({ background: { reports: 0, shells: 1 } });
+  const running = conductorIdle({ background: { reports: 0, shells: ["npm run dev"] } });
 
   await omh.driver.emitIdle(running);
   await omh.driver.emitIdle(running);

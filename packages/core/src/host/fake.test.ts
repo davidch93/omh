@@ -40,7 +40,7 @@ const other: ToolCall = {
   agent: AGENT.conductor,
   kind: "other",
 };
-const nothing = { reports: 0, shells: 0 };
+const nothing = { reports: 0, shells: [] };
 const stop = { session, agent: AGENT.conductor, background: nothing };
 const notice = { label: "OMH ✓ check passed", text: "The check passed on this tree." };
 const question = {
@@ -65,7 +65,7 @@ describe("inbound hooks", () => {
     await host.onIdle(async (idle) => {
       const { reports, shells } = idle.background;
       seen.push(`idle ${idle.session.id} (${idle.agent})`);
-      seen.push(`awaiting ${reports} reports, ${shells} shell running`);
+      seen.push(`awaiting ${reports} reports, still running: ${shells}`);
     });
     await host.onIdle(async (idle) => {
       seen.push(`idle again ${idle.session.id}`);
@@ -81,7 +81,7 @@ describe("inbound hooks", () => {
     await driver.emitIdle({
       session: { id: "s2", parentID: "s1" },
       agent: AGENT.explore,
-      background: { reports: 2, shells: 1 },
+      background: { reports: 2, shells: ["bun dev"] },
     });
     await driver.emitUsage({ session, input: 120, cacheRead: 900, output: 40, usd: 0.02 });
 
@@ -89,7 +89,7 @@ describe("inbound hooks", () => {
       "prompt s1 to conductor: fix it",
       "after shell exit 1",
       "idle s2 (explore)",
-      "awaiting 2 reports, 1 shell running",
+      "awaiting 2 reports, still running: bun dev",
       "idle again s2",
       "usage 120+40",
     ]);

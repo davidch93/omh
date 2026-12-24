@@ -514,7 +514,7 @@ describe("a push of files that something else changed while the check ran", () =
   const breaks = (omh: Started) => writeFile(join(omh.repo.path, "bad.txt"), "x\n");
   const leaveRunning = (omh: Started, line: string) =>
     ran(omh, shell(omh, line), { exitCode: null });
-  const withShell = conductorIdle({ background: { reports: 0, shells: 1 } });
+  const withShell = conductorIdle({ background: { reports: 0, shells: ["npm run codegen"] } });
 
   /** OMH's own modules on a real check, with a file changed since the quest began. */
   async function working(exec: NonNullable<FakeScripts["exec"]>): Promise<Started> {

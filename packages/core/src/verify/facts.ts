@@ -1,5 +1,6 @@
 // The facts of a stop at `build`, read before `step` decides where the quest goes.
 import { resolveCheck } from "../gate/check";
+import { endsInCheck } from "../gate/check-line";
 import { heldFor } from "../gate/record";
 import { treeHash } from "../git";
 import { pending } from "../graph/guards";
@@ -22,11 +23,18 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
       ctx.host.hasOpenQuestion(session),
       ctx.host.activeGoal(session),
     ]);
-    const waits = { asking, goalActive: goal !== undefined, background };
+    const { reports, shells } = background;
+    const waits = {
+      asking,
+      goalActive: goal !== undefined,
+      background: { reports, shells: shells.length },
+      checking: check.kind === "command" && shells.some((line) => runs(ctx, line, check.command)),
+    };
     if (hashed.kind === "failed") {
-      // A pending stop verifies nothing anyway. An interrupt fails the hash too, and a notice would
+      // A stop that waits verifies nothing anyway. An interrupt fails the hash too, and a notice would
       // restart the run the user stopped.
-      if (!pending(waits) && !signal.aborted && told.get(session.id) !== state.quest) {
+      const idle = !pending(waits) && !waits.checking;
+      if (idle && !signal.aborted && told.get(session.id) !== state.quest) {
         await ctx.host.postNotice(session, unhashable(hashed.reason));
         told.set(session.id, state.quest);
       }
@@ -45,3 +53,7 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
     };
   };
 }
+
+/** The host doesn't say in which folder a shell runs, so a run in another one counts too, until it ends. */
+const runs = ({ root, config }: FeatureContext, line: string, check: string) =>
+  endsInCheck(line, check, { cwd: root, root, checkMatch: config.checkMatch });

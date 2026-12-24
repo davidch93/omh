@@ -936,6 +936,18 @@ describe("the Critic's review before a push", () => {
     expect(notices(omh)).toEqual([reviewing(tree, undefined), clean(tree)]);
   });
 
+  test("comes for the next prompt's work too, when a run of the check outlives the push", async () => {
+    await using omh = await changed(found(), {}, {}, { parts: wire });
+    expect(await push(omh)).toEqual(allowed);
+    await omh.driver.emitIdle(conductorIdle({ background: { reports: 0, shells: [CHECK] } }));
+
+    await omh.driver.emitUserPrompt(userPrompt("Now the other file"));
+    await change(omh);
+
+    expect(await push(omh)).toEqual(allowed);
+    expect(helpers(omh)).toHaveLength(2);
+  });
+
   test("with a blocking defect refuses the push once, then asks about the same commit", async () => {
     await using omh = await changed(found(minor, blocking));
 

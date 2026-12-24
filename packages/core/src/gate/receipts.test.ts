@@ -360,7 +360,9 @@ describe("a run of the check beside other work", () => {
     await using omh = await questing();
     await ran(omh, shell(omh, "npm run codegen"), { exitCode: null });
     await checked(omh, () => edit(omh, "generated\n"));
-    await omh.driver.emitIdle(conductorIdle({ background: { reports: 0, shells: 1 } }));
+    await omh.driver.emitIdle(
+      conductorIdle({ background: { reports: 0, shells: ["npm run codegen"] } })
+    );
     await checked(omh, () => edit(omh, "generated again\n"));
     expect((await questOf(omh)).receipts).toEqual([]);
 

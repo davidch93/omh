@@ -139,6 +139,18 @@ function joinedTo(
   return { form: "last", check, joined, records: after.some(({ records }) => records) };
 }
 
+/** The braces that `joinedTo` puts around git commands. */
+const GROUPED = / && \{ (git .*); \}$/s;
+
+/**
+ * Whether a shell ends with its run of the check, by its line as the host runs it: one that counts, with
+ * what OMH put before it and around its git commands. One that goes on to start a server doesn't (#164).
+ */
+export function endsInCheck(line: string, check: string, options: MatchOptions): boolean {
+  const typed = line.replace(PREFIX, "").replace(GROUPED, " && $1");
+  return countedRun(typed, check, options) !== undefined;
+}
+
 interface GitCommand {
   /** The command, with its pipe into `tail` if it has one. */
   text: string;

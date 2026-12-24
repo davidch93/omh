@@ -3,7 +3,7 @@ import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { run } from "../proc";
 import { gitRepo, tempDir } from "../testing";
-import { countedRun } from "./check-line";
+import { countedRun, endsInCheck } from "./check-line";
 
 const CHECK = "bun run check";
 const repo = { cwd: "/repo", root: "/repo" };
@@ -339,6 +339,16 @@ describe("git commands after the check", () => {
     expect(countedRun(line, "./check", repo)).toMatchObject({ joined, records: true });
   });
 
+  test.each([...JOINED, ...RECORDING])(
+    "%j still ends in the check as OMH runs it",
+    (line, joined) => {
+      for (const run of [line, joined, `set -o pipefail; ${joined}`]) {
+        expect(endsInCheck(run, "./check", repo)).toBe(true);
+        expect(endsInCheck(joint(run), JOINT, repo)).toBe(true);
+      }
+    }
+  );
+
   test("count after a check that holds a $(…), or a git command of its own", () => {
     const listing = "lint --files $(git diff --name-only main; git ls-files -o)";
     expect(countedRun(`${listing} | tail -8; git status`, listing, repo)).toMatchObject({
@@ -431,4 +441,15 @@ describe("git commands after the check", () => {
       await Promise.all(lines);
     }
   );
+});
+
+test.each([
+  "npm start",
+  "./check && npm start",
+  "./check; npm start",
+  "./check && { git add a; npm start; }",
+  "npm start & ./check",
+  "./check &",
+])("a shell that runs %j may go on after the check", (line) => {
+  expect(endsInCheck(line, "./check", repo)).toBe(false);
 });
