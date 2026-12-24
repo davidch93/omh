@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { treeHash } from "../git";
 import { QUEST_LIMITS } from "../graph/quest";
 import { AGENT, type ToolCall } from "../host/types";
 import {
@@ -11,6 +10,7 @@ import {
   startOnFake,
   stopFacts,
   stubParts,
+  treeOf,
   userPrompt,
 } from "../testing";
 import type { TraceRow } from "../trace/rows";
@@ -18,12 +18,6 @@ import type { RunnerParts } from "./module";
 
 const s1 = { id: "s1" };
 const quest = (omh: Started) => omh.ctx.runner.read("s1");
-
-async function treeOf(dir: string): Promise<string> {
-  const hashed = await treeHash(dir);
-  if (hashed.kind === "failed") throw new Error(hashed.reason);
-  return hashed.tree;
-}
 
 /** Facts read from the repo's real tree, so a stop at `ready` and one at `build` agree. */
 function treeFacts(root: () => string): RunnerParts["facts"] {

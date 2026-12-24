@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CAST, nameOf, type Role } from "@omh/assets";
 import { type Config, parseConfig } from "./config";
+import { treeHash } from "./git";
 import { firstQuest, NOTHING_SPENT, type QuestState } from "./graph/quest";
 import type { Join, StopFacts } from "./graph/types";
 import {
   createFakeHost,
+  type FakeCall,
   type FakeDriver,
   type FakeExec,
   type FakeScripts,
@@ -18,8 +20,14 @@ import {
 import { AGENT, type ExecOptions, type Idle, type ToolCall, type UserPrompt } from "./host/types";
 import { type StartInput, type Stop, start } from "./plugin";
 import { run } from "./proc";
-import type { FeatureContext, ModuleContext, OmhModule, RunnerParts } from "./runtime/module";
-import type { TraceRow } from "./trace/rows";
+import type {
+  FeatureContext,
+  LongEffectContext,
+  ModuleContext,
+  OmhModule,
+  RunnerParts,
+} from "./runtime/module";
+import type { RowOf, TraceRow } from "./trace/rows";
 
 export type {
   FakeCall,
@@ -70,6 +78,13 @@ export function joinFacts(overrides: Partial<Join> = {}): Join {
 export async function tempDir(): Promise<AsyncDisposable & { path: string }> {
   const path = await mkdtemp(join(tmpdir(), "omh-"));
   return { path, [Symbol.asyncDispose]: () => rm(path, { recursive: true, force: true }) };
+}
+
+/** The hash of the work tree in `dir`. Throws if git can't hash it. */
+export async function treeOf(dir: string): Promise<string> {
+  const hashed = await treeHash(dir);
+  if (hashed.kind === "failed") throw new Error(hashed.reason);
+  return hashed.tree;
 }
 
 /** What the mode of `path` lets the group and other accounts do: 0 is nothing, under any umask. */
@@ -244,6 +259,37 @@ export async function startOnFake(options: StartOptions = {}): Promise<Started> 
     throw failure;
   }
 }
+
+/** The quest in session `s1`. Throws if there is none. */
+export async function questOf({ ctx }: Pick<Started, "ctx">): Promise<QuestState> {
+  const state = await ctx.runner.read("s1");
+  if (state === undefined) throw new Error("no quest in s1");
+  return state;
+}
+
+/** What a long effect gets to work on the quest in `s1` with. */
+export const effectOf = (
+  { ctx }: Pick<Started, "ctx">,
+  signal = new AbortController().signal
+): Pick<LongEffectContext, "signal" | "update"> => ({
+  signal,
+  update: (fn) => ctx.runner.update("s1", fn),
+});
+
+/** The trace's rows of one kind, in file order. */
+export async function rowsOf<K extends TraceRow["kind"]>(
+  { rows }: Pick<Started, "rows">,
+  kind: K
+): Promise<RowOf<K>[]> {
+  return (await rows()).filter((row): row is RowOf<K> => row.kind === kind);
+}
+
+/** The calls OMH made of one port method, in order. */
+export const callsTo = <M extends FakeCall["method"]>(
+  { driver }: Pick<Started, "driver">,
+  method: M
+): Extract<FakeCall, { method: M }>[] =>
+  driver.calls.filter((call): call is Extract<FakeCall, { method: M }> => call.method === method);
 
 /** A prompt to the Conductor in primary session `s1`, with a new id, so it is no repeat. */
 export function userPrompt(text: string, overrides: Partial<UserPrompt> = {}): UserPrompt {
