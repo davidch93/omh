@@ -22,7 +22,19 @@ const LAYERS = [
   { name: "kernel", modules: ["config", "graph"] },
   {
     name: "infrastructure",
-    modules: ["host", "proc", "git", "paths", "files", "trace", "text", "share", "errors"],
+    modules: [
+      "host",
+      "proc",
+      "git",
+      "commands",
+      "calls",
+      "paths",
+      "files",
+      "trace",
+      "text",
+      "share",
+      "errors",
+    ],
   },
   { name: "runtime", modules: ["runtime"] },
   {

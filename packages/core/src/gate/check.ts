@@ -3,9 +3,9 @@
 // is unverified. Wherever it comes from, OMH runs it alone (#110).
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { hidesExitCode, splitCommands, withoutComment, wordsOf } from "../commands";
 import type { FeatureContext } from "../runtime/module";
 import { unpiped } from "./check-line";
-import { hidesExitCode, splitCommands, withoutComment, wordsOf } from "./commands";
 import { readKept } from "./kept-check";
 
 export type ResolvedCheck =

@@ -1,6 +1,6 @@
 // Reading a shell line: its commands, as the shell would split them, and the words of each. The
-// receipt gate reads the check (`check.ts`) and a run of it (`check-line.ts`, #16) through it, and
-// the ship guard a push (`ship/line.ts`, #19).
+// receipt gate reads the check and a run of it through it (#16), the ship guard a push (#19), and the
+// adapter the check, for the host's permission (#132).
 
 /** Two-character operators that end a command. `|&` pipes stderr too. */
 const PAIRS: ReadonlySet<string> = new Set(["&&", "||", "|&"]);

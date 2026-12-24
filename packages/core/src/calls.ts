@@ -1,6 +1,6 @@
 // What a gate read before a tool call ran, kept until the call's result: the tree a check run
 // started on (#16), and the tree a push was judged on (#19).
-import { deliveryKey, type ToolCall } from "../host/types";
+import { deliveryKey, type ToolCall } from "./host/types";
 
 /** The most calls kept waiting for their result: a call the host drops never delivers one. */
 const KEPT = 32;
