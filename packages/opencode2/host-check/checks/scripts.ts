@@ -62,7 +62,7 @@ export const SCRIPTS: readonly Check[] = [
   },
   {
     // Since 2.6.0 a script can call the plain tools too, which the host lists only for the model.
-    name: "onToolBefore, onToolAfter: a shell call in a Code Mode script is a shell call, refused or reported like any other",
+    name: "onToolBefore, onToolAfter: a shell call in a Code Mode script is a shell call of the script's step, refused or reported like any other (#163)",
     run: async (env) => {
       const { session, since } = await prompt(env, "check:script-shell", [
         script(`return await tools.shell({ command: "echo ${PROBE.refuseMarker}" });`),
@@ -83,6 +83,12 @@ export const SCRIPTS: readonly Check[] = [
       const exits = ran.map((r) => (r.result as { exitCode: unknown }).exitCode).sort();
       expect(exits.join() === "3,4", `the script's shell calls reported ${exits.join()}`);
       expect(new Set(ran.map((r) => callOf(r).id)).size === 2, "two calls of a script share an id");
+      const steps = rows(env, "toolBefore", session, since).map((r) => callOf(r).step);
+      const [whole, ...inside] = steps.slice(-3);
+      expect(
+        inside.length === 2 && inside.every((step) => step === whole),
+        `a script of step ${whole} made calls of the steps ${inside.join()}`
+      );
     },
   },
   {

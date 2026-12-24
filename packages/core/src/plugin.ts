@@ -1,3 +1,4 @@
+import { createAtWork } from "./at-work";
 import { budget } from "./budget";
 import { conductor } from "./conductor";
 import { parseConfig } from "./config";
@@ -96,6 +97,7 @@ export async function start(
     signal,
     defer,
     host: scopeHost(host, defer, signal),
+    atWork: createAtWork(),
     config: parsed.config,
     root: root.dir,
     dir: dir.dir,

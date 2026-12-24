@@ -148,6 +148,13 @@ export const ToolResultSchema = z.object({
 });
 export type ToolResult = z.infer<typeof ToolResultSchema>;
 
+/**
+ * Whether a call that has reported may still be at work: its command moved to the background, or a
+ * signal ended it. A call that failed, such as one the user interrupted, reports no time either.
+ */
+export const mayStillRun = ({ exitCode, ms }: Pick<ToolResult, "exitCode" | "ms">): boolean =>
+  exitCode === null && ms !== null;
+
 /** What an `onToolBefore` handler may change about a shell call it lets run. */
 export const ToolChangeSchema = z.object({
   /**

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { receipts } from "../gate/receipts";
 import { AGENT, type SessionRef, type ToolCall } from "../host/types";
@@ -9,10 +9,12 @@ import {
   conductorIdle,
   type FakeScripts,
   linkedWorktree,
+  questOf,
   ran,
   rowsOf,
   type Started,
   type StartOptions,
+  shExec,
   shell,
   startOnFake,
   tempDir,
@@ -502,6 +504,97 @@ describe("a push sent beside a command that can move HEAD", () => {
     await omh.driver.emitToolBefore(beside(omh, "git commit -qam x", { agent: "build" }));
 
     expect(await push(omh)).toEqual(allowed);
+  });
+});
+
+describe("a push of files that something else changed while the check ran", () => {
+  /** Fails once `bad.txt` is there. */
+  const REAL = "test ! -f bad.txt";
+  const push = (omh: Started) => ran(omh, shell(omh, "git push"));
+  const breaks = (omh: Started) => writeFile(join(omh.repo.path, "bad.txt"), "x\n");
+  const leaveRunning = (omh: Started, line: string) =>
+    ran(omh, shell(omh, line), { exitCode: null });
+  const withShell = conductorIdle({ background: { reports: 0, shells: 1 } });
+
+  /** OMH's own modules on a real check, with a file changed since the quest began. */
+  async function working(exec: NonNullable<FakeScripts["exec"]>): Promise<Started> {
+    const ask = () => ({ kind: "option", id: "cancel" }) as const;
+    const omh = await questing({
+      modules: MODULES,
+      parts: wire,
+      options: { check: REAL },
+      script: { exec, ask },
+    });
+    await writeFile(join(omh.repo.path, "a.ts"), "export const a = 2;\n");
+    return omh;
+  }
+
+  test("is refused when they break the check that the Conductor's own run beside them passed", async () => {
+    await using omh = await working(shExec);
+    const [check, other] = ["m1", "m1"].map((step) => shell(omh, REAL, { step }));
+    if (!check || !other) throw new Error("no calls");
+    await omh.driver.emitToolBefore(check);
+    await omh.driver.emitToolBefore(other);
+    await breaks(omh);
+    for (const call of [other, check]) {
+      await omh.driver.emitToolAfter(call, { exitCode: 0, output: "", ms: 1 });
+    }
+    await commit(omh, "two.ts");
+
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
+    expect(await rules(omh)).toEqual(["red"]);
+  });
+
+  test("is asked about as failing when a shell in the background broke it during OMH's run at a stop", async () => {
+    let runs = 0;
+    await using omh = await working(async (line, options) => {
+      const done = await shExec(line, options);
+      if (runs++ === 0) await breaks(omh);
+      return done;
+    });
+    await leaveRunning(omh, "npm run codegen");
+    await omh.driver.emitIdle(withShell);
+    await omh.repo.git("add", "-A");
+    await omh.repo.git("commit", "-qm", "two");
+
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
+    expect((await rowsOf(omh, "ship")).at(-1)).toMatchObject({ verdict: "declined", rule: "red" });
+    // The second run at the stop saw what was there, so the push needs none.
+    expect(runs).toBe(2);
+    expect((await rowsOf(omh, "receipt")).map(({ exit, counted }) => [exit, counted])).toEqual([
+      [0, false],
+      [1, true],
+    ]);
+  });
+
+  test("is a question at the second push of a commit beside a dev server that logs into the work tree", async () => {
+    const logs = () => appendFile(join(omh.repo.path, "dev.log"), "GET /\n");
+    await using omh = await working(async (line, options) => {
+      await logs();
+      return shExec(line, options);
+    });
+    await omh.repo.git("commit", "-qam", "two");
+    await leaveRunning(omh, "npm run dev");
+    await logs();
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining(" leaves out dev.log."),
+    });
+    // The Conductor's own run fares no better than OMH's.
+    const check = shell(omh, REAL);
+    await omh.driver.emitToolBefore(check);
+    await logs();
+    await omh.driver.emitToolAfter(check, { exitCode: 0, output: "", ms: 1 });
+    expect(callsTo(omh, "ask")).toEqual([]);
+    await push(omh);
+
+    expect(callsTo(omh, "ask").map((call) => call.args[1].text)).toEqual([
+      expect.stringMatching(/ something else changed the files .* It leaves out: dev\.log\. /),
+    ]);
+    expect(callsTo(omh, "exec")).toHaveLength(2);
+    expect(await verdicts(omh)).toEqual(["refused", "declined"]);
+    expect((await questOf(omh)).receipts).toEqual([]);
   });
 });
 

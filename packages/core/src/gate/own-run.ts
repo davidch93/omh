@@ -4,7 +4,7 @@ import { type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import type { FeatureContext, LongEffectContext } from "../runtime/module";
 import { createShare } from "../share";
 import { type NamedCheck, type ResolvedCheck, resolveCheck } from "./check";
-import { heldFor, recordReceipt, tailOf, traceRun, verdictTree } from "./record";
+import { heldFor, recordReceipt, tailOf, traceRun, verdictOf } from "./record";
 
 export type Ensured =
   /** `ran`: OMH ran the check for this call, instead of finding the receipt in the quest. */
@@ -13,8 +13,16 @@ export type Ensured =
   | { kind: "unverified"; noCheck: Exclude<ResolvedCheck, NamedCheck>["kind"] }
   /** The host's permissions did not let OMH run `check`, so nothing was recorded. */
   | { kind: "refused"; check: string }
+  /**
+   * `check` passed, but something else at work moved the tree in OMH's run and in the next, so neither
+   * is a receipt. `tree` is the one the last run left.
+   */
+  | { kind: "moved"; check: string; tree: string }
   /** The caller's `signal` aborted while the check ran, so nothing was recorded. */
   | { kind: "aborted" };
+
+/** OMH's run settled nothing. */
+export type Unsettled = Extract<Ensured, { kind: "refused" | "moved" }>;
 
 /**
  * The receipt of the project's check that verifies `tree`: a passing one, else a failing one, else
@@ -44,7 +52,11 @@ export function createEnsureReceipt(ctx: FeatureContext, onPass?: OnPass): Ensur
     const { session } = state;
     const key = JSON.stringify([session, tree, check.command]);
     return share(key, effect.signal, async () => {
-      const ran = await runCheck(ctx, check, session, tree, effect);
+      const first = await runCheck(ctx, check, state, tree, effect);
+      // Once more on the tree that is there now, and no third time: a dev server that logs into the
+      // work tree would move it in every run.
+      const ran =
+        first.kind === "moved" ? await runCheck(ctx, check, state, first.tree, effect) : first;
       if (ran.kind === "receipt" && ran.receipt.exit === 0) {
         await onPass?.(session, ran.receipt, effect.signal);
       }
@@ -55,16 +67,18 @@ export function createEnsureReceipt(ctx: FeatureContext, onPass?: OnPass): Ensur
 
 /**
  * Runs `check` once on `tree`, and names the tree its exit code speaks for as the Conductor's
- * runs do (`verdictTree`). A timeout or a missing exit code fails.
+ * runs do (`verdictOf`). A timeout or a missing exit code fails.
  */
 async function runCheck(
   ctx: FeatureContext,
   check: NamedCheck,
-  session: string,
+  state: QuestState,
   tree: string,
   { signal, update }: Pick<LongEffectContext, "signal" | "update">
 ): Promise<Ensured> {
+  const { session } = state;
   const { command, source } = check;
+  const beside = ctx.atWork.watch();
   const options = { cwd: ctx.root, timeoutMs: ctx.config.checkTimeoutMs, signal };
   const ran = await ctx.host.exec(command, { ...options, session: { id: session } });
   if (signal.aborted) return { kind: "aborted" };
@@ -82,15 +96,17 @@ async function runCheck(
     check: { command, source },
   };
   const ensured: Ensured = { kind: "receipt", receipt, ran: true };
-  const named = await verdictTree(ctx, exit, tree, signal);
+  const verdict = await verdictOf(ctx, exit, { tree, beside }, signal);
   if (signal.aborted) return { kind: "aborted" };
   // With no tree to name, the pass answers this call and is recorded for none.
-  if (named === undefined) return ensured;
-  receipt.tree = named;
-  const quest = await recordReceipt(update, receipt);
-  if (quest !== undefined) {
-    const { ms, by } = receipt;
-    await traceRun(ctx, session, quest, { command, exit, tree: named, ms, by, counted: true });
+  if (verdict === undefined) return ensured;
+  const row = { command, exit, tree: verdict.tree, ms: ran.ms, by: "omh" } as const;
+  if (verdict.moved) {
+    await traceRun(ctx, session, state.quest, { ...row, counted: false, reason: "moved" });
+    return { kind: "moved", check: command, tree: verdict.tree };
   }
+  receipt.tree = verdict.tree;
+  const quest = await recordReceipt(update, receipt);
+  if (quest !== undefined) await traceRun(ctx, session, quest, { ...row, counted: true });
   return ensured;
 }

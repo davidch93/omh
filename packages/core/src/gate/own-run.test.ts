@@ -140,6 +140,86 @@ describe("ensureReceipt", () => {
     expect(callsTo(omh, "exec")).toHaveLength(2);
   });
 
+  describe("beside something else that changes the files", () => {
+    /**
+     * A quest whose runs of the check each go as `runs` says, in order: the file is changed while it
+     * goes on, and then it exits. A call of another session is at work beside each, except `alone`.
+     */
+    async function moving(runs: { text: string; exitCode: number; alone?: true }[]) {
+      let left = [...runs];
+      const omh = await questing({
+        script: {
+          exec: async (_, { cwd }) => {
+            const [{ text, exitCode, alone } = { text: "", exitCode: 0 }, ...later] = left;
+            left = later;
+            if (!alone) await ran(omh, shell(omh, "make", { session: { id: "s2" } }));
+            await writeFile(join(cwd, "a.ts"), text);
+            return { exitCode };
+          },
+        },
+      });
+      const state = await questOf(omh);
+      const start = await treeOf(omh.ctx.root);
+      const ensured = await createEnsureReceipt(omh.ctx)(state, start, effectOf(omh));
+      const rows = (await rowsOf(omh, "receipt")).map((row) =>
+        row.counted ? "counted" : row.reason
+      );
+      return { omh, start, ensured, left: await treeOf(omh.ctx.root), rows };
+    }
+
+    test("a pass runs once more, on what is there now, and the receipt is the second run's", async () => {
+      const { omh, ensured, left, rows } = await moving([
+        { text: "1\n", exitCode: 0 },
+        { text: "1\n", exitCode: 0 },
+      ]);
+      await using _ = omh;
+      expect(ensured).toMatchObject({ kind: "receipt", receipt: { exit: 0, tree: left } });
+      expect((await questOf(omh)).receipts).toMatchObject([{ exit: 0, tree: left }]);
+      expect(rows).toEqual(["moved", "counted"]);
+    });
+
+    test("a second run that fails is the receipt, on the tree it started on", async () => {
+      const { omh, start, ensured, left, rows } = await moving([
+        { text: "1\n", exitCode: 0 },
+        { text: "1\n", exitCode: 1 },
+      ]);
+      await using _ = omh;
+      expect(left).not.toBe(start);
+      expect(ensured).toMatchObject({ kind: "receipt", receipt: { exit: 1, tree: left } });
+      expect(rows).toEqual(["moved", "counted"]);
+    });
+
+    test("a second pass that the check itself fixed files in, alone, counts", async () => {
+      const { omh, ensured, left, rows } = await moving([
+        { text: "1\n", exitCode: 0 },
+        { text: "2\n", exitCode: 0, alone: true },
+      ]);
+      await using _ = omh;
+      expect(ensured).toMatchObject({ kind: "receipt", receipt: { exit: 0, tree: left } });
+      expect(rows).toEqual(["moved", "counted"]);
+    });
+
+    test("a second pass that counts for no tree either is no receipt, and there is no third run", async () => {
+      const { omh, ensured, left, rows } = await moving([
+        { text: "1\n", exitCode: 0 },
+        { text: "2\n", exitCode: 0 },
+      ]);
+      await using _ = omh;
+      expect(ensured).toEqual({ kind: "moved", check: CHECK, tree: left });
+      expect((await questOf(omh)).receipts).toEqual([]);
+      expect(rows).toEqual(["moved", "moved"]);
+      expect(callsTo(omh, "exec")).toHaveLength(2);
+    });
+
+    test("a failure is not run again, and names the tree it started on", async () => {
+      const { omh, start, ensured, rows } = await moving([{ text: "1\n", exitCode: 1 }]);
+      await using _ = omh;
+      expect(ensured).toMatchObject({ kind: "receipt", receipt: { exit: 1, tree: start } });
+      expect(rows).toEqual(["counted"]);
+      expect(callsTo(omh, "exec")).toHaveLength(1);
+    });
+  });
+
   test("a run the host did not allow records nothing, and names the check", async () => {
     await using omh = await questing({ script: { exec: () => ({ refused: true }) } });
     const ensure = createEnsureReceipt(omh.ctx);

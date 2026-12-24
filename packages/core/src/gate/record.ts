@@ -14,21 +14,43 @@ export function heldFor(state: QuestState, check: ResolvedCheck): QuestState {
   return { ...state, receipts };
 }
 
+/** A run of the check as OMH saw it start. */
+export interface RunStart {
+  /** `undefined` when git could not hash it. */
+  tree: string | undefined;
+  /** Whether anything else has been at work since (`at-work.ts`). */
+  beside: () => boolean;
+}
+
+export interface Verdict {
+  tree: string;
+  /**
+   * The check passed, but the tree moved while something else was at work, so the pass counts for no
+   * tree: the check may have read a file before its last edit (#163).
+   */
+  moved: boolean;
+}
+
 /**
  * The tree a run's exit code speaks for, the one rule for the Conductor's runs and OMH's. A pass
  * names the tree the run left, so a check that fixes files, or writes a new snapshot, vouches for
- * the result. A failure names the tree the run started on: a fixer that rewrote files and failed,
- * as pre-commit does, failed that tree, and the tree it left is still to be checked. A failure
- * OMH did not see start names the tree it left. `undefined` when that tree cannot be hashed.
+ * the result. Only the check's own edits are vouched for so, and nothing tells them from another's:
+ * a tree that `moved` has no verdict. A failure names the tree the run started on: a fixer that
+ * rewrote files and failed, as pre-commit does, failed that tree, and the tree it left is still to be
+ * checked. A failure OMH did not see start names the tree it left. `undefined` when that tree cannot
+ * be hashed.
  */
-export async function verdictTree(
+export async function verdictOf(
   ctx: FeatureContext,
   exit: number | null,
-  start: string | undefined,
+  start: RunStart | undefined,
   signal: AbortSignal
-): Promise<string | undefined> {
-  if (exit !== 0 && start !== undefined) return start;
-  return leftTree(ctx, signal);
+): Promise<Verdict | undefined> {
+  if (exit !== 0 && start?.tree !== undefined) return { tree: start.tree, moved: false };
+  const tree = await leftTree(ctx, signal);
+  if (tree === undefined) return undefined;
+  // Asked last, since an edit during the hash is one the check never saw either.
+  return { tree, moved: exit === 0 && tree !== start?.tree && start?.beside() === true };
 }
 
 export async function leftTree(
