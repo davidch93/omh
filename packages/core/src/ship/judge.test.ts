@@ -43,7 +43,8 @@ import { checkPassed, reviewing, runningCheck, uncheckedPush } from "./notices";
 
 /**
  * Resolves once two calls have posted the notice that comes right before a call waits for the check
- * or the Critic. A scripted run that ends sooner can be over before a slow second call joins it.
+ * or the Critic, and no notice of how a wait ended counts. A scripted run that ends sooner can be over
+ * before a slow second call joins it.
  */
 function bothWaiting({ ctx: { host } }: Started): Promise<void> {
   const both = Promise.withResolvers<void>();
@@ -51,7 +52,7 @@ function bothWaiting({ ctx: { host } }: Started): Promise<void> {
   let waiting = 0;
   host.postNotice = async (session, notice) => {
     await post(session, notice);
-    waiting += 1;
+    if (notice.label.startsWith("OMH ▸")) waiting += 1;
     if (waiting === 2) both.resolve();
   };
   return both.promise;
