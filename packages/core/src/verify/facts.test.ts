@@ -277,6 +277,34 @@ describe("a stop on a commit that a remote already has (#165)", () => {
     expect(await omh.stop()).toMatchObject({ node: "build", runs: 1 });
   });
 
+  test("runs the check while a shell is left running, whose end can bring the quest work", async () => {
+    await using omh = await behind();
+    await omh.sh(PULL);
+
+    expect(await omh.stop("npm install")).toMatchObject({ node: "build", runs: 1 });
+  });
+
+  test("runs the check in a quest whose own work it has checked before, whatever made that", async () => {
+    await using omh = await behind();
+    await omh.sh(`git switch -qc fix && touch c.ts && ${commitAs("c.ts")}`);
+    expect(await omh.stop()).toMatchObject({ node: "ready", runs: 1 });
+    await omh.sh("git switch -q main", PULL);
+
+    expect(await omh.stop()).toMatchObject({ node: "build", runs: 2 });
+  });
+
+  test("runs none for a prompt that leaves the work before it on its branch", async () => {
+    await using omh = await behind();
+    await omh.sh("git switch -qc fix");
+    await omh.edit("c.ts");
+    await omh.sh(commitAs("c.ts"));
+    expect(await omh.stop()).toMatchObject({ node: "ready", runs: 1 });
+    await omh.driver.emitUserPrompt(userPrompt("Leave it there, and pull main"));
+    await omh.sh("git switch -q main", PULL);
+
+    expect(await omh.stop()).toMatchObject({ node: "done", outcome: "no-change", runs: 1 });
+  });
+
   test("runs the check on the quest's own edits when they went out by a command the guard can't see", async () => {
     await using omh = await behind();
     await omh.sh("git switch -qc fix");
@@ -315,7 +343,7 @@ describe("a stop on a commit that a remote already has (#165)", () => {
 
     test("once the Conductor's own run of the check in the background has ended", async () => {
       await using omh = await pushed();
-      await omh.sh("git switch -q main", PULL);
+      await omh.sh("git switch -q main");
 
       expect(await omh.stop(CHECK)).toMatchObject({ node: "build", runs: 1 });
       expect(await omh.stop()).toMatchObject(SHIPPED);
