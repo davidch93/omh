@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { shellOutput, stubHost, stubSession, toolAfter, toolBefore } from "../testing";
+import { shellOutput, stubHost, stubSession, toolAfter, toolBefore, usageEvent } from "../testing";
 
 const sessions = [stubSession("ses_1", { agent: "plan" })];
 
@@ -14,14 +14,7 @@ test("every inbound hook leaves one debug line", async () => {
   await stub.fire("tool:execute.before", toolBefore({ command: "ls" }));
   await stub.fire("tool:execute.after", toolAfter(shellOutput(0, "", 0)));
   await stub.fire("session:experimental.idle", { sessionID: "ses_1", background: [] });
-  stub.emit({
-    type: "session.usage.updated",
-    data: {
-      sessionID: "ses_1",
-      cost: 0,
-      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-    },
-  });
+  stub.emit(usageEvent("ses_1"));
   await stub.settle();
   expect(lines.map((line) => line.event)).toEqual([
     "prompt",

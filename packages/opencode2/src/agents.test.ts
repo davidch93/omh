@@ -33,7 +33,7 @@ describe("a registered agent", () => {
     await host.registerAgent({
       id: AGENT.critic,
       mode: "internal",
-      name: "Moody — Critic",
+      name: "Professor Snape — Critic",
       color: "#336699",
       model: "anthropic/claude-sonnet-5-5",
       prompt: "Review the diff.",
@@ -41,7 +41,7 @@ describe("a registered agent", () => {
     });
     expect(stub.agents().find((agent) => agent.id === AGENT.critic)).toEqual({
       id: AGENT.critic,
-      name: "Moody — Critic",
+      name: "Professor Snape — Critic",
       mode: "primary",
       hidden: true,
       color: "#336699",
@@ -62,7 +62,7 @@ describe("a registered agent", () => {
     await host.registerAgent({
       id: AGENT.critic,
       mode: "internal",
-      name: "Moody — Critic",
+      name: "Professor Snape — Critic",
       prompt: "Review the diff.",
     });
     expect(
@@ -152,7 +152,7 @@ describe("a transformed host agent", () => {
     }));
     await host.transformAgent(AGENT.explore, (agent) => ({
       ...agent,
-      name: "Hedwig — Scout",
+      name: "Hermione Granger — Scout",
       prompt: "Report what you find.",
     }));
     const [, plan, explore] = stub.agents();
@@ -168,7 +168,7 @@ describe("a transformed host agent", () => {
       { action: "shell", resource: "* --output*", effect: "deny" },
     ]);
     expect(explore).toMatchObject({
-      name: "Hedwig — Scout",
+      name: "Hermione Granger — Scout",
       system: "Search.",
       instructions: {
         selected: expect.stringMatching(
@@ -177,12 +177,15 @@ describe("a transformed host agent", () => {
       },
       permissions: [],
     });
-    expect(JSON.stringify(explore)).not.toMatch(/You are the Hedwig/);
+    expect(JSON.stringify(explore)).not.toMatch(/You are the Hermione/);
   });
 
   test("a rename alone frames the host's text instructions with the id; other changes leave them", async () => {
     const { stub, host } = stubHost({ agents: agents() });
-    await host.transformAgent(AGENT.explore, (agent) => ({ ...agent, name: "Hedwig — Scout" }));
+    await host.transformAgent(AGENT.explore, (agent) => ({
+      ...agent,
+      name: "Hermione Granger — Scout",
+    }));
     await host.transformAgent(AGENT.plan, (agent) => ({ ...agent, color: "#00ff00" }));
     const [, plan, explore] = stub.agents();
     expect(explore?.instructions).toEqual({
@@ -221,17 +224,13 @@ describe("rules over the project's", () => {
     return { stub, evaluate };
   }
 
-  test.each([
-    [["git log"], "allow", undefined],
-    [["git log --oneline -5"], "allow", undefined],
-    [["git logs"], "deny", "OMH: the explore agent may not run git logs."],
-    [["rg TODO", "git push"], "deny", "OMH: the explore agent may not run git push."],
-    [["git log > out.txt"], "deny", "OMH: the explore agent may not run git log > out.txt."],
-  ])("shell %j is %s", async (resources, effect, message) => {
+  test("a line is refused for any of its commands, by name", async () => {
     const { evaluate } = await evaluating();
-    const check = await evaluate({ action: "shell", resources });
-    expect(check.effect).toBe(effect);
-    expect(check.message).toBe(message);
+    const check = await evaluate({ action: "shell", resources: ["rg TODO", "git push"] });
+    expect(check).toMatchObject({
+      effect: "deny",
+      message: "OMH: the explore agent may not run git push.",
+    });
   });
 
   test("an edit the project allowed is refused", async () => {

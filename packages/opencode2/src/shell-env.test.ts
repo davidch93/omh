@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { Log } from "./debug";
 import { createValidator } from "./safety";
 import { createShellEnvs, fallbackVariables, withToolVariables } from "./shell-env";
-import { createStub, type LogLine, logged } from "./testing";
+import { createStub, logged, recorder } from "./testing";
 
 describe("before a session's first shell call", () => {
   test("before 2.6.4 a command gets the terminal's type and the marks of OpenCode's shell", () => {
@@ -111,10 +110,7 @@ describe("a session's shell call", () => {
 
   test("an input of another shape is dropped and logged", async () => {
     const stub = createStub();
-    const lines: LogLine[] = [];
-    const log: Log = (event, fields) => {
-      lines.push({ event, fields });
-    };
+    const { lines, log } = recorder();
     const envs = createShellEnvs(stub.context, { ...facts, validate: createValidator(log) });
     await envs.hold();
     envs.sent("ses_1", "ls");
@@ -125,10 +121,7 @@ describe("a session's shell call", () => {
   });
 
   test("a host that refuses the hook leaves OMH's run on the server's environment", async () => {
-    const lines: LogLine[] = [];
-    const log: Log = (event, fields) => {
-      lines.push({ event, fields });
-    };
+    const { lines, log } = recorder();
     const refuses = { hook: () => Promise.reject(new Error("no shell hooks")) };
     const envs = createShellEnvs({ shell: refuses }, { ...facts, log });
 

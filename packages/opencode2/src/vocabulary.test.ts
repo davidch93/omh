@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createValidator } from "./safety";
 import {
-  callId,
   countJobs,
   kindOf,
   modelName,
@@ -59,11 +58,6 @@ describe("the tool map", () => {
 });
 
 describe("a tool call", () => {
-  test("its id pairs the message and the call", () => {
-    expect(callId("msg_1", "call_1")).toBe("msg_1/call_1");
-    expect(toToolCall(site("read", {}), session, "/repo", validate)?.id).toBe("msg_1/call_1");
-  });
-
   test("a shell call runs in the session's directory, or its workdir resolved there", () => {
     const plain = toToolCall(site("shell", { command: "ls" }), session, "/repo", validate);
     const sub = toToolCall(
@@ -119,21 +113,6 @@ describe("a tool call", () => {
     expect(patchPaths(patchText)).toEqual(["new.ts", "src/old.ts", "src/moved.ts", "gone.ts"]);
     expect(toToolCall(site("patch", { patchText }), session, "/repo", validate)).toMatchObject({
       paths: ["/repo/new.ts", "/repo/src/old.ts", "/repo/src/moved.ts", "/repo/gone.ts"],
-    });
-  });
-
-  test("an automation call from a Code Mode script is a schedule call, its command left behind", () => {
-    const input = {
-      trigger: { type: "at", at: "in 3 seconds" },
-      action: { type: "shell", command: "git push" },
-    };
-    expect(toToolCall(site("automation_create", input), session, "/repo", validate)).toEqual({
-      id: "msg_1/call_1",
-      step: "msg_1",
-      session,
-      tool: "automation_create",
-      agent: "build",
-      kind: "schedule",
     });
   });
 

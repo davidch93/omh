@@ -12,6 +12,7 @@ import {
   stubHost,
   stubSession,
   toolBefore,
+  usageEvent,
 } from "../testing";
 
 const Verdict = z.object({ verdict: z.enum(["pass", "fail"]), notes: z.string() });
@@ -83,14 +84,7 @@ describe("a helper's session", () => {
     });
     stub.onPrompt = async () => {
       await stub.fire("session:experimental.idle", { sessionID: helperID, background: [] });
-      stub.emit({
-        type: "session.usage.updated",
-        data: {
-          sessionID: helperID,
-          cost: 0,
-          tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
-        },
-      });
+      stub.emit(usageEvent(helperID));
       await stub.settle();
       await submit(stub, { verdict: "pass", notes: "" });
     };
@@ -108,14 +102,7 @@ describe("a helper's session", () => {
     await host.onUsage(async (update) => {
       usage.push(update);
     });
-    stub.emit({
-      type: "session.usage.updated",
-      data: {
-        sessionID: helperID,
-        cost: 0,
-        tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
-      },
-    });
+    stub.emit(usageEvent(helperID));
     await stub.settle();
     expect(usage[0]?.session).toEqual({ id: helperID, parentID: "ses_parent" });
   });

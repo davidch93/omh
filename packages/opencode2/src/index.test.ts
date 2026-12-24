@@ -29,7 +29,7 @@ test("setup starts OMH in the plugin's location, and its cleanup stops it", asyn
   await using repo = await gitRepo();
   const stub = createStub({ directory: repo.path, options: { fix: { maxRounds: 2 } } });
   const stop = await plugin.setup(stub.context);
-  expect(typeof stop).toBe("function");
+  expect(stub.live()).not.toEqual({});
   await stop();
   expect(stub.live()).toEqual({});
 });

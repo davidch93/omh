@@ -3,7 +3,15 @@ import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AGENT } from "@omh/core";
 import { READ_ONLY, tempDir } from "@omh/core/testing";
-import { hostAgent, interruptedEvent, logged, stubHost, stubSession, toolBefore } from "../testing";
+import {
+  hostAgent,
+  interruptedEvent,
+  logged,
+  openedRequest,
+  stubHost,
+  stubSession,
+  toolBefore,
+} from "../testing";
 import { exitRefusal, reachOf, unknownRefusal } from "./outside";
 import { commandsOf } from "./shell-line";
 
@@ -225,12 +233,7 @@ describe("a Scout's shell call", () => {
           (error: Error) => error.message
         ),
       asked: () => stub.callsOf("permission.assert"),
-      /** Resolves to the request once the host has opened it. */
-      opened: async () => {
-        while (stub.requests.size === 0) await stub.settle();
-        const [id = ""] = stub.requests.keys();
-        return id;
-      },
+      opened: () => openedRequest(stub),
       refusals: () => logged(lines, "refused").map((line) => line.fields),
       resource: `${repo.path("other")}/*`,
       [Symbol.asyncDispose]: () => repo[Symbol.asyncDispose](),
