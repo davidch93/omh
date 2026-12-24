@@ -6,9 +6,6 @@ export type {
   AgentDef,
   AgentId,
   Answer,
-  ExecOptions,
-  ExecResult,
-  Goal,
   HelperOptions,
   HelperPermissions,
   HelperResult,
@@ -28,25 +25,13 @@ export type {
 export {
   AGENT,
   AgentDefSchema,
-  AgentIdSchema,
-  AnswerSchema,
-  ExecResultSchema,
-  GoalSchema,
   IdleSchema,
-  NoticeSchema,
-  PermissionsSchema,
-  QuestionSchema,
-  SessionRefSchema,
   ToolCallSchema,
   ToolChangeSchema,
-  ToolKindSchema,
   ToolResultSchema,
   UsageUpdateSchema,
   UserPromptSchema,
 } from "./host/types";
-export type { OmhDir } from "./paths";
 export { omhDir } from "./paths";
-export type { StartInput, Stop } from "./plugin";
 export { start } from "./plugin";
-export type { RunOptions, RunResult } from "./proc";
 export { run } from "./proc";
