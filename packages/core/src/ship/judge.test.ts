@@ -996,6 +996,20 @@ describe("the Critic's review before a push", () => {
     expect(second).toContain("Don't report one that the user has said to leave");
   });
 
+  test("gets each prompt sent at `ready`, not the last alone", async () => {
+    await using omh = await changed(found());
+    await omh.driver.emitIdle(conductorIdle());
+    await omh.driver.emitUserPrompt(userPrompt("The old flag stays, whatever the issue says"));
+    await omh.driver.emitUserPrompt(userPrompt("Looks good, push it"));
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(helpers(omh)[0]?.prompt).toContain(
+      "<follow-up>\nThe old flag stays, whatever the issue says\n</follow-up>\n" +
+        "<follow-up>\nLooks good, push it\n</follow-up>"
+    );
+  });
+
   test("refuses a quest twice at most: the commit after that goes out on the check alone", async () => {
     await using omh = await fixed(found(missed));
 

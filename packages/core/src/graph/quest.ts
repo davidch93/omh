@@ -20,7 +20,7 @@ export const QUEST_LIMITS = {
   tailChars: 4_096,
   /** Prompts and answers together. A refusal can hold this many defects, each a question to the user. */
   followUps: 20,
-  /** Of a prompt, a question and an answer each. */
+  /** Of a prompt, a question and an answer each. A prompt can be a whole task, sent at `ready`. */
   followUpChars: 4_000,
   /** Per review. The Critic's `submit` schema shares both, so every review it returns fits. */
   defects: 20,
@@ -282,6 +282,16 @@ function latest(said: FollowUps): FollowUps {
 /** For a prompt that the quest goes on with. */
 export function withFollowUp(s: QuestState, text: string): QuestState {
   return freshRounds({ ...s, followUps: latest([...s.followUps, text]) });
+}
+
+/**
+ * For a prompt at `ready`. A second one follows the first, which may be what it answers ("yes, do that").
+ * The next quest still starts from the tree and the time of the last.
+ */
+export function withHeld(s: QuestState, { ask, tree, at }: QuestStart): QuestState {
+  const { held } = s;
+  if (held === undefined) return { ...s, held: { ask, followUps: [], tree, at } };
+  return { ...s, held: { ...held, followUps: latest([...held.followUps, ask]), tree, at } };
 }
 
 /**
