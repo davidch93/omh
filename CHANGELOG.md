@@ -34,6 +34,12 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **A stop on a commit that a remote already has runs no check** and says nothing. OMH goes by your last fetch. A merge or a rebase that isn't pushed yet is checked as before, and so is a stop with uncommitted files, with a command left running, such as a dev server, or in a task where the agent has edited files, or OMH has already checked it, with no push that OMH has seen.
 - **Work that goes out by a command OMH can't see**, such as `gt submit`, can now miss its check at the stop. [The known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits) say when.
 
+**The Critic now also reads work from before the task.** Before, a task that changed nothing itself got no review. So when you opened a new session and typed "push this branch", what an earlier session had left, or what you had written, went out on the check alone.
+
+- **Your own commits are read too** when the agent pushes them. What you push from your own terminal isn't, as before.
+- **What another session's review has read is read again** if it hasn't been pushed yet.
+- **Name the issue in the prompt.** With only "push this branch" to go by, the Critic doesn't know what the work is for.
+
 **A review now gets 15 minutes by default, not 6.** With a higher effort level in `critic.model`, such as `provider/model#high`, 11 of 25 reviews of real work took longer than 6. A review that runs out of time is lost: the push goes out on the check alone, and the task gets no other.
 
 - **A review that hangs now holds its push for up to 15 minutes.** Esc still ends it at once, and the push with it. To go back, set `critic.timeoutMs` to `360000`. If you have set that option, your value holds.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { configOf, joinFacts, questState, stopFacts } from "../testing";
 import { EDGES } from "./edges";
-import type { QuestState } from "./quest";
+import type { QuestState, Review } from "./quest";
 import { step } from "./step";
 import {
   type Edge,
@@ -28,6 +28,7 @@ const shipped: Event = { on: "shipped", tree: "t1" };
 const red = joined({ check: "fail", failure: "f1" });
 const green = joined();
 const spent = { attempts: { fix: 3, lastFailure: "f0" } };
+const refusal: Review = { tree: "t1", verdict: "fix", defects: [] };
 const judged = { lastJoin: { tree: "t1", check: "fail", toolCalls: 0 } } as const;
 
 /** In table order: an input that takes the edge, and one that does not. */
@@ -36,6 +37,11 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
     edge: "plan approved → build: you switch to the Conductor = approved",
     select: { state: at("plan"), event: { on: "approved" } },
     miss: { state: at("build"), event: { on: "approved" } },
+  },
+  {
+    edge: "build idle → build: stops with no change after a refused push",
+    select: { state: at("build", { reviews: [refusal] }), event: idle({ changed: false }) },
+    miss: { state: at("build", { reviews: [refusal] }), event: idle() },
   },
   {
     edge: "build idle → done: stops on the tree it pushed",
@@ -155,6 +161,25 @@ test("while the Conductor's own run of the check goes on, only a stop on the tre
   expect(stops({}, { changed: false })).toBeUndefined();
   expect(stops({ shippedTree: "t1" })).toBe("done");
   expect(stops({ shippedTree: "t2" }, { changed: false })).toBeUndefined();
+});
+
+test("after a refused push, a stop with no change ends no quest that has a review left", () => {
+  const stops = (review: Partial<Review>, state: Partial<QuestState> = {}, options = {}) =>
+    step(
+      at("build", { reviews: [{ ...refusal, ...review }], ...state }),
+      idle({ changed: false }),
+      configOf(options)
+    ).edge?.to;
+  // A stop that waits for a Scout is no wait on the user, which is what the report reads in the edge.
+  const waiting = idle({ changed: false, background: { reports: 1, shells: 0 } });
+  expect(taken({ state: at("build", { reviews: [refusal] }), event: waiting })).toBeUndefined();
+
+  expect(stops({})).toBe("build");
+  // Another branch went out first, and the stop is back on it.
+  expect(stops({}, { shippedTree: "t1" })).toBe("build");
+  expect(stops({ overruled: true })).toBe("done");
+  expect(stops({ verdict: "ship" })).toBe("done");
+  expect(stops({}, {}, { review: { maxPerQuest: 1 } })).toBe("done");
 });
 
 /** The nodes that a quest could never end from. */

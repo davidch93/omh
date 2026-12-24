@@ -347,9 +347,12 @@ describe("a push that names another branch or tag", () => {
     }
     expect(new Set(await rules(omh))).toEqual(new Set(["unreadable"]));
 
+    expect(omh.driver.calls).toEqual([]);
+
     await omh.repo.git("tag", "v2");
     expect(await ran(omh, shell(omh, "git push origin v2"))).toEqual(allowed);
-    expect(omh.driver.calls).toEqual([]);
+    // No remote has the tag's commit.
+    expect(steps(omh.driver)).toEqual(["createHelper"]);
   });
 
   test("is judged as any other when the names are of the checked-out commit", async () => {

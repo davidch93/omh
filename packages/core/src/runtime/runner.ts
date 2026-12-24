@@ -209,8 +209,8 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   /**
    * At `ready`, a prompt may ask to ship this quest's work ("push it") or for new work, and only
    * what follows tells: a push ships this quest, and an edit starts the next one from the prompt.
-   * Deciding at the prompt would split each shipped task in two, and the ship guard would judge the
-   * push in a quest with no change and no review.
+   * Deciding at the prompt would split each shipped task in two, and the Critic would read the work
+   * with "push it" for its ask.
    */
   async function hold(prompt: UserPrompt, state: QuestState): Promise<void> {
     if (state.held) {

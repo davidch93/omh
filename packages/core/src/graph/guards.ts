@@ -1,6 +1,6 @@
 // The predicates the edge guards are built from. Pure: each reads only its arguments.
 import type { Config } from "../config";
-import { passing, type QuestState, reviewLeft } from "./quest";
+import { openRefusal, passing, type QuestState, reviewLeft } from "./quest";
 import type { Join, StopFacts } from "./types";
 
 /** Work that no check speaks for counts too: the ship guard stands between it and a push (#19). */
@@ -26,6 +26,15 @@ export const awaitsRun = (
   { review }: Pick<Config, "review">
 ): boolean =>
   checking && needsCheck && (s.reviews.length === 0 || reviewLeft(s, review.maxPerQuest));
+
+/**
+ * The Critic refused the quest's last push, and the user has not settled it. Ended by a stop with no
+ * change, the quest would take the defects with it, and "push it anyway" would only get the same commit
+ * read and refused again (#176). With no review left it may end: the next prompt's work would otherwise
+ * join it, and go out unread.
+ */
+export const refused = (s: QuestState, { review }: Pick<Config, "review">): boolean =>
+  openRefusal(s) !== undefined && reviewLeft(s, review.maxPerQuest);
 
 /**
  * Since the last join the Conductor has run no tool, and no shell it left running has ended. So a

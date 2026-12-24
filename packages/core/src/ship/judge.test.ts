@@ -884,6 +884,11 @@ describe("the Critic's review before a push", () => {
     expect(await push(published)).toEqual(allowed);
     expect(helpers(published)).toEqual([]);
 
+    await using tagged = await critical();
+    await tagged.repo.git("tag", "v1");
+    expect(await ran(tagged, shell(tagged, "git push origin v1"))).toEqual(allowed);
+    expect(helpers(tagged)).toEqual([]);
+
     await using off = await changed(found(), {}, { flags: { critic: false } });
     expect(await push(off)).toEqual(allowed);
     expect(helpers(off)).toEqual([]);
@@ -1346,14 +1351,53 @@ describe("the Critic's review before a push", () => {
   test.each([
     ["", {}],
     [", beside a file of theirs", { "notes.md": "mine\n" }],
-  ])("comes for no quest that only pushed the user's commits%s", async (_, uncommitted) => {
-    await using omh = await changed(undefined, uncommitted);
+  ])("comes for a quest that only pushes commits from before it%s", async (_, uncommitted) => {
+    await using omh = await changed(found(blocking), uncommitted);
     await omh.driver.emitUserPrompt(userPrompt("Push my branch", { agent: AGENT.plan }));
 
-    expect(await push(omh)).toEqual(allowed);
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
 
-    expect((await omh.ctx.runner.read("s1"))?.quest).toBe(2);
-    expect(helpers(omh)).toEqual([]);
+    expect(await omh.ctx.runner.read("s1")).toMatchObject({
+      quest: 2,
+      startTree: await treeOf(omh.repo.path),
+    });
+    expect(helpers(omh)).toHaveLength(1);
+    expect(helpers(omh)[0]?.prompt).toContain("\n4 files, +4 -0\n");
+    expect(await rules(omh)).toEqual(["review"]);
+    expect(questions(omh)).toEqual([]);
+  });
+
+  describe("with a blocking defect in commits from before the quest, once the Conductor has told the user", () => {
+    async function told(next: string): Promise<Started> {
+      const omh = await changed(found(blocking), {}, {}, { parts: wire });
+      await omh.driver.emitUserPrompt(userPrompt("Push my branch", { agent: AGENT.plan }));
+      await omh.driver.emitUserPrompt(userPrompt("Go ahead"));
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+      await omh.driver.emitIdle(conductorIdle());
+      await omh.driver.emitUserPrompt(userPrompt(next));
+      return omh;
+    }
+
+    test("asks about the same commit, with no other review", async () => {
+      await using omh = await told("Push it anyway");
+      expect((await rowsOf(omh, "transition")).at(-1)).toMatchObject({
+        ...{ quest: 2, from: "build", on: "idle", to: "build" },
+      });
+
+      expect(await push(omh)).toEqual(allowed);
+
+      expect(helpers(omh)).toHaveLength(1);
+      expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .+\?$/)]);
+    });
+
+    test("reads the fix with the defects it has to close", async () => {
+      await using omh = await told("Fix it, then push");
+      await change(omh);
+      await push(omh);
+      expect(helpers(omh)).toHaveLength(2);
+      expect(helpers(omh)[1]?.prompt).toContain("- c0.ts:4 Loses a row.");
+      expect(helpers(omh)[1]?.prompt).toContain("Fix it, then push");
+    });
   });
 
   test("comes for no push from another worktree, whose commit may have its pass", async () => {

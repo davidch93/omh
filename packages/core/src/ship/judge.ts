@@ -127,21 +127,20 @@ async function waitFor(
 
 /**
  * A quest gets a review at its first push from the root that would publish a change (#20), whatever
- * its size (#119), and another for the commit that follows a refusal, which nobody else reads (#17),
- * unless the user has overruled it. One that changed nothing gets none, so work the user did alone
- * goes out as it is.
+ * its size (#119) and whoever made it, also before the quest (#176). It gets another for the commit
+ * that follows a refusal, which nobody else reads (#17), unless the user has overruled it.
  */
 async function reviewFor(
   { config, root }: ModuleContext,
   state: QuestState,
-  { headTree: tree, workTree, inRoot }: Push,
+  { headTree: tree, inRoot }: Push,
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
   const { reviews } = state;
   if (!config.flags.critic || !inRoot) return undefined;
   if (!reviewLeft(state, config.review.maxPerQuest)) return undefined;
   if (tree === undefined || tree === state.shippedTree) return undefined;
-  if (workTree === state.startTree || reviews.some((held) => held.tree === tree)) return undefined;
+  if (reviews.some((held) => held.tree === tree)) return undefined;
   const change = await unpublished(root, tree, { signal });
   // When git cannot show the change, there may be one. Its review fails too, and says why.
   if (change.kind === "ok" && change.stat.files.length === 0) return undefined;
