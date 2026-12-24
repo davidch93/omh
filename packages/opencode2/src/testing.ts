@@ -382,7 +382,6 @@ export function stubHost(
   return { stub, host, lines };
 }
 
-/** The lines logged as `event`. */
 export function logged(lines: readonly LogLine[], event: string): LogLine[] {
   return lines.filter((line) => line.event === event);
 }

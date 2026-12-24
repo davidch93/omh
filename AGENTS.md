@@ -14,7 +14,6 @@ CI runs exactly this: Biome, `tsc --noEmit` and `bun test`. A PR that changes `p
 
 - [`docs/reference/glossary.md`](docs/reference/glossary.md) defines OMH's terms and maps each themed name to its file.
 - Read [`docs/explanation/architecture.md`](docs/explanation/architecture.md) before you change the graph, the runtime or a feature.
-- A module that does not exist yet is reserved for the issue named beside it, and that issue is its spec.
 
 ## Layout
 
@@ -33,7 +32,7 @@ Code, docs and issues cite rules and invariants by number: never renumber one.
 2. Dependencies point one way, `opencode2 → core → assets`, through each package's `exports` only. _(tested, and the isolated install refuses an undeclared import)_
 3. Core is layered, and its kernel, `graph/` and `config.ts`, is pure. _(tested)_
 4. Only the runner writes state: nothing outside `runtime/` imports the store, and a feature imports only the contract, `runtime/module.ts`. _(tested)_
-5. Only `proc.ts` starts a process, from an argv array, with a timeout and bounded output. Only the adapter's entry reads the environment, and it passes typed values down. Nothing opens a network connection. _(tested)_
+5. Only `proc.ts` starts a process, from an argv array, with a timeout and bounded output. Only the adapter's entry reads the environment, and it passes typed values down; `proc.ts` hands it on whole to a child. Nothing opens a network connection. _(tested)_
 6. Each feature exports one `OmhModule` (`runtime/module.ts`), listed once in `packages/core/src/plugin.ts`. OpenCode re-runs `setup` on reload, so `register` hands each resource to `ctx.defer` as soon as it holds it (`ctx.host` does so for host registrations), and long work, such as a check run, takes `ctx.signal`. An adapter only checks the host's release, creates its host and calls `start()`.
 7. OMH never breaks the host's session. The adapter catches and logs every handler's error, and only `ToolRefusal` reaches OpenCode, on purpose.
 8. No new runtime dependency without a line in the PR saying why.

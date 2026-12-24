@@ -1,5 +1,5 @@
-// Prior Incantato (#16): the Conductor's own run of the check is the receipt, recorded from the exit
-// code the host reports for the tree the run speaks for (`record.ts`). OMH runs the check itself
+// The receipts (#16): the Conductor's own run of the check is one, recorded from the exit code the
+// host reports, for the tree the run speaks for (`record.ts`). OMH runs the check itself
 // (`own-run.ts`) only when no receipt matches the tree that is asked about.
 import { realpath } from "node:fs/promises";
 import { createCalls } from "../calls";

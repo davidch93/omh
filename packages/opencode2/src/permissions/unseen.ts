@@ -48,9 +48,8 @@ export type RefuseUnseen = (
 ) => Promise<void>;
 
 /**
- * Refuses what the rules on the call deny and no permission check sees. The host judges a tool by the
- * permission its registration names, such as `edit` for `write`, or else by its own name. It sends no
- * registration, `info`, for a tool it did not offer the agent.
+ * The host judges a tool by the permission its registration names, such as `edit` for `write`, or else
+ * by its own name. It sends no registration, `info`, for a tool it did not offer the agent.
  */
 export function createUnseenCheck({
   rulesOn,

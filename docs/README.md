@@ -1,6 +1,6 @@
 # OMH docs
 
-These docs follow [Diátaxis](https://diataxis.fr). Each page is one of four kinds and lives in that kind's folder, which appears with its first page.
+These docs follow [Diátaxis](https://diataxis.fr). Each page is one of four kinds and lives in that kind's folder.
 
 | Kind          | Folder         | A page here                                                                 | Pages                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------- | -------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -9,4 +9,4 @@ These docs follow [Diátaxis](https://diataxis.fr). Each page is one of four kin
 | Reference     | `reference/`   | states facts to look up, checked against the code by a test where it can be | [`glossary.md`](reference/glossary.md), [`configuration.md`](reference/configuration.md), [`files.md`](reference/files.md)                                                                                                                                                                                                                                                         |
 | Explanation   | `explanation/` | says why OMH is built this way                                              | [`architecture.md`](explanation/architecture.md), [`security.md`](explanation/security.md), [`spikes/tool-hooks.md`](explanation/spikes/tool-hooks.md), [`spikes/idle-and-gates.md`](explanation/spikes/idle-and-gates.md), [`spikes/helpers-and-render.md`](explanation/spikes/helpers-and-render.md), [`spikes/context-and-budget.md`](explanation/spikes/context-and-budget.md) |
 
-A page that does two jobs becomes two pages. An entry with no link is planned, and names the issue that writes it. When it lands, its PR turns the entry into a link.
+A page that does two jobs becomes two pages.

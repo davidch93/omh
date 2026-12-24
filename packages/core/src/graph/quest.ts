@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { CheckResultSchema, NodeSchema, QuestionKindSchema } from "./types";
 
-/** Bump it, with a migration in the store, when a saved state would no longer parse. */
+/** Bump it when a saved state would no longer parse: the store then sets that file aside. */
 export const QUEST_VERSION = 1;
 
 /**

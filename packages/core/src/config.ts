@@ -30,7 +30,7 @@ const section = <Shape extends z.ZodRawShape>(shape: Shape) => {
 export const ConfigSchema = z.strictObject({
   /**
    * The project's check command. Left out, OMH looks for it in the project's `AGENTS.md`, then its
-   * `CLAUDE.md`.
+   * `CLAUDE.md`, and else goes by the user's answer (#127).
    */
   check: z.string().min(1).optional(),
   /**

@@ -196,7 +196,6 @@ async function say(
   if (!signal.aborted) await host.postNotice({ id: session }, notice);
 }
 
-/** Says what the push waits for. */
 async function sayWaiting(
   ctx: ModuleContext,
   session: string,

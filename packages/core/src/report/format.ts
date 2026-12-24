@@ -1,6 +1,5 @@
-// The metrics report in words: a Markdown table, since the field trial posts it as a comment (#33).
-// Anyone can read it there, so it holds numbers and OMH's own words, never a command, a path or a
-// session.
+// The metrics report in words: a Markdown table, ready to post. So it holds numbers and OMH's own
+// words, never a command, a path or a session.
 import { plural } from "../text";
 import { type QuestFigures, type Report, type Runs, SILENT_MS } from "./report";
 

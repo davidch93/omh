@@ -190,7 +190,7 @@ const EFFECTS = ["verify", "notice", "ask"] as const satisfies readonly Effect["
 
 /**
  * The runner could not compute a stop's facts, so it took no step, or an effect it ran after a
- * transition threw. A trial reads tree-hash failures here: `facts` with git's reason.
+ * transition threw. A tree-hash failure is one too: `facts` with git's reason.
  */
 const FaultRowSchema = rowOf("fault", {
   /** The quest's node when it happened. */

@@ -113,8 +113,8 @@ describe("the checker", () => {
     "packages/core/src/gate/check.ts": `import { PROMPTS } from "@omh/assets";
       import { run } from "../proc";
       import type { OmhModule } from "../runtime/module";`,
-    "packages/core/src/review/triage.ts": `import { check } from "../gate/check";`,
-    "packages/core/src/plugin.ts": `import { triage } from "./review/triage";`,
+    "packages/core/src/review/critic.ts": `import { check } from "../gate/check";`,
+    "packages/core/src/plugin.ts": `import { critic } from "./review/critic";`,
     "packages/core/src/index.ts": `export { start } from "./plugin";`,
     "packages/core/src/testing.ts": `export * from "./host/fake";`,
     "packages/opencode2/src/index.ts": `import type { Plugin } from "@opencode/plugin";
@@ -172,7 +172,7 @@ describe("the checker", () => {
       ["infrastructure imports a feature", core("git.ts"), `import "./gate/check";`],
       ["infrastructure imports by a .js name", core("git.ts"), `import "./plugin.js";`],
       ["infrastructure imports core by name", core("git.ts"), `import { start } from "@omh/core";`],
-      ["features import in a cycle", core("gate/check.ts"), `import "../review/triage";`],
+      ["features import in a cycle", core("gate/check.ts"), `import "../review/critic";`],
       ["the kernel imports infrastructure", KERNEL, `import "../proc";`],
       ["the kernel imports node", KERNEL, `import "node:fs";`],
       ["the kernel reads the clock", KERNEL, "Date.now();"],

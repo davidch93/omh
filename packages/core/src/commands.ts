@@ -20,7 +20,6 @@ const HEREDOC = /(?<!<)(<<-?[ \t]*["'\\]?([\w.-]+).*)\n(?:.*\n)*?[ \t]*\2[ \t]*(
 export const splitCommands = (script: string): string[] => partsOf(script).map(({ text }) => text);
 
 export interface Part {
-  /** The command. */
   text: string;
   /** The separator that ends it, or a comment. Empty for the last command, unless one follows it. */
   end: string;
