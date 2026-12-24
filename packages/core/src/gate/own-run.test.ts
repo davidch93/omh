@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { passing } from "../graph/quest";
+import { passing, type QuestState } from "../graph/quest";
 import type { HostPort } from "../host/port";
 import {
   callsTo,
@@ -145,7 +145,10 @@ describe("ensureReceipt", () => {
      * A quest whose runs of the check each go as `runs` says, in order: the file is changed while it
      * goes on, and then it exits. A call of another session is at work beside each, except `alone`.
      */
-    async function moving(runs: { text: string; exitCode: number; alone?: true }[]) {
+    async function moving(
+      runs: { text: string; exitCode: number; alone?: true }[],
+      lastJoin?: QuestState["lastJoin"]
+    ) {
       let left = [...runs];
       const omh = await questing({
         script: {
@@ -158,7 +161,7 @@ describe("ensureReceipt", () => {
           },
         },
       });
-      const state = await questOf(omh);
+      const state = { ...(await questOf(omh)), lastJoin };
       const start = await treeOf(omh.ctx.root);
       const ensured = await createEnsureReceipt(omh.ctx)(state, start, effectOf(omh));
       const rows = (await rowsOf(omh, "receipt")).map((row) =>
@@ -205,10 +208,22 @@ describe("ensureReceipt", () => {
         { text: "2\n", exitCode: 0 },
       ]);
       await using _ = omh;
-      expect(ensured).toEqual({ kind: "moved", check: CHECK, tree: left });
+      expect(ensured).toEqual({ kind: "moved", check: CHECK, tree: left, files: ["a.ts"] });
       expect((await questOf(omh)).receipts).toEqual([]);
       expect(rows).toEqual(["moved", "moved"]);
       expect(callsTo(omh, "exec")).toHaveLength(2);
+    });
+
+    test("after a stop where the second run met the same, there is one run alone", async () => {
+      const last = { tree: "t0", check: "unverified", toolCalls: 0 } as const;
+      const once = await moving([{ text: "1\n", exitCode: 0 }], { ...last, moved: true });
+      await using _ = once.omh;
+      expect(once.ensured).toMatchObject({ kind: "moved", tree: once.left, files: ["a.ts"] });
+      expect(once.rows).toEqual(["moved"]);
+
+      const twice = await moving([{ text: "1\n", exitCode: 0 }], last);
+      await using __ = twice.omh;
+      expect(callsTo(twice.omh, "exec")).toHaveLength(2);
     });
 
     test("a failure is not run again, and names the tree it started on", async () => {

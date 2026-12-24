@@ -226,6 +226,17 @@ export async function diffStat(
   return { kind: "ok", stat: parseStat(result.stdout) };
 }
 
+/** The paths that differ from `from` to `to`, a renamed file's both. `undefined` when git can't tell. */
+export async function changedPaths(
+  cwd: string,
+  from: string,
+  to: string,
+  options: ReadOptions = {}
+): Promise<string[] | undefined> {
+  const read = await diffStat(cwd, from, to, options);
+  return read.kind === "ok" ? read.stat.files.flatMap(pathsOf) : undefined;
+}
+
 /**
  * The unified diff from `from` to `to`. `diff-tree` is plumbing, so the user's color, prefix,
  * external diff and textconv settings never change its format.

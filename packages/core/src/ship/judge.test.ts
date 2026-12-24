@@ -4,6 +4,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keepCheck, keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
+import type { Unsettled } from "../graph/types";
 import { AGENT, type Answer, type Notice } from "../host/types";
 import { start, wire } from "../plugin";
 import { report } from "../report/report";
@@ -156,7 +157,7 @@ describe("a push that nothing has run the check for", () => {
     await push(omh);
     await push(omh);
 
-    const moved = { kind: "moved", check: CHECK, tree: "any" } as const;
+    const moved: Unsettled = { kind: "moved", check: CHECK, tree: "any", files: ["a.ts"] };
     expect(notices(omh).filter(({ label }) => label.includes("✓"))).toEqual([]);
     expect(notices(omh).at(-1)).toEqual(uncheckedPush(moved));
     expect(callsTo(omh, "ask")).toHaveLength(1);

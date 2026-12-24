@@ -1,10 +1,11 @@
 // Judges one push for the ship guard (`guard.ts`): reads the commit and what is beside it, runs what
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
 import type { UnnamedCheck } from "../gate/check";
-import { createEnsureReceipt, type EnsureReceipt, type Unsettled } from "../gate/own-run";
+import { createEnsureReceipt, type EnsureReceipt } from "../gate/own-run";
 import { heldFor } from "../gate/record";
 import { headTree, treeIn } from "../git";
 import { openRefusal, type QuestState } from "../graph/quest";
+import type { Unsettled } from "../graph/types";
 import type { Notice } from "../host/types";
 import { unpublished } from "../review/change";
 import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
@@ -179,7 +180,7 @@ async function hold(
     return { ...first, verdict: failedCheck(ran.receipt, ctx.dir, back) };
   }
   const unsettled = ran?.kind === "refused" || ran?.kind === "moved" ? ran : undefined;
-  const { verdict: read, ...rest } = await look(parts, attempt, signal, unsettled?.kind);
+  const { verdict: read, ...rest } = await look(parts, attempt, signal, unsettled);
   if (read.kind === "unnamed") return { ...rest, verdict: read };
   const verdict = back ? afterReview(read, back) : read;
   if (unsettled) await sayUnchecked(ctx, session, unsettled, verdict, signal);
@@ -231,7 +232,7 @@ async function look(
   { ctx, told }: JudgeParts,
   attempt: Asked,
   signal: AbortSignal,
-  unsettled?: Unsettled["kind"]
+  unsettled?: Unsettled
 ): Promise<Seen> {
   const { session, dir, once } = attempt;
   const quest = await ctx.runner.read(session);

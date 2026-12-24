@@ -50,6 +50,7 @@ function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   if (edge.to === "ready" && join) next.readyTree = join.tree;
   if (join) {
     next.lastJoin = { tree: join.tree, check: join.check, toolCalls: s.stats.toolCalls };
+    if (join.unsettled?.kind === "moved") next.lastJoin.moved = true;
   }
   if (edge.bounded === "reopened") next.reopened = s.reopened + 1;
   if (edge.outcome) next.outcome = edge.outcome;

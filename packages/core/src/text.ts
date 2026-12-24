@@ -3,6 +3,9 @@
 /** The most of the check's command that a label holds. */
 export const COMMAND_CHARS = 60;
 
+/** The most of the files' names that a label holds. */
+const FILES_CHARS = 100;
+
 /** How much of a failing check's output the Conductor reads to fix it. */
 const FAILURE_LINES = 40;
 
@@ -19,6 +22,10 @@ export function cut(text: string, max: number): string {
   const chars = [...oneLine(text)];
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
 }
+
+/** What is said of a pass of the check that counts for nothing, since `files` changed beside it (#163). */
+export const changedMeanwhile = (files: readonly string[]): string =>
+  `${cut(files.join(", "), FILES_CHARS) || "the files"} changed while it ran`;
 
 /** `1 file`, `2 files`. */
 export const plural = (count: number, noun: string): string =>

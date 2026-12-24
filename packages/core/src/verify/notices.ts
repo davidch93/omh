@@ -3,10 +3,19 @@
 // edge. The user sees only a notice's label, and the Conductor only its text (#6).
 import { keptFile, keptNote } from "../gate/kept-check";
 import { type QuestState, type Receipt, receiptOn } from "../graph/quest";
-import type { Event, Join, NoticeTemplate, StopFacts } from "../graph/types";
+import type { Event, Join, NoticeTemplate, StopFacts, Unsettled } from "../graph/types";
 import type { Notice } from "../host/types";
 import type { FeatureContext, RunnerParts } from "../runtime/module";
-import { COMMAND_CHARS, checkOutput, cut, lastLines, plural, quoted, short } from "../text";
+import {
+  COMMAND_CHARS,
+  changedMeanwhile,
+  checkOutput,
+  cut,
+  lastLines,
+  plural,
+  quoted,
+  short,
+} from "../text";
 
 const REASON_CHARS = 300;
 const ASKED_TAIL_LINES = 20;
@@ -55,7 +64,7 @@ export function createNotices({ config, dir }: Context): Notices {
         label,
         text: dotted(
           result,
-          ...(join.check === "unverified" ? [NOT_ALLOWED] : []),
+          ...(join.unsettled ? [TELL_USER[join.unsettled.kind]] : []),
           "Push or open a PR if the user asked for one; otherwise tell them it's ready."
         ),
       };
@@ -139,15 +148,26 @@ function joinIn(event: Event): Join {
   return event.join;
 }
 
-/** For a deny rule, and for the user's own no when a rule asks them. */
-const NOT_ALLOWED =
-  "Tell the user no check ran: their permission rules, or their answer, did not let OMH run it";
+/** What the Conductor tells the user when OMH's run of the check gave no receipt. */
+const TELL_USER: Readonly<Record<Unsettled["kind"], string>> = {
+  // For a deny rule, and for the user's own no when a rule asks them.
+  refused:
+    "Tell the user no check ran: their permission rules, or their answer, did not let OMH run it",
+  moved:
+    "Tell the user: as long as files change while the check runs, OMH asks them before a push. An " +
+    "untracked one that isn't part of the work can go in `.git/info/exclude`",
+};
 
 /** Names the command the result rests on, so a check that OMH read wrong shows at the first stop. */
 function checkResult(state: QuestState, join: Join): string {
-  if (join.refusedCheck !== undefined) {
-    const refused = cut(join.refusedCheck, COMMAND_CHARS);
-    return `not allowed to run ${refused}, so ${short(join.tree)} is unverified`;
+  const { unsettled } = join;
+  if (unsettled !== undefined) {
+    const name = cut(unsettled.check, COMMAND_CHARS);
+    const why =
+      unsettled.kind === "refused"
+        ? `not allowed to run ${name}`
+        : `${name} passed, but ${changedMeanwhile(unsettled.files)}`;
+    return `${why}, so ${short(join.tree)} is unverified`;
   }
   const receipt = receiptOn(state, join.tree);
   // A pass whose tree could not be hashed afterwards is recorded for none.
