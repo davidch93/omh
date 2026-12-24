@@ -165,7 +165,13 @@ describe("tool results", () => {
   test("a completed shell call reports its exit code, output and time", async () => {
     const { seen } = await results(toolAfter(shellOutput(1, "1 fail\n", 2.5)));
     expect(seen[0]?.[0]).toMatchObject({ id: "msg_1/call_1", kind: "shell", command: "bun test" });
-    expect(seen[0]?.[1]).toEqual({ exitCode: 1, output: "1 fail\n", ms: 2500, pipefail: false });
+    expect(seen[0]?.[1]).toEqual({
+      exitCode: 1,
+      output: "1 fail\n",
+      failed: false,
+      ms: 2500,
+      pipefail: false,
+    });
   });
 
   test("an interrupted shell call reports no exit code and no time", async () => {
@@ -175,6 +181,7 @@ describe("tool results", () => {
     expect(seen[0]?.[1]).toEqual({
       exitCode: null,
       output: "The user interrupted the call",
+      failed: true,
       ms: null,
       pipefail: false,
     });
@@ -187,7 +194,13 @@ describe("tool results", () => {
         { tool: "read", input: { path: "a.ts" } }
       )
     );
-    expect(seen[0]?.[1]).toEqual({ exitCode: null, output: "code", ms: null, pipefail: false });
+    expect(seen[0]?.[1]).toEqual({
+      exitCode: null,
+      output: "code",
+      failed: false,
+      ms: null,
+      pipefail: false,
+    });
   });
 
   test("carry the call as it was before it ran, read once", async () => {

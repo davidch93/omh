@@ -19,6 +19,8 @@ export const PROBE = {
   askMarker: "probe-ask-first",
   questionTitle: "the host check asks",
   question: "OMH host check: continue?",
+  agentQuestion: "Keep the old name?",
+  typedAnswer: "probe-typed-answer",
   tuiReply: "probe-tui-reply",
   pipefailMarker: "probe-pipefail",
   joinMarker: "probe-join",
