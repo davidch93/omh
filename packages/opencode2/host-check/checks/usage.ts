@@ -3,7 +3,7 @@ import { AGENT, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { type Check, expect } from "../check";
 import { inactive, prompt, stopOf } from "../drive";
 import type { Row } from "../probe";
-import { shell } from "../replies";
+import { shell, start } from "../replies";
 import { rows } from "../seen";
 import type { Env } from "../server";
 
@@ -51,11 +51,10 @@ export const USAGE: readonly Check[] = [
   {
     name: "onUsage: a Scout's report names the session that started it (#59)",
     run: async (env) => {
-      const scout = { agent: AGENT.explore, description: "probe", prompt: "probe" };
       const { session, since } = await prompt(
         env,
         "check:scout-usage",
-        [{ tools: [{ name: "subagent", args: scout }] }, { text: "done" }, { text: "done" }],
+        [start(AGENT.explore, "probe"), { text: "done" }, { text: "done" }],
         AGENT.conductor
       );
       const parentOf = (r: Row) => (r.usage as UsageUpdate).session.parentID;

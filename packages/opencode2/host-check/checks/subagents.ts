@@ -3,13 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT } from "@omh/core";
 import { type Check, expect } from "../check";
-import { inactive, prompt, promptConductor, repliesIn, until } from "../drive";
+import { inactive, prompt, promptConductor, until } from "../drive";
 import { jsonLines } from "../lines";
 import type { Reply } from "../model";
 import { PROBE, promptOf } from "../probe";
 import { checks, folder } from "../projects";
 import { AUTOMATION, adds, script, shell, start, startArgs } from "../replies";
-import { toolOutputs, withTools } from "../seen";
+import { repliesIn, toolOutputs, withTools } from "../seen";
 import { ALLOW_ALL, type Env, git } from "../server";
 
 export const SUBAGENTS: readonly Check[] = [

@@ -41,3 +41,14 @@ export function toolOutputs(requests: readonly Request[]): string[] {
 }
 
 export const outputOf = (result: unknown) => (result as { output: string }).output;
+
+/** The text of each reply the agent gave in the session, oldest first, as the host holds them. */
+export async function repliesIn(env: Env, session: string): Promise<string[]> {
+  const messages = await env.client.session.context({ sessionID: session });
+  return messages.flatMap((message) => {
+    if (message.type !== "assistant") return [];
+    return [
+      message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+    ];
+  });
+}

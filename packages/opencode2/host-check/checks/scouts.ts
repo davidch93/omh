@@ -8,7 +8,7 @@ import { type Check, expect } from "../check";
 import { inactive, openRequest, until } from "../drive";
 import type { Reply } from "../model";
 import { PROBE } from "../probe";
-import { outsideFiles, outsideIs } from "../projects";
+import { outsideFiles } from "../projects";
 import { AUTOMATION, readFile, script, shell, start } from "../replies";
 import { toolOutputs, withTools } from "../seen";
 import { ALLOW_ALL, type Env, type Rule } from "../server";
@@ -236,3 +236,9 @@ async function runsScripts(env: Env, directory: string): Promise<boolean> {
   const scout = data.find((agent) => agent.id === AGENT.explore);
   return (scout?.permissions ?? []).some((r) => r.action === "execute" && r.effect === "allow");
 }
+
+const outsideIs = (effect: Rule["effect"]): Rule => ({
+  action: "external_directory",
+  resource: "*",
+  effect,
+});
