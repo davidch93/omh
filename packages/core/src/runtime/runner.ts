@@ -13,6 +13,7 @@ import {
   type QuestStart,
   type QuestState,
   withFollowUp,
+  withHeld,
 } from "../graph/quest";
 import { firstNode, step } from "../graph/step";
 import type { Edge, Event } from "../graph/types";
@@ -214,10 +215,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
    */
   async function hold(prompt: UserPrompt, state: QuestState): Promise<void> {
     const start = await startOf(prompt);
-    if (start === undefined) return;
-    const { ask, tree, at } = start;
-    const followUps = state.held?.followUps ?? [];
-    await keep(state, { ...state, held: { ask, followUps, tree, at } }, stopped);
+    if (start !== undefined) await keep(state, withHeld(state, start), stopped);
   }
 
   /** No tree, no quest: the prompt runs without OMH, and the next one tries again. */

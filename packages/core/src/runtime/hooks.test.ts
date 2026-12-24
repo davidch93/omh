@@ -446,7 +446,10 @@ test("what the user says while a prompt is held goes with it into the quest that
   await asked(omh, "With the year?", "Yes");
   await omh.driver.emitUserPrompt(userPrompt("Go on"));
 
-  const held = { ask: "Go on", followUps: [{ question: "With the year?", answer: "Yes" }] };
+  const held = {
+    ask: "Now add a footer",
+    followUps: [{ question: "With the year?", answer: "Yes" }, "Go on"],
+  };
   const followUps = [{ question: "Shorten it?", answer: "No" }];
   expect(await quest(omh)).toMatchObject({ quest: 1, followUps, held });
   await omh.driver.emitToolAfter(edit("c1"), EDITED);
