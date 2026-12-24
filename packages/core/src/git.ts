@@ -16,8 +16,8 @@ const TIMEOUT_MS = 60_000;
  * index or config file. An inherited `GIT_INDEX_FILE` would change the answer of `--git-path index`.
  * Like git, it keeps `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`: they carry the user's
  * settings, such as the `safe.directory` that lets git read a repo mounted into a container. Then
- * three that change a diff: `GIT_DIFF_OPTS` overrides `-U`, and a global glob or case-insensitive
- * pathspec setting makes git refuse `--literal-pathspecs`.
+ * three that change a diff: `GIT_DIFF_OPTS` sets its lines of context, and a global glob or
+ * case-insensitive pathspec setting makes git refuse `--literal-pathspecs`.
  */
 const CLEARED_ENV: Record<string, undefined> = Object.fromEntries(
   [
@@ -88,17 +88,12 @@ export interface ReadOptions {
   signal?: AbortSignal | undefined;
 }
 
-export interface PathOptions extends ReadOptions {
+export interface DiffOptions extends ReadOptions {
   /**
    * Only these files, each matched as written. An empty list gives an empty diff. A renamed file
    * needs both its paths, or it shows as added in full.
    */
   paths?: readonly string[];
-}
-
-export interface DiffOptions extends PathOptions {
-  /** Lines of context around each change, 3 when left out. */
-  context?: number;
 }
 
 /** `files`, with their lines added up. */
@@ -222,12 +217,9 @@ export async function diffStat(
   cwd: string,
   from: string,
   to: string,
-  { paths, signal }: PathOptions = {}
+  { signal }: ReadOptions = {}
 ): Promise<{ kind: "ok"; stat: DiffStat } | GitFailed | TooLarge> {
-  if (paths?.length === 0) return { kind: "ok", stat: parseStat("") };
-  const flags = ["-r", "-M", "-z", "--raw", "--numstat"];
-  const args = ["--literal-pathspecs", "diff-tree", ...flags, from, to];
-  if (paths !== undefined) args.push("--", ...paths);
+  const args = ["diff-tree", "-r", "-M", "-z", "--raw", "--numstat", from, to];
   const result = await git(cwd, args, { signal });
   if (result.exitCode !== 0) return failed(result);
   if (result.truncated) return { kind: "too-large" };
@@ -242,13 +234,12 @@ export async function diff(
   cwd: string,
   from: string,
   to: string,
-  { paths, context, signal }: DiffOptions = {}
+  { paths, signal }: DiffOptions = {}
 ): Promise<{ kind: "ok"; text: string } | GitFailed | TooLarge> {
   if (paths?.length === 0) return { kind: "ok", text: "" };
   // Non-ASCII paths stay readable, and `app/[id].ts` names that file, not a pattern.
-  const args = ["-c", "core.quotePath=false", "--literal-pathspecs", "diff-tree", "-r", "-p", "-M"];
-  if (context !== undefined) args.push(`-U${context}`);
-  args.push(from, to);
+  const flags = ["-c", "core.quotePath=false", "--literal-pathspecs"];
+  const args = [...flags, "diff-tree", "-r", "-p", "-M", from, to];
   if (paths !== undefined) args.push("--", ...paths);
   const result = await git(cwd, args, { signal });
   if (result.exitCode !== 0) return failed(result);

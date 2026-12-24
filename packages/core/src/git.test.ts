@@ -298,7 +298,7 @@ test("settings the environment carries never change a diff", async () => {
   const before = await commit(repo, { "keep.txt": lines });
   await write(repo.path, { "keep.txt": lines.replace("4\n", "changed\n") });
   const after = ok(await treeHash(repo.path)).tree;
-  const options = { paths: ["keep.txt"], context: 1 };
+  const options = { paths: ["keep.txt"] };
   const expected = ok(await diff(repo.path, before, after, options));
   const call = `diff(cwd, "${before}", "${after}", ${JSON.stringify(options)})`;
   const settings = [
@@ -310,7 +310,7 @@ test("settings the environment carries never change a diff", async () => {
   const answers: unknown[] = [];
   for (const env of settings) answers.push(await inChild(repo.path, env, `return ${call};`));
 
-  expect(expected.text).toContain("@@ -4,3 +4,3 @@");
+  expect(expected.text).toContain("@@ -2,7 +2,7 @@");
   expect(answers).toEqual([expected, expected, expected]);
 });
 
@@ -447,23 +447,21 @@ test("diff is git's default unified format, whatever the user's diff settings", 
   ]);
 });
 
-test("diff limits to the paths given, each as written, and to the context asked for", async () => {
+test("diff limits to the paths given, each as written", async () => {
   await using repo = await gitRepo();
-  const lines = (changed: number) =>
-    Array.from({ length: 9 }, (_, i) => (i === changed ? "changed\n" : `${i}\n`)).join("");
-  const before = await commit(repo, { "app/[id].ts": lines(-1), "app/i.ts": lines(-1) });
-  await write(repo.path, { "app/[id].ts": lines(4), "app/i.ts": lines(4) });
+  const before = await commit(repo, { "app/[id].ts": "a\n", "app/i.ts": "a\n" });
+  await write(repo.path, { "app/[id].ts": "b\n", "app/i.ts": "b\n" });
   const after = ok(await treeHash(repo.path)).tree;
 
-  const { text } = ok(await diff(repo.path, before, after, { paths: ["app/[id].ts"], context: 0 }));
+  const { text } = ok(await diff(repo.path, before, after, { paths: ["app/[id].ts"] }));
 
   expect(text.split("\n").filter((line) => !line.startsWith("index "))).toEqual([
     "diff --git a/app/[id].ts b/app/[id].ts",
     "--- a/app/[id].ts",
     "+++ b/app/[id].ts",
-    "@@ -5 +5 @@",
-    "-4",
-    "+changed",
+    "@@ -1 +1 @@",
+    "-a",
+    "+b",
     "",
   ]);
   expect(await diff(repo.path, before, after, { paths: [] })).toEqual({ kind: "ok", text: "" });
