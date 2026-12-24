@@ -21,7 +21,7 @@ import type {
 
 /**
  * Every host call OMH makes. Each method wraps the OpenCode 2 primitive below. An issue number
- * names the spike that measured the row, or the issue that still has to confirm it.
+ * names the spike that measured the row, or the issue that added it.
  *
  * | Method            | OpenCode 2 primitive                                                      |
  * | ----------------- | ------------------------------------------------------------------------- |
@@ -35,7 +35,7 @@ import type {
  * | `transformAgent`  | `agent.transform`: `name` shows only on a subagent's report line (#8)     |
  * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6),  |
  * |                   | or once the run has ended if it is `quiet` (#60)                          |
- * | `ask`             | the `question` tool, built on forms, or `session.form` in plugin context  |
+ * | `ask`             | `session.form.create`, then the event that answers or closes it (#6)      |
  * | `createHelper`    | `session.create` without `parentID`, + a `submit` tool, then removal (#8) |
  * | `exec`            | `permission.assert` as the shell tool asks it, then `run` in `proc.ts`    |
  * | `hasOpenQuestion` | `session.form.list`: the `question` tool is built on forms (#6)           |

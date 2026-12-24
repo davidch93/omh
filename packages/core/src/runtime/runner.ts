@@ -187,7 +187,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     }
   }
 
-  /** The hook table's prompt rows, in order (#15). */
+  /** What a prompt does to the quest: the first case that fits (#15). */
   async function onPrompt(prompt: UserPrompt, state: QuestState | undefined): Promise<void> {
     if (state === undefined || state.node === "done") return begin(prompt, state);
     const { session, quest, node } = state;

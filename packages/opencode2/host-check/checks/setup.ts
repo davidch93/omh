@@ -22,7 +22,7 @@ export const SETUP: readonly Check[] = [
         return commit;
       };
       const first = await release();
-      // A project of its own, so OMH never meets the sessions of the other checks.
+      // A project of its own, so OMH runs in no other check's session.
       const directory = folder(env, "installed");
       const entry = {
         package: `git+file://${source}#stable`,

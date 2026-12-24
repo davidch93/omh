@@ -105,15 +105,16 @@ The first prints `ok`, then `declined` with the rule `red`, with a `refused` bef
 
 `debug.log` has one line per hook, as `<ISO time> <hook> <JSON fields>`. These are the ones this run writes:
 
-| Line          | Shows                                                                 |
-| ------------- | --------------------------------------------------------------------- |
-| `prompt`      | the session and the message id                                        |
-| `context`     | one per model request during a review, with the number of messages    |
-| `tool.before` | the tool and the call id, `<message id>/<call id>`                    |
-| `evaluate`    | a permission OpenCode checks: the agent, the action and the effect    |
-| `tool.after`  | the same call id, and the exit code of a shell run (`null` otherwise) |
-| `usage`       | the session's running token totals after each request                 |
-| `idle`        | the stop, with the number of jobs still running                       |
+| Line          | Shows                                                                                   |
+| ------------- | --------------------------------------------------------------------------------------- |
+| `prompt`      | the session and the message id                                                          |
+| `context`     | one per model request during a review, with the number of messages                      |
+| `tool.before` | the tool and the call id, `<message id>/<call id>`                                      |
+| `evaluate`    | a permission OpenCode checks: the agent, the action and the effect                      |
+| `tool.after`  | the same call id, and the exit code of a shell run (`null` otherwise)                   |
+| `usage`       | the session's running token totals after each request                                   |
+| `idle`        | the stop, with the number of jobs still running                                         |
+| `exec`        | OMH's own run of the check, and whose environment it got: the session's or the server's |
 
 ## 8. Check a folder outside git
 

@@ -33,11 +33,11 @@ git archive HEAD | docker run --rm -i -e SHELL=/bin/bash "oven/bun:$(bun --versi
 
 To see what is coming, install `@opencode/cli@dev` in a temporary folder and pass its path. The plugin entry's check always fails there, since a dev build has no release number in the range. A dev build also turns on features that a release ships switched off, such as full Code Mode, so a failure there may never reach a release. To tell, run the check again on a script that sets `OPENCODE_FLAGS` to each such feature with a `-` before it, as in `-full_codemode`, and then runs the dev build.
 
-It takes about fifteen seconds and prints one line per check, then a line saying all of them passed. A release outside the range in `packages/opencode2/src/version.ts` gets one more line: OMH would refuse to load on it, but the checks run anyway, so you can tell whether the range may widen.
+It takes about a minute and prints one line per check, then a line saying all of them passed. A release outside the range in `packages/opencode2/src/version.ts` gets one more line: OMH would refuse to load on it, but the checks run anyway, so you can tell whether the range may widen.
 
 ## 2. Read a failure
 
-A failed check prints `FAIL`, the check's name and what it found. The name says which `HostPort` methods it proves and which spike measured them first, such as `onIdle: the user's interrupt aborts a stop's signal (#6)`. The spike's note in `docs/explanation/spikes/` says what the adapter expects there.
+A failed check prints `FAIL`, the check's name and what it found. The name says which `HostPort` methods it proves, if any, and which spike or issue is behind it, such as `onIdle: the user's interrupt aborts a stop's signal (#6)`. For a spike, #5 to #8, the note in `docs/explanation/spikes/` says what the adapter expects there.
 
 The command exits 1 and keeps the run's directory, whose path it prints last:
 
@@ -46,7 +46,7 @@ The command exits 1 and keeps the run's directory, whose path it prints last:
 | `probe.jsonl` | one line for each port call the probe module saw, with the payload as core received it                             |
 | `debug.log`   | the adapter's debug log, as `OMH_DEBUG=1` writes it. An `invalid` line names a host payload that failed its schema |
 | `server.log`  | OpenCode's own log                                                                                                 |
-| `project/`    | the git repo the sessions ran in                                                                                   |
+| `project/`    | the git repo that most sessions ran in. A check with a project of its own has a folder beside it                   |
 | `release/`    | the repo whose tag holds the built package                                                                         |
 | `installed/`  | the project that installs that tag                                                                                 |
 
@@ -68,4 +68,4 @@ Once the check passes on a new release:
 
 ## Add a check
 
-When a feature starts to rely on a host behaviour no check covers, add one to the file for it in `packages/opencode2/host-check/checks/`. The probe plugin in `host-check/plugin/index.ts` acts on the `check:<name>` marker in a session's first prompt, and writes what each port call saw. A check prompts a new session with its marker and the stub model's replies, then reads the probe's rows and the model's requests. A reply serves only requests that carry the marker, so a session another check left running cannot take it. Name the check for the port methods it proves.
+When a feature starts to rely on a host behaviour no check covers, add one to the file for it in `packages/opencode2/host-check/checks/`. The probe plugin in `host-check/plugin/index.ts` acts on the `check:<name>` marker in a session's prompt, and writes what each port call saw. A check prompts a new session with its marker and the stub model's replies, then reads the probe's rows and the model's requests. A reply serves only requests that carry the marker, so a session another check left running cannot take it. Name the check for the port methods it proves.

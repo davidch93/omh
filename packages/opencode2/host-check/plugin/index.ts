@@ -101,7 +101,7 @@ async function addReadTool({ tool }: Plugin.Context): Promise<void> {
 }
 
 async function registerProbe(host: Host, write: Write, directory: string): Promise<void> {
-  /** The check each session runs, from the marker in its first prompt. A helper runs its parent's. */
+  /** The check each session runs, from its latest prompt with a marker. A helper runs its parent's. */
   const checks = new Map<string, string>();
   const checkOf = (session: SessionRef) => checks.get(session.parentID ?? session.id);
   /** A parent woken by its helper's report would start another at each stop, without end. */

@@ -119,8 +119,8 @@ function questsIn(rows: readonly TraceRow[]): Quest[] {
 
 /**
  * The number of the quest a row is about. A prompt typed at `ready` starts the next quest, which
- * opens only at its first edit (`runtime/runner.ts`), so until then the requests and the check runs
- * name the quest before.
+ * opens only once its work begins (`runtime/runner.ts`), so until then the requests and the check
+ * runs name the quest before.
  */
 function questOf(row: TraceRow, starts: readonly RowOf<"start">[]): number {
   if (row.kind !== "request" && row.kind !== "receipt") return row.quest;
@@ -351,7 +351,7 @@ const runsOf = (runs: readonly RowOf<"receipt" | "review">[]): Runs => ({
   ms: runs.reduce((sum, r) => sum + r.ms, 0),
 });
 
-/** Both edges that a green join takes say so first in their note (`graph/edges.ts`). */
+/** By its note, not by where it led: up to v0.2.0 a green plan with steps left went to `build`. */
 const isGreen = ({ note }: RowOf<"transition">) => note.startsWith("green");
 
 const only = <K extends TraceRow["kind"]>(rows: readonly TraceRow[], kind: K): RowOf<K>[] =>
