@@ -4,5 +4,5 @@
 linker = "isolated"
 
 [test]
-# So a test's git works on its temp repo, even when `bun test` runs from a git hook.
-preload = ["./test/clear-git-env.ts"]
+# So a test runs the same from a git hook, and under anyone's git settings.
+preload = ["./test/preload.ts"]

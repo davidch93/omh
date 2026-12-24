@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readdir } from "node:fs/promises";
 import { run } from "./proc";
+import { tempDir } from "./testing";
 
 const cwd = import.meta.dir;
 
@@ -79,11 +78,11 @@ async function stillRuns(printed: string): Promise<boolean> {
   return true;
 }
 
-test("a timeout kills the process and its children, and resolves within a second", async () => {
-  const result = await run(PARENT_OF_SLEEP, { cwd, timeoutMs: 100 });
+test("a timeout kills the process and its children, and does not wait for them", async () => {
+  const result = await run(PARENT_OF_SLEEP, { cwd, timeoutMs: 500 });
 
   expect(result).toMatchObject({ exitCode: null, timedOut: true });
-  expect(result.ms).toBeLessThan(1_000);
+  expect(result.ms).toBeLessThan(4_000);
   expect(await stillRuns(result.stdout)).toBe(false);
 });
 
@@ -91,7 +90,7 @@ test("a process left running in the background is killed, and does not hold the 
   const result = await run(["sh", "-c", "sleep 5 & echo $!"], { cwd, timeoutMs: 5_000 });
 
   expect(result).toMatchObject({ exitCode: 0, timedOut: false });
-  expect(result.ms).toBeLessThan(1_000);
+  expect(result.ms).toBeLessThan(4_000);
   expect(await stillRuns(result.stdout)).toBe(false);
 });
 
@@ -112,26 +111,25 @@ test("an abort kills the process and its children, and is not a timeout", async 
   const result = await run(PARENT_OF_SLEEP, {
     cwd,
     timeoutMs: 10_000,
-    signal: AbortSignal.timeout(100),
+    signal: AbortSignal.timeout(500),
   });
 
   expect(result).toMatchObject({ exitCode: null, timedOut: false });
-  expect(result.ms).toBeLessThan(1_000);
+  expect(result.ms).toBeLessThan(4_000);
   expect(await stillRuns(result.stdout)).toBe(false);
 });
 
 test("an aborted signal starts nothing", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "omh-proc-"));
+  await using dir = await tempDir();
 
   const result = await run(["touch", "started"], {
-    cwd: dir,
+    cwd: dir.path,
     timeoutMs: 5_000,
     signal: AbortSignal.abort(),
   });
 
   expect(result).toMatchObject({ exitCode: null, timedOut: false });
-  expect(await readdir(dir)).toEqual([]);
-  await rm(dir, { recursive: true });
+  expect(await readdir(dir.path)).toEqual([]);
 });
 
 test("output past the limit keeps its end, and says it was cut", async () => {

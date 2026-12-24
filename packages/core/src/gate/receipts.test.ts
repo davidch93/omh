@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { QUEST_LIMITS } from "../graph/quest";
+import { QUEST_LIMITS, type Receipt } from "../graph/quest";
 import { AGENT } from "../host/types";
 import { wire } from "../plugin";
 import {
@@ -192,10 +192,17 @@ describe("the Conductor's run of the check", () => {
 
   test("past the cap drops the oldest receipt, and the state saves", async () => {
     await using omh = await questing();
-    const calls = Array.from({ length: QUEST_LIMITS.receipts + 1 }, () => shell(omh, CHECK));
-    for (const call of calls) await ran(omh, call);
+    await ran(omh, shell(omh, CHECK));
+    const [first] = (await questOf(omh)).receipts;
+    const ids = Array.from({ length: QUEST_LIMITS.receipts }, (_, i) => `call-${i}`);
+    const full = ids.map((callId) => ({ ...(first as Receipt), callId }));
+    await omh.ctx.runner.update("s1", (state) => ({ ...state, receipts: full }));
+
+    const last = shell(omh, CHECK);
+    await ran(omh, last);
+
     const kept = (await questOf(omh)).receipts.map((receipt) => receipt.callId);
-    expect(kept).toEqual(calls.slice(1).map((call) => call.id));
+    expect(kept).toEqual([...ids.slice(1), last.id]);
   });
 
   test("piped under pipefail, records the check's own exit code", async () => {

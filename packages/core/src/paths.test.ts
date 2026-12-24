@@ -37,7 +37,7 @@ test("a path git answers relative to the directory resolves against it, through 
 
 test("outside a repo there is no directory, and git's reason comes back", async () => {
   await using dir = await tempDir();
-  // Compared with what git says here, since git words it in the user's locale.
+  // Compared with what git says here, since its words change with its version.
   const said = await run(["git", "rev-parse", "--git-dir"], { cwd: dir.path, timeoutMs: 10_000 });
   expect(said.exitCode).not.toBe(0);
 

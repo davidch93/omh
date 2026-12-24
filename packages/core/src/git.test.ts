@@ -317,7 +317,7 @@ test("settings the environment carries never change a diff", async () => {
 test("before the first commit there is no head, and outside a repo git's reason comes back", async () => {
   await using repo = await gitRepo();
   await using outside = await tempDir();
-  // Compared with what git says here, since git words it in the user's locale.
+  // Compared with what git says here, since its words change with its version.
   const said = await run(["git", "rev-parse", "HEAD"], { cwd: outside.path, timeoutMs: 10_000 });
 
   expect(await headTree(repo.path)).toEqual({ kind: "no-head" });
