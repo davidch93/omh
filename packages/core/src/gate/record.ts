@@ -25,8 +25,9 @@ export interface RunStart {
 export interface Verdict {
   tree: string;
   /**
-   * The check passed, but the tree moved while something else was at work, so the pass counts for no
-   * tree: the check may have read a file before its last edit (#163).
+   * The check passed, but the tree moved and something else was at work, or OMH did not see the run
+   * start and can't tell. So the pass counts for no tree: the check may have read a file before its last
+   * edit (#163).
    */
   moved: boolean;
 }
@@ -50,7 +51,8 @@ export async function verdictOf(
   const tree = await leftTree(ctx, signal);
   if (tree === undefined) return undefined;
   // Asked last, since an edit during the hash is one the check never saw either.
-  return { tree, moved: exit === 0 && tree !== start?.tree && start?.beside() === true };
+  const alone = start !== undefined && !start.beside();
+  return { tree, moved: exit === 0 && tree !== start?.tree && !alone };
 }
 
 export async function leftTree(

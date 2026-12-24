@@ -400,6 +400,14 @@ describe("a run of the check beside other work", () => {
     ]);
   });
 
+  test("is no receipt when OMH did not see it start, as it can't tell what was beside it", async () => {
+    await using omh = await questing();
+    await omh.driver.emitToolAfter(shell(omh, CHECK), EXITED);
+
+    expect((await questOf(omh)).receipts).toEqual([]);
+    expect(await rowsOf(omh, "receipt")).toMatchObject([{ counted: false, reason: "moved" }]);
+  });
+
   test("that fails names the tree it started on, whatever changed meanwhile", async () => {
     await using omh = await questing();
     const started = await treeOf(omh.ctx.root);
