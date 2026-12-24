@@ -26,7 +26,8 @@ export function createIdleHook(
         const facts = await sessions.facts(p.sessionID);
         const agent = await sessions.agentOf(facts);
         const background = backgroundOf(p.sessionID, p.background);
-        const idle = validate("idle", IdleSchema, { session: facts.ref, agent, background });
+        const stop = { session: facts.ref, agent, cwd: facts.directory, background };
+        const idle = validate("idle", IdleSchema, stop);
         if (idle) await handlers.each((fn) => fn(idle, signal));
       } finally {
         end();

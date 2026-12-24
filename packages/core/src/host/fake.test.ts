@@ -41,7 +41,7 @@ const other: ToolCall = {
   kind: "other",
 };
 const nothing = { reports: 0, shells: [] };
-const stop = { session, agent: AGENT.conductor, background: nothing };
+const stop = { session, agent: AGENT.conductor, cwd: "/repo", background: nothing };
 const notice = { label: "OMH ✓ check passed", text: "The check passed on this tree." };
 const question = {
   title: "the check still fails",
@@ -81,6 +81,7 @@ describe("inbound hooks", () => {
     await driver.emitIdle({
       session: { id: "s2", parentID: "s1" },
       agent: AGENT.explore,
+      cwd: "/repo",
       background: { reports: 2, shells: ["bun dev"] },
     });
     await driver.emitUsage({ session, input: 120, cacheRead: 900, output: 40, usd: 0.02 });

@@ -16,7 +16,7 @@ import { unhashable } from "./notices";
 export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
   /** By session, the quest whose Conductor was told. In memory, so a reload may tell it again. */
   const told = new Map<string, number>();
-  return async (state, { session, background }, signal) => {
+  return async (state, { session, cwd, background }, signal) => {
     const [hashed, check, asking, goal] = await Promise.all([
       treeHash(ctx.root, { signal }),
       resolveCheck(ctx),
@@ -24,11 +24,13 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
       ctx.host.activeGoal(session),
     ]);
     const { reports, shells } = background;
+    const match = { cwd, root: ctx.root, checkMatch: ctx.config.checkMatch };
     const waits = {
       asking,
       goalActive: goal !== undefined,
       background: { reports, shells: shells.length },
-      checking: check.kind === "command" && shells.some((line) => runs(ctx, line, check.command)),
+      checking:
+        check.kind === "command" && shells.some((line) => endsInCheck(line, check.command, match)),
     };
     if (hashed.kind === "failed") {
       // A stop that waits verifies nothing anyway. An interrupt fails the hash too, and a notice would
@@ -53,6 +55,3 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
     };
   };
 }
-
-const runs = ({ root, config }: FeatureContext, line: string, check: string) =>
-  endsInCheck(line, check, { cwd: root, root, checkMatch: config.checkMatch });

@@ -79,7 +79,7 @@ test("a shell left running is the Conductor's own run of the check by its line, 
   await using omh = await startOnFake({ options: { checkMatch: "npm test --shard \\d" } });
   const facts = createFacts(omh.ctx);
   const checking = async (...shells: string[]) => {
-    const idle = conductorIdle({ background: { reports: 0, shells } });
+    const idle = conductorIdle({ cwd: "/link/to/root", background: { reports: 0, shells } });
     const read = await facts(questState(), idle, live());
     return read.kind === "ok" && read.stop.checking;
   };
@@ -90,6 +90,8 @@ test("a shell left running is the Conductor's own run of the check by its line, 
   expect(await checking("npm run dev", "")).toBe(false);
   expect(await checking("npm run dev", "npm test")).toBe(true);
   expect(await checking(`cd ${omh.ctx.root} && npm test | tail -5`)).toBe(true);
+  expect(await checking("cd /link/to/root && npm test")).toBe(true);
+  expect(await checking("cd web && npm test")).toBe(false);
   expect(await checking("npm test --shard 2")).toBe(true);
   await keepCheck(omh.ctx.dir, null, 0);
   expect(await checking("npm test")).toBe(false);

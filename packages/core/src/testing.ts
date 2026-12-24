@@ -346,6 +346,7 @@ export function conductorIdle(overrides: Partial<Idle> = {}): Idle {
   return {
     session: { id: "s1" },
     agent: AGENT.conductor,
+    cwd: "/repo",
     background: { reports: 0, shells: [] },
     ...overrides,
   };

@@ -28,7 +28,12 @@ describe("stops", () => {
       ])
     );
     expect(seen).toEqual([
-      { session: { id: "ses_1" }, agent: "plan", background: { reports: 2, shells: ["bun dev"] } },
+      {
+        session: { id: "ses_1" },
+        agent: "plan",
+        cwd: "/repo",
+        background: { reports: 2, shells: ["bun dev"] },
+      },
     ]);
   });
 
