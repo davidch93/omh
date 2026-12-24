@@ -10,6 +10,7 @@ import { start, wire } from "../plugin";
 import { report } from "../report/report";
 import { reviewNotice } from "../review/notices";
 import {
+  asked,
   callsTo,
   conductorIdle,
   createFakeHost,
@@ -977,6 +978,23 @@ describe("the Critic's review before a push", () => {
     expect(await push(omh)).toEqual(allowed);
     expect(helpers(omh)).toHaveLength(2);
     expect(callsTo(omh, "ask")).toEqual([]);
+  });
+
+  test("gets what the user answered the Conductor, from before the first push and after a refusal", async () => {
+    await using omh = await changed(found(blocking));
+    const [before, after] = ['"Drop the old flag?"="Yes"', '"Fix c0.ts:4 too?"="Leave it"'];
+    await asked(omh, before);
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
+    await asked(omh, after);
+    await change(omh);
+    await push(omh);
+
+    const [first, second] = helpers(omh).map(({ prompt }) => prompt);
+    expect(first).toContain(`<answered>\n${before}\n</answered>\n\n## The project's check`);
+    expect(second).toContain(
+      `<answered>\n${before}\n</answered>\n<answered>\n${after}\n</answered>\n\n`
+    );
+    expect(second).toContain("Don't report one that the user has said to leave");
   });
 
   test("refuses a quest twice at most: the commit after that goes out on the check alone", async () => {
