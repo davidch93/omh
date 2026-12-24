@@ -24,7 +24,10 @@ export const MOVES: readonly Check[] = [
         await stopOf(env, session, since);
         await inactive(env, session);
         await lastReport(env, marker, session, since);
-        const seen = env.rows().filter((r) => r.session === session && r.t >= since);
+        // A run's end is told to every instance, so it says nothing of who serves the session.
+        const seen = env
+          .rows()
+          .filter((r) => r.session === session && r.t >= since && r.event !== "runEnd");
         const events = seen.filter((r) => r.event !== "usage").map((r) => r.event);
         const once = "prompt, toolBefore, toolAfter, idle";
         expect(events.join(", ") === once, `in ${directory} the probe saw ${events.join(", ")}`);

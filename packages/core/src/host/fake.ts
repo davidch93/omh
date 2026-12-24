@@ -104,6 +104,7 @@ export interface FakeDriver {
   emitToolAfter(call: ToolCall, result: FakeToolResult): Promise<void>;
   /** Aborting `signal` is the user interrupting the run; left out, it never aborts. */
   emitIdle(idle: Idle, signal?: AbortSignal): Promise<void>;
+  emitRunEnd(session: string): Promise<void>;
   emitUsage(usage: UsageUpdate): Promise<void>;
   /** The agent OMH registered under `id`, else `base`, with every live transform applied in order. */
   agent(id: AgentId, base?: AgentDef): AgentDef | undefined;
@@ -133,6 +134,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     onToolBefore: new Set(),
     onToolAfter: new Set(),
     onIdle: new Set(),
+    onRunEnd: new Set(),
     onUsage: new Set(),
     registerAgent: new Set(),
     transformAgent: new Set(),
@@ -211,6 +213,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     onToolBefore: async (fn) => hold("onToolBefore", [fn]),
     onToolAfter: async (fn) => hold("onToolAfter", [fn]),
     onIdle: async (fn) => hold("onIdle", [fn]),
+    onRunEnd: async (fn) => hold("onRunEnd", [fn]),
     onUsage: async (fn) => hold("onUsage", [fn]),
     registerAgent: async (agent) => {
       log({ method: "registerAgent", args: [agent] });
@@ -292,6 +295,9 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     emitIdle: async (idle, signal = new AbortController().signal) => {
       const i = IdleSchema.parse(idle);
       for (const [fn] of [...live.onIdle]) await fn(i, signal);
+    },
+    emitRunEnd: async (session) => {
+      for (const [fn] of [...live.onRunEnd]) await fn(session);
     },
     emitUsage: async (usage) => {
       const u = UsageUpdateSchema.parse(usage);

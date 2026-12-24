@@ -114,6 +114,20 @@ describe("a call with no end that a hook tells of", () => {
     expect(busy(atWork)).toBe(false);
   });
 
+  test("that the user refused is over with its session's run, and no other's, but a shell there is not", () => {
+    const atWork = watched();
+    const session = { id: "s2" };
+    atWork.start(call({ session }));
+    atWork.ended("s1");
+    expect(busy(atWork)).toBe(true);
+    atWork.ended("s2");
+    expect(busy(atWork)).toBe(false);
+
+    atWork.end(call({ session }), LEFT_RUNNING);
+    atWork.ended("s2");
+    expect(busy(atWork)).toBe(true);
+  });
+
   test("that never ran is over at its session's next step or stop, and no other's", () => {
     const atWork = watched();
     const session = { id: "s2" };

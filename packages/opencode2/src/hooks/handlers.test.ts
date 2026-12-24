@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { shellOutput, stubHost, stubSession, toolAfter, toolBefore, usageEvent } from "../testing";
+import {
+  interruptedEvent,
+  shellOutput,
+  stubHost,
+  stubSession,
+  toolAfter,
+  toolBefore,
+  usageEvent,
+} from "../testing";
 
 const sessions = [stubSession("ses_1", { agent: "plan" })];
 
@@ -9,11 +17,13 @@ test("every inbound hook leaves one debug line", async () => {
   await host.onToolBefore(async () => undefined);
   await host.onToolAfter(async () => {});
   await host.onIdle(async () => {});
+  await host.onRunEnd(async () => {});
   await host.onUsage(async () => {});
   await stub.fire("session:prompt", { sessionID: "ses_1", messageID: "m", prompt: { text: "x" } });
   await stub.fire("tool:execute.before", toolBefore({ command: "ls" }));
   await stub.fire("tool:execute.after", toolAfter(shellOutput(0, "", 0)));
   await stub.fire("session:experimental.idle", { sessionID: "ses_1", background: [] });
+  stub.emit(interruptedEvent("ses_1"));
   stub.emit(usageEvent("ses_1"));
   await stub.settle();
   expect(lines.map((line) => line.event)).toEqual([
@@ -21,6 +31,7 @@ test("every inbound hook leaves one debug line", async () => {
     "tool.before",
     "tool.after",
     "idle",
+    "run.end",
     "usage",
   ]);
 });

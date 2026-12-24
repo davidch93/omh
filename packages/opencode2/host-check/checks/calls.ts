@@ -3,10 +3,11 @@ import { existsSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { hasPipefail, PIPEFAIL } from "../../src/hooks/tools";
 import { type Check, expect } from "../check";
-import { inactive, prompt, stopOf } from "../drive";
+import { inactive, openRequest, prompt, stopOf } from "../drive";
 import { PROBE, type Row } from "../probe";
 import { shell } from "../replies";
 import { callOf, only, rows, toolOutputs, withTools } from "../seen";
+import { ALLOW_ALL } from "../server";
 
 export const CALLS: readonly Check[] = [
   {
@@ -214,6 +215,25 @@ export const CALLS: readonly Check[] = [
         toolOutputs(requests).some((o) => /permission|denied|may not/i.test(o)),
         "the rules refused no other command, so they allowed more than they name"
       );
+    },
+  },
+  {
+    // So only the run's end tells OMH that the call is no longer at work.
+    name: "onRunEnd, onToolAfter, onIdle: a call whose permission the user rejects ends its run, with no result and no stop (#163)",
+    run: async (env) => {
+      const asks = { action: "shell", resource: "touch *", effect: "ask" } as const;
+      const directory = env.projectUnder("rejected", [...ALLOW_ALL, asks]);
+      const replies = [shell("touch probe-rejected.txt"), { text: "done" }];
+      const { session, since } = await prompt(env, "check:rejected", replies, "build", directory);
+      const { id } = await openRequest(env, session);
+      expect(rows(env, "runEnd", session, since).length === 0, "the run ended before the answer");
+      await env.client.permission.reply({ sessionID: session, requestID: id, decision: "reject" });
+      await env.waitFor((r) => r.event === "runEnd" && r.session === session, since);
+      await inactive(env, session);
+      const seen = ["toolBefore", "toolAfter", "idle"].map(
+        (event) => rows(env, event, session, since).length
+      );
+      expect(seen.join() === "1,0,0", `calls, results and stops were ${seen.join()}`);
     },
   },
 ];

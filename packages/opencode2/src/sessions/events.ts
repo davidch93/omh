@@ -15,6 +15,13 @@ const TYPES = [
   "form.cancelled",
 ] as const;
 
+/** One of these ends each run of a session. */
+export const RUN_ENDS: ReadonlySet<(typeof TYPES)[number]> = new Set([
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.execution.interrupted",
+]);
+
 type AnyEvent =
   ReturnType<Plugin.Context["event"]["subscribe"]> extends AsyncIterable<infer E> ? E : never;
 export type HostEvent = Extract<AnyEvent, { type: (typeof TYPES)[number] }>;

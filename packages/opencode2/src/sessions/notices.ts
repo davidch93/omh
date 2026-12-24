@@ -6,13 +6,7 @@ import type { HostPort, Notice, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { METADATA } from "../metadata";
 import { shared } from "../registrations";
-import type { HostEvent, Listen } from "./events";
-
-const RUN_ENDS: ReadonlySet<HostEvent["type"]> = new Set([
-  "session.execution.succeeded",
-  "session.execution.failed",
-  "session.execution.interrupted",
-]);
+import { type HostEvent, type Listen, RUN_ENDS } from "./events";
 
 const QUIET_DELAY_MS = 1_000;
 

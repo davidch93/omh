@@ -29,6 +29,7 @@ import type {
  * | `onToolBefore`    | tool `execute.before`, awaited: a throw refuses, an input edit runs (#5)  |
  * | `onToolAfter`     | tool `execute.after`: a shell result carries its exit code and time (#5)  |
  * | `onIdle`          | `experimental.idle`, awaited without a timeout, + the agent (#6, #8)      |
+ * | `onRunEnd`        | `session.execution.succeeded`, `.failed` and `.interrupted` (#163)        |
  * | `onUsage`         | `session.usage.updated`: the session's totals after each request (#7)     |
  * | `registerAgent`   | `agent.transform`: an `internal` agent is a hidden primary one (#8), and  |
  * |                   | the user's `default_agent` wins over a `default` one (#126)               |
@@ -72,6 +73,12 @@ export interface HostPort {
    * while the interrupted run's `fn` still runs.
    */
   onIdle(fn: (idle: Idle, signal: AbortSignal) => Promise<void>): Promise<Release>;
+  /**
+   * The end of a session's run, however it ended: after its last stop, or with none, as when it fails or
+   * the user interrupts it or rejects a call's permission. No call it made goes on, though a shell in the
+   * background does. `session` is the id of any session of the host's, one in another folder included.
+   */
+  onRunEnd(fn: (session: string) => Promise<void>): Promise<Release>;
   /**
    * A report follows each model request, a title's and a compaction's included, but not one that
    * was interrupted.

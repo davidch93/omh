@@ -19,6 +19,8 @@ export interface AtWork {
   end(call: ToolCall, result: ToolResult): void;
   /** A stop, of any session. No hook tells of the end of a shell in the background, so this does. */
   stopped(idle: Idle): void;
+  /** The end of a session's run, and so of its calls. After one that the user refused, no stop comes. */
+  ended(session: string): void;
   /**
    * Watches a run of the check from now on. The result says whether anything else was at work at some
    * point since. `own` is the call that makes the run, if one does.
@@ -44,8 +46,8 @@ export function createAtWork({ flags }: Pick<Config, "flags">): AtWork {
   let started = 0;
   /**
    * Ends the session's calls of the steps before `step`, or of all. A step starts once the one before
-   * is over, so what is left of that never ran, such as a call whose permission the user refused. A
-   * script's calls are of the script's own step.
+   * is over, so what is left of that never ran, such as a call that another plugin refused. A script's
+   * calls are of the script's own step.
    */
   const over = (session: string, step?: string) => {
     for (const [key, call] of calls) {
@@ -70,6 +72,7 @@ export function createAtWork({ flags }: Pick<Config, "flags">): AtWork {
       if (background.shells > 0 && !readers.has(agent)) shells.add(session.id);
       else shells.delete(session.id);
     },
+    ended: (session) => over(session),
     watch: (own) => {
       const ownKey = own && deliveryKey(own);
       const already = shells.size > 0 || [...calls.keys()].some((key) => key !== ownKey);

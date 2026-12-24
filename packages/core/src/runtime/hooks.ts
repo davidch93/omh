@@ -10,7 +10,7 @@ import type { RunnerHandle } from "./runner";
 export interface HookDeps {
   host: ScopedHost;
   runner: RunnerHandle;
-  atWork: Pick<AtWork, "stopped">;
+  atWork: Pick<AtWork, "stopped" | "ended">;
   now: () => number;
   /** The plugin's: a stop it aborts dispatches nothing, and resume takes over. */
   signal: AbortSignal;
@@ -29,6 +29,7 @@ export async function registerHooks(deps: HookDeps): Promise<void> {
     atWork.stopped(idle);
     if (byConductor(idle)) await atStop(runner, idle, signal, stopped);
   });
+  await host.onRunEnd(async (session) => atWork.ended(session));
   await host.onToolAfter(async (call, result) => {
     if (!byConductor(call)) return;
     const [session, at] = [call.session.id, now()];

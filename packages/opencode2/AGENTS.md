@@ -9,7 +9,7 @@ Under `src/`:
 - `index.ts`: the plugin entry, a default `{ id, setup }`. It refuses an unsupported release, reads `OMH_DEBUG`, `SHELL` and `AI_AGENT`, creates the host and calls core's `start()`.
 - `tui.ts`: the part OpenCode's terminal UI loads, the package's `./tui`. It shows OMH's question, which the TUI drops on its own (anomalyco/opencode#68534).
 - `host.ts`: wires `HostPort` from the modules below, and nothing else.
-- `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `usage`), each built on `handlers.ts`. `context.ts` serves no port method: the host's `context` hook, held while a helper lives, offers that helper's session its `submit` tool. `inflight.ts` aborts a running hook's signal when the user interrupts.
+- `hooks/`: the `on*` hooks, one file per host hook family (`prompt`, `tools`, `idle`, `run-end`, `usage`), each built on `handlers.ts`. `context.ts` serves no port method: the host's `context` hook, held while a helper lives, offers that helper's session its `submit` tool. `inflight.ts` aborts a running hook's signal when the user interrupts.
 - `permissions/`: what an agent may do, and what the host is asked.
   - `rules.ts`: OMH's permissions as host rules.
   - `unseen.ts`: refuses, in the tool hook, what the rules on an agent deny and no permission check sees.

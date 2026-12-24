@@ -9,6 +9,7 @@ import { createExec } from "./exec";
 import { createContextHook } from "./hooks/context";
 import { createIdleHook } from "./hooks/idle";
 import { createPromptHook } from "./hooks/prompt";
+import { createRunEndHook } from "./hooks/run-end";
 import { createToolHooks, hasPipefail } from "./hooks/tools";
 import { createUsageHook } from "./hooks/usage";
 import { createExitCheck } from "./permissions/outside";
@@ -67,6 +68,7 @@ export function createOpenCodeHost(
     log,
     submitFor: (session) => live.get(session)?.submit,
   });
+  const runEnd = createRunEndHook(deps);
   const usage = createUsageHook(deps);
   const queries = createQueries(ctx, sessions, log);
   /** An agent OMH names holds `execute.before` too, for what no permission sees (#8). */
@@ -77,6 +79,7 @@ export function createOpenCodeHost(
     onToolBefore: tools.onToolBefore,
     onToolAfter: tools.onToolAfter,
     onIdle: (fn) => both(notices.hold, () => idle.onIdle(fn)),
+    onRunEnd: runEnd.onRunEnd,
     onUsage: usage.onUsage,
     registerAgent: (agent) => withToolBefore(() => agents.register(agent)),
     transformAgent: (id, fn) => withToolBefore(() => agents.transform(id, fn)),

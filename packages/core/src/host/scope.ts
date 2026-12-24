@@ -58,6 +58,7 @@ export function scopeHost(
     },
     onIdle: (fn) =>
       hold(host.onIdle((idle, interrupted) => fn(idle, AbortSignal.any([interrupted, stopped])))),
+    onRunEnd: (fn) => hold(host.onRunEnd(fn)),
     onUsage: (fn) => hold(host.onUsage(fn)),
     registerAgent: (agent) => hold(host.registerAgent(agent)),
     transformAgent: (id, fn) => hold(host.transformAgent(id, fn)),
