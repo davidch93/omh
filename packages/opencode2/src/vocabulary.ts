@@ -23,15 +23,13 @@ const TOOLS: Readonly<Record<string, ToolKind>> = {
   write: "edit",
   // Offered to GPT-family models instead of `edit` and `write`.
   patch: "edit",
-  // Repeating one brings its output back.
   read: "read",
   glob: "read",
   grep: "read",
   webfetch: "read",
   websearch: "read",
-  // A skill's body is followed for the rest of the session, and a question's output is the user's
-  // own answer, so neither is a read.
-  question: "other",
+  // It waits for the user, for as long as they take.
+  question: "read",
   skill: "other",
   subagent: "delegate",
   // A script reaches files only through the calls it makes: its runtime has no file system (#163).
