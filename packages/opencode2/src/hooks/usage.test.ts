@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { UsageUpdate } from "@omh/core";
-import { stubHost, stubSession } from "../testing";
+import { stubHost, stubSession, usageEvent } from "../testing";
 
 const sessions = [
   stubSession("ses_1", { agent: "plan" }),
@@ -9,14 +9,10 @@ const sessions = [
 ];
 
 describe("usage", () => {
-  const usage = (sessionID: string, input: number) => ({
-    type: "session.usage.updated",
-    data: {
-      sessionID,
-      cost: 0.25,
-      tokens: { input, output: 20, reasoning: 5, cache: { read: 300, write: 40 } },
-    },
-  });
+  const usage = (sessionID: string, input: number) => {
+    const tokens = { input, output: 20, reasoning: 5, cache: { read: 300, write: 40 } };
+    return usageEvent(sessionID, { cost: 0.25, tokens });
+  };
 
   test("counts written cache as input and reasoning as output, in the stream's order", async () => {
     const { stub, host } = stubHost({ sessions });

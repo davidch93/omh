@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { HostPort } from "@omh/core";
 import { tempDir } from "@omh/core/testing";
 import { resourcesOf } from "./exec";
-import { logged, stubHost, stubSession, toolBefore } from "./testing";
+import { logged, openedRequest, stubHost, stubSession, toolBefore } from "./testing";
 
 const session = { id: "ses_1" };
 
@@ -24,7 +24,6 @@ describe("a run the host allows", () => {
     expect(result.exitCode).toBe(3);
     expect(result.output).toEndWith("\nout\nerr\n");
     expect(result.timedOut).toBe(false);
-    expect(result.ms).toBeGreaterThanOrEqual(0);
   });
 
   test("before the session's first shell call, a command gets the release's variables on the server's environment", async () => {
@@ -82,12 +81,7 @@ describe("the permission for a run", () => {
       signal: controller.signal,
       session,
     });
-    /** Resolves to the request once the host has opened it. */
-    const opened = async () => {
-      while (stub.requests.size === 0) await stub.settle();
-      const [id = ""] = stub.requests.keys();
-      return id;
-    };
+    const opened = () => openedRequest(stub);
     return {
       stub,
       lines,

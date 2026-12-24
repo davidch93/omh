@@ -2,6 +2,7 @@
 // so its tests drive hooks and events as the host would, with no running OpenCode.
 import type { HostPort } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
+import type { Log } from "./debug";
 import { createOpenCodeHost, type HostOptions } from "./host";
 import type { Rule } from "./permissions/rules";
 import type { ModelRef, Usage } from "./vocabulary";
@@ -139,7 +140,6 @@ export function createStub(init: StubInit = {}): Stub {
     const list = structuredClone(baseAgents);
     let first: string | undefined;
     const editor = {
-      list: () => list,
       get: (id: string) => list.find((agent) => agent.id === id),
       default: (id: string | undefined) => {
         first = id;
@@ -151,10 +151,6 @@ export function createStub(init: StubInit = {}): Stub {
           list.push(agent);
         }
         update(agent);
-      },
-      remove: (id: string) => {
-        const at = list.findIndex((agent) => agent.id === id);
-        if (at >= 0) list.splice(at, 1);
       },
     };
     for (const transform of set("agent.transform")) transform(editor);
@@ -367,23 +363,32 @@ export interface LogLine {
   fields?: Record<string, unknown> | undefined;
 }
 
+/** A debug log that keeps its lines. */
+export function recorder(): { lines: LogLine[]; log: Log } {
+  const lines: LogLine[] = [];
+  return { lines, log: (event, fields) => void lines.push({ event, fields }) };
+}
+
 /** The adapter on a stub context, with every line it logged. `shell` is the user's login shell. */
 export function stubHost(
   init: StubInit = {},
   { home = "/home/user", ...options }: Partial<Omit<HostOptions, "log">> = {}
 ): { stub: Stub; host: HostPort; lines: LogLine[] } {
   const stub = createStub(init);
-  const lines: LogLine[] = [];
-  const host = createOpenCodeHost(stub.context, {
-    log: (event, fields) => lines.push({ event, fields }),
-    home,
-    ...options,
-  });
+  const { lines, log } = recorder();
+  const host = createOpenCodeHost(stub.context, { log, home, ...options });
   return { stub, host, lines };
 }
 
 export function logged(lines: readonly LogLine[], event: string): LogLine[] {
   return lines.filter((line) => line.event === event);
+}
+
+/** Resolves to the id of a permission request, once the host has opened one. */
+export async function openedRequest(stub: Stub): Promise<string> {
+  while (stub.requests.size === 0) await stub.settle();
+  const [id = ""] = stub.requests.keys();
+  return id;
 }
 
 /** Resolves once `signal` aborts. */
@@ -423,6 +428,12 @@ export function toolAfter(
 /** A completed shell call's result, as `execute.after` carries it. */
 export function shellOutput(exitCode: number | null, output: string, wallTimeSeconds: number) {
   return { status: "completed", result: { output: { exitCode, output, wallTimeSeconds } } };
+}
+
+/** A usage report of the session, of nothing unless `spent` says. */
+export function usageEvent(sessionID: string, spent: Partial<Usage> = {}): StubEvent {
+  const tokens = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } };
+  return { type: "session.usage.updated", data: { sessionID, cost: 0, tokens, ...spent } };
 }
 
 /** The event the host sends when the user interrupts the session's run. */

@@ -2,14 +2,7 @@ import { expect, test } from "bun:test";
 import { ToolRefusal } from "@omh/core";
 import { z } from "zod";
 import { createValidator, withHostSafety, withRefusals } from "./safety";
-
-function recorder() {
-  const lines: { event: string; fields?: Record<string, unknown> | undefined }[] = [];
-  return {
-    lines,
-    log: (event: string, fields?: Record<string, unknown>) => lines.push({ event, fields }),
-  };
-}
+import { recorder } from "./testing";
 
 test("a throw is logged and becomes the fallback", async () => {
   const { lines, log } = recorder();

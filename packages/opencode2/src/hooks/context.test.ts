@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { SubmitTool } from "../sessions/helpers";
-import { createStub, type LogLine, logged } from "../testing";
+import { createStub, logged, recorder } from "../testing";
 import { createContextHook } from "./context";
 
 const SUBMIT: SubmitTool = { description: "Your verdict.", input: { type: "object" } };
@@ -20,8 +20,7 @@ const request = (sessionID: string) => ({
 /** The hook on a stub host, where only `ses_helper` is a live helper's session. */
 function hooked(submitFor = (session: string) => (session === "ses_helper" ? SUBMIT : undefined)) {
   const stub = createStub();
-  const lines: LogLine[] = [];
-  const log = (event: string, fields?: Record<string, unknown>) => lines.push({ event, fields });
+  const { lines, log } = recorder();
   return { stub, lines, hold: createContextHook(stub.context, { log, submitFor }) };
 }
 
