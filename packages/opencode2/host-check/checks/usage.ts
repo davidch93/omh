@@ -1,11 +1,10 @@
 // The usage reports, and the totals a prompt carries.
 import { AGENT, type UsageUpdate, type UserPrompt } from "@omh/core";
 import { type Check, expect } from "../check";
-import { inactive, prompt, stopOf } from "../drive";
+import { inactive, lastReport, prompt, stopOf } from "../drive";
 import type { Row } from "../probe";
 import { shell, start } from "../replies";
 import { rows } from "../seen";
-import type { Env } from "../server";
 
 export const USAGE: readonly Check[] = [
   {
@@ -77,13 +76,3 @@ export const USAGE: readonly Check[] = [
     },
   },
 ];
-
-/**
- * The report of the session's latest request, which can follow the stop. The stub counts 10 prompt
- * tokens for each request it gets with `marker`.
- */
-function lastReport(env: Env, marker: string, session: string, since: number): Promise<Row> {
-  const input = 10 * env.model.requests(marker).length;
-  const reported = (r: Row) => (r.usage as UsageUpdate).input === input;
-  return env.waitFor((r) => r.event === "usage" && r.session === session && reported(r), since);
-}

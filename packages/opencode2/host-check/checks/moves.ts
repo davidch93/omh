@@ -1,7 +1,7 @@
 // A session that moves to another folder.
 import { join } from "node:path";
 import { type Check, expect } from "../check";
-import { inactive, promptConductor, stopOf, untilRead } from "../drive";
+import { inactive, lastReport, promptConductor, stopOf, untilRead } from "../drive";
 import type { Row } from "../probe";
 import { checks } from "../projects";
 import { adds, shell } from "../replies";
@@ -23,14 +23,11 @@ export const MOVES: readonly Check[] = [
         await env.client.session.prompt({ sessionID: session, text: marker });
         await stopOf(env, session, since);
         await inactive(env, session);
+        await lastReport(env, marker, session, since);
         const seen = env.rows().filter((r) => r.session === session && r.t >= since);
         const events = seen.filter((r) => r.event !== "usage").map((r) => r.event);
         const once = "prompt, toolBefore, toolAfter, idle";
         expect(events.join(", ") === once, `in ${directory} the probe saw ${events.join(", ")}`);
-        expect(
-          seen.some((r) => r.event === "usage"),
-          `in ${directory} no usage was reported`
-        );
         const others = seen.filter((r) => r.instance !== directory);
         expect(
           others.length === 0,

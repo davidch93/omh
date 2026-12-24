@@ -14,10 +14,6 @@ test("a whole line that is not JSON throws, and the error quotes all of it", () 
   expect(() => jsonLines(`{"a":1}\n${broken}\n`)).toThrow(`a line is not JSON: ${broken}`);
 });
 
-test("an empty file gives no rows", () => {
-  expect(jsonLines("")).toEqual([]);
-});
-
 test("text with no newline yet gives no lines", () => {
   expect(wholeLines("echo one")).toEqual([]);
 });

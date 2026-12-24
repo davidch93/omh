@@ -90,16 +90,16 @@ export const SCRIPTS: readonly Check[] = [
     // the range widens to it: such a tool needs a kind that the Conductor is refused.
     name: "onToolBefore: OMH's map names every tool the host offers, to the model and to a Code Mode script (#5)",
     run: async (env) => {
-      const { session, since } = await prompt(env, "check:tools", [
+      const { session, since } = await prompt(env, "check:tool-names", [
         script("return (await search({ limit: 500 })).items.map((item) => item.path);"),
         { text: "done" },
       ]);
       await stopOf(env, session, since);
-      const listed = toolOutputs(env.model.requests("check:tools"))
+      const listed = toolOutputs(env.model.requests("check:tool-names"))
         .flatMap((output) => [...output.matchAll(/\btools\.([\w.]+)/g)])
         .map((match) => String(match[1]).replaceAll(".", "_"));
       expect(listed.includes("automation_create"), "the script listed no tools");
-      const offered = new Set([...firstWithTools(env, "check:tools").tools, ...listed]);
+      const offered = new Set([...firstWithTools(env, "check:tool-names").tools, ...listed]);
       offered.delete(PROBE.readTool);
       const unknown = [...offered].filter((tool) => !kindOf(tool).known);
       expect(unknown.length === 0, `OMH's map does not name ${unknown.join(", ")}`);

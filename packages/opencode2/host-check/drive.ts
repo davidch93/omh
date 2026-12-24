@@ -1,6 +1,7 @@
 // Runs a session, and waits for what comes of it.
-import { AGENT } from "@omh/core";
+import { AGENT, type UsageUpdate } from "@omh/core";
 import type { Reply } from "./model";
+import type { Row } from "./probe";
 import { withTools } from "./seen";
 import type { Env } from "./server";
 
@@ -37,6 +38,14 @@ export const untilRead = (env: Env, marker: string, text: string) =>
     `the agent never read "${text}"`
   );
 
+/** Waits until the session's inbox holds `text`, as a quiet notice does until the next prompt. */
+export const untilInInbox = (env: Env, session: string, text: string) =>
+  until(
+    async () =>
+      JSON.stringify(await env.client.session.inbox.list({ sessionID: session })).includes(text),
+    `"${text}" never reached the session's inbox`
+  );
+
 /** The permission request that waits for the user in the session, once there is one. */
 export async function openRequest(env: Env, session: string) {
   const open = () => env.client.permission.list({ sessionID: session });
@@ -44,6 +53,16 @@ export async function openRequest(env: Env, session: string) {
   const [request] = await open();
   if (!request) throw new Error("the permission request closed by itself");
   return request;
+}
+
+/**
+ * The report of the session's latest request, which can follow the stop. The stub counts 10 prompt
+ * tokens for each request it gets with `marker`.
+ */
+export function lastReport(env: Env, marker: string, session: string, since: number): Promise<Row> {
+  const input = 10 * env.model.requests(marker).length;
+  const reported = (r: Row) => (r.usage as UsageUpdate).input === input;
+  return env.waitFor((r) => r.event === "usage" && r.session === session && reported(r), since);
 }
 
 /** Waits until the host reports no run for the session. */
