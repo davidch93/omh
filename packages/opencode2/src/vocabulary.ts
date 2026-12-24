@@ -7,6 +7,7 @@ import {
   type ToolCall,
   ToolCallSchema,
   type ToolKind,
+  type ToolResult,
   type UserPrompt,
 } from "@omh/core";
 import { z } from "zod";
@@ -28,8 +29,7 @@ const TOOLS: Readonly<Record<string, ToolKind>> = {
   grep: "read",
   webfetch: "read",
   websearch: "read",
-  // It waits for the user, for as long as they take.
-  question: "read",
+  question: "question",
   skill: "other",
   subagent: "delegate",
   // A script reaches files only through the calls it makes: its runtime has no file system (#163).
@@ -192,14 +192,15 @@ export function toToolResult(
   kind: ToolKind,
   outcome: ToolOutcome,
   validate: Validate
-): { exitCode: number | null; output: string; ms: number | null } | undefined {
-  if (outcome.status === "error")
-    return { exitCode: null, output: outcome.error.message, ms: null };
-  if (kind !== "shell") return { exitCode: null, output: textOf(outcome.result.content), ms: null };
-  const shell = validate("shell result", ShellOutputSchema, outcome.result.output);
+): Omit<ToolResult, "pipefail"> | undefined {
+  const failed = outcome.status === "error";
+  if (failed) return { exitCode: null, output: outcome.error.message, failed, ms: null };
+  const { output, content } = outcome.result;
+  if (kind !== "shell") return { exitCode: null, output: textOf(content), failed, ms: null };
+  const shell = validate("shell result", ShellOutputSchema, output);
   if (!shell) return undefined;
   const ms = Math.round(shell.wallTimeSeconds * 1000);
-  return { exitCode: shell.exitCode, output: shell.output, ms };
+  return { exitCode: shell.exitCode, output: shell.output, failed, ms };
 }
 
 const ContentSchema = z.union([

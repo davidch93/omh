@@ -11,9 +11,9 @@ function call(overrides: Partial<ToolCall> = {}): ToolCall {
   const line = { kind: "shell", command: "make", cwd: "/repo", agent: AGENT.conductor };
   return { ...base, ...line, ...overrides } as ToolCall;
 }
-const EXITED: ToolResult = { exitCode: 0, output: "", ms: 80, pipefail: false };
+const EXITED: ToolResult = { exitCode: 0, output: "", failed: false, ms: 80, pipefail: false };
 const LEFT_RUNNING: ToolResult = { ...EXITED, exitCode: null };
-const INTERRUPTED: ToolResult = { ...LEFT_RUNNING, ms: null };
+const INTERRUPTED: ToolResult = { ...LEFT_RUNNING, failed: true, ms: null };
 const stop = (shells = 0, id = "s1", agent: string = AGENT.conductor): Idle => ({
   session: { id },
   agent,
@@ -50,11 +50,12 @@ describe("a run of the check", () => {
     expect(second()).toBe(true);
   });
 
-  test("has another session's call beside it, and not one that only reads or only makes other calls", () => {
+  test("has another session's call beside it, and not one that only reads, asks the user or makes other calls", () => {
     const atWork = watched();
     const session = { id: "s2" };
     for (const reads of [
       call({ kind: "read", tool: "grep" }),
+      call({ kind: "question", tool: "question" }),
       call({ kind: "delegate", tool: "execute" }),
       call({ session, agent: AGENT.explore }),
       call({ session, agent: AGENT.critic }),

@@ -5,7 +5,7 @@ import { createHeadMoves } from "./head-moves";
 const call = (id: string, step: string, session = "s1") =>
   ({ id, step, session: { id: session } }) as ToolCall;
 const result = (exitCode: number | null, ms: number | null) =>
-  ({ exitCode, ms, output: "", pipefail: false }) satisfies ToolResult;
+  ({ exitCode, ms, output: "", failed: false, pipefail: false }) satisfies ToolResult;
 
 test("a call holds every push of its own step, until it ends", () => {
   const moves = createHeadMoves();

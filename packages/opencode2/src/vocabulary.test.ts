@@ -32,7 +32,7 @@ describe("the tool map", () => {
     ["grep", "read"],
     ["webfetch", "read"],
     ["websearch", "read"],
-    ["question", "read"],
+    ["question", "question"],
     ["skill", "other"],
     ["subagent", "delegate"],
     ["execute", "delegate"],
@@ -140,6 +140,7 @@ describe("a tool result", () => {
     expect(toToolResult("shell", { status: "completed", result: { output } }, validate)).toEqual({
       exitCode: 2,
       output: "boom\n",
+      failed: false,
       ms: 1235,
     });
   });
@@ -153,11 +154,20 @@ describe("a tool result", () => {
     expect(toToolResult("read", { status: "completed", result: { content } }, validate)).toEqual({
       exitCode: null,
       output: "line 1\nline 2",
+      failed: false,
       ms: null,
     });
     expect(
       toToolResult("edit", { status: "completed", result: { content: "done" } }, validate)
     ).toMatchObject({ output: "done" });
+  });
+
+  test("a call that failed reports the host's error, and says that it is one", () => {
+    const message = "This non-interactive run cannot ask the user questions.";
+    const outcome = { status: "error", error: { message } } as const;
+    const failed = { exitCode: null, output: message, failed: true, ms: null };
+    expect(toToolResult("question", outcome, validate)).toEqual(failed);
+    expect(toToolResult("shell", outcome, validate)).toEqual(failed);
   });
 });
 

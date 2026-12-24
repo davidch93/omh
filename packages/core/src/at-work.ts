@@ -29,7 +29,7 @@ export interface AtWork {
 }
 
 /** These change no file themselves. What a script or a subagent does is calls of their own. */
-const CHANGE_NOTHING: ReadonlySet<ToolKind> = new Set(["read", "delegate"]);
+const CHANGE_NOTHING: ReadonlySet<ToolKind> = new Set(["read", "question", "delegate"]);
 
 export function createAtWork({ flags }: Pick<Config, "flags">): AtWork {
   /**

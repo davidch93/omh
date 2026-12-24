@@ -10,6 +10,14 @@ export function readFile(path: string): Reply {
   return { tools: [{ name: "read", args: { path } }] };
 }
 
+/** A call of OpenCode's `question`, with one question. The user may also type an answer. */
+export function asks(question: string): Reply {
+  const options = [{ label: "Yes", description: "Keep it." }];
+  return {
+    tools: [{ name: "question", args: { questions: [{ question, header: "q", options }] } }],
+  };
+}
+
 /** A Code Mode script. */
 export function script(code: string): Reply {
   return { tools: [{ name: "execute", args: { code } }] };

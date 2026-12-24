@@ -90,16 +90,17 @@ export type Idle = z.infer<typeof IdleSchema>;
 
 /**
  * What a tool does, read from the host's tool name by the adapter's one map. A `read` call changes
- * nothing: it reads, searches or asks the user. A `schedule` call manages automations: the host runs an
- * automation's shell command later, with no tool hook (#5). A `session` call starts a session of its
- * own, on any agent, or prompts one, and the work done there is that session's. A `delegate` call, a
- * script's or the one that starts a subagent, changes nothing itself: each call made in it is reported
- * on its own.
+ * nothing: it reads or searches. A `question` call asks the user, and waits for them. A `schedule`
+ * call manages automations: the host runs an automation's shell command later, with no tool hook (#5).
+ * A `session` call starts a session of its own, on any agent, or prompts one, and the work done there
+ * is that session's. A `delegate` call, a script's or the one that starts a subagent, changes nothing
+ * itself: each call made in it is reported on its own.
  */
 const ToolKindSchema = z.enum([
   "shell",
   "edit",
   "read",
+  "question",
   "schedule",
   "session",
   "delegate",
@@ -136,6 +137,7 @@ export const ToolCallSchema = z.discriminatedUnion("kind", [
     paths: z.array(z.string().min(1)),
   }),
   ToolCallBase.extend({ kind: z.literal(KIND.read) }),
+  ToolCallBase.extend({ kind: z.literal(KIND.question) }),
   ToolCallBase.extend({ kind: z.literal(KIND.schedule) }),
   ToolCallBase.extend({ kind: z.literal(KIND.session) }),
   ToolCallBase.extend({ kind: z.literal(KIND.delegate) }),
@@ -150,8 +152,13 @@ export type ToolCall = z.infer<typeof ToolCallSchema>;
  */
 export const ToolResultSchema = z.object({
   exitCode: z.number().int().nullable(),
-  /** Both streams. A long output keeps its start and its end. */
+  /**
+   * Both streams. A long output keeps its start and its end. For a `question`, each question with the
+   * user's answer beside it.
+   */
   output: z.string(),
+  /** The call gave no result, and `output` is the host's error. A command that exits non-zero gave one. */
+  failed: z.boolean(),
   /** How long the command ran, as the host timed it. */
   ms: z.number().nonnegative().nullable(),
   /** The call ran with `pipefail` on, as an `onToolBefore` handler asked. Never true for another call. */

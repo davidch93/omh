@@ -1,10 +1,11 @@
-// OMH's questions to the user.
+// The questions the user gets: OMH's, and an agent's own.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, expect } from "../check";
 import { inactive, prompt, stopOf, until } from "../drive";
-import { PROBE } from "../probe";
-import { shell } from "../replies";
+import { PROBE, type Row } from "../probe";
+import { asks, shell } from "../replies";
+import { callOf, only, rows } from "../seen";
 import type { Env } from "../server";
 
 export const QUESTIONS: readonly Check[] = [
@@ -107,7 +108,56 @@ export const QUESTIONS: readonly Check[] = [
       expect(!existsSync(join(env.project, "probe-dropped.txt")), "the dropped command ran");
     },
   },
+  {
+    name: "onToolAfter: an agent's question comes with the user's answer beside it, and one they dismiss ends the run without a result (#162)",
+    run: async (env) => {
+      const marker = "check:agent-asks";
+      const { session, since } = await prompt(env, marker, [asks(PROBE.agentQuestion), DONE]);
+      const { formID, key } = await agentForm(env, session);
+      const answer = { [key]: PROBE.typedAnswer };
+      await env.client.session.form.reply({ sessionID: session, formID, answer });
+      await stopOf(env, session, since);
+      const after = only(env, "toolAfter", session, since);
+      const { output, failed } = after.result as { output: string; failed: unknown };
+      expect(callOf(after).kind === "question", `the call's kind is ${callOf(after).kind}`);
+      expect(output.includes(`"${PROBE.agentQuestion}"="${PROBE.typedAnswer}"`), output);
+      expect(failed === false, "an answered question reads as failed");
+
+      const again = await prompt(env, marker, [asks(PROBE.agentQuestion), DONE]);
+      const { formID: open } = await agentForm(env, again.session);
+      await env.client.session.form.cancel({ sessionID: again.session, formID: open });
+      await env.waitFor((r) => r.event === "runEnd" && r.session === again.session, again.since);
+      await inactive(env, again.session);
+      const seen = rows(env, "toolAfter", again.session, again.since).length;
+      expect(seen === 0, "a dismissed question reached onToolAfter");
+    },
+  },
+  {
+    // The host's error reads like any result, so without `failed` it would pass for the user's answer.
+    name: "onToolAfter: an agent's question that `opencode run` can't ask comes as failed (#162)",
+    run: async (env) => {
+      const marker = "check:agent-asks-nobody";
+      env.model.script(...[asks(PROBE.agentQuestion), DONE].map((r) => ({ when: marker, ...r })));
+      const since = Date.now();
+      await env.runCli(marker, 10_000);
+      const isQuestion = (r: Row) => r.event === "toolAfter" && callOf(r).kind === "question";
+      const { result } = await env.waitFor(isQuestion, since);
+      expect((result as { failed: unknown }).failed === true, JSON.stringify(result));
+    },
+  },
 ];
+
+const DONE = { text: "done" };
+
+/** The form that the agent's question opened in the session, and the key of its one field. */
+async function agentForm(env: Env, session: string): Promise<{ formID: string; key: string }> {
+  const list = () => env.client.session.form.list({ sessionID: session });
+  await until(async () => (await list()).length > 0, "the agent's question opened no form");
+  const [form] = await list();
+  const key = form && "fields" in form ? form.fields[0]?.key : undefined;
+  if (!form || key === undefined) throw new Error("the agent's question has no field to answer");
+  return { formID: form.id, key };
+}
 
 /** The id of the form OMH's question opened in the session, once the probe sees it open. */
 async function openForm(env: Env, session: string, since: number): Promise<string> {
