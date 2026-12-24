@@ -8,6 +8,7 @@ import {
   type Idle,
   mayStillRun,
   type ToolCall,
+  type ToolKind,
   type ToolResult,
 } from "./host/types";
 
@@ -23,6 +24,9 @@ export interface AtWork {
    */
   watch(own?: ToolCall): () => boolean;
 }
+
+/** These change no file themselves. What a script or a subagent does is calls of their own. */
+const CHANGE_NOTHING: ReadonlySet<ToolKind> = new Set(["read", "delegate"]);
 
 /** OMH holds these to reading, their shell included (invariant 1). */
 const READERS: ReadonlySet<string> = new Set([AGENT.critic, AGENT.explore]);
@@ -44,7 +48,7 @@ export function createAtWork(): AtWork {
   };
   return {
     start: (call) => {
-      if (call.kind === "read" || READERS.has(call.agent)) return;
+      if (CHANGE_NOTHING.has(call.kind) || READERS.has(call.agent)) return;
       const { session, step } = call;
       over(session.id, step);
       calls.set(deliveryKey(call), { session: session.id, step });

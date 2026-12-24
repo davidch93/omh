@@ -387,6 +387,19 @@ describe("a run of the check beside other work", () => {
     expect(callsTo(omh, "exec")).toEqual([]);
   });
 
+  test("is a receipt for the files it fixed itself, from a script and beside a Scout's start", async () => {
+    await using omh = await questing();
+    const delegates = ["execute", "subagent"].map((tool) =>
+      shell(omh, "", { kind: "delegate", tool, step: "m1" })
+    );
+    for (const call of delegates) await omh.driver.emitToolBefore(call);
+    await checked(omh, () => edit(omh, "formatted\n"));
+
+    expect((await questOf(omh)).receipts).toMatchObject([
+      { exit: 0, tree: await treeOf(omh.ctx.root) },
+    ]);
+  });
+
   test("that fails names the tree it started on, whatever changed meanwhile", async () => {
     await using omh = await questing();
     const started = await treeOf(omh.ctx.root);

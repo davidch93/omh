@@ -92,9 +92,19 @@ export type Idle = z.infer<typeof IdleSchema>;
  * What a tool does, read from the host's tool name by the adapter's one map. A `read` call only reads
  * or searches, so repeating it brings its output back. A `schedule` call manages automations: the
  * host runs an automation's shell command later, with no tool hook (#5). A `session` call starts a
- * session of its own, on any agent, or prompts one, and the work done there is that session's.
+ * session of its own, on any agent, or prompts one, and the work done there is that session's. A
+ * `delegate` call, a script's or the one that starts a subagent, changes nothing itself: each call
+ * made in it is reported on its own.
  */
-const ToolKindSchema = z.enum(["shell", "edit", "read", "schedule", "session", "other"]);
+const ToolKindSchema = z.enum([
+  "shell",
+  "edit",
+  "read",
+  "schedule",
+  "session",
+  "delegate",
+  "other",
+]);
 export type ToolKind = z.infer<typeof ToolKindSchema>;
 const KIND = ToolKindSchema.enum;
 
@@ -128,6 +138,7 @@ export const ToolCallSchema = z.discriminatedUnion("kind", [
   ToolCallBase.extend({ kind: z.literal(KIND.read) }),
   ToolCallBase.extend({ kind: z.literal(KIND.schedule) }),
   ToolCallBase.extend({ kind: z.literal(KIND.session) }),
+  ToolCallBase.extend({ kind: z.literal(KIND.delegate) }),
   ToolCallBase.extend({ kind: z.literal(KIND.other) }),
 ]);
 export type ToolCall = z.infer<typeof ToolCallSchema>;
