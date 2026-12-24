@@ -44,8 +44,10 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
     }
     const { tree } = hashed;
     const held = heldFor(state, check);
+    // A shell's end wakes the Conductor, and what it then does would be in no quest after `done`.
+    const mayHoldWork = shells.length > 0 || holdsWork(state);
     const changed =
-      tree !== state.startTree && !(await isPublished(ctx.root, state, tree, { signal }));
+      tree !== state.startTree && (mayHoldWork || !(await isPublished(ctx.root, tree, { signal })));
     return {
       kind: "ok",
       stop: {
@@ -59,16 +61,12 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
 }
 
 /**
- * The work tree is a commit that a remote already has, as after a pull, so it holds no work of the quest's
- * to check. Unless the quest edited files and the ship guard saw no push: they may have gone out by a
- * command it can't read, such as `gt submit`, and then this stop is the only check they get.
+ * The quest did work, and the ship guard saw no push of it. It may have gone out by a command the guard
+ * can't read, such as `gt submit`, and then this stop is the only check it gets.
  */
-async function isPublished(
-  root: string,
-  { stats, shippedTree }: QuestState,
-  tree: string,
-  options: ReadOptions
-): Promise<boolean> {
-  if (stats.editCalls > 0 && shippedTree === undefined) return false;
-  return treeIn(await headTree(root, options)) === tree && (await onRemote(root, options));
-}
+const holdsWork = ({ stats, lastJoin, shippedTree }: QuestState): boolean =>
+  shippedTree === undefined && (stats.editCalls > 0 || lastJoin !== undefined);
+
+/** The work tree, whose hash is `tree`, is a commit that a remote already has, as after a pull. */
+const isPublished = async (root: string, tree: string, options: ReadOptions): Promise<boolean> =>
+  treeIn(await headTree(root, options)) === tree && (await onRemote(root, options));

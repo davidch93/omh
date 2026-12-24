@@ -201,7 +201,8 @@ export async function publishedTrees(
  * when git can't tell.
  */
 export async function onRemote(cwd: string, { signal }: ReadOptions = {}): Promise<boolean> {
-  const args = ["rev-list", "--max-count=1", "HEAD", "--not", "--remotes"];
+  // Without the `--`, git refuses `HEAD` as ambiguous beside a file of that name.
+  const args = ["rev-list", "--max-count=1", "HEAD", "--not", "--remotes", "--"];
   const missing = await git(cwd, args, { signal });
   return missing.exitCode === 0 && missing.stdout === "";
 }

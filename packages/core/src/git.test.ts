@@ -325,6 +325,17 @@ test("before the first commit there is no head, and outside a repo git's reason 
   expect(await headTree(outside.path)).toEqual({ kind: "failed", reason: said.stderr.trim() });
 });
 
+test("a remote has HEAD once none of its commits is missing there, also beside a file named HEAD", async () => {
+  await using repo = await gitRepo();
+  const head = await commit(repo, { HEAD: "a file\n" });
+
+  expect(await onRemote(repo.path)).toBe(false);
+  await repo.git("update-ref", "refs/remotes/origin/main", head);
+  expect(await onRemote(repo.path)).toBe(true);
+  await commit(repo);
+  expect(await onRemote(repo.path)).toBe(false);
+});
+
 test("once the signal aborts, every read fails", async () => {
   await using repo = await gitRepo();
   const head = await commit(repo, FIRST);
@@ -343,7 +354,6 @@ test("once the signal aborts, every read fails", async () => {
 
   expect(new Set(reads.map((read) => read.kind))).toEqual(new Set(["failed"]));
   await repo.git("update-ref", "refs/remotes/origin/main", head);
-  expect(await onRemote(repo.path)).toBe(true);
   expect(await onRemote(repo.path, { signal })).toBe(false);
 });
 
