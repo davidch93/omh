@@ -25,7 +25,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 **The Critic now hears what you answer when the Conductor asks you something.** Before, it got your prompts alone, so it could refuse a push over a choice that you had just approved in an answer.
 
 - **After a refusal, a defect that you have said to leave is settled**, in a prompt or in an answer to the Conductor. The Critic is told not to report it again.
-- **It gets your latest five answers, each with its question.** What you answer the plan agent or OMH itself isn't among them. They are kept beside your prompts, in [the files on your machine](https://github.com/davidch93/omh/blob/main/docs/reference/files.md).
+- **It gets your prompts and answers in the order you gave them**, so your last word counts. Each answer comes with its question and the options you had. What you answer the plan agent or OMH itself isn't among them.
+- **It gets more of what you say after your first prompt**: the latest 20 prompts and answers, up to 4,000 characters of each, where it was five prompts of 1,000. If you send several prompts once the work has passed, it gets them all, and not the last one alone. They are kept in [the files on your machine](https://github.com/davidch93/omh/blob/main/docs/reference/files.md).
 
 **The Critic no longer opens your `.env` files.** Before, with no rule of yours against it, a review could read one unasked and send it to the Critic's model. No option turns this off.
 
