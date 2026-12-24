@@ -1,7 +1,7 @@
 // What the ship guard (#19) says of a push: let it run, refuse it or ask the user, and in which
-// words. Pure: `judge.ts` reads what it judges.
+// words. Pure: `push.ts` reads what it judges.
 import { nameOf, type Reader } from "@omh/assets";
-import type { ResolvedCheck, UnnamedCheck } from "../gate/check";
+import type { UnnamedCheck } from "../gate/check";
 import { keptNote } from "../gate/kept-check";
 import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
 import type { Answer } from "../host/types";
@@ -9,33 +9,17 @@ import { bullets, defectLines, nothingBlocking } from "../review/notices";
 import { capital, checkOutput, cut, lastLines, plural, short } from "../text";
 import type { EntryOf } from "../trace/rows";
 import type { LeftOut } from "./left-out";
-import type { Sent, Ship } from "./line";
+import type { Sent } from "./line";
+import type { PushFacts } from "./push";
 
-/** What `shipCheck` judges, read before the push runs. */
-export interface Push extends Omit<Ship, "intoTail" | "sends"> {
-  /** What the line sends besides the commit with `headTree` (#98). */
-  others: Sent[];
-  /** What it sends by a name that git can't read, or not yet. */
-  unread: Sent[];
-  check: ResolvedCheck;
+/** What `shipCheck` judges: the push as it was read, and what the judge knows of it besides. */
+export interface Push extends PushFacts {
   /** The user lets this push go without a check, asked which one the project has. */
   once: boolean;
-  /** The tree of the commit pushed, or `undefined` before the first commit. */
-  headTree: string | undefined;
-  /** `undefined` when git could not hash it. */
-  workTree: string | undefined;
-  /** What the commit lacks of the work tree. `undefined` when they match, or git could not compare them. */
-  leftOut: LeftOut | undefined;
   /** In this quest, the guard has already refused this commit over the files it leaves out. */
   told: boolean;
   /** The host's permissions have just kept OMH from running the check for this push. */
   checkRefused: boolean;
-  /** The work tree the session is in, the only one whose check runs give receipts. */
-  root: string;
-  /** The push runs in `root`, not in another worktree or repo. */
-  inRoot: boolean;
-  /** The top of the other worktree of `root`'s repo that the push runs in, if it runs in one. */
-  worktree: string | undefined;
 }
 
 type Rule = NonNullable<EntryOf<"ship">["rule"]>;

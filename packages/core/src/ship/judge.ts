@@ -1,19 +1,18 @@
 // Judges one push for the ship guard (`guard.ts`): reads the commit and what is beside it, runs what
 // the verdict still waits for, the check (#60), the Critic's review (#20) or both, and reads again.
-import { resolveCheck, type UnnamedCheck } from "../gate/check";
+import type { UnnamedCheck } from "../gate/check";
 import { createEnsureReceipt, type EnsureReceipt } from "../gate/own-run";
 import { heldFor } from "../gate/record";
-import { commitTree, headTree, type ReadOptions, topLevel, treeHash, treeIn } from "../git";
+import { headTree, treeIn } from "../git";
 import { openRefusal, type QuestState } from "../graph/quest";
 import type { Notice } from "../host/types";
-import { omhDir } from "../paths";
 import { unpublished } from "../review/change";
 import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review/critic";
 import type { ModuleContext } from "../runtime/module";
-import { readLeftOut } from "./left-out";
-import type { Sent, Ship } from "./line";
+import type { Ship } from "./line";
 import { createNameCheck } from "./name-check";
 import { checkPassed, reviewing, runningCheck, uncheckedPush } from "./notices";
+import { readPush } from "./push";
 import {
   afterReview,
   failedCheck,
@@ -241,7 +240,7 @@ async function look(
   if (head.kind === "failed") return { state: quest, verdict: unreadable(dir, head.reason) };
   const tree = treeIn(head);
   const commit = JSON.stringify([quest?.quest, tree]);
-  const read = await pushOf(ctx, attempt, quest?.startTree, tree, signal);
+  const read = await readPush(ctx, attempt, quest?.startTree, tree, signal);
   const push = { ...read, told: told.get(session) === commit, checkRefused, once };
   const state = quest && heldFor(quest, push.check);
   const verdict = shipCheck(state, push);
@@ -252,67 +251,4 @@ async function look(
     }
   }
   return { state, verdict, push };
-}
-
-async function pushOf(
-  ctx: ModuleContext,
-  ship: Ship,
-  startTree: string | undefined,
-  headTree: string | undefined,
-  signal: AbortSignal
-): Promise<Omit<Push, "told" | "checkRefused" | "once">> {
-  const [work, place, check, beyond] = await Promise.all([
-    treeHash(ship.dir, { signal }),
-    placeOf(ctx, ship.dir, { signal }),
-    resolveCheck(ctx),
-    beyondHead(ship, headTree, signal),
-  ]);
-  const workTree = treeIn(work);
-  const trees = { start: startTree, head: headTree, work: workTree };
-  return {
-    dir: ship.dir,
-    movesHead: ship.movesHead,
-    ...beyond,
-    check,
-    headTree,
-    workTree,
-    leftOut: await readLeftOut(ship.dir, trees, { signal }),
-    root: ctx.root,
-    ...place,
-  };
-}
-
-/** Every worktree of a repo shares OMH's directory, which tells one from another repo. */
-async function placeOf(
-  { root, dir: own }: ModuleContext,
-  dir: string,
-  options: ReadOptions
-): Promise<Pick<Push, "inRoot" | "worktree">> {
-  const top = await topLevel(dir, options);
-  if (top.kind !== "ok") return { inRoot: false, worktree: undefined };
-  if (top.dir === root) return { inRoot: true, worktree: undefined };
-  const shared = await omhDir(dir, options);
-  const sameRepo = shared.kind === "ok" && shared.dir === own;
-  return { inRoot: false, worktree: sameRepo ? top.dir : undefined };
-}
-
-/** What the line sends that is not known to be the commit with `headTree`. */
-async function beyondHead(
-  { dir, sends }: Ship,
-  headTree: string | undefined,
-  signal: AbortSignal
-): Promise<Pick<Push, "others" | "unread">> {
-  const others: Sent[] = [];
-  const unread: Sent[] = [];
-  for (const sent of sends) {
-    if (sent.kind === "every") {
-      others.push(sent);
-      continue;
-    }
-    if (sent.ref === "HEAD" && sent.dir === dir) continue;
-    const tree = treeIn(await commitTree(sent.dir, sent.ref, { signal }));
-    if (tree === undefined) unread.push(sent);
-    else if (tree !== headTree) others.push(sent);
-  }
-  return { others, unread };
 }
