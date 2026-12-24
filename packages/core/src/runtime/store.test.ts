@@ -13,6 +13,8 @@ const STATE = questState({
   node: "ready",
   readyTree: "t1",
   followUps: ['Keep "quotes", `ticks` and\nnewlines'],
+  answers: ['"Rename it?"="No"'],
+  held: { ask: "Push it", tree: "t1", at: 9, answers: ['"To main?"="Yes"'] },
   receipts: [
     { command: "bun run check", exit: 0, tree: "t1", tail: "ok\n", ms: 1.5, at: 9, by: "agent" },
   ],
@@ -157,6 +159,19 @@ test("a state that v0.1.7 saved loads, without the fields that went since", asyn
   expect(await createStore(dir.path).load("s1")).toEqual(state);
 });
 
+test("a state that v0.3.0 saved loads, with no answers", async () => {
+  await using dir = await tempDir();
+  const { held, ...state } = STATE;
+  const saved = { ...without(state, "answers"), held: without({ ...held }, "answers") };
+  await writeRun(dir.path, "s1.json", JSON.stringify(saved));
+
+  expect<unknown>(await createStore(dir.path).load("s1")).toEqual({
+    ...state,
+    answers: [],
+    held: { ...held, answers: [] },
+  });
+});
+
 test.each(["build", "ready"])(
   "a run file that v0.2.0 wrote for a quest at %s loads, without the fields that went since",
   async (node) => {
@@ -171,6 +186,7 @@ test.each(["build", "ready"])(
 
     expect<unknown>(state).toEqual({
       ...without(saved, "depth", "found"),
+      answers: [],
       budget: without(saved.budget, "ms", "warned", "extended"),
     });
     expect(await listRuns(dir.path)).toEqual(["s1.json"]);

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { QUEST_LIMITS } from "../graph/quest";
 import { AGENT, type ToolCall } from "../host/types";
 import {
+  asked,
   conductorIdle,
   joinFacts,
   type Started,
@@ -412,6 +413,79 @@ test("any other prompt is a follow-up: the latest five, each cut to its cap", as
     "é".repeat(QUEST_LIMITS.followUpChars),
   ]);
   expect(state).toMatchObject({ quest: 1, node: "build" });
+});
+
+/** A question's result, as the host gives it to the agent. */
+const reply = (question: string, answer: string) =>
+  `User has answered your questions: "${question}"="${answer}".`;
+
+test("what the user answers the Conductor is kept with its question, and moves nothing", async () => {
+  await using omh = await startOnFake();
+  await omh.driver.emitUserPrompt(userPrompt("Rename the option"));
+  await omh.ctx.runner.update("s1", (s) => ({ ...s, reopened: 1 }));
+  const before = await quest(omh);
+
+  await asked(omh, reply("Keep the old name too?", "Leave it out"));
+
+  const answers = [reply("Keep the old name too?", "Leave it out")];
+  const { toolCalls = 0 } = before?.stats ?? {};
+  const stats = { ...before?.stats, toolCalls: toolCalls + 1 };
+  expect<unknown>(await quest(omh)).toEqual({ ...before, answers, stats });
+  expect((await omh.rows()).map(summary)).toEqual(["1: start"]);
+});
+
+test("a question that failed, one of another agent's or a helper's, and one with no open quest add no answer", async () => {
+  await using omh = await atReady();
+  const answer = reply("Which way?", "Left");
+
+  await asked(omh, "This run cannot ask the user questions.", { failed: true });
+  await asked(omh, answer, { agent: AGENT.plan });
+  await asked(omh, answer, { agent: AGENT.explore });
+  await asked(omh, answer, { session: { id: "h1", parentID: "s1" } });
+  expect((await quest(omh))?.answers).toEqual([]);
+
+  await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: omh.green });
+  await asked(omh, answer);
+  await asked(omh, answer, { session: { id: "s2" } });
+  expect(await quest(omh)).toMatchObject({ node: "done", answers: [] });
+  expect(await omh.ctx.runner.read("s2")).toBeUndefined();
+});
+
+test("an answer given while a prompt is held goes into the quest that the prompt starts", async () => {
+  await using omh = await atReady();
+  await asked(omh, reply("Shorten it?", "No"));
+  await omh.driver.emitUserPrompt(userPrompt("Now add a footer"));
+
+  await asked(omh, reply("With the year?", "Yes"));
+  // It takes the place of the first prompt, but not of what was answered about it.
+  await omh.driver.emitUserPrompt(userPrompt("Go on"));
+  expect(await quest(omh)).toMatchObject({
+    quest: 1,
+    answers: [reply("Shorten it?", "No")],
+    held: { ask: "Go on", answers: [reply("With the year?", "Yes")] },
+  });
+  await omh.driver.emitToolAfter(edit("c1"), { exitCode: null, output: "", ms: null });
+
+  expect(await quest(omh)).toMatchObject({
+    quest: 2,
+    ask: "Go on",
+    answers: [reply("With the year?", "Yes")],
+  });
+});
+
+test("an answer given after a push that a held prompt asked for goes into the quest of the rest", async () => {
+  await using omh = await atReady();
+  await omh.driver.emitUserPrompt(userPrompt("Push it, then fix the docs"));
+  await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: omh.green });
+
+  await asked(omh, reply("Which page?", "The guide"));
+  await omh.driver.emitToolAfter(edit("c1"), { exitCode: null, output: "", ms: null });
+
+  expect(await quest(omh)).toMatchObject({
+    quest: 2,
+    ask: "Push it, then fix the docs",
+    answers: [reply("Which page?", "The guide")],
+  });
 });
 
 test("a stop at ready verifies again once the Conductor changed the tree since its green, and not before", async () => {
