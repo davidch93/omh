@@ -5,6 +5,7 @@ import { keepCheck, readKept } from "../gate/kept-check";
 import type { Ensured } from "../gate/own-run";
 import { receipts } from "../gate/receipts";
 import type { Receipt } from "../graph/quest";
+import type { Unsettled } from "../graph/types";
 import { wire } from "../plugin";
 import {
   conductorIdle,
@@ -76,12 +77,12 @@ describe("joinOf", () => {
   });
 
   test("a pass on files that changed beside it verifies nothing, and names the tree there is now", () => {
-    const moved = { kind: "moved", check: CHECK, tree: "t2", files: ["dev.log"] } as const;
-    expect(joinOf("t1", { ...moved, files: ["dev.log"] })).toEqual({
+    const moved: Unsettled = { kind: "moved", check: CHECK, tree: "t2", files: ["dev.log"] };
+    expect(joinOf("t1", moved)).toEqual({
       tree: "t2",
       check: "unverified",
       ranCheck: true,
-      unsettled: { ...moved, files: ["dev.log"] },
+      unsettled: moved,
     });
   });
 

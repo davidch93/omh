@@ -143,18 +143,18 @@ describe("ensureReceipt", () => {
   describe("beside something else that changes the files", () => {
     /**
      * A quest whose runs of the check each go as `runs` says, in order: the file is changed while it
-     * goes on, and then it exits. A call of another session is at work beside each, except `alone`.
+     * goes on, and then it exits. A call of another session is at work beside each, except `alone`. One
+     * that `runs` leaves out empties the file and passes.
      */
     async function moving(
       runs: { text: string; exitCode: number; alone?: true }[],
       lastJoin?: QuestState["lastJoin"]
     ) {
-      let left = [...runs];
+      let count = 0;
       const omh = await questing({
         script: {
           exec: async (_, { cwd }) => {
-            const [{ text, exitCode, alone } = { text: "", exitCode: 0 }, ...later] = left;
-            left = later;
+            const { text, exitCode, alone } = runs[count++] ?? { text: "", exitCode: 0 };
             if (!alone) await ran(omh, shell(omh, "make", { session: { id: "s2" } }));
             await writeFile(join(cwd, "a.ts"), text);
             return { exitCode };
