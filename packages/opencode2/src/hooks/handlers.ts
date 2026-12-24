@@ -2,10 +2,10 @@
 // fans out to the handlers in registration order, as the fake host does.
 import type { HostPort, Release } from "@omh/core";
 import type { Log } from "../debug";
-import type { Listen } from "../events";
+import { type FanOut, fanOut } from "../registrations";
 import { type Validate, withHostSafety } from "../safety";
-import type { Sessions } from "../sessions";
-import { type FanOut, fanOut } from "../shared";
+import type { Listen } from "../sessions/events";
+import type { Sessions } from "../sessions/sessions";
 
 type Hook = { [K in keyof HostPort]: K extends `on${string}` ? K : never }[keyof HostPort];
 

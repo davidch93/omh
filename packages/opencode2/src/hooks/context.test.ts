@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { SubmitTool } from "../helpers";
+import type { SubmitTool } from "../sessions/helpers";
 import { createStub, type LogLine, logged } from "../testing";
 import { createContextHook } from "./context";
 

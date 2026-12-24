@@ -3,8 +3,8 @@
 import { type HostPort, IdleSchema } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { hookIdle, type SessionIdle } from "../experimental";
+import { both } from "../registrations";
 import { withHostSafety } from "../safety";
-import { both } from "../shared";
 import { countJobs } from "../vocabulary";
 import { createHandlers, type HookDeps } from "./handlers";
 import { createInFlight } from "./inflight";

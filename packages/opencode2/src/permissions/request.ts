@@ -1,7 +1,7 @@
 // Asks the host's permission for what the host doesn't ask by itself: OMH's own run of the check
 // (#132), and a path outside the project in a helper's shell line (#134). The user's rules decide.
 import type { Plugin } from "@opencode/plugin";
-import { METADATA } from "./metadata";
+import { METADATA } from "../metadata";
 
 export type Permission = Pick<Plugin.Context["permission"], "assert" | "list" | "reply">;
 

@@ -1,8 +1,8 @@
 // The signals of hooks still running, by session. The host never tells a hook it awaits that the
 // user interrupted the run (#5, #6), so the interrupt event aborts them instead.
 import type { Release } from "@omh/core";
-import type { Listen } from "../events";
-import { shared } from "../shared";
+import { shared } from "../registrations";
+import type { Listen } from "../sessions/events";
 
 export interface InFlight {
   /** Listens for interrupts: hold it with the hook whose runs it tracks. */

@@ -3,13 +3,13 @@
 import type { HelperOptions, HelperResult, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
-import type { Log } from "./debug";
+import type { Log } from "../debug";
+import { helperRules, type Rule } from "../permissions/rules";
+import { shared } from "../registrations";
+import { describe, messageOf } from "../safety";
+import { type ModelRef, modelName, modelRef, SUBMIT_TOOL } from "../vocabulary";
 import type { HostEvent, Listen } from "./events";
-import { helperRules, type Rule } from "./rules";
-import { describe, messageOf } from "./safety";
 import { helperMetadata, type Sessions } from "./sessions";
-import { shared } from "./shared";
-import { type ModelRef, modelName, modelRef, SUBMIT_TOOL } from "./vocabulary";
 
 type Host = Pick<Plugin.Context, "session" | "tool" | "location" | "agent">;
 

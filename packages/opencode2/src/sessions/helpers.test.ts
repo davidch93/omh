@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { AGENT, type HelperOptions, type Idle, ToolRefusal, type UsageUpdate } from "@omh/core";
 import { z } from "zod";
-import { BACKGROUND_REFUSAL, toolRefusal } from "./hooks/tools";
-import { createOpenCodeHost } from "./host";
-import { RULES_ONLY } from "./metadata";
+import { createOpenCodeHost } from "../host";
+import { RULES_ONLY } from "../metadata";
+import { BACKGROUND_REFUSAL, toolRefusal } from "../permissions/unseen";
 import {
   createStub,
   hostAgent,
@@ -12,7 +12,7 @@ import {
   stubHost,
   stubSession,
   toolBefore,
-} from "./testing";
+} from "../testing";
 
 const Verdict = z.object({ verdict: z.enum(["pass", "fail"]), notes: z.string() });
 type Verdict = z.infer<typeof Verdict>;

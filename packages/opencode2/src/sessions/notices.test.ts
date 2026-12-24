@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { interruptedEvent, stubHost } from "./testing";
+import { interruptedEvent, stubHost } from "../testing";
 
 const session = { id: "ses_1" };
 const notice = { label: "OMH ✓ bun run check passed on 1a2b3c4", text: "The check passed." };

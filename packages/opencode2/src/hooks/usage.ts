@@ -1,8 +1,8 @@
 // `onUsage` on the host's `session.usage.updated` event (#7). The stream is the server's, so only the
 // sessions of this location are handed on.
 import { type HostPort, UsageUpdateSchema } from "@omh/core";
-import type { EventOf } from "../events";
 import { withHostSafety } from "../safety";
+import type { EventOf } from "../sessions/events";
 import { spentOf } from "../vocabulary";
 import { createHandlers, type HookDeps } from "./handlers";
 

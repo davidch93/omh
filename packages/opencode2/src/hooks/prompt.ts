@@ -3,8 +3,8 @@
 import { type HostPort, UserPromptSchema } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { SessionPrompt } from "@opencode/plugin/promise/session";
+import { released } from "../registrations";
 import { withHostSafety } from "../safety";
-import { released } from "../shared";
 import { createHandlers, type HookDeps } from "./handlers";
 
 export function createPromptHook(

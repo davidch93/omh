@@ -4,8 +4,8 @@
 import type { SessionRef, UserPrompt } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
-import { remember } from "./shared";
-import { spentOf } from "./vocabulary";
+import { remember } from "../remember";
+import { spentOf } from "../vocabulary";
 
 type Host = Pick<Plugin.Context, "session" | "agent" | "location">;
 

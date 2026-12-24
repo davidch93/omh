@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { logged, replyForm, stubHost } from "./testing";
+import { logged, replyForm, stubHost } from "../testing";
 
 const session = { id: "ses_1" };
 

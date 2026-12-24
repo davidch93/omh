@@ -1,7 +1,7 @@
 // OMH's `Permissions` as OpenCode's permission rules, and the host's own match (#8).
 import type { HelperPermissions, Permissions } from "@omh/core";
+import { SUBMIT_TOOL } from "../vocabulary";
 import { nameOf, type PlainCommand } from "./shell-line";
-import { SUBMIT_TOOL } from "./vocabulary";
 
 export interface Rule {
   action: string;
