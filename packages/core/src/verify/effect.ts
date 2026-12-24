@@ -1,6 +1,6 @@
 // The `verify` effect: the project's check on a stop's tree, as the join that the graph routes on.
 import { createHash } from "node:crypto";
-import type { Ensured, EnsureReceipt } from "../gate/receipts";
+import type { Ensured, EnsureReceipt } from "../gate/own-run";
 import type { Receipt } from "../graph/quest";
 import type { Join } from "../graph/types";
 import type { RunnerParts } from "../runtime/module";

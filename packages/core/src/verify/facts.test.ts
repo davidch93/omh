@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keepCheck } from "../gate/kept-check";
-import { treeHash } from "../git";
 import type { Receipt } from "../graph/quest";
 import { wire } from "../plugin";
 import {
@@ -11,6 +10,7 @@ import {
   questState,
   type Started,
   startOnFake,
+  treeOf,
   userPrompt,
 } from "../testing";
 import { createFacts } from "./facts";
@@ -18,12 +18,6 @@ import { createFacts } from "./facts";
 const live = () => new AbortController().signal;
 const posted = (omh: Started) =>
   omh.driver.calls.flatMap((call) => (call.method === "postNotice" ? [call.args[1].label] : []));
-
-async function treeOf(dir: string): Promise<string> {
-  const hashed = await treeHash(dir);
-  if (hashed.kind === "failed") throw new Error(hashed.reason);
-  return hashed.tree;
-}
 
 /** An untracked repo with no commit inside the work tree, which git refuses to add. */
 async function breakTree(repo: GitRepo): Promise<void> {

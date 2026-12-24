@@ -1,0 +1,158 @@
+// The commands that the project's `AGENTS.md` or `CLAUDE.md` gives under a heading for its check (#16),
+// as they stand there. `check.ts` decides whether one of them is the check.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { withoutComment } from "../commands";
+
+/**
+ * The project's instruction files, in the order OpenCode reads them: 2.5.1 loads `CLAUDE.md` beside
+ * `AGENTS.md` unless its config turns that off, so a project with only `CLAUDE.md` names its check
+ * there.
+ */
+const INSTRUCTIONS = ["AGENTS.md", "CLAUDE.md"] as const;
+
+/** A heading with one of these names, in any case and at any level, holds the check. */
+const HEADINGS: ReadonlySet<string> = new Set(["validation", "checks", "check", "testing"]);
+
+/** Of those, the ones that name it outright: read first, wherever they stand in the file. */
+const EXPLICIT: ReadonlySet<string> = new Set(["checks", "check"]);
+
+/**
+ * Inline code is a command when it has two words or more, the first a plain name or a path, after
+ * any `VAR=x`. Prose also puts paths, globs and code in backticks, and some of them pass when run.
+ */
+const READS_AS_COMMAND = /^(?:[A-Za-z_]\w*=\S+ +)*[\w./-]+ +\S/;
+
+/**
+ * A fenced block holds the check only when its language names a shell, or nothing: a `ts` or
+ * `json` block under `## Testing` shows how to write a test, and run as the check it fails forever.
+ */
+const SHELL_FENCES: ReadonlySet<string> = new Set([
+  "",
+  "sh",
+  "bash",
+  "zsh",
+  "ksh",
+  "fish",
+  "shell",
+  "console",
+  "shellsession",
+]);
+
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+/** The fence, then the first word of its info string: the block's language. */
+const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)/;
+/** As many backticks close it as open it, or the prose between two of them would read as code. */
+const INLINE_CODE = /(`+)([^`]+)\1/g;
+
+/** What the first instruction file that gives any gives. One that cannot be read gives none. */
+export async function commandsInFiles(root: string): Promise<string[]> {
+  for (const file of INSTRUCTIONS) {
+    const commands = commandsIn(await readFile(join(root, file), "utf8").catch(() => ""));
+    if (commands.length > 0) return commands;
+  }
+  return [];
+}
+
+type Block =
+  | { kind: "heading"; level: number; name: string }
+  | { kind: "fence"; shell: boolean; lines: string[] }
+  | { kind: "line"; text: string };
+
+/** The commands of the section that holds the check, each once. */
+function commandsIn(markdown: string): string[] {
+  const blocks = blocksOf(markdown);
+  const explicit = commandsUnder(EXPLICIT, blocks);
+  return [...new Set(explicit.length > 0 ? explicit : commandsUnder(HEADINGS, blocks))];
+}
+
+/**
+ * What the first section under a heading with one of these names gives, if it gives any. A section
+ * runs to the next heading of the same level or higher, so a heading nested inside it adds to it.
+ */
+function commandsUnder(names: ReadonlySet<string>, blocks: readonly Block[]): string[] {
+  for (const [at, block] of blocks.entries()) {
+    if (block.kind !== "heading" || !names.has(block.name)) continue;
+    const end = blocks.findIndex(
+      (b, i) => i > at && b.kind === "heading" && b.level <= block.level
+    );
+    const section = blocks.slice(at + 1, end === -1 ? undefined : end);
+    const inBlocks = section.flatMap((b) =>
+      b.kind === "fence" && b.shell ? scriptOf(b.lines) : []
+    );
+    const commands = inBlocks.length > 0 ? inBlocks : inlineCommandsIn(section);
+    if (commands.length > 0) return commands;
+  }
+  return [];
+}
+
+/**
+ * The inline code that reads as a command, if the first one that is more than a comment does. If that
+ * one doesn't, there is none: a later one is a worse guess, and some of those pass and prove nothing.
+ */
+function inlineCommandsIn(section: readonly Block[]): string[] {
+  const codes = section
+    .flatMap((block) => (block.kind === "line" ? [...block.text.matchAll(INLINE_CODE)] : []))
+    // Nothing is left of a comment, such as Rust's `#[cfg(test)]`: run as the check, it would pass.
+    .map(([, , code = ""]) => withoutComment(code.trim()))
+    .filter((code) => code !== "");
+  const [first = ""] = codes;
+  return READS_AS_COMMAND.test(first) ? codes.filter((code) => READS_AS_COMMAND.test(code)) : [];
+}
+
+/** Headings, fenced blocks and other lines. A fence left open runs to the end of the file. */
+function blocksOf(markdown: string): Block[] {
+  const blocks: Block[] = [];
+  let fence: { marker: string; lines: string[] } | undefined;
+  for (const line of markdown.split(/\r?\n/)) {
+    if (fence !== undefined) {
+      if (closes(line, fence.marker)) fence = undefined;
+      else fence.lines.push(line);
+      continue;
+    }
+    const opened = FENCE.exec(line);
+    const marker = opened?.[1];
+    if (marker !== undefined) {
+      fence = { marker, lines: [] };
+      const shell = SHELL_FENCES.has((opened?.[2] ?? "").toLowerCase());
+      blocks.push({ kind: "fence", shell, lines: fence.lines });
+      continue;
+    }
+    const heading = HEADING.exec(line);
+    const level = heading?.[1]?.length;
+    if (level === undefined) blocks.push({ kind: "line", text: line });
+    else blocks.push({ kind: "heading", level, name: (heading?.[2] ?? "").toLowerCase() });
+  }
+  return blocks;
+}
+
+/** A closing fence uses the opening one's character, at least as many times, and nothing after. */
+function closes(line: string, marker: string): boolean {
+  const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+  return closing !== undefined && closing[0] === marker[0] && closing.length >= marker.length;
+}
+
+/** After a `\`, or an `&&`, the next line goes on with the command. */
+const CONTINUES = /(?<!\\)\\$|&&$/;
+
+/**
+ * The block's commands, each on one line: blank lines and comments skipped, a `$ ` prompt cut. A
+ * comment after a command is cut too, or the Conductor's run of the command alone would not match the
+ * check.
+ */
+function scriptOf(lines: readonly string[]): string[] {
+  const script: string[] = [];
+  for (const line of lines) {
+    const text = line.trim().replace(/^\$[ \t]+/, "");
+    const last = script.at(-1);
+    if (last !== undefined && CONTINUES.test(last)) {
+      const start = last.replace(/\s*\\$/, "");
+      // After an `&&`, a `> ` is the shell's own prompt. As a redirection it would run nothing and pass.
+      const rest = start.endsWith("&&") ? text.replace(/^>[ \t]+/, "") : text;
+      script[script.length - 1] = withoutComment(`${start} ${rest}`);
+    } else if (text !== "" && !text.startsWith("#")) {
+      script.push(withoutComment(text));
+    }
+  }
+  return script;
+}

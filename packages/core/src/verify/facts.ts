@@ -1,6 +1,6 @@
 // The facts of a stop at `build`, read before `step` decides where the quest goes.
 import { resolveCheck } from "../gate/check";
-import { heldFor } from "../gate/receipts";
+import { heldFor } from "../gate/record";
 import { treeHash } from "../git";
 import { pending } from "../graph/guards";
 import { passing } from "../graph/quest";
