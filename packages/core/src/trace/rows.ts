@@ -128,7 +128,8 @@ const ReceiptRowSchema = z.discriminatedUnion("counted", [
      * `form`: its exit code can't speak for the check, as in a pipe without `pipefail`, or a `last`
      * line that failed (`gate/check-line.ts`). Or it passed, and a commit after it in the line
      * changed the tree. `no-exit`: the host reported none. `moved`: it passed, and the tree changed
-     * while another call or a shell in the background was at work beside it (#163).
+     * while another call or a shell in the background was at work beside it, or OMH did not see it start
+     * (#163).
      */
     reason: z.enum(["form", "no-exit", "moved"]),
   }),
