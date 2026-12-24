@@ -116,7 +116,7 @@ test.each([
 
 const invalid = { defects: [{ ...minor, why: "" }] };
 test.each<[string, FakeHelper, string]>([
-  ["runs out of time", { ms: 360_001 }, "it ran past 360000 ms"],
+  ["runs out of time", { ms: 900_001 }, "it ran past 900000 ms"],
   [
     "submits twice what the schema refuses",
     { submits: [invalid, invalid] },

@@ -8,7 +8,7 @@ const DEFAULTS: Config = {
   checkTimeoutMs: 600_000,
   fix: { maxRounds: 3 },
   review: { maxPerQuest: 2 },
-  critic: { timeoutMs: 360_000 },
+  critic: { timeoutMs: 900_000 },
   scout: {},
   ship: { patterns: [] },
   flags: { critic: true },
@@ -32,7 +32,7 @@ describe("parseConfig", () => {
     expect(config).toEqual({
       ...DEFAULTS,
       check: "make test",
-      critic: { ...critic, timeoutMs: 360_000 },
+      critic: { ...critic, timeoutMs: 900_000 },
       flags: { ...DEFAULTS.flags, critic: false },
     });
   });

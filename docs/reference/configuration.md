@@ -30,7 +30,7 @@ Every option may be left out, and an object given in part keeps the defaults of 
 | `scout.model`        | none     | The model for Scouts, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                            |
 | `flags.critic`       | `true`   | Has the Critic [review a change](#the-critic) before a quest's first push, and once more after a refusal. With `false`, the check alone decides.                                                              |
 | `critic.model`       | none     | The Critic's model, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                              |
-| `critic.timeoutMs`   | `360000` | How long a review may take, in milliseconds. Past it, the check alone decides the push.                                                                                                                       |
+| `critic.timeoutMs`   | `900000` | How long a review may take, in milliseconds. Past it, the check alone decides the push.                                                                                                                       |
 | `review.maxPerQuest` | `2`      | The most reviews a quest gets. With `1`, the commit after a refusal goes out on the check alone.                                                                                                              |
 | `ship.patterns`      | `[]`     | More commands that ship, such as `npm publish`, held to the same rule as `git push`, `gh pr create` and `glab mr create`. A single word, such as `./deploy.sh`, counts only as a command's first.             |
 
@@ -162,7 +162,7 @@ A review spends tokens of [the model it runs on](#models). To go by the check al
 - **Minor defects don't hold the push, and you decide on them.** Whether the push goes out or a blocking defect refuses it, the Conductor is told to report them and to fix none unless you ask. A line from OMH gives their number, so you can tell if the Conductor leaves them out. The Critic is asked for 5 at most, the worst first, so a list of 5 may not be all of them.
 - **A review that fails or runs out of time doesn't hold it either.** A line says that none came back, and the quest gets no other.
 
-A review of a few lines takes less than a minute, and one of real work about 1 to 2.5. The limit is 6, so raise `critic.timeoutMs` if yours run out of time.
+At a model's default effort level, a review of a few lines takes less than a minute, and one of real work about 1 to 3. At `#high`, one strong model took 4 to 7 minutes on average for real work, and 13 at the longest. The limit is 15, so raise `critic.timeoutMs` if yours run out of time.
 
 The Critic can be wrong, and it can miss things: a push that it let through is checked, not proven right.
 
@@ -177,6 +177,8 @@ Write a model as OpenCode's own config does: `provider/model`, or `provider/mode
 ### Pick the Critic's model
 
 **How good a review is depends on the model.** On six past changes in small repos, each with a known defect, a strong model found all six, and a small, fast one found one. On six commits of real work with seven known defects, that same strong model named none, and another strong one named four. So try yours on a commit whose defect you know.
+
+**A higher effort level finds more, and takes longer.** On those six commits, the model that named four of the seven defects did so at its default level, and named two in another round. At `#high` it named five, then six, and its reviews took two to three times as long.
 
 **To see which model each review ran on**, [read the trace](files.md#reading-the-trace).
 

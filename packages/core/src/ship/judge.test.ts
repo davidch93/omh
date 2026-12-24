@@ -1205,7 +1205,7 @@ describe("the Critic's review before a push", () => {
   });
 
   test("that never comes back lets the push out on the check, says so, and is not tried again", async () => {
-    await using omh = await changed({ createHelper: () => ({ ms: 360_001 }) });
+    await using omh = await changed({ createHelper: ({ timeoutMs }) => ({ ms: timeoutMs + 1 }) });
 
     expect(await push(omh)).toEqual(allowed);
 

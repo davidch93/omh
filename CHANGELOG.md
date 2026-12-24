@@ -34,6 +34,10 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **A stop on a commit that a remote already has runs no check** and says nothing. OMH goes by your last fetch. A merge or a rebase that isn't pushed yet is checked as before, and so is a stop with uncommitted files, with a command left running, such as a dev server, or in a task where the agent has edited files, or OMH has already checked it, with no push that OMH has seen.
 - **Work that goes out by a command OMH can't see**, such as `gt submit`, can now miss its check at the stop. [The known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits) say when.
 
+**A review now gets 15 minutes by default, not 6.** With a higher effort level in `critic.model`, such as `provider/model#high`, 11 of 25 reviews of real work took longer than 6. A review that runs out of time is lost: the push goes out on the check alone, and the task gets no other.
+
+- **A review that hangs now holds its push for up to 15 minutes.** Esc still ends it at once, and the push with it. To go back, set `critic.timeoutMs` to `360000`. If you have set that option, your value holds.
+
 **The Critic no longer opens your `.env` files.** Before, with no rule of yours against it, a review could read one unasked and send it to the Critic's model. No option turns this off.
 
 - **`read` is refused on `*.env` and `*.env.*`**, the files OpenCode itself asks about by default, and `cat`, `head` and `tail` on any file that starts with `.env`. The Critic can still `read` a `.env.example`.
