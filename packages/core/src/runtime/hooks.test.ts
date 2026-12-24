@@ -274,6 +274,27 @@ test("a stop on a changed tree after a prompt held at ready starts the next ques
   ]);
 });
 
+test("a second prompt at ready, sent once a script has begun the work, leaves that work in the next quest", async () => {
+  let now = 1_000;
+  await using omh = await atReady(() => now);
+  await omh.driver.emitUserPrompt(userPrompt("Regenerate the client"));
+  await writeFile(join(omh.repo.path, "client.ts"), "generated\n");
+  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 10 });
+  now = 2_000;
+  await omh.driver.emitUserPrompt(userPrompt("Keep the old name"));
+
+  await omh.driver.emitIdle(conductorIdle());
+
+  expect(await quest(omh)).toMatchObject({
+    quest: 2,
+    ask: "Regenerate the client",
+    followUps: ["Keep the old name"],
+    node: "ready",
+    startTree: omh.green,
+    stats: { startedAt: 2_000 },
+  });
+});
+
 test("a quest closed at ready ends its wall time at its move into ready", async () => {
   let now = 1_000;
   const root = { path: "" };

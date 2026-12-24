@@ -177,12 +177,13 @@ export const QuestStateSchema = z.object({
    * ship this quest's work, for new work, or both: a push ships this quest, and an edit closes it
    * and starts the next from the prompt. The runner keeps it while the quest waits at `ready`, and
    * at `done` after that push. If the Critic refuses the push at `ready`, it is a follow-up instead
-   * (`addReview`). What the user says while it is held follows it, and goes where it goes. One held
-   * before v0.4.0 has no such list.
+   * (`addReview`). What the user says while it is held follows it, and goes where it goes, but for a
+   * prompt at `done`: that starts the next quest at once, without it.
    */
   held: z
     .object({
       ask: z.string(),
+      /** Missing in a file that an earlier release wrote. */
       followUps: FollowUpsSchema.default(() => []),
       tree: Tree,
       at: EpochMs,
@@ -190,6 +191,7 @@ export const QuestStateSchema = z.object({
     .optional(),
 });
 export type QuestState = z.infer<typeof QuestStateSchema>;
+export type Held = NonNullable<QuestState["held"]>;
 
 export interface QuestStart {
   ask: string;
@@ -285,13 +287,12 @@ export function withFollowUp(s: QuestState, text: string): QuestState {
 }
 
 /**
- * For a prompt at `ready`. A second one follows the first, which may be what it answers ("yes, do that").
- * The next quest still starts from the tree and the time of the last.
+ * For another prompt while one is `held` at `ready`, which may be what it answers ("yes, do that"). The
+ * next quest still starts from the first one's tree, since a script may have begun the work in between.
+ * Its time is the last one's, since until then it may only have waited for the user.
  */
-export function withHeld(s: QuestState, { ask, tree, at }: QuestStart): QuestState {
-  const { held } = s;
-  if (held === undefined) return { ...s, held: { ask, followUps: [], tree, at } };
-  return { ...s, held: { ...held, followUps: latest([...held.followUps, ask]), tree, at } };
+export function withHeldFollowUp(s: QuestState, held: Held, text: string, at: number): QuestState {
+  return { ...s, held: { ...held, followUps: latest([...held.followUps, text]), at } };
 }
 
 /**
