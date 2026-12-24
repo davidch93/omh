@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { dirname } from "node:path/posix";
 import { CAST } from "../packages/assets/src/cast";
-import { checkArchitecture, type Manifest, type Rule, type SourceFile } from "./architecture";
+import { checkArchitecture, type Manifest, type Rule } from "./architecture";
+import type { SourceFile } from "./source-facts";
 
 const ROOT = join(import.meta.dir, "..");
 
