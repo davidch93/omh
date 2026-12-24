@@ -15,14 +15,14 @@ export const AGENT = {
   general: "general",
 } as const;
 
-export const AgentIdSchema = z.enum(AGENT);
+const AgentIdSchema = z.enum(AGENT);
 export type AgentId = z.infer<typeof AgentIdSchema>;
 
 /** Ends one registration. A second call does nothing. */
 export type Release = () => Promise<void>;
 
 /** A child session, such as a subagent's or the Critic's, carries the id of the one that started it. */
-export const SessionRefSchema = z.object({
+const SessionRefSchema = z.object({
   id: z.string().min(1),
   parentID: z.string().min(1).optional(),
 });
@@ -94,7 +94,7 @@ export type Idle = z.infer<typeof IdleSchema>;
  * host runs an automation's shell command later, with no tool hook (#5). A `session` call starts a
  * session of its own, on any agent, or prompts one, and the work done there is that session's.
  */
-export const ToolKindSchema = z.enum(["shell", "edit", "read", "schedule", "session", "other"]);
+const ToolKindSchema = z.enum(["shell", "edit", "read", "schedule", "session", "other"]);
 export type ToolKind = z.infer<typeof ToolKindSchema>;
 const KIND = ToolKindSchema.enum;
 
@@ -202,7 +202,7 @@ export const NoticeSchema = z.object({
 });
 export type Notice = z.infer<typeof NoticeSchema>;
 
-export const GoalSchema = z.object({ text: z.string() });
+const GoalSchema = z.object({ text: z.string() });
 export type Goal = z.infer<typeof GoalSchema>;
 
 /**
@@ -212,7 +212,7 @@ export type Goal = z.infer<typeof GoalSchema>;
  * `allow` names, `*` matching any text, however the command is quoted: `*--output*`. Every deny holds
  * even where the project's rules or the session's allow more.
  */
-export const PermissionsSchema = z.object({
+const PermissionsSchema = z.object({
   edit: z.enum(["allow", "deny"]).optional(),
   shell: z
     .union([
@@ -257,7 +257,7 @@ export const AgentDefSchema = z.object({
 export type AgentDef = z.infer<typeof AgentDefSchema>;
 
 /** `exitCode` is `null` when the run timed out, was aborted or never started. */
-export const ExecResultSchema = z.object({
+const ExecResultSchema = z.object({
   exitCode: z.number().int().nullable(),
   /** Both streams, as the command wrote them. A long output keeps its end. */
   output: z.string(),

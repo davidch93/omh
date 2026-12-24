@@ -21,15 +21,14 @@ test("captures the exit code and both streams, and a non-zero exit is a result",
   });
 });
 
-test("passes stdin, the working directory and extra environment", async () => {
+test("passes the working directory and extra environment, and an empty stdin", async () => {
   const result = await run(["sh", "-c", 'cat; pwd; printf %s "$OMH_PROBE"'], {
     cwd: "/",
     timeoutMs: 5_000,
     env: { OMH_PROBE: "set" },
-    stdin: "piped\n",
   });
 
-  expect(result.stdout).toBe("piped\n/\nset");
+  expect(result.stdout).toBe("/\nset");
 });
 
 test("an undefined variable is removed from the inherited environment", async () => {

@@ -5,8 +5,6 @@ export interface RunOptions {
   env?: Record<string, string | undefined>;
   /** `false` inherits nothing, so `env` is the whole environment. */
   inherit?: boolean;
-  /** Without it the child's stdin is closed, so it never reads from the host's terminal. */
-  stdin?: string;
   /** Aborting kills the process and its group, as a timeout does, but `timedOut` stays false. */
   signal?: AbortSignal | undefined;
   /** Per stream; past it the oldest bytes are dropped and `truncated` is set. `Infinity` keeps all. */
@@ -75,14 +73,15 @@ export async function run(argv: readonly string[], options: RunOptions): Promise
   };
 }
 
-type Child = Bun.Subprocess<"ignore" | Uint8Array, "pipe", "pipe">;
+type Child = Bun.Subprocess<"ignore", "pipe", "pipe">;
 
 function spawn(argv: readonly string[], options: RunOptions): Child | Error {
   try {
     return Bun.spawn([...argv], {
       cwd: options.cwd,
       env: environment(options.inherit === false ? {} : process.env, options.env),
-      stdin: options.stdin === undefined ? "ignore" : new TextEncoder().encode(options.stdin),
+      // Or the child would read from the host's terminal.
+      stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
       // Its own process group, so one signal reaches every process it starts.

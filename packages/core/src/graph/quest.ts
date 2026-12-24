@@ -57,7 +57,7 @@ export const ReceiptSchema = z.object({
 });
 export type Receipt = z.infer<typeof ReceiptSchema>;
 
-export const DefectSchema = z.object({
+const DefectSchema = z.object({
   path: z.string().min(1),
   line: Count,
   severity: z.enum(["blocking", "minor"]),
