@@ -11,27 +11,12 @@ import {
   questState,
   ran,
   rowsOf,
-  type Started,
-  type StartOptions,
   shell,
-  startOnFake,
   treeOf,
-  userPrompt,
 } from "../testing";
+import { CHECK, OF_CHECK, questing } from "../testing/gate";
 import { keepCheck, readKept } from "./kept-check";
 import { createEnsureReceipt } from "./own-run";
-import { receipts } from "./receipts";
-
-const CHECK = "bun run check";
-/** What a receipt names when the `check` option gives `CHECK`. */
-const OF_CHECK = { command: CHECK, source: "option" } as const;
-
-/** OMH on the fake host with the receipts module, `check` set and a quest started in `s1`. */
-async function questing(options: StartOptions = {}): Promise<Started> {
-  const omh = await startOnFake({ modules: [receipts], options: { check: CHECK }, ...options });
-  await omh.driver.emitUserPrompt(userPrompt("Fix the failing test"));
-  return omh;
-}
 
 describe("ensureReceipt", () => {
   test("returns the tree's passing receipt, even before a later failure, else its latest failing one, without running", async () => {
@@ -179,9 +164,13 @@ describe("ensureReceipt", () => {
     expect(await rowsOf(omh, "receipt")).toEqual([]);
   });
 
-  test("aborted, records nothing", async () => {
-    const held = Promise.withResolvers<FakeExec>();
-    await using omh = await questing({ script: { exec: () => held.promise } });
+  test("aborted while the check runs, records nothing", async () => {
+    const started = Promise.withResolvers<void>();
+    const exec = () => {
+      started.resolve();
+      return new Promise<never>(() => {});
+    };
+    await using omh = await questing({ script: { exec } });
     const controller = new AbortController();
     const ensure = createEnsureReceipt(omh.ctx);
     const pending = ensure(
@@ -189,6 +178,7 @@ describe("ensureReceipt", () => {
       await treeOf(omh.ctx.root),
       effectOf(omh, controller.signal)
     );
+    await started.promise;
     controller.abort();
     expect(await pending).toEqual({ kind: "aborted" });
     expect((await questOf(omh)).receipts).toEqual([]);

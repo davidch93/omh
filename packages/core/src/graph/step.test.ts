@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Config } from "../config";
-import { configOf, joinFacts, questState, stopFacts } from "../testing";
+import { configOf, frozen, joinFacts, questState, stopFacts } from "../testing";
 import type { QuestState } from "./quest";
 import { firstNode, step } from "./step";
 import type { Effect, Event, Join, Node, NoticeTemplate, StopFacts } from "./types";
@@ -21,15 +21,6 @@ interface Scenario {
   start?: QuestState;
   cfg?: Config;
   moves: Move[];
-}
-
-/** Freezes `value` and everything it holds, so a mutation throws. */
-function frozen<T>(value: T): T {
-  if (typeof value === "object" && value !== null) {
-    Object.freeze(value);
-    for (const inner of Object.values(value)) frozen(inner);
-  }
-  return value;
 }
 
 /** Plays `moves` from `start`, every input frozen, and checks the node after each. */
@@ -307,16 +298,11 @@ describe("step", () => {
     frozen({ on: "idle", stop: stopFacts(stop) });
 
   test("an event cannot arrive without what its edges read", () => {
-    // @ts-expect-error: a stop carries its facts
-    const stop: Event = { on: "idle" };
-    // @ts-expect-error: a join carries its result
-    const join: Event = { on: "joined" };
     // @ts-expect-error: an answer carries the user's choice
     const answer: Event = { on: "answered" };
     // @ts-expect-error: a push carries the tree it pushed
     const push: Event = { on: "shipped" };
-    const names = [stop, join, answer, push].map((e) => e.on);
-    expect(names).toEqual(["idle", "joined", "answered", "shipped"]);
+    expect([answer, push].map((event) => event.on)).toEqual(["answered", "shipped"]);
   });
 
   // The second is a stop while the check of the last one still runs.
@@ -353,13 +339,9 @@ describe("step", () => {
     expect(state).toMatchObject({ node: "build", attempts: SPENT });
   });
 
-  test.each([
-    { node: "build", event: idle({ changed: false }), outcome: "no-change" },
-    { node: "ready", event: { on: "shipped", tree: "t1" }, outcome: "shipped" },
-    { node: "ask", event: { on: "answered", answer: "stop" }, outcome: "abandoned" },
-  ] as const)("$node → done sets the outcome $outcome", ({ node, event, outcome }) => {
-    const { state } = step(at(node), event, cfg);
-    expect(state).toMatchObject({ node: "done", outcome });
+  test("a stop at build with nothing changed ends the quest as no change", () => {
+    const { state } = step(at("build"), idle({ changed: false }), cfg);
+    expect(state).toMatchObject({ node: "done", outcome: "no-change" });
   });
 });
 

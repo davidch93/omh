@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { questState } from "../testing";
+import { frozen, questState } from "../testing";
 import {
   addReview,
   firstQuest,
@@ -175,7 +175,7 @@ test("passing: a receipt with exit 0 for exactly that tree", () => {
 
 describe("newQuest", () => {
   test("counts up and starts afresh, keeping only the receipts", () => {
-    const next = newQuest(deepFreeze(structuredClone(FULL)), START);
+    const next = newQuest(frozen(structuredClone(FULL)), START);
 
     expect(next).toEqual({
       ...firstQuest(FULL.session, START),
@@ -184,14 +184,6 @@ describe("newQuest", () => {
     });
   });
 });
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value === "object" && value !== null) {
-    for (const inner of Object.values(value)) deepFreeze(inner);
-    Object.freeze(value);
-  }
-  return value;
-}
 
 describe("a review that refuses its commit", () => {
   const refused: Review = { tree: "t1", verdict: "fix", defects: [] };

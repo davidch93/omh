@@ -4,7 +4,6 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keepCheck, keptFile, readKept } from "../gate/kept-check";
 import { receipts } from "../gate/receipts";
-import { treeHash, treeIn } from "../git";
 import { AGENT, type Answer, type Notice } from "../host/types";
 import { start, wire } from "../plugin";
 import { report } from "../report/report";
@@ -21,6 +20,7 @@ import {
   type Started,
   type StartOptions,
   shell,
+  treeOf,
   userPrompt,
 } from "../testing";
 import {
@@ -212,7 +212,7 @@ describe("a push that nothing has run the check for", () => {
       reason: expect.stringContaining(" leaves out coverage.xml."),
     });
     // The pass speaks for the tree that the run left, and not for the commit.
-    const left = treeIn(await treeHash(omh.repo.path)) ?? "";
+    const left = await treeOf(omh.repo.path);
     expect(left).not.toBe(await headOf(omh));
     expect(notices(omh).at(-1)).toEqual(checkPassed({ command: CHECK, tree: left }));
     expect(callsTo(omh, "ask")).toEqual([]);

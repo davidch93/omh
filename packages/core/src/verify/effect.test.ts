@@ -1,18 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keepCheck, readKept } from "../gate/kept-check";
 import type { Ensured } from "../gate/own-run";
 import { receipts } from "../gate/receipts";
 import type { Receipt } from "../graph/quest";
-import { AGENT } from "../host/types";
 import { wire } from "../plugin";
 import {
   conductorIdle,
   type FakeExec,
+  ran,
   type Started,
   type StartOptions,
+  shell,
   startOnFake,
   userPrompt,
 } from "../testing";
@@ -104,21 +104,6 @@ async function questing(
 const change = (omh: Started, text: string) =>
   writeFile(join(omh.repo.path, "a.ts"), `// ${text}\n`);
 const stop = (omh: Started) => omh.driver.emitIdle(conductorIdle());
-/** The Conductor runs `command` at the root, and the host reports `exitCode`. */
-async function shell(omh: Started, command: string, exitCode = 0): Promise<void> {
-  const call = {
-    id: randomUUID(),
-    step: randomUUID(),
-    session: { id: "s1" },
-    agent: AGENT.conductor,
-    tool: "shell",
-    kind: "shell",
-    command,
-    cwd: omh.repo.path,
-  } as const;
-  await omh.driver.emitToolBefore(call);
-  await omh.driver.emitToolAfter(call, { exitCode, output: "", ms: 1 });
-}
 const quest = (omh: Started) => omh.ctx.runner.read("s1");
 /**
  * Each call OMH made that the user or the machine feels: a notice by its label, marked when it is
@@ -165,10 +150,10 @@ test("a tree that OMH's own run passed before the stop is verified without a run
   await using omh = await questing(() => ({ exitCode: 0 }));
   await stop(omh);
   await change(omh, "second");
-  await shell(omh, "sed -i s/first/second/ a.ts");
+  await ran(omh, shell(omh, "sed -i s/first/second/ a.ts"));
   await stop(omh);
   await change(omh, "first");
-  await shell(omh, "git checkout a.ts");
+  await ran(omh, shell(omh, "git checkout a.ts"));
 
   await stop(omh);
 
@@ -230,7 +215,7 @@ test("a Conductor that runs a tool after every green while the tree moves is sto
 
   for (const line of ["one", "two", "three", "four"]) {
     await writeFile(join(omh.repo.path, "dev.log"), `${line}\n`);
-    await shell(omh, "git status --short");
+    await ran(omh, shell(omh, "git status --short"));
     await stop(omh);
   }
 
@@ -290,8 +275,8 @@ test("a red that the Conductor's own run has passed since goes green on the same
   await using omh = await questing(() => ({ exitCode: 1, output: "Cannot find module 'zod'\n" }));
   await stop(omh);
   // The fix is outside the tree: `node_modules` is ignored.
-  await shell(omh, "bun install");
-  await shell(omh, CHECK);
+  await ran(omh, shell(omh, "bun install"));
+  await ran(omh, shell(omh, CHECK));
 
   await stop(omh);
 

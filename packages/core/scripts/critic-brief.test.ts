@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { treeHash } from "../src/git";
 import { run } from "../src/proc";
 import { criticMessage } from "../src/review/brief";
 import { changeBetween } from "../src/review/change";
-import { gitRepo, questState, tempDir } from "../src/testing";
+import { gitRepo, questState, tempDir, treeOf } from "../src/testing";
 
 const ROOT = join(import.meta.dir, "..", "..", "..");
 
@@ -25,9 +24,7 @@ test("critic-brief prints the message a push would send for the same state, and 
 
   const argv = [process.execPath, "run", "critic-brief", repo.path, "HEAD", askFile];
   const printed = await run(argv, { cwd: ROOT, timeoutMs: 30_000 });
-  const hashed = await treeHash(repo.path);
-  if (hashed.kind !== "ok") throw new Error(hashed.reason);
-  const { tree } = hashed;
+  const tree = await treeOf(repo.path);
   const receipt = { command: "check", exit: 0, tree, tail: "", ms: 0, at: 0, by: "omh" } as const;
   const state = questState({ ask, startTree, receipts: [receipt] });
   const change = await changeBetween(repo.path, startTree, tree);

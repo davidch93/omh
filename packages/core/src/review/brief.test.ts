@@ -2,9 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PROMPTS } from "@omh/assets";
-import { treeHash } from "../git";
 import { READ_ONLY_SHELL, withShell } from "../readonly";
-import { type GitRepo, gitRepo, questState } from "../testing";
+import { type GitRepo, gitRepo, questState, treeOf } from "../testing";
 import { criticMessage } from "./brief";
 import { changeBetween } from "./change";
 
@@ -29,9 +28,7 @@ async function commit(repo: GitRepo, files: Record<string, string>): Promise<str
     await mkdir(dirname(join(repo.path, path)), { recursive: true });
     await writeFile(join(repo.path, path), text);
   }
-  const hashed = await treeHash(repo.path);
-  if (hashed.kind !== "ok") throw new Error(hashed.reason);
-  return hashed.tree;
+  return treeOf(repo.path);
 }
 
 test("the message starts with the prompt, its shell filled, and the checklist follows", async () => {
