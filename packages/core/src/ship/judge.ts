@@ -4,7 +4,7 @@ import type { UnnamedCheck } from "../gate/check";
 import { createEnsureReceipt, type EnsureReceipt } from "../gate/own-run";
 import { heldFor } from "../gate/record";
 import { headTree, treeIn } from "../git";
-import { openRefusal, type QuestState } from "../graph/quest";
+import { type QuestState, reviewLeft } from "../graph/quest";
 import type { Unsettled } from "../graph/types";
 import type { Notice } from "../host/types";
 import { unpublished } from "../review/change";
@@ -138,10 +138,8 @@ async function reviewFor(
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
   const { reviews } = state;
-  if (!config.flags.critic || !inRoot || reviews.length >= config.review.maxPerQuest) {
-    return undefined;
-  }
-  if (reviews.length > 0 && openRefusal(state) === undefined) return undefined;
+  if (!config.flags.critic || !inRoot) return undefined;
+  if (!reviewLeft(state, config.review.maxPerQuest)) return undefined;
   if (tree === undefined || tree === state.shippedTree) return undefined;
   if (workTree === state.startTree || reviews.some((held) => held.tree === tree)) return undefined;
   const change = await unpublished(root, tree, { signal });

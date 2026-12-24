@@ -1,5 +1,6 @@
 // The predicates the edge guards are built from. Pure: each reads only its arguments.
-import { passing, type QuestState } from "./quest";
+import type { Config } from "../config";
+import { passing, type QuestState, reviewLeft } from "./quest";
 import type { Join, StopFacts } from "./types";
 
 /** Work that no check speaks for counts too: the ship guard stands between it and a push (#19). */
@@ -12,6 +13,19 @@ export const green = (join: Pick<Join, "check">): boolean => join.check !== "fai
  */
 export const pending = (stop: Pick<StopFacts, "asking" | "goalActive" | "background">): boolean =>
   stop.asking || stop.goalActive || stop.background.reports > 0;
+
+/**
+ * The Conductor's own run of the check goes on in the background, and OMH's would be a second one beside
+ * it. Its end brings another stop (#164). No stop waits when the tree has its pass, since OMH would run
+ * nothing, or once the quest has had its review: held at `build`, it would take in the next prompt, whose
+ * work would then go out unread.
+ */
+export const awaitsRun = (
+  s: QuestState,
+  { checking, needsCheck }: Pick<StopFacts, "checking" | "needsCheck">,
+  { review }: Pick<Config, "review">
+): boolean =>
+  checking && needsCheck && (s.reviews.length === 0 || reviewLeft(s, review.maxPerQuest));
 
 /**
  * Since the last join the Conductor has run no tool, and no shell it left running has ended. So a

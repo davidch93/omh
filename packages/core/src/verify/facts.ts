@@ -54,6 +54,5 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
   };
 }
 
-/** The host doesn't say in which folder a shell runs, so a run in another one counts too, until it ends. */
 const runs = ({ root, config }: FeatureContext, line: string, check: string) =>
   endsInCheck(line, check, { cwd: root, root, checkMatch: config.checkMatch });

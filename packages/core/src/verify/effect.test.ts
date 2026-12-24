@@ -234,6 +234,17 @@ describe("a stop while the Conductor's own run of the check goes on in the backg
     expect(await quest(omh)).toMatchObject({ node: "ready" });
   });
 
+  test("waits for nothing on a tree that has its pass", async () => {
+    await using omh = await questing(() => ({ exitCode: 0 }));
+    await ran(omh, shell(omh, CHECK), { exitCode: null });
+    await ran(omh, shell(omh, CHECK));
+
+    await beside(omh, CHECK);
+
+    expect(felt(omh)).toEqual([`quiet: ${PASSED}`]);
+    expect(await quest(omh)).toMatchObject({ node: "ready" });
+  });
+
   test("keeps a quest with no change open, so a fix of what the run finds is verified", async () => {
     await using omh = await questing(() => ({ exitCode: 0 }));
     await omh.repo.git("clean", "-qf");
