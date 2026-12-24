@@ -80,10 +80,10 @@ export const IdleSchema = z.object({
      */
     reports: Count,
     /**
-     * Shells this session left running, sent to the background by the agent or by their timeout.
-     * Their end wakes the session too, but a server's never comes.
+     * Shells this session left running, sent to the background by the agent, the user or their timeout:
+     * the line of each, as the host runs it. Their end wakes the session too, but a server's never comes.
      */
-    shells: Count,
+    shells: z.array(z.string()),
   }),
 });
 export type Idle = z.infer<typeof IdleSchema>;

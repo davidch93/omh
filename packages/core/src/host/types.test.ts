@@ -48,7 +48,7 @@ test("a tool call of an unknown kind, or without one of its kind's fields, is re
 });
 
 test("a stop without the session's agent is refused", () => {
-  const background = { reports: 0, shells: 0 };
+  const background = { reports: 0, shells: [] };
   const stops = [
     { session, agent: AGENT.explore, background },
     { session, agent: "", background },

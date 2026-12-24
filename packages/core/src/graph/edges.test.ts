@@ -147,6 +147,15 @@ function reached(edges: readonly Edge[], from: Node): Set<Node> {
   return seen;
 }
 
+test("while the Conductor's own run of the check goes on, only a stop on the tree it pushed moves the quest", () => {
+  const stops = (state: Partial<QuestState>, stop: Partial<StopFacts> = {}) =>
+    taken({ state: at("build", state), event: idle({ checking: true, ...stop }) })?.to;
+
+  expect(stops({})).toBeUndefined();
+  expect(stops({}, { changed: false })).toBeUndefined();
+  expect(stops({ shippedTree: "t1" })).toBe("done");
+});
+
 /** The nodes that a quest could never end from. */
 const trapped = (edges: readonly Edge[]) =>
   NodeSchema.options.filter((node) => !reached(edges, node).has("done"));

@@ -69,7 +69,7 @@ export function createAtWork({ flags }: Pick<Config, "flags">): AtWork {
     },
     stopped: ({ session, agent, background }) => {
       over(session.id);
-      if (background.shells > 0 && !readers.has(agent)) shells.add(session.id);
+      if (background.shells.length > 0 && !readers.has(agent)) shells.add(session.id);
       else shells.delete(session.id);
     },
     ended: (session) => over(session),

@@ -279,6 +279,8 @@ export function spentOf({ tokens, cost }: Usage): UserPrompt["spent"] {
 export interface Job {
   readonly kind: string;
   readonly sessionID: string;
+  /** A shell's line as the host runs it, so with what OMH changed in it. */
+  readonly command?: string;
 }
 
 /**
@@ -286,7 +288,7 @@ export interface Job {
  * other job brings the session a report: its Scouts and other subagents, and a job one of them left
  * running, since that Scout reports again once it ends (#6).
  */
-export function countJobs(session: string, jobs: readonly Job[]): Idle["background"] {
-  const shells = jobs.filter((job) => job.kind === "shell" && job.sessionID === session).length;
-  return { reports: jobs.length - shells, shells };
+export function backgroundOf(session: string, jobs: readonly Job[]): Idle["background"] {
+  const own = jobs.filter((job) => job.kind === "shell" && job.sessionID === session);
+  return { reports: jobs.length - own.length, shells: own.map(({ command }) => command ?? "") };
 }

@@ -1,10 +1,15 @@
 // The agent's stops, and the notices posted at one.
-import type { Idle } from "@omh/core";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { AGENT, type Idle } from "@omh/core";
+import { hasPipefail, PIPEFAIL } from "../../src/hooks/tools";
 import { type Check, expect } from "../check";
 import { inactive, prompt, stopOf, untilInInbox } from "../drive";
 import { PROBE } from "../probe";
-import { shell } from "../replies";
+import { checks } from "../projects";
+import { adds, shell } from "../replies";
 import { repliesIn, rows, withTools } from "../seen";
+import { ALLOW_ALL } from "../server";
 
 export const STOPS: readonly Check[] = [
   {
@@ -85,20 +90,47 @@ export const STOPS: readonly Check[] = [
     },
   },
   {
-    name: "onIdle: a stop counts the shells left running, and one's end wakes the agent to a stop with fewer (#6, #21)",
+    name: "onIdle: a stop gives the line of each shell left running, as the host runs it, and one's end wakes the agent to a stop without it (#6, #21, #164)",
     run: async (env) => {
+      const line = `: ${PROBE.joinMarker}; sleep 2`;
       const { session, since } = await prompt(env, "check:shells", [
-        shell("sleep 1", { background: true }),
-        { text: "left it running" },
-        { text: "it ended" },
+        // The second passes its timeout, and the host moves it to the background.
+        {
+          tools: [
+            ...shell("sleep 1", { background: true }).tools,
+            ...shell(`${line}; git status`, { timeout: 300 }).tools,
+          ],
+        },
+        { text: "left them running" },
+        { text: "one ended" },
+        { text: "both ended" },
       ]);
-      const stopWith = (shells: number, after: number) =>
+      const stopWith = (shells: string[], after: number) =>
         env.waitFor((r) => {
           const idle = r.event === "idle" && r.session === session ? r.idle : undefined;
-          return (idle as Idle | undefined)?.background.shells === shells;
+          const lines = (idle as Idle | undefined)?.background.shells;
+          return JSON.stringify(lines?.toSorted()) === JSON.stringify(shells);
         }, after);
-      const left = await stopWith(1, since);
-      await stopWith(0, left.t);
+      const sent = hasPipefail(env.shell)
+        ? `${PIPEFAIL}${line} && { git status; }`
+        : `${line}; git status`;
+      const both = await stopWith([sent, "sleep 1"].toSorted(), since);
+      const one = await stopWith([sent], both.t);
+      await stopWith([], one.t);
+    },
+  },
+  {
+    name: "onIdle: beside the Conductor's own run of the check in the background OMH starts none, and `opencode run` stays for the one after it (#164)",
+    run: async (env) => {
+      const check = "echo start >> .git/runs && sleep 1 && echo end >> .git/runs";
+      const directory = env.projectUnder("check-in-background", ALLOW_ALL, checks(check));
+      const marker = "check:own-run-in-background";
+      const replies = [adds("own-run"), shell(check, { background: true }), { text: "waiting" }];
+      env.model.script(...replies.map((reply) => ({ when: marker, ...reply })));
+      const run = await env.runCli(marker, 20_000, { agent: AGENT.conductor, directory });
+      expect(run.exitCode === 0, `\`opencode run\` exited ${run.exitCode}: ${run.stderr}`);
+      const runs = readFileSync(join(directory, ".git/runs"), "utf8").trim().split("\n").join(" ");
+      expect(runs === "start end start end", `the runs of the check went: ${runs}`);
     },
   },
   {

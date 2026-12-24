@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createValidator } from "./safety";
 import {
   answeredIn,
-  countJobs,
+  backgroundOf,
   kindOf,
   modelName,
   modelRef,
@@ -218,14 +218,14 @@ test.each(["sonnet", "/x", "x/", "x/#high", "x/y#"])("%s is no model", (name) =>
   expect(modelRef(name)).toBeUndefined();
 });
 
-test("the stopped session's own shells are shells; every other job brings a report", () => {
+test("the stopped session's own shells are given by their lines; every other job brings a report", () => {
   const jobs = [
-    { kind: "shell", sessionID: "ses_1" },
+    { kind: "shell", sessionID: "ses_1", command: "bun dev" },
     { kind: "shell", sessionID: "ses_1" },
     { kind: "subagent", sessionID: "ses_2" },
-    { kind: "shell", sessionID: "ses_2" },
+    { kind: "shell", sessionID: "ses_2", command: "bun test" },
     { kind: "codemode", sessionID: "ses_1" },
   ];
-  expect(countJobs("ses_1", jobs)).toEqual({ reports: 3, shells: 2 });
-  expect(countJobs("ses_1", [])).toEqual({ reports: 0, shells: 0 });
+  expect(backgroundOf("ses_1", jobs)).toEqual({ reports: 3, shells: ["bun dev", ""] });
+  expect(backgroundOf("ses_1", [])).toEqual({ reports: 0, shells: [] });
 });

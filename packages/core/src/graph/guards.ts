@@ -18,7 +18,7 @@ export const pending = (stop: Pick<StopFacts, "asking" | "goalActive" | "backgro
  * tree that moved is not its work: a dev server's log, say. After a green, verifying that would
  * loop, as each notice continues the run.
  */
-export const untouched = (s: QuestState, { shells }: StopFacts["background"]): boolean =>
+export const untouched = (s: QuestState, shells: number): boolean =>
   s.stats.toolCalls === s.lastJoin?.toolCalls && shells >= s.shells;
 
 /**
