@@ -419,10 +419,10 @@ test("a prompt to an open quest writes one row, with the node it found and not i
 test("any other prompt is a follow-up, cut to its cap", async () => {
   await using omh = await startOnFake();
   await omh.driver.emitUserPrompt(userPrompt("Fix the test"));
-  const long = "é".repeat(QUEST_LIMITS.followUpChars);
+  const long = "🔥".repeat(QUEST_LIMITS.followUpChars);
 
   await omh.driver.emitUserPrompt(userPrompt("Use tabs"));
-  await omh.driver.emitUserPrompt(userPrompt(`${long}é`));
+  await omh.driver.emitUserPrompt(userPrompt(`${long}🔥`));
 
   const followUps = ["Use tabs", long];
   expect(await quest(omh)).toMatchObject({ quest: 1, node: "build", followUps });
