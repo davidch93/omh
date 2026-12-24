@@ -3,6 +3,7 @@
 // (`createEnsureReceipt`) only when no receipt matches the tree that a stop (`verify/effect.ts`) or a
 // push (`ship/judge.ts`) asks about.
 import { realpath } from "node:fs/promises";
+import { createCalls } from "../calls";
 import { treeHash, treeIn } from "../git";
 import { QUEST_LIMITS, type QuestState, type Receipt, receiptOn } from "../graph/quest";
 import { AGENT, type ToolCall, type ToolResult } from "../host/types";
@@ -14,7 +15,6 @@ import type {
 } from "../runtime/module";
 import { createShare } from "../share";
 import type { EntryOf } from "../trace/rows";
-import { createCalls } from "./calls";
 import { type NamedCheck, type ResolvedCheck, resolveCheck } from "./check";
 import { type CountedRun, countedRun, type MatchOptions, runsCheck } from "./check-line";
 

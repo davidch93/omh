@@ -1,7 +1,7 @@
 // Finding the push or PR command in a shell line, where it runs and what it sends. The ship guard
 // (#19) judges it.
 import { resolve } from "node:path";
-import { endsInTail, splitCommands, subshellsOf, wordsOf } from "../gate/commands";
+import { endsInTail, splitCommands, subshellsOf, wordsOf } from "../commands";
 
 /** The commands that ship, by their first words. `ship.patterns` adds more. */
 const SHIPS = ["git push", "gh pr create", "glab mr create"] as const;

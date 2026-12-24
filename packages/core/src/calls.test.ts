@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { ToolCall } from "../host/types";
 import { createCalls } from "./calls";
+import type { ToolCall } from "./host/types";
 
 const call = (id: string, session = "s1") => ({ id, session: { id: session } }) as ToolCall;
 

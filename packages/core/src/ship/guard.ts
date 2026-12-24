@@ -5,9 +5,10 @@
 // more after a refusal (#17). A subagent of the Conductor's pushes nothing: its commit goes out with
 // the Conductor's push, judged like any other (#152). The guard guides them and is no security
 // boundary: a line can hide a push from it, and the user can always push from their own terminal.
+
+import { createCalls } from "../calls";
 import { isUnderConductor } from "../conductor";
 import { messageOf } from "../errors";
-import { createCalls } from "../gate/calls";
 import { overrule } from "../graph/quest";
 import { ToolRefusal } from "../host/port";
 import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
