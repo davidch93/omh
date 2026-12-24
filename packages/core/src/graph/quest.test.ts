@@ -13,7 +13,8 @@ import {
   QuestStateSchema,
   type Receipt,
   type Review,
-  withAnswer,
+  withAnswers,
+  withFollowUp,
 } from "./quest";
 
 const receipt = (tree: string, overrides: Partial<Receipt> = {}): Receipt => ({
@@ -34,8 +35,7 @@ const SPENT = { input: 90_000, cacheRead: 400_000, output: 30_000, usd: 1.25 };
 /** Every field set, optional ones included. */
 const FULL = questState({
   quest: 3,
-  followUps: ["Also keep the old flag working"],
-  answers: ['"Rename the flag?"="No"'],
+  followUps: ["Also keep the old flag working", { question: "Rename the flag?", answer: "No" }],
   node: "verify",
   readyTree: "t2",
   lastJoin: { tree: "t2", check: "pass", toolCalls: 38 },
@@ -70,7 +70,12 @@ const FULL = questState({
     readyAt: 900_000,
   },
   question: "escalation",
-  held: { ask: "Push it", tree: "t2", at: 901_000, answers: ['"To main?"="Yes"'] },
+  held: {
+    ask: "Push it",
+    followUps: [{ question: "To main?", answer: "Yes" }],
+    tree: "t2",
+    at: 901_000,
+  },
   shippedTree: "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
   shippedWork: "t3",
 });
@@ -128,9 +133,9 @@ describe("QuestStateSchema", () => {
     [["receipts"], Array(QUEST_LIMITS.receipts + 1).fill(FULL.receipts[0])],
     [["followUps"], Array(QUEST_LIMITS.followUps + 1).fill("more")],
     [["followUps", 0], "x".repeat(QUEST_LIMITS.followUpChars + 1)],
-    [["answers"], Array(QUEST_LIMITS.answers + 1).fill("more")],
-    [["answers", 0], "x".repeat(QUEST_LIMITS.answerChars + 1)],
-    [["held", "answers"], Array(QUEST_LIMITS.answers + 1).fill("more")],
+    [["followUps", 1, "question"], "x".repeat(QUEST_LIMITS.followUpChars + 1)],
+    [["followUps", 1, "answer"], "x".repeat(QUEST_LIMITS.followUpChars + 1)],
+    [["held", "followUps"], Array(QUEST_LIMITS.followUps + 1).fill("more")],
     [["reviews", 0, "defects"], Array(QUEST_LIMITS.defects + 1).fill(FULL.reviews[0]?.defects[0])],
     [["reviews", 0, "defects", 0, "why"], "x".repeat(QUEST_LIMITS.whyChars + 1)],
   ])("rejects %p past its cap", (path, value) => {
@@ -190,52 +195,66 @@ describe("newQuest", () => {
   });
 });
 
-describe("an answer to the Conductor's question", () => {
-  const held = { ask: "Then the docs", tree: "t1", at: 5, answers: ["a1"] };
+describe("what the user says after the ask", () => {
+  const first = { question: "Keep the old name?", answer: "Yes" };
+  const second = { question: "With the year?", answer: "No" };
+  const held = { ask: "Now a footer", followUps: [], tree: "t1", at: 5 };
 
-  test("is kept in the quest, and gives no fresh rounds", () => {
-    const s = questState({ answers: ["a1"], reopened: 2, attempts: { fix: 1, lastFailure: "f1" } });
+  test("is one list of prompts and answers, in the order they came", () => {
+    const answered = withAnswers(questState({ followUps: ["Use tabs"] }), [first]);
 
-    expect(withAnswer(s, "a2")).toEqual({ ...s, answers: ["a1", "a2"] });
+    const s = withAnswers(withFollowUp(answered, "Drop the old name after all"), [second]);
+
+    expect(s.followUps).toEqual(["Use tabs", first, "Drop the old name after all", second]);
+  });
+
+  test("gives fresh rounds in a prompt, and none in an answer", () => {
+    const s = questState({ reopened: 2, attempts: { fix: 1, lastFailure: "f1" } });
+
+    expect(withAnswers(s, [first])).toEqual({ ...s, followUps: [first] });
+    expect(withFollowUp(s, "Go on")).toMatchObject({ reopened: 0, attempts: { fix: 0 } });
   });
 
   test("goes with the prompt held at `ready`, or at `done` after a push", () => {
     for (const node of ["ready", "done"] as const) {
       const s = questState({ node, held });
-      expect(withAnswer(s, "a2")).toEqual({ ...s, held: { ...held, answers: ["a1", "a2"] } });
+      expect(withAnswers(s, [first])).toEqual({ ...s, held: { ...held, followUps: [first] } });
     }
   });
 
-  test("changes nothing once the quest is done, with no prompt held", () => {
-    const s = questState({ node: "done" });
-    expect(withAnswer(s, "a1")).toBe(s);
+  test("adds nothing with no answer, or once the quest is done with no prompt held", () => {
+    const build = questState();
+    const done = questState({ node: "done" });
+
+    expect(withAnswers(build, [])).toBe(build);
+    expect(withAnswers(done, [first])).toBe(done);
   });
 
-  test("drops the oldest past five, and is cut between characters", () => {
-    const full = ["a1", "a2", "a3", "a4", "a5"];
-    const long = "🔥".repeat(QUEST_LIMITS.answerChars);
-    const latest = ["a2", "a3", "a4", "a5", long];
+  test("drops the oldest past the cap, and cuts each text between characters", () => {
+    const full = Array.from({ length: QUEST_LIMITS.followUps }, (_, i) => `prompt ${i}`);
+    const long = "🔥".repeat(QUEST_LIMITS.followUpChars);
+    const latest = [...full.slice(1), { question: long, answer: long }];
+    const answered = [{ question: `${long}🔥`, answer: `${long}🔥` }];
 
-    expect(withAnswer(questState({ answers: full }), `${long}🔥`).answers).toEqual(latest);
-    const s = questState({ held: { ...held, answers: full } });
-    expect(withAnswer(s, `${long}🔥`).held?.answers).toEqual(latest);
+    expect(withAnswers(questState({ followUps: full }), answered).followUps).toEqual(latest);
+    const s = questState({ held: { ...held, followUps: full } });
+    expect(withAnswers(s, answered).held?.followUps).toEqual(latest);
   });
 });
 
 describe("a review that refuses its commit", () => {
   const refused: Review = { tree: "t1", verdict: "fix", defects: [] };
   const passed: Review = { tree: "t1", verdict: "ship", defects: [] };
-  const held = { ask: "Push it", tree: "t1", at: 5, answers: ["a5", "a6"] };
+  const toMain = { question: "To main?", answer: "Yes" };
+  const held = { ask: "Push it", followUps: [toMain], tree: "t1", at: 5 };
 
-  test("makes the prompt held at `ready` a follow-up, with its answers and the fresh rounds that a prompt gives", () => {
-    const earlier = { followUps: ["Use tabs"], answers: ["a1", "a2", "a3", "a4"] };
-    const s = questState({ node: "ready", ...earlier, held, reopened: 3 });
+  test("makes the prompt held at `ready` a follow-up, with what followed it and the fresh rounds that a prompt gives", () => {
+    const s = questState({ node: "ready", followUps: ["Use tabs"], held, reopened: 3 });
 
     const { held: _, ...rest } = s;
     expect(addReview(s, refused)).toEqual({
       ...rest,
-      followUps: ["Use tabs", "Push it"],
-      answers: ["a2", "a3", "a4", "a5", "a6"],
+      followUps: ["Use tabs", "Push it", toMain],
       reviews: [refused],
       reopened: 0,
     });

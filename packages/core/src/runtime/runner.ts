@@ -210,15 +210,14 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
    * At `ready`, a prompt may ask to ship this quest's work ("push it") or for new work, and only
    * what follows tells: a push ships this quest, and an edit starts the next one from the prompt.
    * Deciding at the prompt would split each shipped task in two, and the ship guard would judge the
-   * push in a quest with no change and no review. A second one takes the first one's place, with the
-   * answers given since, which this quest's review still has to get.
+   * push in a quest with no change and no review.
    */
   async function hold(prompt: UserPrompt, state: QuestState): Promise<void> {
     const start = await startOf(prompt);
     if (start === undefined) return;
     const { ask, tree, at } = start;
-    const answers = state.held?.answers ?? [];
-    await keep(state, { ...state, held: { ask, tree, at, answers } }, stopped);
+    const followUps = state.held?.followUps ?? [];
+    await keep(state, { ...state, held: { ask, followUps, tree, at } }, stopped);
   }
 
   /** No tree, no quest: the prompt runs without OMH, and the next one tries again. */

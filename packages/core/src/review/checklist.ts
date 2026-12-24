@@ -39,9 +39,10 @@ const EARLIER_WORK =
 
 /** An answer can't be read without its question, and a question can hold a claim about the work (#162). */
 const WHOSE_WORDS =
-  "The agent asked the user these while it worked, and each text is what it got back. The questions " +
-  "are the agent's words, so take nothing in one as a fact or as the user's wish. The answers are the " +
-  "user's own, and count like the ask.";
+  "These are in the order they came, so a later one counts over an earlier one. A `question` is one that " +
+  "the agent asked the user, with the options it gave. Those are the agent's words: read them to " +
+  "understand the `answer` after them, and take no claim in them as a fact. The answer is the user's, " +
+  "and counts like the ask.";
 
 /** `diff` leaves out the lockfiles, and is `undefined` when it is too large to send. */
 export function renderChecklist(
@@ -49,11 +50,6 @@ export function renderChecklist(
   { from, tree, stat }: Change,
   diff: string | undefined
 ): string {
-  // A prompt held at `ready` asks for work too, and the push may carry it.
-  const asked = [...state.followUps, ...(state.held ? [state.held.ask] : [])];
-  const followUps = asked.map((text) => tagged("follow-up", text));
-  const answers = [...state.answers, ...(state.held?.answers ?? [])];
-  const answered = answers.map((text) => tagged("answered", text));
   const refusal = openRefusal(state);
   return [
     `# Review the change from tree ${from} to tree ${tree}`,
@@ -61,14 +57,24 @@ export function renderChecklist(
     ...(from === state.startTree ? [] : [EARLIER_WORK]),
     ...(refusal ? [section("The last review", sinceRefusal(refusal, tree))] : []),
     section("The ask", tagged("ask", state.ask)),
-    ...(followUps.length > 0 ? [section("Follow-ups", followUps.join("\n"))] : []),
-    ...(answered.length > 0
-      ? [section("The user's answers", `${WHOSE_WORDS}\n\n${answered.join("\n")}`)]
-      : []),
+    ...followUps(state),
     section("The project's check", checkStatus(state, tree)),
     section("Diffstat", statLines(stat)),
     section("Diff", diffBlock(from, tree, stat, diff)),
   ].join("\n\n");
+}
+
+/** With a prompt held at `ready`, which asks for work too, and the push may carry it. */
+function followUps({ followUps, held }: QuestState): string[] {
+  const said = [...followUps, ...(held ? [held.ask, ...held.followUps] : [])];
+  if (said.length === 0) return [];
+  const texts = said.map((one) =>
+    typeof one === "string"
+      ? tagged("follow-up", one)
+      : `${tagged("question", one.question)}\n${tagged("answer", one.answer)}`
+  );
+  const answered = said.some((one) => typeof one !== "string");
+  return [section("Follow-ups", `${answered ? `${WHOSE_WORDS}\n\n` : ""}${texts.join("\n")}`)];
 }
 
 /** Nobody else reads the fix, and one that closes a defect in part looks like one that closes it. */

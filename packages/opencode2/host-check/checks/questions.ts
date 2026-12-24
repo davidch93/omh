@@ -109,7 +109,7 @@ export const QUESTIONS: readonly Check[] = [
     },
   },
   {
-    name: "onToolAfter: an agent's question comes with the user's answer beside it, and one they dismiss ends the run without a result (#162)",
+    name: "onToolAfter: an agent's question comes with its options and the user's answer, and one they dismiss ends the run without a result (#162)",
     run: async (env) => {
       const marker = "check:agent-asks";
       const { session, since } = await prompt(env, marker, [asks(PROBE.agentQuestion), DONE]);
@@ -118,10 +118,10 @@ export const QUESTIONS: readonly Check[] = [
       await env.client.session.form.reply({ sessionID: session, formID, answer });
       await stopOf(env, session, since);
       const after = only(env, "toolAfter", session, since);
-      const { output, failed } = after.result as { output: string; failed: unknown };
-      expect(callOf(after).kind === "question", `the call's kind is ${callOf(after).kind}`);
-      expect(output.includes(`"${PROBE.agentQuestion}"="${PROBE.typedAnswer}"`), output);
-      expect(failed === false, "an answered question reads as failed");
+      const { answered } = after.result as { answered: unknown };
+      const question = `${PROBE.agentQuestion}\n- Yes: Keep it.`;
+      const given = JSON.stringify([{ question, answer: PROBE.typedAnswer }]);
+      expect(JSON.stringify(answered) === given, `the result is ${JSON.stringify(after.result)}`);
 
       const again = await prompt(env, marker, [asks(PROBE.agentQuestion), DONE]);
       const { formID: open } = await agentForm(env, again.session);
@@ -133,16 +133,15 @@ export const QUESTIONS: readonly Check[] = [
     },
   },
   {
-    // The host's error reads like any result, so without `failed` it would pass for the user's answer.
-    name: "onToolAfter: an agent's question that `opencode run` can't ask comes as failed (#162)",
+    name: "onToolAfter: an agent's question that `opencode run` can't ask comes with no answer (#162)",
     run: async (env) => {
       const marker = "check:agent-asks-nobody";
       env.model.script(...[asks(PROBE.agentQuestion), DONE].map((r) => ({ when: marker, ...r })));
       const since = Date.now();
       await env.runCli(marker, 10_000);
-      const isQuestion = (r: Row) => r.event === "toolAfter" && callOf(r).kind === "question";
+      const isQuestion = (r: Row) => r.event === "toolAfter" && callOf(r).tool === "question";
       const { result } = await env.waitFor(isQuestion, since);
-      expect((result as { failed: unknown }).failed === true, JSON.stringify(result));
+      expect(!Object.hasOwn(result as object, "answered"), JSON.stringify(result));
     },
   },
 ];

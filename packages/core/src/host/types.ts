@@ -90,17 +90,16 @@ export type Idle = z.infer<typeof IdleSchema>;
 
 /**
  * What a tool does, read from the host's tool name by the adapter's one map. A `read` call changes
- * nothing: it reads or searches. A `question` call asks the user, and waits for them. A `schedule`
- * call manages automations: the host runs an automation's shell command later, with no tool hook (#5).
- * A `session` call starts a session of its own, on any agent, or prompts one, and the work done there
- * is that session's. A `delegate` call, a script's or the one that starts a subagent, changes nothing
- * itself: each call made in it is reported on its own.
+ * nothing: it reads, searches or asks the user. A `schedule` call manages automations: the host runs an
+ * automation's shell command later, with no tool hook (#5). A `session` call starts a session of its
+ * own, on any agent, or prompts one, and the work done there is that session's. A `delegate` call, a
+ * script's or the one that starts a subagent, changes nothing itself: each call made in it is reported
+ * on its own.
  */
 const ToolKindSchema = z.enum([
   "shell",
   "edit",
   "read",
-  "question",
   "schedule",
   "session",
   "delegate",
@@ -137,7 +136,6 @@ export const ToolCallSchema = z.discriminatedUnion("kind", [
     paths: z.array(z.string().min(1)),
   }),
   ToolCallBase.extend({ kind: z.literal(KIND.read) }),
-  ToolCallBase.extend({ kind: z.literal(KIND.question) }),
   ToolCallBase.extend({ kind: z.literal(KIND.schedule) }),
   ToolCallBase.extend({ kind: z.literal(KIND.session) }),
   ToolCallBase.extend({ kind: z.literal(KIND.delegate) }),
@@ -146,19 +144,22 @@ export const ToolCallSchema = z.discriminatedUnion("kind", [
 export type ToolCall = z.infer<typeof ToolCallSchema>;
 
 /**
+ * One of an agent's questions, with the options it gave, and what the user answered: the options they
+ * picked, or their own text.
+ */
+const AnsweredSchema = z.object({ question: z.string().min(1), answer: z.string().min(1) });
+
+/**
  * What the host reported for a shell call. Both numbers are `null` for other tools and for a call
  * that failed, such as one the user interrupted. `exitCode` is also `null` when a signal ended the
  * command or it moved to the background.
  */
 export const ToolResultSchema = z.object({
   exitCode: z.number().int().nullable(),
-  /**
-   * Both streams. A long output keeps its start and its end. For a `question`, each question with the
-   * user's answer beside it.
-   */
+  /** Both streams. A long output keeps its start and its end. */
   output: z.string(),
-  /** The call gave no result, and `output` is the host's error. A command that exits non-zero gave one. */
-  failed: z.boolean(),
+  /** For a call that asked the user: each question they answered, so none if the call failed. */
+  answered: z.array(AnsweredSchema).optional(),
   /** How long the command ran, as the host timed it. */
   ms: z.number().nonnegative().nullable(),
   /** The call ran with `pipefail` on, as an `onToolBefore` handler asked. Never true for another call. */

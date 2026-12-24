@@ -12,9 +12,8 @@ const listRuns = async (dir: string) => (await readdir(runsOf(dir))).sort();
 const STATE = questState({
   node: "ready",
   readyTree: "t1",
-  followUps: ['Keep "quotes", `ticks` and\nnewlines'],
-  answers: ['"Rename it?"="No"'],
-  held: { ask: "Push it", tree: "t1", at: 9, answers: ['"To main?"="Yes"'] },
+  followUps: ['Keep "quotes", `ticks` and\nnewlines', { question: "Rename it?", answer: "No" }],
+  held: { ask: "Push it", followUps: ["To main"], tree: "t1", at: 9 },
   receipts: [
     { command: "bun run check", exit: 0, tree: "t1", tail: "ok\n", ms: 1.5, at: 9, by: "agent" },
   ],
@@ -159,17 +158,15 @@ test("a state that v0.1.7 saved loads, without the fields that went since", asyn
   expect(await createStore(dir.path).load("s1")).toEqual(state);
 });
 
-test("a state that v0.3.0 saved loads, with no answers", async () => {
+test("a state that v0.3.0 saved with a prompt held loads, with nothing after that prompt", async () => {
   await using dir = await tempDir();
-  const { held, ...state } = STATE;
-  const saved = { ...without(state, "answers"), held: without({ ...held }, "answers") };
-  await writeRun(dir.path, "s1.json", JSON.stringify(saved));
+  const state = { ...STATE, followUps: ["Use tabs"] };
+  const held = { ask: "Push it", tree: "t1", at: 9 };
+  await writeRun(dir.path, "s1.json", JSON.stringify({ ...state, held }));
 
-  expect<unknown>(await createStore(dir.path).load("s1")).toEqual({
-    ...state,
-    answers: [],
-    held: { ...held, answers: [] },
-  });
+  const loaded = await createStore(dir.path).load("s1");
+
+  expect(loaded).toEqual({ ...state, held: { ...held, followUps: [] } });
 });
 
 test.each(["build", "ready"])(
@@ -186,7 +183,6 @@ test.each(["build", "ready"])(
 
     expect<unknown>(state).toEqual({
       ...without(saved, "depth", "found"),
-      answers: [],
       budget: without(saved.budget, "ms", "warned", "extended"),
     });
     expect(await listRuns(dir.path)).toEqual(["s1.json"]);

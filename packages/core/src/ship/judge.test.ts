@@ -982,18 +982,17 @@ describe("the Critic's review before a push", () => {
 
   test("gets what the user answered the Conductor, from before the first push and after a refusal", async () => {
     await using omh = await changed(found(blocking));
-    const [before, after] = ['"Drop the old flag?"="Yes"', '"Fix c0.ts:4 too?"="Leave it"'];
-    await asked(omh, before);
+    await asked(omh, "Drop the old flag?", "Yes");
     expect(await push(omh)).toMatchObject({ kind: "refused" });
-    await asked(omh, after);
+    await asked(omh, "Fix c0.ts:4 too?", "Leave it");
     await change(omh);
     await push(omh);
 
     const [first, second] = helpers(omh).map(({ prompt }) => prompt);
-    expect(first).toContain(`<answered>\n${before}\n</answered>\n\n## The project's check`);
-    expect(second).toContain(
-      `<answered>\n${before}\n</answered>\n<answered>\n${after}\n</answered>\n\n`
-    );
+    const before = "<question>\nDrop the old flag?\n</question>\n<answer>\nYes\n</answer>\n";
+    const after = "<question>\nFix c0.ts:4 too?\n</question>\n<answer>\nLeave it\n</answer>\n";
+    expect(first).toContain(`${before}\n## The project's check`);
+    expect(second).toContain(`${before}${after}\n## The project's check`);
     expect(second).toContain("Don't report one that the user has said to leave");
   });
 

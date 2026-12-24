@@ -2,7 +2,7 @@
 // prompt, stop or tool call by any other agent, a helper's included, never moves the graph, so a
 // user who picks another agent, such as `build`, gets no quest.
 import type { AtWork } from "../at-work";
-import { type QuestState, withAnswer } from "../graph/quest";
+import { type QuestState, withAnswers } from "../graph/quest";
 import type { ScopedHost } from "../host/scope";
 import { AGENT, type Idle, type SessionRef, type ToolCall, type ToolResult } from "../host/types";
 import type { RunnerHandle } from "./runner";
@@ -37,12 +37,7 @@ export async function registerHooks(deps: HookDeps): Promise<void> {
     // Both queue in call order, so an edit that starts the quest a prompt held at `ready` counts
     // in that quest.
     if (call.kind === "edit") runner.edit(session).catch(() => undefined);
-    // A question that failed has the host's error as its output, such as that nobody is there to ask.
-    const answered = call.kind === "question" && !result.failed;
-    const add = (s: QuestState) => {
-      const next = counted(s, call, result, at);
-      return answered ? withAnswer(next, result.output) : next;
-    };
+    const add = (s: QuestState) => withAnswers(counted(s, call, result, at), result.answered ?? []);
     runner.update(session, add).catch(() => undefined);
   });
 }
