@@ -128,8 +128,8 @@ async function waitFor(
 /**
  * A quest gets a review at its first push from the root that would publish a change (#20), whatever
  * its size (#119) and whoever made it, also before the quest (#176). It gets another for the commit
- * that follows a refusal, which nobody else reads (#17), unless the user has overruled it. No commit
- * is read twice in a session.
+ * that follows a refusal, which nobody else reads (#17), unless the user has overruled it. One
+ * that an earlier quest of the session had read, and that never went out, is not read again.
  */
 async function reviewFor(
   { config, root }: ModuleContext,

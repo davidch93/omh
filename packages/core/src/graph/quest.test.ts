@@ -197,18 +197,17 @@ describe("newQuest", () => {
     });
   });
 
-  test("keeps the latest reviews that came back, and none of them counts as its own", () => {
+  test("keeps the latest reviews of commits that never went out, and counts none as its own", () => {
     const review = (tree: string, verdict: Review["verdict"] = "ship"): Review => ({
       ...{ tree, verdict, defects: [] },
     });
     const earlierReviews = ["t1", "t2", "t3", "t4"].map((tree) => review(tree));
-    const reviews = [review("t5", "error"), review("t6"), review("t7", "fix")];
+    const reviews = [review("t5", "error"), review("t6"), review("t7", "fix"), review("t8", "fix")];
 
-    const next = newQuest(questState({ earlierReviews, reviews }), START);
+    const next = newQuest(questState({ earlierReviews, reviews, shippedTree: "t8" }), START);
 
     const kept = next.earlierReviews.map(({ tree }) => tree);
     expect(kept).toEqual(["t2", "t3", "t4", "t6", "t7"]);
-    expect(kept).toHaveLength(QUEST_LIMITS.earlierReviews);
     expect(reviewLeft(next, 1)).toBe(true);
     expect(QuestStateSchema.parse(next)).toEqual(next);
   });

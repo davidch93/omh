@@ -37,7 +37,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 **The Critic now also reads work from before the task.** Before, a task that changed nothing itself got no review. So when you opened a new session and typed "push this branch", what an earlier session had left, or what you had written, went out on the check alone.
 
 - **Your own commits are read too** when the agent pushes them. What you push from your own terminal isn't, as before.
-- **No commit is read twice in one session.** If the Critic refused it, OMH asks you when it is pushed again, also in a later task. Another session reads it again, if it hasn't been pushed yet.
+- **A commit that never went out isn't read again in the same session.** If the Critic refused it, OMH asks you when it is pushed again, also in a later task. Another session does read it again.
 - **Name the issue in the prompt.** With only "push this branch" to go by, the Critic doesn't know what the work is for.
 
 **A review now gets 15 minutes by default, not 6.** With a higher effort level in `critic.model`, such as `provider/model#high`, 11 of 25 reviews of real work took longer than 6. A review that runs out of time is lost: the push goes out on the check alone, and the task gets no other.

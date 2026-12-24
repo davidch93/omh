@@ -144,7 +144,7 @@ export const QuestStateSchema = z.object({
   outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
   receipts: z.array(ReceiptSchema).max(QUEST_LIMITS.receipts),
   reviews: z.array(ReviewSchema),
-  /** Those of the session's earlier quests. None counts towards the quest's own (`reviewLeft`). */
+  /** Those of the session's earlier quests that still hold (`newQuest`). None counts towards the quest's own (`reviewLeft`). */
   earlierReviews: z
     .array(ReviewSchema)
     .max(QUEST_LIMITS.earlierReviews)
@@ -252,8 +252,8 @@ export function receiptOn(state: QuestState, tree: string): Receipt | undefined 
 }
 
 /**
- * What the Critic said of the commit with `tree`, in this quest or an earlier one of the session. So the
- * same commit is not read twice, and one that was refused before is a question when it is pushed again.
+ * What the Critic said of the commit with `tree`, in this quest or an earlier one of the session. So a
+ * commit that never went out is not read again, and one that was refused is a question.
  */
 export const reviewOn = ({ earlierReviews, reviews }: QuestState, tree: string) =>
   [...earlierReviews, ...reviews].findLast((review) => review.tree === tree);
@@ -339,17 +339,19 @@ export const freshRounds = (s: QuestState): QuestState => ({
 });
 
 /**
- * The session's next quest, fresh but for the receipts and the reviews. Each names its tree, so it still
- * holds, but for a review that did not come back, since nobody read that commit. A child session's
- * totals stay with its quest, or `seen` would grow by one per child for the session's life. A child
- * still running books its earlier usage again: an overcount.
+ * The session's next quest, fresh but for the receipts and the reviews, which name their tree, and so
+ * still hold. Not a review that did not come back, since nobody read that commit, nor that of the commit
+ * the quest shipped: it is settled, and its tree on top of other published work is another change. A
+ * child session's totals stay with its quest, or `seen` would grow by one per child for the session's
+ * life. A child still running books its earlier usage again: an overcount.
  */
 export function newQuest(prev: QuestState, start: QuestStart): QuestState {
-  const read = [...prev.earlierReviews, ...prev.reviews].filter((r) => r.verdict !== "error");
+  const holds = (r: Review) => r.verdict !== "error" && r.tree !== prev.shippedTree;
+  const kept = [...prev.earlierReviews, ...prev.reviews].filter(holds);
   return {
     ...firstQuest(prev.session, start),
     quest: prev.quest + 1,
     receipts: prev.receipts,
-    earlierReviews: read.slice(-QUEST_LIMITS.earlierReviews),
+    earlierReviews: kept.slice(-QUEST_LIMITS.earlierReviews),
   };
 }
