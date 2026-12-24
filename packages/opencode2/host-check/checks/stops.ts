@@ -1,10 +1,10 @@
 // The agent's stops, and the notices posted at one.
 import type { Idle } from "@omh/core";
 import { type Check, expect } from "../check";
-import { inactive, prompt, repliesIn, stopOf, until } from "../drive";
+import { inactive, prompt, stopOf, until } from "../drive";
 import { PROBE } from "../probe";
 import { shell } from "../replies";
-import { rows, withTools } from "../seen";
+import { repliesIn, rows, withTools } from "../seen";
 
 export const STOPS: readonly Check[] = [
   {

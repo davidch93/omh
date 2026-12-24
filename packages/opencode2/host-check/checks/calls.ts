@@ -1,4 +1,4 @@
-// The Conductor's tool calls, before and after they run.
+// A session's tool calls, before and after they run.
 import { existsSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { hasPipefail, PIPEFAIL } from "../../src/hooks/tools";

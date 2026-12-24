@@ -3,20 +3,21 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { resourcesOf } from "../../src/exec";
 import { type Check, expect } from "../check";
-import {
-  inactive,
-  openQuestion,
-  openRequest,
-  prompt,
-  promptConductor,
-  stopOf,
-  until,
-  untilRead,
-} from "../drive";
-import { checks, TOUCH, TOUCHED, touches, UNNAMED } from "../projects";
+import { inactive, openRequest, prompt, promptConductor, stopOf, until, untilRead } from "../drive";
+import { checks, TOUCH, TOUCHED } from "../projects";
 import { adds, shell } from "../replies";
 import { callOf, only, outputOf, rows, toolOutputs, withTools } from "../seen";
-import { ALLOW_ALL } from "../server";
+import { ALLOW_ALL, type Env, type ProjectSetup, type Rule } from "../server";
+
+/** A project whose shell rules say `effect` of a `touch`, and `rest` of any other line. */
+const touches = (effect: Rule["effect"], rest: Rule["effect"] = "allow"): Rule[] => [
+  ...ALLOW_ALL,
+  { action: "shell", resource: "*", effect: rest },
+  { action: "shell", resource: "touch *", effect },
+];
+
+/** As `checks` gives, but with nothing that names a check. */
+const UNNAMED: ProjectSetup = { features: { flags: { critic: false } } };
 
 export const OWN_RUN: readonly Check[] = [
   {
@@ -287,3 +288,12 @@ function variables(output: string): Map<string, string> {
 
 const shown = (value: string | undefined) =>
   value === undefined ? "unset" : JSON.stringify(value);
+
+/** What OMH's own features ask in the session, and the id of the form, once there is one. */
+async function openQuestion(env: Env, session: string): Promise<{ id: string; asked: string }> {
+  const open = () => env.client.session.form.list({ sessionID: session });
+  await until(async () => (await open()).length > 0, "OMH asked nothing");
+  const [form] = await open();
+  if (!form) throw new Error("the question closed by itself");
+  return { id: form.id, asked: form.fields[0].description ?? "" };
+}

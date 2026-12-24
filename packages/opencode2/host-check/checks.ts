@@ -1,6 +1,4 @@
-// Every check of a host behaviour that the adapter relies on, each named for the port methods it proves
-// and the spike that first measured it. Each drives a session through the stub model and reads what
-// the probe plugin recorded.
+// Every check, in the order they run. `checks/` holds them, one file for each subject.
 import { readFileSync } from "node:fs";
 import { type Check, expect } from "./check";
 import { AGENTS } from "./checks/agents";

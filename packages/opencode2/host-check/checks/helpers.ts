@@ -1,4 +1,4 @@
-// What a helper may do and what comes back: the read-only sessions of `createHelper`, on the Critic's rules.
+// What a helper may do and what comes back: the read-only sessions of `createHelper`.
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT } from "@omh/core";

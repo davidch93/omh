@@ -1,3 +1,4 @@
+// What a Code Mode script may call.
 import type { UserPrompt } from "@omh/core";
 import { kindOf } from "../../src/vocabulary";
 import { type Check, expect } from "../check";
