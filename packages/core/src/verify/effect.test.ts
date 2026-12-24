@@ -71,15 +71,17 @@ describe("joinOf", () => {
       tree: "t1",
       check: "unverified",
       ranCheck: false,
-      refusedCheck: CHECK,
+      unsettled: { kind: "refused", check: CHECK },
     });
   });
 
-  test("a pass that something else moved the tree under is a pass on the tree it left", () => {
-    expect(joinOf("t1", { kind: "moved", check: CHECK, tree: "t2" })).toEqual({
+  test("a pass on files that changed beside it verifies nothing, and names the tree there is now", () => {
+    const moved = { kind: "moved", check: CHECK, tree: "t2", files: ["dev.log"] } as const;
+    expect(joinOf("t1", { ...moved, files: ["dev.log"] })).toEqual({
       tree: "t2",
-      check: "pass",
+      check: "unverified",
       ranCheck: true,
+      unsettled: { ...moved, files: ["dev.log"] },
     });
   });
 
@@ -220,7 +222,7 @@ async function leaveRunning(omh: Started, line: string): Promise<void> {
   await ran(omh, shell(omh, line), { exitCode: null, output: "moved to the background" });
 }
 
-test("beside a dev server that logs into the tree, a stop runs the check twice and says that it passed", async () => {
+test("beside a dev server that logs into the tree, the first stop runs the check twice and each later one once, and says why nothing is verified", async () => {
   let omh: Started | undefined;
   let lines = 0;
   await using started = await questing(async () => {
@@ -234,8 +236,15 @@ test("beside a dev server that logs into the tree, a stop runs the check twice a
   await omh.driver.emitIdle(running);
   await omh.driver.emitIdle(running);
 
-  expect(felt(omh)).toEqual([VERIFYING, "exec", "exec", "OMH ✓ the check passed on <tree>"]);
+  const said = `OMH ! ${CHECK} passed, but dev.log changed while it ran, so <tree> is unverified`;
+  expect(felt(omh)).toEqual([VERIFYING, "exec", "exec", said]);
   expect(await quest(omh)).toMatchObject({ node: "ready", receipts: [] });
+
+  await change(omh, "second");
+  await ran(omh, shell(omh, "sed -i s/first/second/ a.ts"));
+  await omh.driver.emitIdle(running);
+
+  expect(felt(omh).slice(4)).toEqual([VERIFYING, "exec", said]);
 });
 
 test("a shell in the background that has ended by the stop costs a check that fixes files no second run", async () => {

@@ -46,11 +46,13 @@ test("a check that OMH was not allowed to run leaves the push to the user", () =
   `);
 });
 
-test("a check that passed while something else changed the files leaves the push to the user", () => {
-  expect(uncheckedPush({ kind: "moved", check: CHECK, tree: TREE })).toMatchInlineSnapshot(`
+test("a check that passed while files changed beside it leaves the push to the user", () => {
+  expect(
+    uncheckedPush({ kind: "moved", check: CHECK, tree: TREE, files: ["dev.log"] })
+  ).toMatchInlineSnapshot(`
     {
-      "label": "OMH ! bun run check passed, but the files changed while it ran",
-      "text": "bun run check passed, but something else changed the files while it ran, so no check speaks for this push. It runs only if the user says so.",
+      "label": "OMH ! bun run check passed, but dev.log changed while it ran",
+      "text": "bun run check passed, but dev.log changed while it ran, so no check speaks for this push. It runs only if the user says so.",
     }
   `);
 });
@@ -62,7 +64,7 @@ test("a check of several lines, or a long one, fits in every label", () => {
     reviewing(TREE, long),
     checkPassed({ command: long, tree: TREE }),
     uncheckedPush({ kind: "refused", check: long }),
-    uncheckedPush({ kind: "moved", check: long, tree: TREE }),
+    uncheckedPush({ kind: "moved", check: long, tree: TREE, files: [] }),
   ]) {
     expect(NoticeSchema.parse(notice)).toEqual(notice);
     expect(notice.label).toContain(`make \\ ${"x".repeat(52)}…`);

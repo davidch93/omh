@@ -1,6 +1,6 @@
 // What the commit being pushed lacks of the work tree (#58): the quest's own changes, such as a
 // forgotten `git add`, apart from those that were there before it, such as the user's notes.
-import { diffStat, pathsOf, type ReadOptions } from "../git";
+import { changedPaths, type ReadOptions } from "../git";
 
 /** Paths from the repo's root. A renamed file counts under both its paths. */
 export interface LeftOut {
@@ -26,8 +26,8 @@ export async function readLeftOut(
 ): Promise<LeftOut | undefined> {
   if (!start || !head || !work || head === work) return undefined;
   const [left, changed] = await Promise.all([
-    pathsBetween(cwd, head, work, options),
-    pathsBetween(cwd, start, work, options),
+    changedPaths(cwd, head, work, options),
+    changedPaths(cwd, start, work, options),
   ]);
   if (left === undefined || changed === undefined) return undefined;
   const byQuest = new Set(changed);
@@ -35,14 +35,4 @@ export async function readLeftOut(
     quest: left.filter((path) => byQuest.has(path)),
     earlier: left.filter((path) => !byQuest.has(path)),
   };
-}
-
-async function pathsBetween(
-  cwd: string,
-  from: string,
-  to: string,
-  options: ReadOptions
-): Promise<string[] | undefined> {
-  const read = await diffStat(cwd, from, to, options);
-  return read.kind === "ok" ? read.stat.files.flatMap(pathsOf) : undefined;
 }

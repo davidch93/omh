@@ -22,7 +22,7 @@ export type EventName = z.infer<typeof EventNameSchema>;
 export const QuestionKindSchema = z.enum(["escalation"]);
 export type QuestionKind = z.infer<typeof QuestionKindSchema>;
 
-/** `unverified` when the project has no check that OMH can run, or its permissions refuse the run. */
+/** `unverified` when the project has no check that OMH can run, or its run gave no receipt. */
 export const CheckResultSchema = z.enum(["pass", "fail", "unverified"]);
 
 /** What the runner reads at a stop, before `step` (`verify/facts.ts`, #21). */
@@ -39,6 +39,16 @@ export interface StopFacts {
   background: { reports: number; shells: number };
 }
 
+/** OMH's own run of `check` gave no receipt, and why. */
+export type Unsettled =
+  /** The host's permissions did not let OMH run it. */
+  | { kind: "refused"; check: string }
+  /**
+   * It passed, but `files` changed while something else was at work, so it may not have read them as
+   * they are now, in `tree`. There are none when git could not tell which.
+   */
+  | { kind: "moved"; check: string; tree: string; files: string[] };
+
 /** The result of `verify`. */
 export interface Join {
   tree: string;
@@ -47,8 +57,8 @@ export interface Join {
   ranCheck: boolean;
   /** On `fail`, the check's failure signature. */
   failure?: string;
-  /** On `unverified`, the check that the host's permissions did not let OMH run, for the notice. */
-  refusedCheck?: string;
+  /** On `unverified` with a check, for the notice. */
+  unsettled?: Unsettled;
   /** On `unverified` with no check: nothing names one, or the user said that there is none (#127). */
   noCheck?: "unnamed" | "none";
 }

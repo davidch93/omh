@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { capital, checkOutput, cut, lastLines, tagged } from "./text";
+import { capital, changedMeanwhile, checkOutput, cut, lastLines, tagged } from "./text";
 
 test("capital starts a sentence, and changes no other letter", () => {
   expect(capital("the Critic read it")).toBe("The Critic read it");
@@ -10,6 +10,12 @@ test("cut puts text on one line, and ends it with an ellipsis past the cap, betw
   expect(cut("  two\n  lines ", 9)).toBe("two lines");
   expect(cut("two lines", 8)).toBe("two lin…");
   expect(cut("🧪🧪🧪", 2)).toBe("🧪…");
+});
+
+test("changedMeanwhile names the files on one short line, or none that git could not tell", () => {
+  expect(changedMeanwhile(["dev.log", "a\nb.ts"])).toBe("dev.log, a b.ts changed while it ran");
+  expect(changedMeanwhile([])).toBe("the files changed while it ran");
+  expect(changedMeanwhile(Array(500).fill("src/generated.ts")).length).toBeLessThan(130);
 });
 
 test("lastLines drops the blank lines at the end of the output only", () => {

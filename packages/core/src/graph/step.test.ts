@@ -86,6 +86,25 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    name: "Files changed beside OMH's runs: the last join keeps that until the next",
+    moves: [
+      stopTo("verify"),
+      {
+        ...joinTo("ready", {
+          check: "unverified",
+          unsettled: { kind: "moved", check: "make", tree: "t1", files: ["dev.log"] },
+        }),
+        state: { lastJoin: { tree: "t1", check: "unverified", toolCalls: 0, moved: true } },
+      },
+      { event: { on: "edited" }, to: "build" },
+      stopTo("verify", { tree: "t2" }),
+      {
+        ...joinTo("ready", { tree: "t2" }),
+        state: { lastJoin: { tree: "t2", check: "pass", toolCalls: 0 } },
+      },
+    ],
+  },
+  {
     name: "Pushed before the stop: once nothing is pending, a stop on that tree ends the quest",
     moves: [
       { event: { on: "shipped", tree: "t1" }, to: "build", state: { shippedTree: "t1" } },

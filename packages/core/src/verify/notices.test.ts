@@ -103,11 +103,26 @@ describe("green", () => {
   });
 
   test("with a check it was not allowed to run, names it, and asks for no other", () => {
-    const refused = joined({ check: "unverified", refusedCheck: "bun run check" });
+    const refused = joined({
+      check: "unverified",
+      unsettled: { kind: "refused", check: "bun run check" },
+    });
     expect(notices.green(questState(), refused)).toMatchInlineSnapshot(`
       {
         "label": "OMH ! not allowed to run bun run check, so 1a2b3c4 is unverified",
         "text": "OMH ! not allowed to run bun run check, so 1a2b3c4 is unverified · Tell the user no check ran: their permission rules, or their answer, did not let OMH run it · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
+      }
+    `);
+  });
+
+  test("with files that changed beside the check, names them, and what ends the questions", () => {
+    const files = ["dev.log", "src/client.ts"];
+    const moved = { kind: "moved", check: "bun run check", tree: TREE, files } as const;
+    const join = joined({ check: "unverified", ranCheck: true, unsettled: { ...moved, files } });
+    expect(notices.green(questState(), join)).toMatchInlineSnapshot(`
+      {
+        "label": "OMH ! bun run check passed, but dev.log, src/client.ts changed while it ran, so 1a2b3c4 is unverified",
+        "text": "OMH ! bun run check passed, but dev.log, src/client.ts changed while it ran, so 1a2b3c4 is unverified · Tell the user: as long as files change while the check runs, OMH asks them before a push. An untracked one that isn't part of the work can go in \`.git/info/exclude\` · Push or open a PR if the user asked for one; otherwise tell them it's ready.",
       }
     `);
   });

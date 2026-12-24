@@ -1,6 +1,8 @@
 // OMH's own run of the check (#16), made only when no receipt matches the tree that a stop
 // (`verify/effect.ts`) or a push (`ship/judge.ts`) asks about.
+import { changedPaths } from "../git";
 import { type QuestState, type Receipt, receiptOn } from "../graph/quest";
+import type { Unsettled } from "../graph/types";
 import type { FeatureContext, LongEffectContext } from "../runtime/module";
 import { createShare } from "../share";
 import { type NamedCheck, type ResolvedCheck, resolveCheck } from "./check";
@@ -11,18 +13,10 @@ export type Ensured =
   | { kind: "receipt"; receipt: Receipt; ran: boolean }
   /** No command resolves: nothing names one, or the user said that the project has none. */
   | { kind: "unverified"; noCheck: Exclude<ResolvedCheck, NamedCheck>["kind"] }
-  /** The host's permissions did not let OMH run `check`, so nothing was recorded. */
-  | { kind: "refused"; check: string }
-  /**
-   * `check` passed, but something else at work moved the tree in OMH's run and in the next, so neither
-   * is a receipt. `tree` is the one the last run left.
-   */
-  | { kind: "moved"; check: string; tree: string }
+  /** No receipt was recorded. */
+  | Unsettled
   /** The caller's `signal` aborted while the check ran, so nothing was recorded. */
   | { kind: "aborted" };
-
-/** OMH's run settled nothing. */
-export type Unsettled = Extract<Ensured, { kind: "refused" | "moved" }>;
 
 /**
  * The receipt of the project's check that verifies `tree`: a passing one, else a failing one, else
@@ -54,9 +48,9 @@ export function createEnsureReceipt(ctx: FeatureContext, onPass?: OnPass): Ensur
     return share(key, effect.signal, async () => {
       const first = await runCheck(ctx, check, state, tree, effect);
       // Once more on the tree that is there now, and no third time: a dev server that logs into the
-      // work tree would move it in every run.
-      const ran =
-        first.kind === "moved" ? await runCheck(ctx, check, state, first.tree, effect) : first;
+      // work tree moves it in every run. Where the last stop met that, once is enough.
+      const again = first.kind === "moved" && !state.lastJoin?.moved;
+      const ran = again ? await runCheck(ctx, check, state, first.tree, effect) : first;
       if (ran.kind === "receipt" && ran.receipt.exit === 0) {
         await onPass?.(session, ran.receipt, effect.signal);
       }
@@ -103,7 +97,8 @@ async function runCheck(
   const row = { command, exit, tree: verdict.tree, ms: ran.ms, by: "omh" } as const;
   if (verdict.moved) {
     await traceRun(ctx, session, state.quest, { ...row, counted: false, reason: "moved" });
-    return { kind: "moved", check: command, tree: verdict.tree };
+    const files = await changedPaths(ctx.root, tree, verdict.tree, { signal });
+    return { kind: "moved", check: command, tree: verdict.tree, files: files ?? [] };
   }
   receipt.tree = verdict.tree;
   const quest = await recordReceipt(update, receipt);

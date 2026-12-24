@@ -114,6 +114,8 @@ export const QuestStateSchema = z.object({
       check: CheckResultSchema,
       /** `stats.toolCalls` at the join, so a later stop can tell whether any work came after it. */
       toolCalls: Count,
+      /** Files changed while OMH ran the check, so its next run is not made twice (`gate/own-run.ts`). */
+      moved: z.literal(true).optional(),
     })
     .optional(),
   /**

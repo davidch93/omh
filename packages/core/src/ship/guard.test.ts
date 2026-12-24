@@ -590,7 +590,7 @@ describe("a push of files that something else changed while the check ran", () =
     await push(omh);
 
     expect(callsTo(omh, "ask").map((call) => call.args[1].text)).toEqual([
-      expect.stringMatching(/ something else changed the files .* It leaves out: dev\.log\. /),
+      expect.stringMatching(/ dev\.log changed while it ran, .* It leaves out: dev\.log\. /),
     ]);
     expect(callsTo(omh, "exec")).toHaveLength(2);
     expect(await verdicts(omh)).toEqual(["refused", "declined"]);

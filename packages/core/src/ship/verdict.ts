@@ -3,11 +3,11 @@
 import { nameOf, type Reader } from "@omh/assets";
 import type { UnnamedCheck } from "../gate/check";
 import { keptNote } from "../gate/kept-check";
-import type { Unsettled } from "../gate/own-run";
 import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
+import type { Unsettled } from "../graph/types";
 import type { Answer } from "../host/types";
 import { bullets, defectLines, nothingBlocking } from "../review/notices";
-import { capital, checkOutput, cut, lastLines, plural, short } from "../text";
+import { capital, changedMeanwhile, checkOutput, cut, lastLines, plural, short } from "../text";
 import type { EntryOf } from "../trace/rows";
 import type { LeftOut } from "./left-out";
 import type { Sent } from "./line";
@@ -19,8 +19,8 @@ export interface Push extends PushFacts {
   once: boolean;
   /** In this quest, the guard has already refused this commit over the files it leaves out. */
   told: boolean;
-  /** Why OMH's run of the check, just made for this push, gave no receipt. */
-  unsettled: Unsettled["kind"] | undefined;
+  /** OMH's run of the check, just made for this push, when it gave no receipt. */
+  unsettled: Unsettled | undefined;
 }
 
 type Rule = NonNullable<EntryOf<"ship">["rule"]>;
@@ -316,10 +316,10 @@ function withNoPass(
   if (run !== undefined) return askBeside(run, leftOut);
   const latest = state.receipts.findLast(({ at }) => at >= state.stats.startedAt);
   // A pass of OMH's on files that moved is newer than that.
-  if (unsettled !== "moved" && unfinished && told && latest !== undefined) {
+  if (unsettled?.kind !== "moved" && unfinished && told && latest !== undefined) {
     return askOutdated(latest, leftOut);
   }
-  if (unsettled !== undefined) return askUnchecked(unsettled, tree, check, leftOut);
+  if (unsettled !== undefined) return askUnchecked(unsettled, tree, leftOut);
   return refuse(
     "no-receipt",
     `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
@@ -355,15 +355,14 @@ function askOutdated(run: Receipt, { quest, earlier }: LeftOut): ShipVerdict {
 
 /** Nothing has a result for the commit, and OMH's own run gave none. */
 function askUnchecked(
-  why: Unsettled["kind"],
+  unsettled: Unsettled,
   tree: string,
-  check: string,
   leftOut: LeftOut | undefined
 ): ShipVerdict {
   const ran =
-    why === "refused"
-      ? `OMH was not allowed to run \`${check}\`, so it`
-      : `\`${check}\` passed, but something else changed the files while it ran, so OMH`;
+    unsettled.kind === "refused"
+      ? `OMH was not allowed to run \`${unsettled.check}\`, so it`
+      : `\`${unsettled.check}\` passed, but ${changedMeanwhile(unsettled.files)}, so OMH`;
   const also = leftOut ? ` It leaves out: ${listed([...leftOut.quest, ...leftOut.earlier])}.` : "";
   return ask("no-receipt", `${ran} has no result for ${commitOf(tree)}.${also} Push unverified?`);
 }
