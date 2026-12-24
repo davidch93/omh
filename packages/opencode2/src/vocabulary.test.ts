@@ -32,7 +32,7 @@ describe("the tool map", () => {
     ["grep", "read"],
     ["webfetch", "read"],
     ["websearch", "read"],
-    ["question", "other"],
+    ["question", "read"],
     ["skill", "other"],
     ["subagent", "delegate"],
     ["execute", "delegate"],

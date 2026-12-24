@@ -2,6 +2,7 @@
 // until their results, and the shells they left in the background. The host runs the calls of one step
 // side by side, and a second session or a subagent beside them, so a check can pass on files that one
 // of these changes after it has read them.
+import type { Config } from "./config";
 import {
   AGENT,
   deliveryKey,
@@ -28,10 +29,15 @@ export interface AtWork {
 /** These change no file themselves. What a script or a subagent does is calls of their own. */
 const CHANGE_NOTHING: ReadonlySet<ToolKind> = new Set(["read", "delegate"]);
 
-/** OMH holds these to reading, their shell included (invariant 1). */
-const READERS: ReadonlySet<string> = new Set([AGENT.critic, AGENT.explore]);
-
-export function createAtWork(): AtWork {
+export function createAtWork({ flags }: Pick<Config, "flags">): AtWork {
+  /**
+   * OMH holds these to reading, their shell included (invariant 1). With the Critic off, an agent of
+   * that id is the user's own, and may edit.
+   */
+  const readers: ReadonlySet<string> = new Set(
+    flags.critic ? [AGENT.explore, AGENT.critic] : [AGENT.explore]
+  );
+  const works = ({ kind, agent }: ToolCall) => !CHANGE_NOTHING.has(kind) && !readers.has(agent);
   const calls = new Map<string, { session: string; step: string }>();
   /** The sessions that left a shell running. */
   const shells = new Set<string>();
@@ -48,18 +54,20 @@ export function createAtWork(): AtWork {
   };
   return {
     start: (call) => {
-      if (CHANGE_NOTHING.has(call.kind) || READERS.has(call.agent)) return;
+      if (!works(call)) return;
       const { session, step } = call;
       over(session.id, step);
       calls.set(deliveryKey(call), { session: session.id, step });
       started += 1;
     },
     end: (call, result) => {
-      if (calls.delete(deliveryKey(call)) && mayStillRun(result)) shells.add(call.session.id);
+      calls.delete(deliveryKey(call));
+      // Also of a call that OMH didn't see start, as after a reload.
+      if (works(call) && mayStillRun(result)) shells.add(call.session.id);
     },
-    stopped: ({ session, background }) => {
+    stopped: ({ session, agent, background }) => {
       over(session.id);
-      if (background.shells > 0) shells.add(session.id);
+      if (background.shells > 0 && !readers.has(agent)) shells.add(session.id);
       else shells.delete(session.id);
     },
     watch: (own) => {

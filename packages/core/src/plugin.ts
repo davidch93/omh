@@ -97,7 +97,7 @@ export async function start(
     signal,
     defer,
     host: scopeHost(host, defer, signal),
-    atWork: createAtWork(),
+    atWork: createAtWork(parsed.config),
     config: parsed.config,
     root: root.dir,
     dir: dir.dir,
