@@ -33,10 +33,15 @@ const RESUBSCRIBE_MS = 1_000;
  * The stream is the server's, so it carries every location's sessions: each listener keeps only
  * the sessions it knows, or asks which location a session belongs to.
  */
-export function createEvents(ctx: Pick<Plugin.Context, "event">, log: Log): Listen {
+export function createEvents(
+  ctx: Pick<Plugin.Context, "event">,
+  log: Log,
+  /** Waits before the next subscription: a timer that `signal` cuts short, unless a test says otherwise. */
+  wait: typeof pause = pause
+): Listen {
   const listeners: FanOut<Listener> = fanOut(async () => {
     const controller = new AbortController();
-    const pumped = pump(ctx, listeners, log, controller.signal);
+    const pumped = pump(ctx, listeners, log, wait, controller.signal);
     return async () => {
       controller.abort();
       await pumped;
@@ -49,6 +54,7 @@ async function pump(
   ctx: Pick<Plugin.Context, "event">,
   listeners: FanOut<Listener>,
   log: Log,
+  wait: typeof pause,
   signal: AbortSignal
 ): Promise<void> {
   while (!signal.aborted) {
@@ -61,7 +67,7 @@ async function pump(
     } catch (error) {
       if (!signal.aborted) log("error", { hook: "event stream", error: describe(error) });
     }
-    await pause(RESUBSCRIBE_MS, signal);
+    await wait(RESUBSCRIBE_MS, signal);
   }
 }
 
