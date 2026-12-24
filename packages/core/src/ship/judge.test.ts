@@ -1369,9 +1369,9 @@ describe("the Critic's review before a push", () => {
 
   describe("is kept for the session's next quest", () => {
     /** The Conductor stops, which ends a quest that changed nothing, and the user says `next`. */
-    async function stopped(omh: Started, next: string): Promise<void> {
+    async function stopped(omh: Started, next: string, outcome = "no-change"): Promise<void> {
       await omh.driver.emitIdle(conductorIdle());
-      expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "done", outcome: "no-change" });
+      expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "done", outcome });
       await omh.driver.emitUserPrompt(userPrompt(next));
     }
     /** A quest that only pushes the commits from before it. */
@@ -1394,6 +1394,17 @@ describe("the Critic's review before a push", () => {
       expect(helpers(omh)).toHaveLength(1);
       const question = expect.stringMatching(/c0\.ts:4 .+\?$/);
       expect(questions(omh)).toEqual([question, question]);
+    });
+
+    test("but not once the commit went out on the user's yes, so its PR asks nothing", async () => {
+      await using omh = await earlier(found(blocking));
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+      expect(await push(omh)).toEqual(allowed);
+      await publish(omh, "feat");
+      await stopped(omh, "Now open a PR", "shipped");
+      expect(await ran(omh, shell(omh, "gh pr create --fill"))).toEqual(allowed);
+      expect(helpers(omh)).toHaveLength(1);
+      expect(questions(omh)).toHaveLength(1);
     });
 
     test("a commit it let through goes out after a push that failed", async () => {
