@@ -67,9 +67,9 @@ export interface Report {
    */
   commits: { sent: number; checked: number; allowed: number; unexplained: number };
   /**
-   * Those of `commits.sent` that the Critic had not read by then in their session, as with its flag
-   * off. `after`: the verdict of their quest's last review before them, for each that had one. It says
-   * why nothing read the commit, and each has a remedy of its own (`docs/reference/files.md`).
+   * Those of `commits.sent` that no review in their session had read by then. `after`: for each whose
+   * quest had a review before it, the verdict of the last one, since each calls for something else
+   * (`docs/reference/files.md`).
    */
   unread: { commits: number; after: Map<RowOf<"review">["verdict"], number> };
   /** Each request in the quests' own sessions. */
@@ -298,7 +298,7 @@ function replyTo(
   return next?.kind === "request" ? next : undefined;
 }
 
-/** Whether a tree had what is asked for by `at`. OMH keeps it per session, across quests. */
+/** Whether the tree had a pass, or a review, by `at`. OMH keeps both per session, across quests. */
 type HadBy = (on: { session: string; tree?: string | undefined }, at: number) => boolean;
 
 const hadBy =
@@ -319,8 +319,8 @@ const readsIn = (rows: readonly TraceRow[]) =>
  * nothing new. With no tree there was no commit to send.
  */
 const sentIn = (rows: readonly TraceRow[]): RowOf<"ship">[] =>
-  [...Map.groupBy(only(rows, "ship").filter(wentOut), (ship) => ship.tree)].flatMap(
-    ([tree, [first]]) => (tree && first ? [first] : [])
+  [...Map.groupBy(only(rows, "ship").filter(wentOut), (ship) => ship.tree).values()].flatMap(
+    ([first]) => (first?.tree ? [first] : [])
   );
 
 function commitsIn(quests: readonly Quest[], passed: HadBy): Report["commits"] {
@@ -355,12 +355,13 @@ function countOf(
 }
 
 function unreadIn(quests: readonly Quest[], read: HadBy): Report["unread"] {
-  const after = quests.flatMap(({ rows }) =>
+  const verdicts = quests.flatMap(({ rows }) =>
     sentIn(rows)
       .filter((ship) => !read(ship, ship.ts))
       .map((ship) => only(rows, "review").findLast((review) => review.ts <= ship.ts)?.verdict)
   );
-  return { commits: after.length, after: tally(after.filter((verdict) => verdict !== undefined)) };
+  const after = tally(verdicts.filter((verdict) => verdict !== undefined));
+  return { commits: verdicts.length, after };
 }
 
 function guardIn(ships: readonly RowOf<"ship">[]): Report["guard"] {
