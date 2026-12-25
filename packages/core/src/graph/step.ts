@@ -2,7 +2,8 @@
 import type { Config } from "../config";
 import { EDGES } from "./edges";
 import { green } from "./guards";
-import { freshRounds, type QuestState } from "./quest";
+import type { QuestState } from "./quest";
+import { freshRounds } from "./said";
 import type { Edge, Effect, Event, Guard, Join } from "./types";
 
 export interface Step {

@@ -1,6 +1,7 @@
 // The predicates the edge guards are built from. Pure: each reads only its arguments.
 import type { Config } from "../config";
-import { passing, type QuestState, reviewLeft } from "./quest";
+import { passing, type QuestState } from "./quest";
+import { reviewLeft } from "./reviews";
 import type { Join, StopFacts } from "./types";
 
 /** Work that no check speaks for counts too: the ship guard stands between it and a push (#19). */

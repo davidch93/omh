@@ -3,7 +3,8 @@
 import { nameOf, type Reader } from "@omh/assets";
 import type { UnnamedCheck } from "../gate/check";
 import { keptNote } from "../gate/kept-check";
-import { type QuestState, type Receipt, type Review, receiptOn, reviewOn } from "../graph/quest";
+import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
+import { reviewOn } from "../graph/reviews";
 import type { Unsettled } from "../graph/types";
 import type { Answer } from "../host/types";
 import { bullets, defectLines, nothingBlocking } from "../review/notices";

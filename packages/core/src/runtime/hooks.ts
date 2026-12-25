@@ -2,7 +2,8 @@
 // prompt, stop or tool call by any other agent, a helper's included, never moves the graph, so a
 // user who picks another agent, such as `build`, gets no quest.
 import type { AtWork } from "../at-work";
-import { type QuestState, withAnswers } from "../graph/quest";
+import type { QuestState } from "../graph/quest";
+import { withAnswers } from "../graph/said";
 import type { ScopedHost } from "../host/scope";
 import { AGENT, type Idle, type SessionRef, type ToolCall, type ToolResult } from "../host/types";
 import type { RunnerHandle } from "./runner";

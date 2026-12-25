@@ -2,7 +2,8 @@
 // The verdict is code's. `ship/judge.ts` decides when to ask for a review, and what it means for the
 // push.
 import { CAST } from "@omh/assets";
-import { addReview, type QuestState, type Review } from "../graph/quest";
+import type { QuestState, Review } from "../graph/quest";
+import { addReview } from "../graph/reviews";
 import { AGENT, type HelperResult } from "../host/types";
 import { CRITIC_PERMISSIONS, READ_ONLY } from "../readonly";
 import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
