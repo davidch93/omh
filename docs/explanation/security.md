@@ -124,14 +124,14 @@ That is still no sandbox. Code that may be hostile belongs in a container, or on
 
 ```sh
 git clone https://github.com/davidch93/omh && cd omh
-git checkout 'v0.3.0^'
+git checkout 'v0.4.0^'
 bun run pack
-git rev-parse v0.3.0
+git rev-parse v0.4.0
 ```
 
 The last two name the same commit.
 
-- **A version's tag, such as `v0.3.0`, can't be moved or deleted**, by the maintainer either, while [this ruleset](https://github.com/davidch93/omh/rules/30237733) stands.
+- **A version's tag, such as `v0.4.0`, can't be moved or deleted**, by the maintainer either, while [this ruleset](https://github.com/davidch93/omh/rules/30237733) stands.
 - **The tag `stable` moves with each release**, and whoever may push to this repo can move it. OMH never upgrades by itself: OpenCode's `/plugins` says when the tag has moved, and `opencode plugin update` then installs what it names.
-- **For code that never changes, install a version**, as in `github:davidch93/omh#v0.3.0`. A fix then reaches you only once you change it by hand.
+- **For code that never changes, install a version**, as in `github:davidch93/omh#v0.4.0`. A fix then reaches you only once you change it by hand.
 - **`main` takes changes only through a PR that passed the check** ([ruleset](https://github.com/davidch93/omh/rules/29359966)). CI pins each action to a commit and has a token that can only read ([workflows](../../.github/workflows)). [Dependabot](../../.github/dependabot.yml) proposes new versions once a week, which is also how a fix in zod arrives: it has no faster way for Bun's lockfile.

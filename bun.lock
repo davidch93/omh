@@ -22,7 +22,7 @@
     },
     "packages/opencode2": {
       "name": "@omh/opencode2",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "dependencies": {
         "@omh/core": "workspace:*",
         "zod": "^4.6.7",
