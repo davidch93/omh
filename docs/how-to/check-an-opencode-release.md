@@ -2,7 +2,7 @@
 
 This guide runs the host check: one command that loads the adapter into a real OpenCode and checks each [host behaviour that OMH relies on](../reference/host-facts.md). Run it after a change to `packages/opencode2`, and before you widen the range of releases the adapter accepts.
 
-`bun run check` can't do this job. Its tests use a fake host, so they prove the adapter against what was measured before, and not against the host as it is now. Several hooks OMH needs are experimental, and a change there still compiles. A payload that stops parsing is dropped, and a guard stops holding without a word.
+`bun run check` can't do this job. Its tests use stand-ins for OpenCode, so they prove the adapter against what was measured before, and not against the host as it is now. A change in a hook can still compile, above all in the experimental one for a stop. A payload that stops parsing is dropped, and a guard stops holding without a word.
 
 You need Bun, this repo with `bun install` run, and the OpenCode binary to check. The check needs no model, no network and no login: a stub model answers on a local port, and OpenCode, its terminal UI included, runs under a temp directory with its own home and config, so your own sessions and settings are untouched.
 
@@ -43,7 +43,7 @@ It takes about a minute and prints one line per check, then a line saying all of
 
 ## 2. Read a failure
 
-A failed check prints `FAIL`, the check's name and what it found. The name says which `HostPort` methods it proves, if any, as in `onIdle: the user's interrupt aborts a stop's signal`. [Host facts](../reference/host-facts.md) says what the adapter expects there. If the host has changed, correct that page too.
+A failed check prints `FAIL`, the check's name and what it found. The name says which `HostPort` methods it proves, if any, as in `onIdle: the user's interrupt aborts a stop's signal`, and a number at its end is the issue behind it. Look for the behaviour in [Host facts](../reference/host-facts.md), and correct that page too if the host has changed.
 
 The command exits 1 and keeps the run's directory, whose path it prints last:
 
