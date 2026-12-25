@@ -310,7 +310,7 @@ test("a start closes OMH's directory if others can enter it, and makes none", as
   expect(await openBits(join(git, "omh"))).toBe(0);
 });
 
-test("OMH's own modules register the Conductor, the Scouts and the Critic, and no tool", async () => {
+test("OMH's own modules register the Conductor, the Scouts, the Critic and the slash commands, and no tool", async () => {
   await using repo = await gitRepo();
   const { host, driver } = createFakeHost();
 
@@ -323,9 +323,9 @@ test("OMH's own modules register the Conductor, the Scouts and the Critic, and n
 
   const names = [CAST.conductor.name, CAST.scout.name, CAST.critic.name];
   expect([conductor?.name, scout?.name, critic?.name]).toEqual(names);
-  // Agents are all a start registers. A tool would take another call, as a helper's `submit` does,
-  // which lives in the helper's own session.
-  const registrations = ["registerAgent", "transformAgent"];
+  // Agents and commands are all a start registers. A tool would take another call, as a helper's
+  // `submit` does, which lives in the helper's own session.
+  const registrations = ["registerAgent", "transformAgent", "registerCommand"];
   expect(calls.filter((method) => !registrations.includes(method))).toEqual([]);
 });
 
@@ -355,6 +355,36 @@ test("with no options, OMH's own modules review a quest's change of one line bef
     "review",
     "ship",
   ]);
+});
+
+test("`/ship for issue 42` in a new session has the Critic read the change against an ask that ends in what was typed", async () => {
+  await using omh = await startOnFake({
+    modules: MODULES,
+    parts: wire,
+    options: { check: "bun run check" },
+    script: { exec: () => ({ exitCode: 0 }), createHelper: () => ({ submits: [{ defects: [] }] }) },
+  });
+  const { driver, repo } = omh;
+  const commit = async (text: string) => {
+    await writeFile(join(repo.path, "a.ts"), `// ${text}\n`);
+    await repo.git("add", "-A");
+    await repo.git("commit", "-qm", text);
+  };
+  await commit("first");
+  await repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+  // By an earlier session, or the user.
+  await commit("the work");
+
+  await driver.emitCommand("ship", "for issue 42", userPrompt(""));
+  expect(await ran(omh, shell(omh, "git push"))).toEqual({ kind: "allowed" });
+
+  const briefs = driver.calls.flatMap((call) =>
+    call.method === "createHelper" ? [call.args[0].prompt] : []
+  );
+  expect(briefs).toHaveLength(1);
+  const [, ask = ""] = /<ask>\n([\s\S]*?)\n<\/ask>/.exec(briefs[0] ?? "") ?? [];
+  expect(ask).toStartWith("Ship the work that is done here");
+  expect(ask).toEndWith("for issue 42");
 });
 
 test("the user reads the Critic's character beside its role, where the Conductor and the trace have the role", async () => {
@@ -766,7 +796,7 @@ describe("a session that moves into another worktree of its repo (#128)", () => 
     expect(ship).toMatchObject({ verdict: "ok" });
     expect(ship).not.toHaveProperty("rule");
     expect(more).toEqual([]);
-    expect(root.driver.calls.filter(({ method }) => !/Agent$/.test(method))).toEqual([]);
+    expect(root.driver.calls.filter(({ method }) => !/(Agent|Command)$/.test(method))).toEqual([]);
   });
 
   test("after a push refused from its first folder gets that commit its check and its review", async () => {

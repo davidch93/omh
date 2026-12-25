@@ -46,6 +46,7 @@ const LAYERS = [
       "review",
       "verify",
       "conductor",
+      "slash-commands",
       "scouts",
       "readonly",
       "budget",
