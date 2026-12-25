@@ -70,7 +70,7 @@ What OMH does at runtime, in the user's project. Section 7 of `architecture.md` 
 
 ## Workflow
 
-- One issue is one PR, titled with the issue's title, with the sections of `.github/pull_request_template.md` as its body.
+- One issue is one PR, titled with the issue's title, with the sections of `.github/pull_request_template.md` as its body. A PR with no issue, such as a release or a small fix, starts its body with `No issue:` and why.
 - Each PR gets one `type:`, `priority:`, `area:` and `size:` label and the issue's milestone. Size counts changed lines outside tests: `S` to ~150, `M` to ~400, `L` above.
 - Commit subjects read `type(scope): what changed`, such as `fix(host): …` or `docs: …`.
 - No agent attribution in commits or PRs: no co-author trailer, no "generated with" footer.
