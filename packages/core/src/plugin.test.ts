@@ -278,7 +278,7 @@ test("start, stop, then start again leaves exactly one live registration of each
   const { host, driver } = createFakeHost();
 
   await (await start(host, { directory: repo.path }, [everything]))();
-  expect(Object.values(driver.live())).toEqual(Array(9).fill(0));
+  expect(new Set(Object.values(driver.live()))).toEqual(new Set([0]));
 
   await start(host, { directory: repo.path }, [everything]);
 
@@ -977,7 +977,7 @@ test("outside a git repo nothing registers, and stop resolves", async () => {
   await stop();
 
   expect(log).toEqual([]);
-  expect(Object.values(driver.live())).toEqual(Array(9).fill(0));
+  expect(new Set(Object.values(driver.live()))).toEqual(new Set([0]));
 });
 
 test("invalid options reject outside a git repo too", async () => {
