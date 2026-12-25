@@ -66,6 +66,11 @@ export interface Report {
    * bug in the guard can give.
    */
   commits: { sent: number; checked: number; allowed: number; unexplained: number };
+  /**
+   * Those of `commits.sent` that the Critic had not read by then in their session, as with its flag
+   * off. `afterReview`: in a quest that had a review, so one after its last (#17), or a later push (#20).
+   */
+  unread: { commits: number; afterReview: number };
   /** Each request in the quests' own sessions. */
   requests: RequestSize[];
   /** The push and PR commands the guard saw, and how often each rule refused or asked. */
@@ -92,6 +97,7 @@ export function report(rows: readonly TraceRow[], { since = 0 }: { since?: numbe
     },
     repeated: runsOf(quests.flatMap(repeatsIn)),
     commits: commitsIn(quests, passed),
+    unread: unreadIn(quests, readsIn(rows)),
     requests: quests.flatMap(requestsIn),
     guard: guardIn(only(own, "ship")),
     reviews: { ...runsOf(reviews), refused: reviews.filter((r) => r.verdict === "fix").length },
@@ -128,7 +134,7 @@ function questOf(row: TraceRow, starts: readonly RowOf<"start">[]): number {
   return starts.findLast((start) => start.ts <= row.ts)?.quest ?? row.quest;
 }
 
-function figuresOf({ start, rows }: Quest, passed: Passed): QuestFigures {
+function figuresOf({ start, rows }: Quest, passed: HadBy): QuestFigures {
   const [done] = only(rows, "done");
   const transitions = only(rows, "transition");
   const last = transitions.at(-1);
@@ -241,7 +247,7 @@ const isHalt = ({ on, to }: RowOf<"transition">) =>
  * Conductor does a step first. A first run of the check, or one that fails, is work. A review counts
  * whatever it found (#20), since nobody would wait for one without OMH.
  */
-function costsIn(rows: readonly TraceRow[], passed: Passed): Span[] {
+function costsIn(rows: readonly TraceRow[], passed: HadBy): Span[] {
   const costs = rows.flatMap((row, i) => {
     const [before, after] = [rows.slice(0, i), rows.slice(i + 1)];
     if (row.kind === "receipt") {
@@ -283,7 +289,7 @@ function replyTo(
   ready: RowOf<"transition">,
   before: TraceRow[],
   after: TraceRow[],
-  passed: Passed
+  passed: HadBy
 ): TraceRow | undefined {
   const stop = only(before, "transition").at(-1);
   if (stop !== undefined && passed(ready, stop.ts)) return undefined;
@@ -291,28 +297,39 @@ function replyTo(
   return next?.kind === "request" ? next : undefined;
 }
 
-type Passed = (on: { session: string; tree?: string | undefined }, at: number) => boolean;
+/** Whether a tree had what is asked for by `at`. OMH keeps it per session, across quests. */
+type HadBy = (on: { session: string; tree?: string | undefined }, at: number) => boolean;
 
-/** Whether a tree had a receipt with exit 0 by `at`. OMH keeps them per session, across quests. */
-function passesIn(rows: readonly TraceRow[]): Passed {
-  const passes = only(rows, "receipt").filter((r) => r.counted && r.exit === 0);
-  return ({ session, tree }, at) =>
-    passes.some((r) => r.session === session && r.tree === tree && r.ts <= at);
-}
+const hadBy =
+  (rows: readonly RowOf<"receipt" | "review">[]): HadBy =>
+  ({ session, tree }, at) =>
+    rows.some((r) => r.session === session && r.tree === tree && r.ts <= at);
+
+/** A receipt with exit 0. */
+const passesIn = (rows: readonly TraceRow[]) =>
+  hadBy(only(rows, "receipt").filter((r) => r.counted && r.exit === 0));
+
+/** A review, whatever it found. One that failed read nothing. */
+const readsIn = (rows: readonly TraceRow[]) =>
+  hadBy(only(rows, "review").filter((r) => r.verdict !== "error"));
 
 /**
- * A commit counts at the first row that let its tree out: opening its PR says nothing new. With no
- * tree there was no commit to send.
+ * The commits a quest sent out, each as the first row that let its tree out: opening its PR says
+ * nothing new. With no tree there was no commit to send.
  */
-function commitsIn(quests: readonly Quest[], passed: Passed): Report["commits"] {
+const sentIn = (rows: readonly TraceRow[]): RowOf<"ship">[] =>
+  [...Map.groupBy(only(rows, "ship").filter(wentOut), (ship) => ship.tree)].flatMap(
+    ([tree, [first]]) => (tree && first ? [first] : [])
+  );
+
+function commitsIn(quests: readonly Quest[], passed: HadBy): Report["commits"] {
   const commits = { sent: 0, checked: 0, allowed: 0, unexplained: 0 };
   for (const { rows } of quests) {
-    const trees = new Set<string>();
+    const sent = new Set(sentIn(rows));
     let saidYes = false;
     for (const ship of only(rows, "ship")) {
       saidYes ||= ship.verdict === "confirmed";
-      if (!wentOut(ship) || !ship.tree || trees.has(ship.tree)) continue;
-      trees.add(ship.tree);
+      if (!sent.has(ship)) continue;
       commits.sent++;
       const count = countOf(ship, saidYes, passed);
       if (count !== undefined) commits[count]++;
@@ -329,11 +346,20 @@ function commitsIn(quests: readonly Quest[], passed: Passed): Report["commits"] 
 function countOf(
   ship: RowOf<"ship">,
   saidYes: boolean,
-  passed: Passed
+  passed: HadBy
 ): "checked" | "allowed" | "unexplained" | undefined {
   if (ship.verdict === "confirmed" || ship.rule === "no-check") return "allowed";
   if (passed(ship, ship.ts)) return "checked";
   return saidYes ? undefined : "unexplained";
+}
+
+function unreadIn(quests: readonly Quest[], read: HadBy): Report["unread"] {
+  const unread = quests.flatMap(({ rows }) =>
+    sentIn(rows)
+      .filter((ship) => !read(ship, ship.ts))
+      .map((ship) => only(rows, "review").some((review) => review.ts <= ship.ts))
+  );
+  return { commits: unread.length, afterReview: unread.filter(Boolean).length };
 }
 
 function guardIn(ships: readonly RowOf<"ship">[]): Report["guard"] {
