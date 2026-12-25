@@ -64,10 +64,12 @@ bun run --silent omh:report --since 2026-12-21 <your project>/.git/omh
 - **The directory** is the one found at the top of this page. Name several to read their traces as one.
 - **`--since`** keeps the quests that started on that day or later. Without it, the report covers every quest in the trace.
 - **A quest that changed nothing**, such as a question, a review or a pull, has a time of its own. The targets for a quest's time, tool calls and overhead leave it out: OMH had nothing to check there, so it would only hide the others. One that only pushed counts in the overhead. Work that a quest pushed counts as a change wherever it was made, such as in another worktree.
-- **A commit that no review had read** went out before the Critic had read that exact version in its session. With the Critic off, that is every commit. For a commit whose quest had a review, the line says how the last one before it ended:
-  - **refused**: the quest had no review left for the fix. [`review.maxPerQuest`](configuration.md#options) allows more, except once you have let a refused commit out: what follows that gets no review.
+- **A commit that no review had read** went out before the Critic had read that exact version in its session. The line first counts them all. Then it counts those whose quest had a review, by how the last one before the commit ended:
+  - **refused**: in most cases, the quest had no review left for the fix. [`review.maxPerQuest`](configuration.md#options) allows more, except once you have let a refused commit out: what follows that gets no review.
   - **failed**: that review read nothing, and the quest gets no other. Its row in the trace says why, such as that it ran past `critic.timeoutMs`.
   - **passed**: a later push gets no review, nor does the fix of a check that failed beside that review. No option changes that.
+
+  The others had no review in their quest by then: the Critic was off, or the push published nothing new or came from [a folder that the session isn't in](configuration.md#work-in-a-git-worktree). Such a push gets no review after a refusal either.
 - **Missing data** shows as `n/a (no rows)`, never as 0. `n` is how many quests, runs or commits a value comes from.
 
 It prints a Markdown table, ready to post: it names no command, path, session or branch. `--silent` keeps Bun from printing the command first, which names your directory.
