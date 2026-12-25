@@ -103,7 +103,8 @@ export async function startOnFake(options: StartOptions = {}): Promise<Started> 
         await stop().catch(() => undefined);
         await repo[Symbol.asyncDispose]();
         if (wrong.length > 0) {
-          throw new Error(`named an agent wrongly for its reader (#129):\n${wrong.join("\n")}`);
+          const rule = '"Names of agents" in AGENTS.md';
+          throw new Error(`an agent named wrongly for its reader (${rule}):\n${wrong.join("\n")}`);
         }
       },
     };
