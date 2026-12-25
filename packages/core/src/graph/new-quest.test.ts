@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { frozen, fullState, questState } from "../testing";
-import { firstQuest, newQuest, type QuestStart } from "./new-quest";
+import { firstNode, firstQuest, newQuest, type QuestStart } from "./new-quest";
 import { QUEST_LIMITS, QuestStateSchema, type Review } from "./quest";
 import { reviewLeft } from "./reviews";
 
@@ -11,6 +11,13 @@ const START: QuestStart = {
   at: 5_000,
   spent: { input: 90_000, cacheRead: 400_000, output: 31_000, usd: 1.25 },
 };
+
+describe("firstNode", () => {
+  test("the plan agent starts at plan, the Conductor at build", () => {
+    expect(firstNode(true)).toBe("plan");
+    expect(firstNode(false)).toBe("build");
+  });
+});
 
 describe("firstQuest", () => {
   test("starts quest 1 at the given node, tree, time and totals, and parses", () => {

@@ -28,10 +28,6 @@ export function step(s: QuestState, event: Event, cfg: Config): Step {
   return { state: transition(before, edge, event), effects: edge.effects ?? [], edge };
 }
 
-/** The node a quest starts at (`QuestStart.node`). */
-export const firstNode = (isPlanAgent: boolean): "plan" | "build" =>
-  isPlanAgent ? "plan" : "build";
-
 function admits(edge: Edge, s: QuestState, event: Event, cfg: Config): boolean {
   // `step` offers an edge only the event it is on, so the guard gets the event it was written for.
   const when = edge.when as Guard<Event> | undefined;
