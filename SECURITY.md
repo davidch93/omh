@@ -1,6 +1,6 @@
 # Security policy
 
-## Report a hole
+## Report a vulnerability
 
 **[Report it privately on GitHub](https://github.com/davidch93/omh/security/advisories/new), and not in a public issue.** Only the maintainer reads it there. Say:
 
@@ -9,15 +9,20 @@
 
 Take out real tokens and private code first, also from OMH's files if you attach one: [nothing in them is masked](docs/reference/files.md#what-they-say-about-your-work).
 
-## What counts as one
+## What counts as a vulnerability
 
-A hole breaks what [the security page](docs/explanation/security.md) says about what OMH runs, reads, keeps and sends. For example, the Critic can change a file, or another account on your machine can open OMH's own files.
+OMH breaks what [the security page](docs/explanation/security.md) says about what it runs, reads, keeps and sends. For example, the Critic can change a file, or another account on your machine can open OMH's own files.
 
-- **What that page says OMH doesn't protect you from** is known, so a public issue is fine for it.
-- **A hole in OpenCode itself** goes to [OpenCode](https://github.com/anomalyco/opencode/security).
+These go elsewhere:
+
+- **A push that went out unchecked** is a bug, so [open an issue](https://github.com/davidch93/omh/issues/new/choose). OMH's guard is [no security boundary](docs/explanation/security.md#what-it-doesnt-protect-you-from).
+- **Anything else that OMH [doesn't protect you from](docs/explanation/security.md#what-it-doesnt-protect-you-from)** is known, so a public issue is fine for it.
+- **A vulnerability in OpenCode itself** goes to OpenCode. Read [its policy](https://github.com/anomalyco/opencode/security/policy) first: it takes no report that AI wrote, and bans whoever sends one.
 
 ## What happens next
 
 The maintainer answers in your report. One person maintains OMH, so no reply time is promised. Once a fix is released, the report is published, with your name if you want it there.
 
-Only the [latest release](https://github.com/davidch93/omh/releases/latest) gets fixes. A fix comes out as a new release, and [`opencode plugin update`](README.md#upgrade) installs it. If your config names a version, as in `#v0.3.0`, change that by hand.
+## Which versions get fixes
+
+The [latest release](https://github.com/davidch93/omh/releases/latest) only. A fix comes out as a new release, and [`opencode plugin update`](README.md#upgrade) installs it. If your config names a version, as in `#v0.3.0`, change that by hand.

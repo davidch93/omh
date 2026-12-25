@@ -5,25 +5,24 @@ body:
   - type: markdown
     attributes:
       value: |
-        **A security hole?** [Report it privately](https://github.com/davidch93/omh/security/advisories/new) instead. Is it one of [the known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits)?
+        **Does OMH seem to do nothing?** See [when it isn't running](https://github.com/davidch93/omh#when-omh-isnt-running). For anything else, see [the known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits) first.
 
-        This issue is public, so take out tokens and private code before you paste.
+        **Is it a vulnerability?** [Report it privately](https://github.com/davidch93/omh/security/policy) instead.
+
+        This issue is public, so take out tokens and private code, also from OMH's own files: [nothing in them is masked](https://github.com/davidch93/omh/blob/main/docs/reference/files.md#what-they-say-about-your-work).
   - type: textarea
     id: what-happened
     attributes:
       label: What happened
-      description: What you asked for, what OMH did, and what you expected. Paste the lines that start with `OMH`, if there are any.
+      description: What you asked for, what OMH did, and what you expected. Paste the lines that start with `◈ OMH`, if there are any.
     validations:
       required: true
-  - type: textarea
+  - type: input
     id: versions
     attributes:
-      label: Versions
-      description: "`opencode --version` gives OpenCode's. `/plugins` in OpenCode shows the start of OMH's commit."
-      value: |
-        - OpenCode:
-        - OMH:
-        - Operating system:
+      label: Versions and model
+      description: "`opencode --version` gives OpenCode's version. `/plugins` in OpenCode shows the start of OMH's commit."
+      placeholder: OpenCode 2.6.7, OMH 3f2a1b9, macOS, and the model you work on
     validations:
       required: true
   - type: textarea

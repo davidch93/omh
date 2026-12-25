@@ -1,6 +1,6 @@
 Closes #
 
-<!-- With no issue, write "No issue:" and why instead. -->
+<!-- With no issue, such as for a small fix, write "No issue:" and why instead. Write "none" under a heading that doesn't apply. -->
 
 ## Context
 

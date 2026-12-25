@@ -142,7 +142,7 @@ That is one check: any other that your `AGENTS.md` asks for is up to the agent. 
 - [Architecture](docs/explanation/architecture.md): how it works, and why
 - [All docs](docs/README.md) and the [changelog](CHANGELOG.md)
 
-**Found a bug, or want to help?** [Contributing](CONTRIBUTING.md) says how.
+**A bug, an idea, a question, or want to help?** [Contributing](CONTRIBUTING.md) says how. A vulnerability goes [in private](SECURITY.md).
 
 ## Licence
 
