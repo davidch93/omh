@@ -17,15 +17,15 @@ What OMH can't see or doesn't do. [Security](../explanation/security.md#what-it-
 - **A commit made while a push goes out.** OpenCode runs the commands that the agent sends together side by side. OMH refuses a push sent after a commit that still runs, but not one sent just before it, and it refuses only once for a commit left running in the background. The new commit can then go out unchecked.
 - **A name that the same command moves**, as with `git tag -f`. It is checked where it was.
 
-**One commit a push.** OMH checks the commit that is checked out, so it refuses a push that sends another one, or all of them, as with `--tags`. It also refuses a name that git can't read before the command runs, such as a tag made in the same command or `"$BRANCH"`.
+**One commit a push.** OMH checks the commit that is checked out, so it refuses a push that sends another one, or all of them, as with `--tags`. It also refuses a name that git can't read before the command runs, such as a tag made in the same command or `"$BRANCH"`. A tag on the checked-out commit can go out, by its name.
 
 ## What the check can miss
 
 - **One folder at a time**, the one the session is in. A check run in another folder, or in a subfolder, doesn't count. A push from another folder goes out unchecked if you say yes, so [move the session](../how-to/use-a-worktree.md).
-- **Work that went out unseen**, as with `gt submit`. A remote then has the commit, and OMH can take it for the work of others. It still checks the commit when the agent used its edit tools in the same task, or OMH had checked its work there before. It doesn't when only shell commands or a subagent changed the files, when an earlier push did go through OMH, or when you ask for a push that rebases the work in a new prompt after it has passed.
-- **An edit that OpenCode didn't make while the check runs**: yours in an editor, one by another program, one by a command started with `&`, or one by a session opened in another folder of the repo. It can count as checked. What OpenCode does itself makes the pass not count, and OMH runs the check again.
+- **Work that went out unseen**, as with `gt submit`. A remote then has the commit, and OMH can take it for the work of others. At the next stop, it still checks the commit when the agent used its edit tools in the same task, or OMH had checked its work there before. It doesn't when only shell commands or a subagent changed the files, when an earlier push did go through OMH, or when you ask for a push that rebases the work in a new prompt after it has passed.
+- **An edit that OMH can't see while the check runs**: yours in an editor, one by another program, one by a command started with `&`, or one by a session opened in another folder of the repo. It can count as checked. When a tool call, a subagent or another session in the same folder changes a file, the pass doesn't count, and OMH runs the check again.
 - **A subagent's work at the same time.** It edits the same files, and a commit that it makes while a push is judged can go out unchecked. The Conductor is told to let its subagents finish first, which is a request and not a lock.
-- **A file you always keep uncommitted brings a question at each new commit's push.** If it is untracked, name it in `.git/info/exclude`. Do so above all for one that a dev server keeps writing, such as its log: until then, no run of the check beside the server gives a result for the push.
+- **A file you always keep uncommitted brings a question at each new commit's push**, which names the file. If it is untracked, name it in `.git/info/exclude`. Do so above all for one that a dev server keeps writing, such as its log: until then, no run of the check beside the server gives a result for the push.
 
 ## Scripts
 

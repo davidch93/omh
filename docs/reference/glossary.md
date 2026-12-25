@@ -7,7 +7,7 @@ A themed name (Prior Incantato, Time-Turner) appears only in docs and user-facin
 - **check** (`gate/check.ts`, `gate/kept-check.ts`): The one command that says whether the user's project is good. [Where OMH finds it](check.md#where-omh-finds-it). Not OMH's own `bun run check`.
 - **Conductor** (`conductor.ts`): The user's main agent, and the only one that ships.
 - **Critic** (`review/critic.ts`): The read-only agent that reviews what a push would publish.
-- **edge guard** (`graph/guards.ts`): The pure condition (`when`) that decides whether an edge of the graph is taken.
+- **edge guard** (`graph/edges.ts`, built from `graph/guards.ts`): The pure condition (`when`) that decides whether an edge of the graph is taken.
 - **flag** (`config.ts`): A switch in the `flags` option. There is one, `critic`.
 - **helper** (`review/critic.ts`, `scouts.ts`): A read-only session that works for the Conductor's: a Scout or the Critic. A subagent of the user's is none, since it may write.
 - **host** (`host/port.ts`): OpenCode, as core sees it through `HostPort`.

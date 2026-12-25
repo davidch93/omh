@@ -22,18 +22,20 @@
 
 ## Change OMH
 
-Start with [`AGENTS.md`](../AGENTS.md) for the rules, the [glossary](reference/glossary.md) for the terms, and [Architecture](explanation/architecture.md) for the overview. Then read only the page for the part you change:
+Start with [`AGENTS.md`](../AGENTS.md) for the rules, the [glossary](reference/glossary.md) for the terms, and [Architecture](explanation/architecture.md) for the overview. Then read only the page for the part you change. Paths are under `packages/core/src/` unless they name a package.
 
-| You change                                        | Read first                                                                                                          |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `core/src/graph/`, `runtime/`, `verify/`          | [The quest graph](explanation/quest-graph.md)                                                                       |
-| `core/src/gate/`, `at-work.ts`                    | [Receipts](explanation/receipts.md), [The check](reference/check.md)                                                |
-| `core/src/ship/`                                  | [The ship guard](explanation/ship-guard.md)                                                                         |
-| `core/src/review/`, `assets/prompts/critic.md`    | [Reviews](explanation/reviews.md), [The Critic](reference/critic.md)                                                |
-| `core/src/runtime/store.ts`, `trace/`, `files.ts` | [State on disk](explanation/state.md), [Files](reference/files.md)                                                  |
-| `opencode2/`                                      | [Host facts](reference/host-facts.md), [Check OMH against an OpenCode release](how-to/check-an-opencode-release.md) |
-| what OMH runs, reads, keeps or sends              | [Security](explanation/security.md)                                                                                 |
-| an option in `core/src/config.ts`                 | [Configuration](reference/configuration.md)                                                                         |
+| You change                                               | Read first                                                                                                          |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `graph/`, `runtime/`, `verify/`                          | [The quest graph](explanation/quest-graph.md)                                                                       |
+| `gate/`, `at-work.ts`                                    | [Receipts](explanation/receipts.md), [The check](reference/check.md)                                                |
+| `ship/`                                                  | [The ship guard](explanation/ship-guard.md)                                                                         |
+| `review/`, `packages/assets/prompts/critic.md`           | [Reviews](explanation/reviews.md), [The Critic](reference/critic.md)                                                |
+| `conductor.ts`, `scouts.ts`, `readonly.ts`               | [Invariants 1 and 2](explanation/architecture.md#invariants)                                                        |
+| `slash-commands.ts`, `packages/assets/prompts/commands/` | [Commands](reference/commands.md)                                                                                   |
+| `runtime/store.ts`, `trace/`, `report/`, `files.ts`      | [State on disk](explanation/state.md), [Files](reference/files.md)                                                  |
+| an option in `config.ts`                                 | [Configuration](reference/configuration.md)                                                                         |
+| `packages/opencode2`                                     | [Host facts](reference/host-facts.md), [Check OMH against an OpenCode release](how-to/check-an-opencode-release.md) |
+| what OMH runs, reads, keeps or sends                     | [Security](explanation/security.md)                                                                                 |
 
 | You want to                      | Read                                                                         |
 | -------------------------------- | ---------------------------------------------------------------------------- |

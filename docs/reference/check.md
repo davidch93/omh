@@ -37,11 +37,16 @@ OMH doesn't judge the command itself: `npm ci` alone passes and proves nothing.
 
 ## When OMH runs it
 
-OMH counts the Conductor's own run on the same files, made at the root of the session's folder. A run by a subagent or in a subfolder doesn't count. OMH runs the check itself when there is no such pass at a stop or a push.
+OMH counts the Conductor's own run on the same files, made at the root of the repo, or of the worktree that the session is in. When there is none at a stop or a push, OMH runs the check itself. These don't count:
 
-- **At a stop on a commit that a remote already has, it doesn't run**, such as after "pull main", going by your last fetch. It still does when anything is uncommitted, when the agent left a command running, or when the task has work that OMH saw no push of.
-- **At a stop while the agent's own run is in the background, OMH waits for that run**, if it is one that would count in the foreground, such as `npm test | tail -20`. Once the task has had its review, it waits only when the review refused the commit.
-- **When something else changes files during a run that passes, the pass doesn't count**, and OMH runs the check once more.
+- a run by a subagent, or in a subfolder
+- a line that changes the check or can hide its exit code. For `npm test`, that is `CI=1 npm test`, `npm test > out.log` or `npm test; echo done`. [`checkMatch`](configuration.md#options) can add the first.
+- a run that passes while other work in OpenCode changes files. OMH then runs the check once more. It [can't see an edit made elsewhere](known-limits.md#what-the-check-can-miss).
+
+At a stop, OMH sometimes waits or runs nothing:
+
+- **The agent's own run is in the background.** OMH waits for it, if it would count in the foreground. Once the task has had its review, it waits only when the review refused the commit.
+- **A remote already has the commit**, such as after "pull main", going by your last fetch. OMH then runs nothing, unless something is uncommitted, the agent left a command running, or the task may have [work that went out unseen](known-limits.md#what-the-check-can-miss).
 
 [Receipts](../explanation/receipts.md) says which runs count, and why.
 
@@ -78,5 +83,5 @@ OMH asks for `shell` alone. A check that enters a folder outside the project sta
 
 ### What OMH adds to the agent's line
 
-- **`set -o pipefail`**, before a line that runs the check beside anything else, and before a push piped into `tail`. OpenCode judges it by your rules, so [allow it beside the check](../how-to/set-the-check.md#allow-it-where-your-rules-restrict-shell-commands).
+- **`set -o pipefail`**, before a line that counts as a run of the check but holds more than the check, such as a pipe into `tail`, and before a push piped into `tail`. OpenCode judges it by your rules, so [allow it beside the check](../how-to/set-the-check.md#allow-it-where-your-rules-restrict-shell-commands).
 - **One `&&`** between the check and the git commands after it, such as `git status`. They then don't run after a check that failed.
