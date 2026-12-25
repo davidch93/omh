@@ -21,7 +21,7 @@ CI runs exactly this: Biome, `tsc --noEmit` and `bun test`, four files at a time
 - `packages/opencode2` (`@omh/opencode2`): the OpenCode 2 adapter, the plugin entry, the host check, and `bun run pack`, which builds the package users install ([release guide](docs/how-to/release.md)).
 - `packages/assets` (`@omh/assets`): what people and models see: the prompts and the cast, with no logic beyond how a name is written.
 - `test/architecture.test.ts`: checks each rule marked _(tested)_ across the repo.
-- `.github/assets`: the logo and the README's images. `packages/assets` holds only what OMH ships.
+- `.github/assets`: the logo and the README's images, where an owl without its check is a push that OMH holds, gold is proof and coral is held. `packages/assets` holds only what OMH ships.
 
 A dependency goes in the package that imports it (`bun add <pkg> --cwd packages/<name>`). The root holds only dev tooling.
 

@@ -1,16 +1,13 @@
 <h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
-    <img src=".github/assets/logo.svg" alt="OMH" width="330">
-  </picture>
-  <br>
-  No proof, no push.
+  <img src=".github/assets/hero.svg" width="100%" alt="OMH: No proof, no push.">
 </h1>
 
 <p align="center">
-  OMH is an OpenCode 2 plugin that holds your coding agent's <code>git push</code><br>
-  until your own check has passed on that exact commit, or you say yes.<br>
-  Before a task's first push, a second agent reads the change too.
+  <strong>Your coding agent says it's done. OMH makes it prove it.</strong>
+</p>
+
+<p align="center">
+  OMH is an OpenCode 2 plugin that holds your agent's <code>git push</code> until your own check has passed on that exact commit, or you say yes. Before a task's first push, a second agent reads the change too.
 </p>
 
 <p align="center">
@@ -21,19 +18,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/davidch93/omh/actions/workflows/check.yml"><img src="https://github.com/davidch93/omh/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
-  <a href="https://github.com/davidch93/omh/releases/latest"><img src="https://img.shields.io/github/v/release/davidch93/omh?color=16163A" alt="latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/davidch93/omh?color=16163A" alt="MIT licence"></a>
+  <img src=".github/assets/demo.svg" width="100%" alt="An example. Tests green, bug real, push held: npm test passes on commit 3f2a1b9, but the Critic finds a blocking defect in src/upload.ts, where a failed upload reports success. Fixed, proven, pushed: the next commit, 8c41d07, passes both.">
 </p>
-
-<p align="center">
-  <img src=".github/assets/demo.svg" width="800" alt="An example session. You type /ship. OMH holds the push: npm test passes on 3f2a1b9, but the Critic finds a blocking defect, so the push is refused. The Conductor fixes it, and the next commit passes both and goes out.">
-</p>
-<p align="center"><sub>The tests were green. The bug was real. The push waited. <em>(An example, shortened.)</em></sub></p>
+<p align="center"><sub>An example session, shortened.</sub></p>
 
 ## "Done, all tests pass" is a claim
 
 OMH wants the exit code. It is code that stands between the agent and your remote, not a line in a prompt that a model can forget.
+
+<p align="center">
+  <img src=".github/assets/flow.svg" width="100%" alt="How OMH works. You give the Conductor a task, and it does the work. Then OMH holds the push: your check has to pass on that exact commit, and before a task's first push the Critic reads the change. A failure or a blocking defect goes back to the Conductor with the reason. If the check still fails after 3 rounds, or a defect is left unfixed, OMH asks you. The change is pushed with that proof, or with your yes.">
+</p>
 
 - **Your check, on the exact commit.** OMH uses the command your project already has, such as `npm test`, and records its exit code for those exact files. Change a line, and the old pass no longer counts.
 - **A second reader.** The Critic, an agent that can only read, goes through the change before a task's first push. A blocking defect sends the work back, with the reason.
@@ -108,10 +103,6 @@ To upgrade OMH alone, name it: `opencode plugin update "github:davidch93/omh#sta
 [The two commands](docs/reference/commands.md) come with OMH, and what you type after one goes with it, as in `/ship for issue 42`.
 
 ## How it works
-
-<p align="center">
-  <img src=".github/assets/flow.svg" width="800" alt="How OMH works. You give the Conductor a task, and it does the work. Then OMH holds the push: your check has to pass on those exact files, and before a task's first push the Critic reads the change. A failure or a blocking defect goes back to the Conductor with the reason. If the check still fails after 3 rounds, or a defect is left unfixed, OMH asks you. The change is pushed with that proof, or with your yes.">
-</p>
 
 OMH takes the work through one graph, declared in code. The Conductor does the work its own way. Each time it stops with changes, OMH makes sure your check passed on exactly those files. [The full graph](docs/explanation/architecture.md#2-the-graph) shows every step and what leads to it.
 

@@ -1,3 +1,8 @@
+<a href="../README.md"><picture>
+<source media="(prefers-color-scheme: dark)" srcset="../.github/assets/logo-dark.svg">
+<img src="../.github/assets/logo.svg" alt="OMH" width="150">
+</picture></a>
+
 # OMH docs
 
 These docs follow [Diátaxis](https://diataxis.fr). Each page is one of four kinds and lives in that kind's folder.
