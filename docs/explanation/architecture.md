@@ -187,7 +187,7 @@ It is a guardrail for the Conductor, not a security boundary. It splits a line a
 
 ## 4. Planning
 
-OMH leaves planning to OpenCode's own plan agent, and adds nothing to it: it reads no plan file and counts no step. A first prompt to that agent starts the quest at `plan`, where it waits: no stop moves it. The user's first prompt to the Conductor is the approval, and from `build` on a planned quest runs like any other. The quest keeps the prompt that started it, so the Critic's brief holds the task as the user gave it to the plan agent.
+OMH leaves planning to OpenCode's own plan agent, and adds nothing to it: it reads no plan file and counts no step. A first prompt to that agent starts the quest at `plan`, where it waits: no stop moves it. The user's first prompt to the Conductor is the approval, and from `build` on a planned quest runs like any other. The quest keeps the prompt that started it, so the Critic's brief holds the task as the user gave it to the plan agent. It keeps the approval's text too, as a follow-up, since that can change the plan, as in "go ahead, but leave CSV out" (#181).
 
 ## 5. Escalation ladder
 

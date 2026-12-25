@@ -195,14 +195,16 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     const plan = prompt.agent === AGENT.plan;
     if (plan && node !== "plan") return begin(prompt, state);
     if (node === "ready") return hold(prompt, state);
+    // Also where it moves the quest: "go ahead, but leave CSV out" changes the plan it approves (#181).
+    const said = withFollowUp(state, prompt.text);
     if (!plan && node === "plan") {
-      await apply(state, { on: "approved" }, stopped);
+      await apply(said, { on: "approved" }, stopped);
     } else if (!plan && node === "ask") {
       // So `ask` always has an exit: after a dismissed form, an interrupt or a reload (#6).
       effects.closeQuestion(session);
-      await apply(state, { on: "answered", answer: "continue" }, stopped);
+      await apply(said, { on: "answered", answer: "continue" }, stopped);
     } else {
-      await keep(state, withFollowUp(state, prompt.text), stopped);
+      await keep(state, said, stopped);
     }
   }
 
