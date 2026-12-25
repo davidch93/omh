@@ -140,7 +140,9 @@ That is one check: any other that your `AGENTS.md` asks for is up to the agent. 
 - [Commands](docs/reference/commands.md): what `/ship` and `/fix-pr` do, and how to replace one
 - [Files](docs/reference/files.md): what OMH writes in your repo's git directory
 - [Architecture](docs/explanation/architecture.md): how it works, and why
-- [All docs](docs/README.md) and the [changelog](CHANGELOG.md). To work on OMH, start from [`AGENTS.md`](AGENTS.md).
+- [All docs](docs/README.md) and the [changelog](CHANGELOG.md)
+
+**Found a bug, or want to help?** [Contributing](CONTRIBUTING.md) says how.
 
 ## Licence
 

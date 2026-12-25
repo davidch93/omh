@@ -1,0 +1,33 @@
+name: Bug
+description: OMH did something wrong, or didn't do what its docs say.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **A security hole?** [Report it privately](https://github.com/davidch93/omh/security/advisories/new) instead. Is it one of [the known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits)?
+
+        This issue is public, so take out tokens and private code before you paste.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you asked for, what OMH did, and what you expected. Paste the lines that start with `OMH`, if there are any.
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: "`opencode --version` gives OpenCode's. `/plugins` in OpenCode shows the start of OMH's commit."
+      value: |
+        - OpenCode:
+        - OMH:
+        - Operating system:
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: The fewest steps that show it, if you know them.
