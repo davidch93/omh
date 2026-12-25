@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Does OMH seem to do nothing?** See [when it isn't running](https://github.com/davidch93/omh#when-omh-isnt-running). For anything else, see [the known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits) first.
+        **Does OMH seem to do nothing?** See [when it isn't running](https://github.com/davidch93/omh#when-omh-isnt-running). For anything else, see [the known limits](https://github.com/davidch93/omh/blob/main/docs/reference/known-limits.md) first.
 
         **Is it a vulnerability?** [Report it privately](https://github.com/davidch93/omh/security/policy) instead.
 

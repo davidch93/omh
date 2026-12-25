@@ -5,13 +5,55 @@
 
 # OMH docs
 
-These docs follow [Diátaxis](https://diataxis.fr). Each page is one of four kinds and lives in that kind's folder.
+## Use OMH
 
-| Kind          | Folder         | A page here                                                                 | Pages                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------- | -------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tutorials     | `tutorials/`   | teaches a newcomer by walking through one success                           | [`first-quest.md`](tutorials/first-quest.md)                                                                                                                                                                                                                                                                                                                                       |
-| How-to guides | `how-to/`      | gets one task done for someone who knows OMH                                | [`check-an-opencode-release.md`](how-to/check-an-opencode-release.md), [`smoke-test.md`](how-to/smoke-test.md), [`release.md`](how-to/release.md)                                                                                                                                                                                                                                  |
-| Reference     | `reference/`   | states facts to look up, checked against the code by a test where it can be | [`glossary.md`](reference/glossary.md), [`configuration.md`](reference/configuration.md), [`commands.md`](reference/commands.md), [`files.md`](reference/files.md)                                                                                                                                                                                                                 |
-| Explanation   | `explanation/` | says why OMH is built this way                                              | [`architecture.md`](explanation/architecture.md), [`security.md`](explanation/security.md), [`spikes/tool-hooks.md`](explanation/spikes/tool-hooks.md), [`spikes/idle-and-gates.md`](explanation/spikes/idle-and-gates.md), [`spikes/helpers-and-render.md`](explanation/spikes/helpers-and-render.md), [`spikes/context-and-budget.md`](explanation/spikes/context-and-budget.md) |
+| You want to                                         | Read                                               |
+| --------------------------------------------------- | -------------------------------------------------- |
+| try it for the first time                           | [Your first quest](tutorials/first-quest.md)       |
+| tell OMH which command checks your project          | [Set the check](how-to/set-the-check.md)           |
+| work in a second folder of the repo                 | [Work in a git worktree](how-to/use-a-worktree.md) |
+| look up an option or a model setting                | [Configuration](reference/configuration.md)        |
+| know what the check may look like, and when it runs | [The check](reference/check.md)                    |
+| know what the Critic reads, or pick its model       | [The Critic](reference/critic.md)                  |
+| use `/ship` and `/fix-pr`                           | [Commands](reference/commands.md)                  |
+| read what OMH recorded                              | [Files](reference/files.md)                        |
+| find out what OMH can't do                          | [Known limits](reference/known-limits.md)          |
+| decide whether to trust it                          | [Security](explanation/security.md)                |
 
-A page that does two jobs becomes two pages.
+## Change OMH
+
+Start with [`AGENTS.md`](../AGENTS.md) for the rules, the [glossary](reference/glossary.md) for the terms, and [Architecture](explanation/architecture.md) for the overview. Then read only the page for the part you change:
+
+| You change                                        | Read first                                                                                                          |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `core/src/graph/`, `runtime/`, `verify/`          | [The quest graph](explanation/quest-graph.md)                                                                       |
+| `core/src/gate/`, `at-work.ts`                    | [Receipts](explanation/receipts.md), [The check](reference/check.md)                                                |
+| `core/src/ship/`                                  | [The ship guard](explanation/ship-guard.md)                                                                         |
+| `core/src/review/`, `assets/prompts/critic.md`    | [Reviews](explanation/reviews.md), [The Critic](reference/critic.md)                                                |
+| `core/src/runtime/store.ts`, `trace/`, `files.ts` | [State on disk](explanation/state.md), [Files](reference/files.md)                                                  |
+| `opencode2/`                                      | [Host facts](reference/host-facts.md), [Check OMH against an OpenCode release](how-to/check-an-opencode-release.md) |
+| what OMH runs, reads, keeps or sends              | [Security](explanation/security.md)                                                                                 |
+| an option in `core/src/config.ts`                 | [Configuration](reference/configuration.md)                                                                         |
+
+| You want to                      | Read                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| support a new OpenCode release   | [Check OMH against an OpenCode release](how-to/check-an-opencode-release.md) |
+| try OMH by hand before a release | [Smoke-test OMH](how-to/smoke-test.md)                                       |
+| publish a version                | [Release OMH](how-to/release.md)                                             |
+
+## Write a page
+
+These docs follow [Diátaxis](https://diataxis.fr). Each page is one of four kinds, and lives in that kind's folder:
+
+| Folder         | A page here                                       |
+| -------------- | ------------------------------------------------- |
+| `tutorials/`   | teaches a newcomer by walking through one success |
+| `how-to/`      | gets one task done                                |
+| `reference/`   | states facts to look up                           |
+| `explanation/` | says why OMH is built this way                    |
+
+- **A page that does two jobs becomes two pages.** Add each new page to a table above.
+- **Write what is true now.** History, issue numbers and old versions belong in git, the tracker and the [changelog](../CHANGELOG.md). Name a release only where OMH's supported range behaves in two ways.
+- **State a fact once** and link to it. A fact about the code names the file that owns it.
+- **Keep table cells short.** Biome pads each row to the longest cell, and agents pay for every space. Where one cell would hold more than a sentence or two, write a list.
+- **Draw a diagram for a flow, not for a list.** Keep it under about ten nodes, label the edges in a few words, and mark the main path with `==>`. Give every colour a dark text, as the classes in [the quest graph](explanation/quest-graph.md) do, so that it reads in light and dark.

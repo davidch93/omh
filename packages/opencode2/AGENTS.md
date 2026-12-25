@@ -47,7 +47,7 @@ There is one check per host behaviour, in `checks/` by what it is about, and `ch
 - Run every hook body inside `withHostSafety`, or `withRefusals` where a `ToolRefusal` must pass (rule 7). A command's `execute` is no hook: it logs its error and throws it again. Parse each payload with core's schemas through the validator, which logs and drops one that fails.
 - An OpenCode tool name or argument key goes in `vocabulary.ts`, and an experimental call in `experimental.ts`. A new host hook family is a new file in `hooks/` on `createHandlers`, wired in `host.ts`.
 - A registration holds its host hook only while something needs it, so the plugin's stop leaves nothing behind and a reload starts with one of each.
-- Trust a measurement over OpenCode's docs. Code that relies on a host behaviour cites the spike that measured it (`docs/explanation/spikes/`, #5–#8) or the host check that proves it.
+- Trust a measurement over OpenCode's docs. [Host facts](../../docs/reference/host-facts.md) has what was measured, and each section there names the host checks that cover it. Add a fact and its check when you rely on a new behaviour.
 - Tests drive the adapter through `stubHost()` and the stub's hooks and events, never a running OpenCode.
 
 ## Host check

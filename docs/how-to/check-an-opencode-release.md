@@ -1,12 +1,18 @@
 # Check OMH against an OpenCode release
 
-This guide runs the host check: one command that loads the adapter into a real OpenCode and checks each host behaviour OMH relies on. Run it after a change to `packages/opencode2`, and before you widen the range of releases the adapter accepts.
+This guide runs the host check: one command that loads the adapter into a real OpenCode and checks each [host behaviour that OMH relies on](../reference/host-facts.md). Run it after a change to `packages/opencode2`, and before you widen the range of releases the adapter accepts.
 
-CI runs it too (`.github/workflows/host-check.yml`), on the oldest release OMH supports and on npm's `latest`: on each PR that changes `packages/opencode2`, and every day. **A daily run that fails on `latest` means that new users can't use OMH, or that a guard doesn't hold for them**, so it comes before other work. Its run's files are gone with the runner, so run the check on that release yourself, then read the failure in step 2. The runner is Linux, and some failures show only there: if it passes on your Mac, run it in a Linux container, as step 1 shows. GitHub stops a daily run after 60 days with no activity in the repo.
-
-`bun run check` cannot do this job. Its tests use the fake host and a stub of the plugin context, so they prove the adapter against what the spikes measured, not against the host as it is now. Several hooks OMH needs are experimental, and a change there still compiles. A payload that stops parsing is dropped, and a guard stops holding without a word.
+`bun run check` can't do this job. Its tests use a fake host, so they prove the adapter against what was measured before, and not against the host as it is now. Several hooks OMH needs are experimental, and a change there still compiles. A payload that stops parsing is dropped, and a guard stops holding without a word.
 
 You need Bun, this repo with `bun install` run, and the OpenCode binary to check. The check needs no model, no network and no login: a stub model answers on a local port, and OpenCode, its terminal UI included, runs under a temp directory with its own home and config, so your own sessions and settings are untouched.
+
+## When CI fails
+
+CI runs the check too (`.github/workflows/host-check.yml`), on the oldest release OMH supports and on npm's `latest`: on each PR that changes `packages/opencode2`, and every day.
+
+**A daily run that fails on `latest` means that new users can't use OMH, or that a guard doesn't hold for them**, so it comes before other work. Its files are gone with the runner, so run the check on that release yourself, then [read the failure](#2-read-a-failure). The runner is Linux, and some failures show only there: if the check passes on your Mac, run it in a container, as step 1 shows.
+
+GitHub stops a daily run after 60 days with no activity in the repo.
 
 ## 1. Run it
 
@@ -37,7 +43,7 @@ It takes about a minute and prints one line per check, then a line saying all of
 
 ## 2. Read a failure
 
-A failed check prints `FAIL`, the check's name and what it found. The name says which `HostPort` methods it proves, if any, and which spike or issue is behind it, such as `onIdle: the user's interrupt aborts a stop's signal (#6)`. For a spike, #5 to #8, the note in `docs/explanation/spikes/` says what the adapter expects there.
+A failed check prints `FAIL`, the check's name and what it found. The name says which `HostPort` methods it proves, if any, as in `onIdle: the user's interrupt aborts a stop's signal`. [Host facts](../reference/host-facts.md) says what the adapter expects there. If the host has changed, correct that page too.
 
 The command exits 1 and keeps the run's directory, whose path it prints last:
 
@@ -52,7 +58,7 @@ The command exits 1 and keeps the run's directory, whose path it prints last:
 
 **When OMH's map lacks a tool**, the release offers one that OMH doesn't know. Read what it does, then name it in `packages/opencode2/src/vocabulary.ts`. A tool that gets work done where no gate looks, such as in another session or at a later time, needs a kind that `packages/core/src/conductor.ts` refuses.
 
-**When OMH's own run differs from the shell tool's**, the release builds a command's environment in another way (`docs/explanation/spikes/tool-hooks.md`, section 3). If only the check without a session environment fails, the release sets another variable on every command: add it to `packages/opencode2/src/shell-env.ts` for the releases that set it. If the check with one fails, the shell tool now sets a variable after the `shell` `create.before` hook, or the hook's input changed: read what the release's shell tool does before you change `shell-env.ts`. Either way a check then exits and prints the same in both runs.
+**When OMH's own run differs from the shell tool's**, the release builds [a command's environment](../reference/host-facts.md#a-shell-commands-environment) in another way. If only the check without a session environment fails, the release sets another variable on every command: add it to `packages/opencode2/src/shell-env.ts` for the releases that set it. If the check with one fails, the shell tool now sets a variable after the `shell` `create.before` hook, or the hook's input changed: read what the release's shell tool does before you change `shell-env.ts`. Either way a check then exits and prints the same in both runs.
 
 The last check fails on any `invalid` or `error` line in the debug log, even when every other check passed: a payload that no check reads can still drift. It passes over one, the `error` line of the command `probe-fails`, which a check makes fail on purpose.
 
@@ -60,7 +66,7 @@ The last check fails on any `invalid` or `error` line in the debug log, even whe
 
 Once the check passes on a new release:
 
-1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. 2.6.0 let subagents start subagents, gave scripts the shell and turned on two tools that reach other sessions, and the checks of the day passed all the same. For each, ask what a Scout can do with it too. Look at the new `experimental` settings as well, since a project's config can turn one on: 2.6.0 already had full Code Mode, which opens scripts to a Scout, behind `experimental.full_codemode`.
+1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. A release that lets subagents start subagents, or that gives scripts the shell, can pass every check. For each change, ask what a Scout can do with it too. Look at the new `experimental` settings as well, since a project's config can turn one on.
 2. In `packages/opencode2/src/version.ts`, move `BELOW` past the release's minor.
 3. Set `engines.opencode` in `packages/opencode2/package.json` to the same range. A test keeps the two in step.
 4. Pin `@opencode/plugin` and `@opencode/client` in the same file to the release, and run `bun install`. `tsc` then reports any type the release changed.

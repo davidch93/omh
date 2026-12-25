@@ -65,8 +65,8 @@ From here on, new users install this version, and `opencode plugin update` moves
 
 | The entry names                 | At each start, and every 24 hours                           | `opencode plugin check` | `opencode plugin update`      |
 | ------------------------------- | ----------------------------------------------------------- | ----------------------- | ----------------------------- |
-| `#v0.2.0`, a tag that stays     | nothing                                                     | `current`               | `No plugin updates available` |
+| `#v<version>`, a tag that stays | nothing                                                     | `current`               | `No plugin updates available` |
 | `#stable`, a tag that has moved | `/plugins` says `update available`                          | `update available`      | installs the new release      |
 | a branch that has moved         | installs the new release, whatever OpenCode's `update` says | `current`, once it has  | nothing is left to do         |
 
-Measured with `github:davidch93/omh` on OpenCode 2.5.1, 2.6.1 and 2.6.7, and [OpenCode's docs](https://opencode.ai/docs/plugins) say the same. An update takes effect at once, also over a version that failed to load. The host check holds the row of `stable`.
+[OpenCode's docs](https://opencode.ai/docs/plugins) say the same. An update takes effect at once, also over a version that failed to load. The host check holds the row of `stable`.

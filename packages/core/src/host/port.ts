@@ -22,7 +22,7 @@ import type {
 
 /**
  * Every host call OMH makes. Each method wraps the OpenCode 2 primitive below. An issue number
- * names the spike that measured the row, or the issue that added it.
+ * names the issue that measured or added the row, and `docs/reference/host-facts.md` has the facts.
  *
  * | Method            | OpenCode 2 primitive                                                      |
  * | ----------------- | ------------------------------------------------------------------------- |

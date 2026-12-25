@@ -13,7 +13,8 @@ CI runs exactly this: Biome, `tsc --noEmit` and `bun test`, four files at a time
 ## Before you change code
 
 - [`docs/reference/glossary.md`](docs/reference/glossary.md) defines OMH's terms and maps each themed name to its file.
-- Read [`docs/explanation/architecture.md`](docs/explanation/architecture.md) before you change the graph, the runtime or a feature.
+- [`docs/explanation/architecture.md`](docs/explanation/architecture.md) is the overview. Read it before you change the graph, the runtime or a feature.
+- [`docs/README.md`](docs/README.md#change-omh) names the one page to read for the part you change. Read that page, not all of `docs/`.
 
 ## Layout
 
@@ -40,7 +41,7 @@ Code, docs and issues cite rules and invariants by number: never renumber one.
 
 ## Invariants
 
-What OMH does at runtime, in the user's project. Section 7 of `architecture.md` says why each holds.
+What OMH does at runtime, in the user's project. [`architecture.md`](docs/explanation/architecture.md#invariants) says why each holds.
 
 1. Of OMH's agents, only the Conductor edits the user's project. It may start Scouts and the user's own subagents, and only the Conductor ships. The plan agent's edit tools write only its plan file. Every helper (the Critic, a Scout) is read-only through host permissions, or through a code check on helper sessions where permissions fall short, never through its prompt.
 2. The Conductor gets no OMH tools and no rule prose. Anything that must hold every time is code: an edge, an edge guard, or a hook such as the ship guard.
@@ -66,7 +67,7 @@ What OMH does at runtime, in the user's project. Section 7 of `architecture.md` 
   - Each stands alone: no shared mutable state, no sleeps, no `mock.module` (inject the dependency or use a fake). Real `git` in a temp directory is fine; a live OpenCode, a model or the network never is.
   - A helper several suites share goes in the package's `src/testing.ts` (or `src/testing/`), never in production code or an imported `*.test.ts`.
   - Every string a user or the Conductor sees, such as a notice or a question, is snapshot-tested, so its wording changes only on purpose.
-- **Docs** follow [Diátaxis](https://diataxis.fr): each page is a tutorial, how-to guide, reference or explanation, in that folder under `docs/`, and listed in `docs/README.md`.
+- **Docs** follow [Diátaxis](https://diataxis.fr): each page is a tutorial, how-to guide, reference or explanation, in that folder under `docs/`, and listed in `docs/README.md`, which says how to write one. A page states what is true now: no issue numbers, and no history.
 
 ## Workflow
 

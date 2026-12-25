@@ -41,7 +41,7 @@ const CALLS_KEPT = 256;
 
 /**
  * Put before a command whose pipeline must report the first failure, not its last command's exit
- * code (#5, section 3). The host copies the hook's input back into the call.
+ * code (docs/reference/host-facts.md). The host copies the hook's input back into the call.
  */
 export const PIPEFAIL = "set -o pipefail; ";
 

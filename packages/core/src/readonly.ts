@@ -1,6 +1,6 @@
 // The helpers' read-only rules: those that the Scouts (#23) and the Critic (#20) share, and what the
-// Critic may not open besides. Spike #8 measured each writing form they refuse, under a project that
-// allows all.
+// Critic may not open besides. The writing forms they refuse were measured under a project that allows
+// all.
 import type { HelperPermissions } from "./host/types";
 
 /**

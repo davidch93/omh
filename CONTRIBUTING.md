@@ -6,7 +6,7 @@ Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Report a bug, share an idea or ask a question
 
-[Open an issue](https://github.com/davidch93/omh/issues/new/choose) and pick a form, or a blank issue for a question. Before you report a bug, see [when OMH isn't running](README.md#when-omh-isnt-running) and [the known limits](docs/reference/configuration.md#known-limits).
+[Open an issue](https://github.com/davidch93/omh/issues/new/choose) and pick a form, or a blank issue for a question. Before you report a bug, see [when OMH isn't running](README.md#when-omh-isnt-running) and [the known limits](docs/reference/known-limits.md).
 
 An issue stays open only if it will be built. Any other is closed with an answer, and new evidence in a comment can open it again.
 
@@ -24,7 +24,7 @@ An issue stays open only if it will be built. Any other is closed with an answer
    bun run check
    ```
 
-3. Make the change, with a test for new behaviour. [`AGENTS.md`](AGENTS.md) has the layout, the rules and how to word a commit, for people and agents alike.
+3. Make the change, with a test for new behaviour. [`AGENTS.md`](AGENTS.md) has the layout, the rules and how to word a commit, for people and agents alike, and [the docs index](docs/README.md#change-omh) names the page to read for each part of the code.
 4. Run `bun run check` again. If you changed `packages/opencode2`, also run `bun run host-check`, which needs OpenCode but no model.
 5. Open the pull request and fill in its template. The maintainer sets the labels. Until a pull request of yours has been merged, CI also waits for their approval.
 
