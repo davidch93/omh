@@ -29,10 +29,10 @@ Paths are under `packages/core/src/` unless they name a package. "The user" runs
 flowchart TB
   host["<b>OpenCode</b><br/>sessions, tools, permissions"]
   adapter["<b>Adapter</b><br/>packages/opencode2"]
-  features["<b>Features</b><br/>gate · ship · review · verify · scouts"]
+  features["<b>Features</b><br/>gate · ship · review · verify"]
   runner["<b>Runner</b><br/>the only writer of state"]
   table["<b>Edge table</b><br/>graph/edges.ts, pure"]
-  disk[("<b>omh/</b><br/>state and trace")]
+  disk[("<b>State</b><br/>omh/runs/")]
 
   host <-->|"hooks and calls"| adapter
   adapter <-->|"HostPort"| features
@@ -40,7 +40,7 @@ flowchart TB
   features -->|"shipped"| runner
   runner <-->|"which edge?"| table
   runner -->|"effects to run"| features
-  runner --> disk
+  runner -->|"saves"| disk
 
   classDef plain fill:#F3F1EA,stroke:#16163A,color:#16163A
   classDef core fill:#16163A,stroke:#8B8BC4,color:#F3F1EA
@@ -75,7 +75,7 @@ One stop of the Conductor shows the loop. The adapter turns OpenCode's hook into
 - **Only the user reads a character's name.** With a display name in its instructions, a model takes the persona for its own role. So a label or a question says `Professor Snape (Critic)`, and any text that a model reads says `the Critic`. A question about a push has both readers, so OMH words it once for each.
 - **The Conductor is the default agent**, since no gate watches any other. The host applies the user's `default_agent` after OMH's, so their choice wins.
 - **OMH leaves `build` as it is.** The user can then always work without OMH, and the prompt box says which of the two they have.
-- **Planning is OpenCode's.** OMH adds nothing to the plan agent and reads no plan file. A prompt to that agent starts a quest at `plan`, and the user's first prompt to the Conductor approves the plan.
+- **Planning is OpenCode's.** OMH adds nothing to the plan agent and reads no plan file. A prompt to that agent starts a quest at `plan`, and the user's first prompt to the Conductor approves the plan. The quest keeps both prompts, so the Critic gets the task as the user gave it.
 
 ## Invariants
 
@@ -121,6 +121,6 @@ The Conductor's limits are the host's own permissions and one hook, which refuse
 
 > Every optional edge has a flag, and the graph stays well-formed with any flag off.
 
-**Why:** unbounded loops and dead ends are the classic bugs of a state machine. The caps are the fix rounds, as many returns from `ready`, and `review.maxPerQuest`. An `interrupted` edge needs the user each time.
+**Why:** unbounded loops and dead ends are the classic bugs of a state machine. The caps are the fix rounds, as many returns from `ready`, and `review.maxPerQuest`. An `interrupted` edge needs the user each time. No edge guard waits for a shell that may never end, with one exception: the Conductor's own run of the check. In watch mode, that run can hold every stop, but no push.
 
 No edge has a flag today. The one flag, `critic`, turns off a review that the ship guard runs, which is no node and no edge.

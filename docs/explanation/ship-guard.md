@@ -5,21 +5,22 @@ The guard reads each push and PR command of the Conductor before it runs, and ju
 ```mermaid
 flowchart TB
   push(["the Conductor pushes"]) ==> one
-  one["<b>1. The commit</b><br/>can OMH see which one?"]
-  two["<b>2. Your check</b><br/>runs on that commit"]
+  one["<b>1. The commit</b><br/>can OMH tell which one?"]
+  two["<b>2. Your check</b><br/>on that commit"]
   three["<b>3. The Critic</b><br/>reads the change"]
   out(["<b>the push goes out</b>"])
-  refused["<b>refused</b><br/>the Conductor reads why"]
+  each["<b>refused each time</b><br/>until OMH can tell"]
+  once["<b>refused once</b><br/>so the Conductor can fix it"]
   ask(["<b>OMH asks you</b>"])
 
   one ==>|"yes"| two
   two ==>|"passed"| three
   three ==>|"nothing blocks it"| out
 
-  one -->|"no"| refused
-  two -->|"failed"| refused
-  three -->|"blocking defect"| refused
-  refused -->|"the same commit again"| ask
+  one -->|"no"| each
+  two -->|"failed"| once
+  three -->|"blocking defect"| once
+  once -->|"the same commit again"| ask
   ask -->|"you say yes"| out
 
   classDef step fill:#F3F1EA,stroke:#16163A,color:#16163A
@@ -27,10 +28,10 @@ flowchart TB
   classDef held fill:#FF8A7A,stroke:#16163A,color:#16163A
   class push,one,two,three step
   class out proof
-  class refused,ask held
+  class each,once,ask held
 ```
 
-The thick line is a push that goes well. OMH runs the check only when no run speaks for the commit yet, and a [review](reviews.md) that is due goes on at the same time. A push that fails step 1 is refused each time, and never becomes a question. Some pushes go straight to the question, as the table below says.
+The thick line is a push that goes well, and coral means that OMH holds the push. OMH runs the check only when no run speaks for the commit yet, and a [review](reviews.md) that is due goes on at the same time. Some pushes go straight to the question, as the table below says.
 
 **Refuse or ask?** One rule decides: the guard refuses when the Conductor can settle it, and the refusal names how. It asks when only the user can.
 
@@ -38,25 +39,25 @@ The thick line is a push that goes well. OMH runs the check only when no run spe
 
 The first one that applies wins. `ship/verdict.ts` has the wording, and `rule` is the name in the trace.
 
-| The push                                                                    | Verdict                                                                            | `rule`         |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------- |
-| comes from a subagent                                                       | refused                                                                            |                |
-| comes from a folder whose commit git can't read                             | refused                                                                            | `unreadable`   |
-| follows a command that moves `HEAD`, in its line or its step                | refused                                                                            | `commit-first` |
-| also sends another commit                                                   | refused                                                                            | `other-commit` |
-| names a branch or tag that git can't read                                   | refused                                                                            | `unreadable`   |
-| sends a commit that this quest already sent                                 | goes out                                                                           |                |
-| comes from a session with no quest                                          | a question                                                                         |                |
-| has a passing receipt                                                       | goes out, after the review                                                         |                |
-| comes from another worktree of the repo                                     | refused once, then a question                                                      | `elsewhere`    |
-| comes from another repo                                                     | a question                                                                         | `elsewhere`    |
-| is in a project with no check, by the user's word                           | goes out, after the review                                                         | `no-check`     |
-| is in a project whose check nothing names                                   | OMH asks for the command                                                           | `no-check`     |
-| leaves out files that changed in the quest                                  | refused once, then a question                                                      | `uncommitted`  |
-| leaves out only files from before the quest                                 | OMH runs the check, and a pass is a question                                       | `uncommitted`  |
-| has a failing receipt                                                       | a question                                                                         | `red`          |
-| has no receipt                                                              | OMH runs the check. A failure is refused, and the same commit again is a question. | `red`          |
-| is left with no result, since the run wasn't allowed or files kept changing | a question                                                                         | `no-receipt`   |
+| The push                                                                    | Verdict                                                                              | `rule`               |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------- |
+| comes from a subagent                                                       | refused                                                                              |                      |
+| comes from a folder whose commit git can't read                             | refused                                                                              | `unreadable`         |
+| follows a command that moves `HEAD`, in its line or its step                | refused                                                                              | `commit-first`       |
+| also sends another commit                                                   | refused                                                                              | `other-commit`       |
+| names a branch or tag that git can't read                                   | refused                                                                              | `unreadable`         |
+| sends a commit that this quest already sent                                 | goes out                                                                             |                      |
+| comes from a session with no quest                                          | a question                                                                           |                      |
+| has a passing receipt                                                       | goes out, after the review                                                           |                      |
+| has a failing receipt                                                       | a question, but refused once first when the fix is in files that the push leaves out | `red`, `uncommitted` |
+| comes from another worktree of the repo                                     | refused once, then a question                                                        | `elsewhere`          |
+| comes from another repo                                                     | a question                                                                           | `elsewhere`          |
+| is in a project with no check, by the user's word                           | goes out, after the review                                                           | `no-check`           |
+| is in a project whose check nothing names                                   | OMH asks for the command                                                             | `no-check`           |
+| leaves out files that changed in the quest                                  | refused once, then a question                                                        | `uncommitted`        |
+| leaves out only files from before the quest                                 | OMH runs the check, and a pass is a question                                         | `uncommitted`        |
+| has no receipt                                                              | OMH runs the check. A failure is refused, and the same commit again is a question.   | `red`                |
+| is left with no result, since the run wasn't allowed or files kept changing | a question                                                                           | `no-receipt`         |
 
 **A review can change the verdict.** One that is due runs before a push goes out, and before a question. Its blocking defects then refuse the push, with the rule `review`, and the same commit pushed again is a question. A push that is refused for another reason gets no review yet, unless it was waiting for OMH's own run of the check.
 

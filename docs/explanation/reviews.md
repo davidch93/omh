@@ -35,7 +35,7 @@ The brief also says which parts of a task come after the push, such as a reply o
 
 - **Blocking defects refuse the push, once.** The Conductor hasn't seen them, so it gets a turn to fix them. The same commit pushed again is a question.
 - **Minor defects never hold a push.** They are the user's to decide on, so they come in a notice that tells the Conductor to report them and to fix none unasked. A refusal leaves them out, or the Conductor would fix those too, in a commit that nothing reviews. The notice's label gives their number, so the user knows of them even when the Conductor doesn't say so.
-- **The Critic is asked for at most 5 minor defects**, the worst first. Asked for every one, it lists many with no consequence, and the real ones drown. No code holds that limit, since cutting the list would hide a defect without a word.
+- **The Critic is asked for only a few minor defects**, the worst first. Asked for every one, it lists many with no consequence, and the real ones drown. No code holds that limit, since cutting the list would hide a defect without a word.
 - **A review that fails or runs out of time holds nothing**, since a Critic that is down would otherwise stop every push. The quest gets no other. An interrupted one leaves no trace, so the next push gets it.
 
 ## How it runs

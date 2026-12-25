@@ -28,7 +28,7 @@ Git's objects keep git's modes. For the tree hash, git stores each changed file 
 - **Saved at every transition**, so a quest goes on after a restart. A write is atomic: a temp file, fsync, then rename.
 - **A file that OMH can't use is set aside**, as `*.v<N>.bak` from another version or `*.invalid.bak` when damaged. So an upgrade never fails on old state, and no save overwrites it.
 - **Every list has a cap** (`QUEST_LIMITS` in `graph/quest.ts`), because the runner writes the whole state at every update. A dropped receipt costs a repeat run, never a verdict.
-- **Files that nothing has written for 30 days are removed** at the next start. Each session leaves one, and nothing tells OMH that a session is closed.
+- **Old run files are removed** at the next start. Each session leaves one, and nothing tells OMH that a session is closed.
 
 ### When a session moves to another worktree
 
@@ -42,7 +42,7 @@ The host loads one instance of OMH per folder, and a session's hooks reach the i
 
 The trace is a log, not a database.
 
-- **Append-only rows**, each written whole in one append of at most 4 KB, so sessions at work at once never mix their lines. A reader skips a line that is no row, and counts it.
+- **Append-only rows**, each written whole in one small append, so sessions at work at once never mix their lines. A reader skips a line that is no row, and counts it.
 - **A row names its edge by `from`, `on`, `to` and its note**, not by a place in the table. An old row still names the right edge after the table changes.
 - **Totals so far in each transition, and a row at each start**, so a quest that nothing closes still has its time and cost.
 - **A `prompt` row for each prompt to an open quest, without its text**, so a reader can tell the time a quest waited for the user from the time it worked.

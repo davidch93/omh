@@ -15,7 +15,7 @@ flowchart TB
   verify ==>|"green"| ready
   ready ==>|"pushed"| done
 
-  verify -->|"red, up to 3 rounds"| build
+  verify -->|"red, rounds left"| build
   verify -->|"still red"| ask
   ask -->|"keep fixing"| build
   ask -->|"stop here"| done
@@ -114,7 +114,7 @@ A commit that a remote has is verified all the same when the quest may have work
 
 **A pass from before the stop costs no model request.** A notice posted during a stop continues the run, so the Conductor would answer it. When the tree already has its pass, OMH posts no `verifying`, and the `green` is quiet: the user sees the line, and the Conductor reads the text with their next prompt. A project whose check nothing names goes the same way, and once the user has said that there is none, OMH says nothing.
 
-**The notice never tells the Conductor to push.** It reads a notice as the user's message, and a push follows only the user's own request.
+**The notice never tells the Conductor to push.** A model reads a notice as the user's message, and a push follows only the user's own request.
 
 **A green must not loop.** A notice that continues the run brings another stop, and the tree can move by itself, as when a dev server writes a log. Two rules end that:
 

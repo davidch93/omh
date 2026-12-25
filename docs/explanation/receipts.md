@@ -19,7 +19,7 @@ OMH can't see an editor, a program outside OpenCode, or an edit that is undone b
 
 ## Which of the Conductor's runs count
 
-Only a run that the Conductor makes itself, at the root of the folder that the session is in. A subagent runs while the Conductor edits, so its run may have tested other files, and a run in a subfolder may be another check.
+Only a run that the Conductor makes itself, at the root of the repo, or of the worktree that the session is in. A subagent runs while the Conductor edits, so its run may have tested other files, and a run in a subfolder may be another check.
 
 Then `gate/check-line.ts` reads the command line. The exit code has to be the check's own:
 
