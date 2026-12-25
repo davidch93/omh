@@ -28,9 +28,8 @@ are where most shipped defects hide.
    Read the collaborator, not the fake. Treat as suspect a **committed test that loses lines while
    the implementation it targets changes**: it may have been weakened to fit the code. Read the
    removed side, since an assertion rewritten to the buggy actual and one updated to a genuinely new
-   expectation look alike. A **reward-hack signature** is an added test line that greens the gate
-   without the code doing the work. It can fire on a brand-new test, so a missing committed pair is
-   no reason to wave it through.
+   expectation look alike. An added line can rig a test too, new or old: look for **one that makes it
+   pass without the code doing the work**.
 4. **The ask, against the code.** Each thing the user asked for, in the ask and its follow-ups, their
    answers to the agent among them, read where it lives: does the code do what it states, on the
    inputs and boundaries it names? Done, or silently narrowed, deferred or swapped for something
