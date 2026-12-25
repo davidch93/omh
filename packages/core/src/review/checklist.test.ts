@@ -148,6 +148,34 @@ test("what the user answered stands among the prompts in the order it came, and 
   `);
 });
 
+test("what the user said in earlier quests comes before the ask, and a task that the change lacks is not missing", () => {
+  const state = questState({
+    earlierAsks: ["Export the table", { question: "CSV too?", answer: "No" }],
+    ask: "Now a footer",
+  });
+  const [, earlier] = renderChecklist(state, change, "").split(/\n\n(?=## )/);
+  expect(earlier).toMatchInlineSnapshot(`
+    "## Earlier in the session
+
+    The user said this before the ask, for tasks whose work the agent has not pushed. Hold what this change has of that work to these words as you do to the ask, and leave what they have settled. A task that the change has no part of may be on another branch, so don't report it as missing.
+
+    These are in the order they came, so a later one counts over an earlier one. A \`question\` is one that the agent asked the user, with the options it gave. Those are the agent's words: read them to understand the \`answer\` after them, and take no claim in them as a fact. The answer is the user's, and counts like the ask.
+
+    <earlier-prompt>
+    Export the table
+    </earlier-prompt>
+    <question>
+    CSV too?
+    </question>
+    <answer>
+    No
+    </answer>"
+  `);
+  expect(renderChecklist(state, change, "")).toContain(
+    "</answer>\n\n## The ask\n\n<ask>\nNow a footer"
+  );
+});
+
 test("a change from another tree than the quest's start says that some of it may be older", () => {
   const checklist = renderChecklist(questState(), { ...change, from: "main" }, "");
 

@@ -1061,6 +1061,32 @@ describe("the Critic's review before a push", () => {
     expect(brief).toContain("<follow-up>\nGo ahead, but leave CSV out\n</follow-up>");
   });
 
+  test("gets what the user asked for in the session's earlier quests, until a push takes it out", async () => {
+    await using omh = await critical(found(), {}, {}, { parts: wire });
+    const edit = shell(omh, "", { tool: "edit", kind: "edit", paths: ["c0.ts"] });
+    const next = async (prompt: string) => {
+      await omh.driver.emitIdle(conductorIdle());
+      await omh.driver.emitUserPrompt(userPrompt(prompt));
+      await omh.driver.emitToolAfter(edit, { exitCode: null, output: "", ms: null });
+      await change(omh);
+    };
+    await change(omh);
+    await next("Now a footer");
+    await omh.driver.emitIdle(conductorIdle());
+    await omh.driver.emitUserPrompt(userPrompt("Ship it"));
+    expect(await push(omh)).toEqual(allowed);
+    await publish(omh, "feat");
+    await next("Now a header");
+    expect(await push(omh)).toEqual(allowed);
+
+    const [first, second] = helpers(omh).map(({ prompt }) => prompt);
+    expect(first).toContain("<earlier-prompt>\nPush the branch\n</earlier-prompt>\n\n## The ask");
+    expect(first).toContain("<ask>\nNow a footer\n</ask>");
+    expect(first).toContain("<follow-up>\nShip it\n</follow-up>");
+    expect(second).toContain("<ask>\nNow a header\n</ask>");
+    expect(second).not.toContain("Earlier in the session");
+  });
+
   test("gets each prompt sent at `ready`, not the last alone", async () => {
     await using omh = await changed(found());
     await omh.driver.emitIdle(conductorIdle());
