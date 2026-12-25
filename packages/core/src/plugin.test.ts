@@ -267,12 +267,18 @@ test("start, stop, then start again leaves exactly one live registration of each
       await host.onUsage(async () => {});
       await host.registerAgent({ id: AGENT.conductor, mode: "primary" });
       await host.transformAgent(AGENT.explore, (agent) => agent);
+      await host.registerCommand({
+        name: "probe",
+        description: "Probe",
+        agent: AGENT.conductor,
+        text: (typed) => typed,
+      });
     },
   };
   const { host, driver } = createFakeHost();
 
   await (await start(host, { directory: repo.path }, [everything]))();
-  expect(Object.values(driver.live())).toEqual(Array(8).fill(0));
+  expect(Object.values(driver.live())).toEqual(Array(9).fill(0));
 
   await start(host, { directory: repo.path }, [everything]);
 
@@ -286,6 +292,7 @@ test("start, stop, then start again leaves exactly one live registration of each
     onUsage: 1,
     registerAgent: 1,
     transformAgent: 1,
+    registerCommand: 1,
   });
 });
 
@@ -940,7 +947,7 @@ test("outside a git repo nothing registers, and stop resolves", async () => {
   await stop();
 
   expect(log).toEqual([]);
-  expect(Object.values(driver.live())).toEqual(Array(8).fill(0));
+  expect(Object.values(driver.live())).toEqual(Array(9).fill(0));
 });
 
 test("invalid options reject outside a git repo too", async () => {
