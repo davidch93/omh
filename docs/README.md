@@ -59,3 +59,4 @@ These docs follow [Diátaxis](https://diataxis.fr). Each page is one of four kin
 - **State a fact once** and link to it. A fact about the code names the file that owns it.
 - **Keep table cells short.** Biome pads each row to the longest cell, and agents pay for every space. Where one cell would hold more than a sentence or two, write a list.
 - **Draw a diagram for a flow, not for a list.** Keep it under about ten nodes, label the edges in a few words, and mark the main path with `==>`. Give every colour a dark text, as the classes in [the quest graph](explanation/quest-graph.md) do, so that it reads in light and dark.
+- **The README's images and the logo are in `.github/assets`**, since `packages/assets` holds only what OMH ships. In them, an owl without its check is a push that OMH holds, gold is proof and coral is held.
