@@ -1,7 +1,7 @@
 // The debug log's one owner: `<git-common-dir>/omh/debug.log`, written only with `OMH_DEBUG=1`.
 // OpenCode's TUI owns the terminal, so this file is where the adapter says what the host sent it.
 import { join } from "node:path";
-import { appendPrivate, type HostPort, omhDir, type Release } from "@omh/core";
+import { appendPrivate, omhDir } from "@omh/core";
 
 /** Records one event with a few fields. Never throws, so a log line cannot break a hook. */
 export type Log = (event: string, fields?: Record<string, unknown>) => void;
@@ -36,32 +36,4 @@ function stringify(fields: Record<string, unknown>): string {
   } catch (error) {
     return JSON.stringify({ unloggable: String(error) });
   }
-}
-
-/**
- * Holds every inbound hook with a handler that does nothing, so the log shows each one the host
- * sends even where no feature listens. The returned cleanup releases them, then runs `stop`. If the
- * host refuses one, what was held is released and `stop` runs before the refusal is thrown, since
- * the host never calls the cleanup of a `setup` that failed.
- */
-export async function observeHooks(host: HostPort, stop: () => Promise<void>): Promise<Release> {
-  const held: Release[] = [];
-  const cleanup = async () => {
-    for (const release of held.toReversed()) await release();
-    await stop();
-  };
-  const registrations = [
-    () => host.onUserPrompt(async () => {}),
-    () => host.onToolBefore(async () => undefined),
-    () => host.onToolAfter(async () => {}),
-    () => host.onIdle(async () => {}),
-    () => host.onUsage(async () => {}),
-  ];
-  try {
-    for (const register of registrations) held.push(await register());
-  } catch (error) {
-    await cleanup();
-    throw error;
-  }
-  return cleanup;
 }
