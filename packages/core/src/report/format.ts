@@ -154,7 +154,7 @@ function checkLines({ stops, checks, repeated }: Report): Line[] {
   ];
 }
 
-function otherLines({ commits, guard, reviews, requests }: Report): Line[] {
+function otherLines({ commits, unread, guard, reviews, requests }: Report): Line[] {
   const { sent, checked, allowed, unexplained } = commits;
   const large = nearestRank(
     requests.map(({ tokens }) => tokens),
@@ -175,6 +175,12 @@ function otherLines({ commits, guard, reviews, requests }: Report): Line[] {
       of: "commit",
       value: `${allowed + unexplained}${allowed > 0 ? `, ${allowed} on the user's yes` : ""}`,
       target: { text: "0 without a yes", met: unexplained === 0 },
+    },
+    {
+      metric: "Commits sent out that no review had read",
+      n: sent,
+      of: "commit",
+      value: `${unread.commits}${unread.afterReview > 0 ? `, ${unread.afterReview} in a quest that had a review` : ""}`,
     },
     {
       metric: "What the ship guard refused or asked, by rule",

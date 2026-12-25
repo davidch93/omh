@@ -68,9 +68,14 @@ function questOf(session: string) {
       of: Partial<Pick<RowOf<"ship">, "tree" | "rule">> = { tree: "t1" }
     ): TraceRow => ({ kind: "ship", ...at(seconds), command: "git push", verdict, ...of }),
     /** A review that ends at `seconds`. */
-    review: (seconds: number, verdict: RowOf<"review">["verdict"], took: number): TraceRow => {
+    review: (
+      seconds: number,
+      verdict: RowOf<"review">["verdict"],
+      took: number,
+      tree = "t1"
+    ): TraceRow => {
       const found = { verdict, blocking: verdict === "fix" ? 1 : 0, minor: 0, ms: took * 1_000 };
-      return { kind: "review", ...at(seconds), mode: "review", tree: "t1", ...found };
+      return { kind: "review", ...at(seconds), mode: "review", tree, ...found };
     },
     fault: (seconds: number, node: RowOf<"fault">["node"]): TraceRow => {
       return { kind: "fault", ...at(seconds), node, during: "verify", reason: "it threw" };
@@ -115,6 +120,7 @@ test("the hand run's quests leave out the waits, and cost OMH's second run of th
     | Check runs by OMH that repeated the Conductor's      | 2, 58 s in all | 0 ✗               | 2 runs                |
     | Commits sent out on OMH's pass                       | 3              |                   | 3 commits             |
     | Commits sent out with no passing check               | 0              | 0 without a yes ✓ | 3 commits             |
+    | Commits sent out that no review had read             | 3              |                   | 3 commits             |
     | What the ship guard refused or asked, by rule        | none           |                   | 5 push or PR commands |
     | Reviews by the Critic before a push, mean time       | n/a (no rows)  |                   | 0                     |
     | Size of a model request, p90                         | 99.3 K tokens  | < 100 K ✓         | 52 requests           |
@@ -202,6 +208,7 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     | Check runs by OMH that repeated the Conductor's      | 3, 1.1 min in all                                 | 0 ✗               | 5 runs                |
     | Commits sent out on OMH's pass                       | 4                                                 |                   | 5 commits             |
     | Commits sent out with no passing check               | 1, 1 on the user's yes                            | 0 without a yes ✓ | 5 commits             |
+    | Commits sent out that no review had read             | 5                                                 |                   | 5 commits             |
     | What the ship guard refused or asked, by rule        | red: 0 refused, 1 asked                           |                   | 8 push or PR commands |
     | Reviews by the Critic before a push, mean time       | n/a (no rows)                                     |                   | 0                     |
     | Size of a model request, p90                         | 100.5 K tokens                                    | < 100 K ✗         | 55 requests           |
@@ -414,6 +421,7 @@ test("a session that only read meets no target of the work OMH checks", () => {
     | Check runs by OMH that repeated the Conductor's      | n/a (no rows)                    | 0               | 0          |
     | Commits sent out on OMH's pass                       | n/a (no rows)                    |                 | 0          |
     | Commits sent out with no passing check               | n/a (no rows)                    | 0 without a yes | 0          |
+    | Commits sent out that no review had read             | n/a (no rows)                    |                 | 0          |
     | What the ship guard refused or asked, by rule        | n/a (no rows)                    |                 | 0          |
     | Reviews by the Critic before a push, mean time       | n/a (no rows)                    |                 | 0          |
     | Size of a model request, p90                         | 160.1 K tokens                   | < 100 K ✗       | 4 requests |
@@ -663,4 +671,64 @@ test("a refused, declined or unborn commit was never sent", () => {
 
   expect(found.commits.sent).toBe(0);
   expect(found.guard).toEqual({ seen: 3, rules: new Map([["red", { refused: 1, asked: 1 }]]) });
+});
+
+describe("a commit that no review had read", () => {
+  const q = questOf("s");
+  /** The same row in the session's second quest, which starts at 100 s. */
+  const next = (row: TraceRow): TraceRow => ({ ...row, quest: 2, ts: row.ts + 100_000 });
+  const read = [q.start(), q.review(10, "ship", 5), q.ship(10, "ok")];
+
+  test.each<[string, TraceRow[], Report["unread"]]>([
+    ["none, when the Critic read it", read, { commits: 0, afterReview: 0 }],
+    ["one, with the Critic off", [q.start(), q.ship(10, "ok")], { commits: 1, afterReview: 0 }],
+    [
+      "one, for a later push of a quest whose first was read",
+      [...read, q.ship(20, "ok", { tree: "t2" })],
+      { commits: 1, afterReview: 1 },
+    ],
+    [
+      "one, for the fix after the last review refused",
+      [q.start(), q.review(10, "fix", 5), q.ship(20, "ok", { tree: "t2" })],
+      { commits: 1, afterReview: 1 },
+    ],
+    [
+      "none, when the user overruled the review",
+      [q.start(), q.review(10, "fix", 5), q.ship(20, "confirmed", { tree: "t1", rule: "review" })],
+      { commits: 0, afterReview: 0 },
+    ],
+    [
+      "one, when its review failed",
+      [q.start(), q.review(10, "error", 5), q.ship(10, "ok")],
+      { commits: 1, afterReview: 1 },
+    ],
+    [
+      "none, when an earlier quest of the session had it read",
+      [q.start(), q.review(10, "ship", 5), next(q.start()), next(q.ship(10, "ok"))],
+      { commits: 0, afterReview: 0 },
+    ],
+    [
+      "one, when only a later review read it",
+      [q.start(), q.ship(10, "ok"), q.review(20, "ship", 5)],
+      { commits: 1, afterReview: 0 },
+    ],
+    [
+      "one, when only another session's review read it",
+      [...read, questOf("other").start(), questOf("other").ship(20, "ok")],
+      { commits: 1, afterReview: 0 },
+    ],
+  ])("%s", (_, rows, expected) => {
+    expect(report(rows).unread).toEqual(expected);
+  });
+
+  test("is told apart in words when its quest had a review", () => {
+    const found = report([...read, q.ship(20, "ok", { tree: "t2" })]);
+    const line = formatReport(found)
+      .split("\n")
+      .find((row) => row.includes("no review had read"));
+
+    expect(line?.replace(/ +/g, " ")).toMatchInlineSnapshot(
+      `"| Commits sent out that no review had read | 1, 1 in a quest that had a review | | 2 commits |"`
+    );
+  });
 });
