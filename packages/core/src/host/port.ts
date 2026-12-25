@@ -35,7 +35,7 @@ import type {
  * | `registerAgent`   | `agent.transform`: an `internal` agent is a hidden primary one (#8), and  |
  * |                   | the user's `default_agent` wins over a `default` one (#126)               |
  * | `transformAgent`  | `agent.transform`: `name` shows only on a subagent's report line (#8)     |
- * | `registerCommand` | `command.transform`, whose `execute` calls `session.switchAgent` and then   |
+ * | `registerCommand` | `command.transform`: its `execute` calls `session.switchAgent`, then      |
  * |                   | `session.prompt` (#170)                                                   |
  * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6),  |
  * |                   | or once the run has ended if it is `quiet` (#60)                          |

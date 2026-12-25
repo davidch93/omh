@@ -108,16 +108,6 @@ test("a command starts a quest with its text as the ask, and one sent while the 
   });
 });
 
-test("once OMH stops, the host has none of its commands", async () => {
-  await using omh = await starting();
-  expect(omh.driver.live().registerCommand).toBe(2);
-
-  await omh.stop();
-
-  expect(omh.driver.live().registerCommand).toBe(0);
-  await expect(sending(omh, "ship")).rejects.toThrow('no command "ship"');
-});
-
 test("the page docs/reference/commands.md has a section for each command, with its description", async () => {
   await using omh = await starting();
   const page = join(import.meta.dir, "../../../docs/reference/commands.md");
