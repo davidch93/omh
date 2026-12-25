@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 358" role="img" aria-label="How OMH works. You give the Conductor a task, and it does the work. Then OMH holds the push: your check has to pass on those exact files, and before a task's first push the Critic reads the change. A failure or a blocking defect goes back to the Conductor with the reason. If the check still fails after 3 rounds, or a defect is left unfixed, OMH asks you. The change is pushed with that proof, or with your yes." font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif"><title>How OMH works</title><style>text{text-anchor:middle}.n{font-size:18px;font-weight:700;fill:#F3F1EA}.c{font-size:15px}.c:not([fill]){fill:#B3B1D3}</style>
+  <rect x=".5" y=".5" width="799" height="357" rx="12" fill="#12122E" stroke="#3A3968"/>
+  <rect x="318" y="18" width="324" height="194" rx="18" fill="#1E1D45"/>
+  <text x="480" y="43" class="c" fill="#FFB224" font-weight="700">OMH holds the push here</text>
+  <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M130 104h56" stroke="#F3F1EA"/><path d="M178 97l9 7l-9 7" stroke="#F3F1EA"/><path d="M290 104h56" stroke="#F3F1EA"/><path d="M338 97l9 7l-9 7" stroke="#F3F1EA"/><path d="M450 104h56" stroke="#F3F1EA"/><path d="M498 97l9 7l-9 7" stroke="#F3F1EA"/><path d="M610 104h56" stroke="#F3F1EA"/><path d="M658 97l9 7l-9 7" stroke="#F3F1EA"/></g>
+  <g transform="translate(38 62)"><rect width="84" height="84" rx="20" fill="#2C2B5E"/><g fill="#F3F1EA"><circle cx="42" cy="31" r="11"/><path d="M20 63a22 19 0 0 1 44 0Z"/></g></g>
+  <text x="80" y="174" class="n">You</text>
+  <text x="80" y="195" class="c">give it a task</text>
+  <g transform="translate(198 62)"><rect width="84" height="84" rx="20" fill="#7C4DFF"/><path d="M31 28L17 42L31 56M53 28L67 42L53 56M47 22L37 62" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <text x="240" y="174" class="n">Conductor</text>
+  <text x="240" y="195" class="c">does the work</text>
+  <g transform="translate(358 62)"><rect width="84" height="84" rx="20" fill="#FFB224"/><path transform="translate(-1.2 14) scale(1.15)" fill="#16163A" d="M17.29 17.63L31.83 31.76L56.05 5.3L61.95 10.7L32.17 43.24L11.71 23.37Z"/></g>
+  <text x="400" y="174" class="n">Your check</text>
+  <text x="400" y="195" class="c">on those exact files</text>
+  <g transform="translate(518 62)"><rect width="84" height="84" rx="20" fill="#2E7D4F"/><path transform="translate(6.6 -5) scale(1.1)" fill="#F3F1EA" fill-rule="evenodd" d="M13.05 28.29L30.79 45.52A15 15 0 1 1 13.05 28.29ZM13 44.8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0ZM33.28 45.88L49.57 28.08A15 15 0 1 1 33.28 45.88ZM45 44.8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z"/></g>
+  <text x="560" y="174" class="n">Critic</text>
+  <text x="560" y="195" class="c">before the first push</text>
+  <g transform="translate(678 62)"><rect width="84" height="84" rx="20" fill="#F3F1EA"/><path d="M42 66V34M27 47L42 32L57 47M24 19H60" fill="none" stroke="#16163A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <text x="720" y="174" class="n">Pushed</text>
+  <text x="720" y="195" class="c">proof, or your yes</text>
+  <g fill="none" stroke="#FF9A8B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M560 216v12a10 10 0 0 1-10 10H250a10 10 0 0 1-10-10V212M400 216v22"/><path d="M233 217l7-8l7 8"/></g>
+  <text x="400" y="260" class="c" fill="#FF9A8B">fails, or has a blocking defect: back, with the reason</text>
+  <g fill="none" stroke="#FFB224" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M160 305H90a10 10 0 0 1-10-10V212" stroke-dasharray="1 7"/><path d="M73 217l7-8l7 8"/></g>
+  <rect x="160" y="281" width="602" height="48" rx="14" fill="none" stroke="#FFB224" stroke-width="2"/>
+  <text x="461" y="311" class="c" fill="#F3F1EA"><tspan fill="#FFB224" font-weight="700">OMH asks you</tspan> if 3 rounds don't fix the check, or a defect is left unfixed</text>
+</svg>
