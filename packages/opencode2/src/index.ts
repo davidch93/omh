@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { start } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
-import { observeHooks, openDebugLog, silent } from "./debug";
+import { openDebugLog, silent } from "./debug";
 import { createOpenCodeHost } from "./host";
 import { hostRefusal } from "./version";
 
@@ -23,8 +23,6 @@ export default {
     // and the `AI_AGENT` it passes on to a command, which OMH's own run of the check passes on too.
     const { SHELL: shell, AI_AGENT: aiAgent } = process.env;
     const host = createOpenCodeHost(context, { log, shell, aiAgent, home: homedir() });
-    const stop = await start(host, { options: context.options, directory });
-    // Outside a git repo the log is silent and OMH registers nothing, debug mode included.
-    return log === silent ? stop : observeHooks(host, stop);
+    return start(host, { options: context.options, directory });
   },
 } satisfies Plugin.Plugin;
