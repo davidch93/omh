@@ -23,6 +23,10 @@ export interface QuestStart {
   followUps?: FollowUps;
 }
 
+/** The node a quest starts at (`QuestStart.node`). */
+export const firstNode = (isPlanAgent: boolean): "plan" | "build" =>
+  isPlanAgent ? "plan" : "build";
+
 export function firstQuest(session: string, start: QuestStart): QuestState {
   return {
     v: QUEST_VERSION,

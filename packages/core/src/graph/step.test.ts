@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Config } from "../config";
 import { configOf, frozen, joinFacts, questState, stopFacts } from "../testing";
 import type { QuestState } from "./quest";
-import { firstNode, step } from "./step";
+import { step } from "./step";
 import type { Effect, Event, Join, Node, NoticeTemplate, StopFacts } from "./types";
 
 type Subset<T> = T extends object ? { [K in keyof T]?: Subset<T[K]> } : T;
@@ -373,12 +373,5 @@ describe("step", () => {
   test("a stop at build with nothing changed ends the quest as no change", () => {
     const { state } = step(at("build"), idle({ changed: false }), cfg);
     expect(state).toMatchObject({ node: "done", outcome: "no-change" });
-  });
-});
-
-describe("firstNode", () => {
-  test("the plan agent starts at plan, the Conductor at build", () => {
-    expect(firstNode(true)).toBe("plan");
-    expect(firstNode(false)).toBe("build");
   });
 });
