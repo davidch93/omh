@@ -2,7 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
-## Unreleased
+## 0.4.0
+
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.3.0. To upgrade, run `opencode plugin update`. One default changed: `critic.timeoutMs`, below.
+
+**To go back to v0.3.0, start a new session.** v0.3.0 can't read all that this version saves for a session, such as what you answer when the agent asks, so a task in progress there can start over. This version reads what v0.3.0 saved.
 
 **OMH now brings two commands, `/ship` and `/fix-pr`,** for the two requests that come back at the end of nearly every task. Both run on the Conductor, also when you send one from `build`, and their pushes are checked and reviewed like any other.
 
@@ -28,6 +32,10 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 - **OMH then runs the check again**, at the next stop or push, and that run decides. A check that fixes files itself still counts in one run, and so does one beside a command that changes nothing.
 - **When the files change during both of OMH's runs, a push is a question to you**, and it names them. A stop names them too, as in `OMH ! ./check.sh passed, but dev.log changed while it ran, so 3f2a1b9 is unverified`. That is so beside a dev server that keeps writing a file which git doesn't ignore. After such a stop OMH runs the check once each time, not twice. [The known limits](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#known-limits) say how to end that, and which edits OMH can't see.
+
+**A stop no longer starts the check beside the agent's own run of it.** Before, when that run had moved to the background, as with ctrl+b or past its timeout, and the agent stopped to wait for it, OMH started the same check on the same files. Both took longer, and one could fail over a file that the other was writing. Now OMH waits for the agent's run to end, and then runs the check once.
+
+- **A run that never ends, as in watch mode, can leave each stop unchecked**, and OMH doesn't say so. Each push is still judged. [How OMH runs the check](https://github.com/davidch93/omh/blob/main/docs/reference/configuration.md#how-omh-runs-it) has the details.
 
 **The Critic now hears what you answer when the Conductor asks you something.** Before, it got your prompts alone, so it could refuse a push over a choice that you had just approved in an answer.
 
