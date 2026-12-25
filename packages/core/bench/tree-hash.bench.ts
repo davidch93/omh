@@ -1,7 +1,7 @@
 // `bun run bench`. Not a test file by name, so `bun test` and CI skip it.
 // Times `treeHash` on a generated repo of 10,000 files with a dirty tree: first with a fresh stat
 // cache, then after every file is touched and the real index not refreshed, which makes every hash
-// read every file. The spike (#5) measured the same two cases on its own repos.
+// read every file. Issue #5 measured the same two cases on its own repos.
 import { expect, test } from "bun:test";
 import { mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -43,7 +43,7 @@ test(
     await repo.git("add", "-A");
     await repo.git("commit", "-q", "-m", "generated");
 
-    // The spike's dirty tree: 60 modified, 25 new, 5 deleted, and an ignored node_modules/.
+    // The dirty tree of #5: 60 modified, 25 new, 5 deleted, and an ignored node_modules/.
     for (let i = 0; i < 60; i++) await writeFile(join(repo.path, pathOf(i)), `changed ${i}\n`);
     for (let i = 0; i < 25; i++) await writeFile(join(repo.path, `new-${i}.txt`), `new ${i}\n`);
     for (let i = 60; i < 65; i++) await rm(join(repo.path, pathOf(i)));

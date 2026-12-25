@@ -40,8 +40,8 @@ type After = ToolHooks["execute.after"];
 const CALLS_KEPT = 256;
 
 /**
- * Put before a command whose pipeline must report the first failure, not its last command's exit
- * code (docs/reference/host-facts.md). The host copies the hook's input back into the call.
+ * Put before a command whose pipeline must fail when any part of it does, and not only its last
+ * command (docs/reference/host-facts.md). The host copies the hook's input back into the call.
  */
 export const PIPEFAIL = "set -o pipefail; ";
 

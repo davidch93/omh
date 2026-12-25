@@ -1,6 +1,6 @@
 # Host facts
 
-What OpenCode does that OMH relies on, measured on real releases. Read it before you change `packages/opencode2`: OpenCode's docs don't say most of it, and several of the hooks are experimental.
+What OpenCode does that OMH relies on, measured on real releases. Read it before you change `packages/opencode2`: OpenCode's docs don't say most of it, and the hook for a stop is experimental.
 
 **The [host check](../how-to/check-an-opencode-release.md) is the proof, and this page is the summary.** The last line of each section names the files in `packages/opencode2/host-check/checks/` that cover its subject. Not every fact has a check: before your code relies on one, look for its check, and add it if it is missing. When a fact here and a check differ, trust the check, and fix this page. A fact that names a release differs within the range that OMH supports.
 
@@ -9,9 +9,10 @@ What OpenCode does that OMH relies on, measured on real releases. Read it before
 The hooks are `execute.before` and `execute.after`. The host waits for the first before the tool runs.
 
 - **A throw in `execute.before` refuses that one call.** The model reads the message word for word, and the session goes on.
-- **Some calls get no `execute.after`**: one that a hook refused, and one whose permission the user rejected, which also ends the run. A call that a rule denies gets one, with an error.
+- **Some calls get no `execute.after`**: one that a hook refused, and one whose permission or question the user turned down. That last one ends the run, and the calls beside it get none either. A call that a rule denies gets one, with an error.
+- **A call to a tool that the host didn't offer still reaches `execute.before`**, with no `info`.
 - **The hook can wait as long as it needs**, also for the user's answer. A shell call held past its own timeout still runs.
-- **An interrupt never reaches the hook.** It gets no signal and runs on, and a form that it opened stays open. So the adapter aborts its own signal on `session.execution.interrupted`.
+- **An interrupt never reaches the hook.** It gets no signal and runs on, and a form or a permission request that it opened stays open. So the adapter aborts its own signal on `session.execution.interrupted`.
 - **The hook can change the call**, such as its command or its timeout. The model doesn't see that.
 - **A call's `id` is the model provider's**, and can repeat in a session. Together with `messageID` it is unique.
 - **Calls with one `messageID` are one step.** The host starts them together, and starts the next step once each has ended or moved to the background.
@@ -29,18 +30,18 @@ _Host check: `calls.ts`, `questions.ts`_
 
 - **OpenCode 2.6 moves any run to the background after 10 minutes**, however high its timeout is.
 - **The end of a run in the background reaches no hook.** It comes as a message in the session, which wakes the agent.
-- **A pipe reports its last command's exit code**, and nothing in the payload marks it. With `set -o pipefail` before the line, it reports the first failure.
+- **A pipe reports its last command's exit code**, and nothing in the payload marks it. With `set -o pipefail` before the line, a failure anywhere in the pipe shows.
 - **The host runs the user's `SHELL` with `-c`**, not as a login shell. It replaces fish and nu with its own default.
 - **Each call is a new process.** No working directory carries over. `workdir` arrives as the model typed it, relative to the session's directory at that time.
 - **A long output is cut in the middle**, so its end is intact.
 
-_Host check: `calls.ts`, `own-run.ts`_
+_Host check: `calls.ts`, `stops.ts`_
 
 ### A shell command's environment
 
 The host builds it in three steps:
 
-1. **The session's own environment, or else the server's.** The TUI and `opencode run` give each session the environment of the terminal they run in.
+1. **The session's own environment, or else the server's.** The TUI and `opencode run` give each session that they open the environment of their terminal. A Scout's session gets the server's.
 2. **What the host's shell sets on every command.** Up to 2.6.3, that is `TERM=xterm-256color` and `OPENCODE_TERMINAL=1`. From 2.6.4, it is a terminal with no colour, pager, editor or prompt, such as `TERM=dumb`, `NO_COLOR=1`, `PAGER=cat` and `GIT_EDITOR=false`. `shell-env.ts` has the whole list.
 3. **What the shell tool adds**: `AGENT=1`, `OPENCODE=1`, `AI_AGENT` and the session's id.
 
@@ -51,7 +52,8 @@ _Host check: `own-run.ts`_
 ## Tools
 
 - **Edits come from `edit` and `write`, or from `patch`** for a model that the host reads as GPT. A call to `bash` is repaired to `shell` before the hook runs. `vocabulary.ts` has the whole map.
-- **A Code Mode script (`execute`) can call tools**, and since 2.6.0 also `shell`, `edit` and `write`. Each such call reaches both hooks under its own name.
+- **A Code Mode script (`execute`) can call tools.** From 2.6.0, that includes the plain ones, such as `shell`, `edit` and `subagent`. Each such call reaches both hooks under its own name.
+- **From 2.6.0, a script can start or prompt a session on any agent.** No permission check sees that call, nor `execute` itself. Only the tool hook does, so OMH judges them there.
 - **An automation runs its shell command later with no hook.** Only the call that creates it is seen, so that is where OMH refuses it.
 
 _Host check: `scripts.ts`_
@@ -60,7 +62,8 @@ _Host check: `scripts.ts`_
 
 The hook is `experimental.idle`. It fires after each step that ends on a reply, before the run completes.
 
-- **No stop follows an interrupt or a failed run.** A Scout's session has stops of its own, with a `parentID`.
+- **The hook gets only the session's id and `background`.** `session.get` gives the agent and the parent, since a Scout's session has stops too.
+- **No stop follows an interrupt or a failed run.**
 - **The host waits for the hook, with no time limit.** Whatever arrives meanwhile is delivered once it returns, and continues the same run. Within a run, a session has one stop at a time.
 - **After an interrupt, the hook runs on**, and the next run's stop can overlap it.
 - **A throw fails the user's run.**
@@ -79,37 +82,38 @@ OMH posts one with `session.synthetic`.
 - **Posted during a stop, it continues the run**, also with `resume: false`. Posted after the run, it starts a new one. With `resume: false`, it then waits for the next prompt.
 - **`opencode run` waits for the session's inbox to empty.** A notice posted right as the run ends keeps it waiting: for good up to 2.6.6, and for 2 seconds from 2.6.7. So the adapter posts a quiet notice one second after the end.
 
-_Host check: `stops.ts`_
+_Host check: `stops.ts`, `calls.ts`_
 
 ## Questions
 
 OMH asks with `session.form.create`.
 
-- **The TUI drops a plugin's form in a session that is already open**, because the event has no location. The package's TUI part (`tui.ts`) has it read the forms again. A fix is merged in OpenCode, after 2.6.7.
-- **`opencode run` closes the form and exits 1.**
+- **The TUI drops a plugin's form in a session that is already open**, because the event has no location. So the package has a TUI part (`tui.ts`), which has it read the forms again.
+- **`opencode run` closes OMH's form and exits 1.** An agent's own question comes back there with no answer, and the run goes on.
 - **An agent's question** gives the hook its options and the user's answer. One that the user dismisses ends the run, and no hook hears of it.
 
 _Host check: `questions.ts`_
 
 ## Prompts and agents
 
-- **The `prompt` hook names no agent.** `session.get` gives the one that the prompt is for, since a client switches agents before it prompts.
-- **An agent is known by its id.** The TUI's prompt box and picker show the id, and its search finds no display name. A display name shows only on the line where a subagent's report lands.
+- **The `prompt` hook names no agent.** `session.get` gives the one that the client chose. A session where nobody chose has none, and runs the host's default, which `agent.list` puts first.
+- **An agent is known by its id.** The TUI's prompt box and picker show the id, and its search finds no display name. The user sees a display name only on the line where a subagent's report lands.
+- **The host puts the display name in front of an agent's text instructions.** A model would then take the persona for its role, so the adapter writes that frame itself, with the id.
 - **`hidden` on a subagent only takes it off the list**: another agent can still start it by name. A hidden primary agent can't be started as a subagent, which is how OMH registers the Critic.
-- **A plugin's prompt for an agent comes after the host's own**, which stays.
+- **An agent's `instructions` come after the host's own prompt, and its `system` replaces that prompt.** So OMH sets only `instructions`.
 - **The plan agent writes plan files in `~/.opencode/plan/`**, outside every work tree, and only when the user asks.
 
-_Host check: `agents.ts`, `slash-commands.ts`_
+_Host check: `agents.ts`, `subagents.ts`_
 
 ## Permissions
 
-- **Rules come from the agent, then the project, then the session, and the last match wins.** So a project's rule beats an agent's. OMH applies its own rules again in the `permission.evaluate` hook.
+- **Rules come from the agent, then the project, then the session, and the last match wins.** So a project's rule beats an agent's, and a Scout's session copies its parent's. OMH applies its own rules again in the `permission.evaluate` hook.
 - **The host checks each command of a line on its own**, so a chain or a subshell can't hide one. But a redirect and a flag stay inside their command: `cat a > b` matches `cat *`.
-- **It passes over a variable set before a command**, which can make an allowed command run any program. It doesn't ask about a path outside the project that a shell command names.
+- **It passes over an `export` in the line**, which can make the next, allowed command run any program. It reads a command as typed, so `find -ex''ec` gets past a deny of `-exec`. It doesn't ask about a path outside the project that a shell command names.
 - **No permission tells a background run apart.** Only the tool hook sees that argument.
 - **A tool that every rule denies isn't offered to the model.**
 
-_Host check: `helpers.ts`, `scouts.ts`, `own-run.ts`_
+_Host check: `agents.ts`, `helpers.ts`, `scouts.ts`, `own-run.ts`_
 
 ## Helper sessions
 
@@ -131,8 +135,9 @@ _Host check: `usage.ts`_
 ## Plugins
 
 - **OpenCode loads a plugin once for each folder**, and runs `setup` again on a reload.
+- **A session can move to another folder**, and its hooks then reach the plugin's instance there. Events are the server's, so each instance gets those of every session and has to filter them.
 - **A plugin spec is an npm name, a git spec or a directory.** A path to a file is dropped with only a warning in the log.
-- **OpenCode builds nothing when it installs a git spec**, and can't install a package with `workspaces`.
+- **OpenCode builds nothing when it installs a git spec.** A package with `workspaces`, or with a build or install script, can fail to install.
 - **A repo's own config wins over the user's**, unless `OPENCODE_DISABLE_PROJECT_CONFIG` is set.
 
-_Host check: `setup.ts`_
+_Host check: `setup.ts`, `moves.ts`_
