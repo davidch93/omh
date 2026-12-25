@@ -4,6 +4,13 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 ## Unreleased
 
+**OMH now brings two commands, `/ship` and `/fix-pr`,** for the two requests that come back at the end of nearly every task. Both run on the Conductor, also when you send one from `build`, and their pushes are checked and reviewed like any other.
+
+- **`/ship` commits the work, pushes it and opens a pull request.** It leaves out what doesn't belong to the work, and tells you. In a new session, name the issue, as in `/ship for issue 42`, so that the Critic knows what the work is for.
+- **`/fix-pr 7` gets a pull request ready to merge**: it answers the review, and fixes failed checks and conflicts. With no number, it takes the one of your branch. It checks each comment before it acts on it, and replies where one is wrong. It doesn't merge.
+- **What you type after a command goes with it** and wins over its text, as in `/ship as a draft`.
+- **A command of your own by one of these names still runs in its place.** `opencode run` runs no command. [The commands page](https://github.com/davidch93/omh/blob/main/docs/reference/commands.md) has the rest.
+
 **The Conductor can now start your own subagents, and only the Conductor pushes.** Before, it started Scouts alone, so a subagent in your config or the project's was out of its reach.
 
 - **What a subagent did is checked and reviewed together with the Conductor's own work**, when the Conductor next stops or pushes. A subagent can commit, but OMH refuses its push, its automations and its calls to other sessions. The same holds for one that it starts.

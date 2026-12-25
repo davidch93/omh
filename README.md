@@ -80,6 +80,16 @@ OMH never upgrades by itself: `/plugins` says `update available` when there is a
 
 **If the `plugins` entry in your config names a version**, as in `#v0.2.0`, OMH stays on that version. To upgrade, change it to `#stable` by hand. Don't run `plugin add` for that: it adds a second entry, and OpenCode keeps running the old version.
 
+## A day's work
+
+| When                                                        | You type                                            |
+| ----------------------------------------------------------- | --------------------------------------------------- |
+| There is something to do                                    | the task, or "fix issue 42 and open a pull request" |
+| The work is good                                            | `/ship`                                             |
+| The pull request has comments, a failed check or a conflict | `/fix-pr`                                           |
+
+[The two commands](docs/reference/commands.md) come with OMH, and what you type after one goes with it, as in `/ship for issue 42`.
+
 ## When OMH isn't running
 
 **Nothing is checked unless the prompt box says Conductor.** When OMH can't load, OpenCode goes on with its own `build` agent, and the footer says that a plugin failed.
@@ -93,6 +103,7 @@ OMH never upgrades by itself: `/plugins` says `update available` when there is a
 
 - [Your first quest](docs/tutorials/first-quest.md): a tutorial of ten minutes, from the install to a checked push
 - [Configuration](docs/reference/configuration.md): every option, how OMH finds and runs the check, and the known limits
+- [Commands](docs/reference/commands.md): what `/ship` and `/fix-pr` do, and how to replace one
 - [Files](docs/reference/files.md): what OMH writes in your repo's git directory
 - [Architecture](docs/explanation/architecture.md): how it works, and why
 - [All docs](docs/README.md) and the [changelog](CHANGELOG.md). To work on OMH, start from [`AGENTS.md`](AGENTS.md).

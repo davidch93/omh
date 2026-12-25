@@ -21,6 +21,7 @@ import type {
 import { createRunner } from "./runtime/runner";
 import { scouts } from "./scouts";
 import { shipGuard } from "./ship/guard";
+import { slashCommands } from "./slash-commands";
 import { createTrace } from "./trace/file";
 import { createVerify } from "./verify/effect";
 import { createFacts } from "./verify/facts";
@@ -43,6 +44,7 @@ export interface StartInput {
 
 export const MODULES: readonly OmhModule[] = [
   conductor,
+  slashCommands,
   scouts,
   critic,
   // Before `receipts`, which hashes the work tree before a check runs. The guard must hear of a line
