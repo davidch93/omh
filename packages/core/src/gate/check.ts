@@ -1,7 +1,6 @@
 // The project's check (#16): the `check` option, else the command its `AGENTS.md` or `CLAUDE.md`
 // gives under a heading for it, else the one the user named when OMH asked (#127). With none, the work
 // is unverified. Wherever it comes from, OMH runs it alone (#110).
-
 import type { FeatureContext } from "../runtime/module";
 import { hidesExitCode, splitCommands, wordsOf } from "../shell-line";
 import { unpiped } from "./check-line";
