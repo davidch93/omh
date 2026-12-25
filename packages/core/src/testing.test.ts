@@ -16,9 +16,9 @@ test("a session on the fake host ends well only if each reader has an agent's na
   await posting({ label: `OMH ▸ ${user} reads it`, text: `OMH: ${model} reads it.` });
 
   await expect(posting({ label: "OMH ▸ reading", text: `OMH: ${user} reads it.` })).rejects.toThrow(
-    `(#129):\nOMH: ${user} reads it.`
+    `AGENTS.md):\nOMH: ${user} reads it.`
   );
   await expect(posting({ label: `OMH ▸ ${model} reads it`, text: "OMH" })).rejects.toThrow(
-    `(#129):\nOMH ▸ ${model} reads it`
+    `AGENTS.md):\nOMH ▸ ${model} reads it`
   );
 });
