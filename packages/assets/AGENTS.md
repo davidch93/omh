@@ -4,8 +4,8 @@ Adds to the root `AGENTS.md`.
 
 ## Map
 
-- `prompts/`: the prompts OMH ships. `conductor.md` and `scout.md`, the Scouts' report format, are added after the host's own prompt for their agent (#23). `critic.md` (#20) goes in the first message of the Critic's session.
-- `prompts/commands/`: what each slash command sends as the user's own prompt, one file for each, named for it (#170, #172).
+- `prompts/`: the prompts OMH ships. `conductor.md` and `scout.md`, the Scouts' report format, are added after the host's own prompt for their agent. `critic.md` goes in the first message of the Critic's session.
+- `prompts/commands/`: what each slash command sends as the user's own prompt, one file for each, named for it.
 - `src/cast.ts`: each role's character, display name, `<Character> — <Role>`, and colour, keyed by role, never by agent id. `nameOf` names an agent in a sentence, for the user or for a model. No other source file spells a character's name.
 - `src/index.ts`: `PROMPTS`, `COMMAND_PROMPTS`, `CAST` and `nameOf`, the package's one entry.
 
