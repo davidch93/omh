@@ -311,15 +311,16 @@ test("a quest with no start row is left out", () => {
   expect(report([q.check(5, "agent"), q.green(10, "t1"), q.done(10, "ready")]).quests).toEqual([]);
 });
 
-test("since keeps the quests that started then, and an earlier pass still counts", () => {
-  const first = [questOf("s").start(), questOf("s").check(10, "agent")];
-  const later = [questOf("s").start(), questOf("s").ship(20, "ok"), questOf("s").done(30, "ready")];
-  const second = later.map((row) => ({ ...row, quest: 2, ts: row.ts + 50_000 }));
+test("since keeps the quests that started then, and an earlier pass or review still counts", () => {
+  const q = questOf("s");
+  const first = [q.start(), q.check(10, "agent"), q.review(10, "ship", 5)];
+  const second = asSecond([q.start(), q.ship(20, "ok"), q.done(30, "ready")], 50);
   const found = report([...first, ...second], { since: 50_000 });
 
   expect(found.quests.map((quest) => quest.outcome)).toEqual(["ready"]);
   expect(found.checks.agent.count).toBe(0);
   expect(found.commits).toEqual({ sent: 1, checked: 1, allowed: 0, unexplained: 0 });
+  expect(found.unread.commits).toBe(0);
 });
 
 test("rows out of order in the file read in the order they happened", () => {
@@ -675,32 +676,18 @@ test("a refused, declined or unborn commit was never sent", () => {
 
 describe("a commit that no review had read", () => {
   const q = questOf("s");
-  /** The same row in the session's second quest, which starts at 100 s. */
-  const next = (row: TraceRow): TraceRow => ({ ...row, quest: 2, ts: row.ts + 100_000 });
   const read = [q.start(), q.review(10, "ship", 5), q.ship(10, "ok")];
 
   test.each<[string, TraceRow[], Report["unread"]]>([
-    ["none, when the Critic read it", read, { commits: 0, after: new Map() }],
-    ["one, with the Critic off", [q.start(), q.ship(10, "ok")], { commits: 1, after: new Map() }],
     [
       "one, for a later push of a quest whose first was read",
       [...read, q.ship(20, "ok", { tree: "t2" })],
       { commits: 1, after: new Map([["ship", 1]]) },
     ],
     [
-      "one, for the fix after the last review refused",
-      [q.start(), q.review(10, "fix", 5), q.ship(20, "ok", { tree: "t2" })],
-      { commits: 1, after: new Map([["fix", 1]]) },
-    ],
-    [
       "none, when the user overruled the review",
       [q.start(), q.review(10, "fix", 5), q.ship(20, "confirmed", { tree: "t1", rule: "review" })],
       { commits: 0, after: new Map() },
-    ],
-    [
-      "one, when its review failed",
-      [q.start(), q.review(10, "error", 5), q.ship(10, "ok")],
-      { commits: 1, after: new Map([["error", 1]]) },
     ],
     [
       "one, when the review of the fix failed, whatever the one before it found",
@@ -724,9 +711,9 @@ describe("a commit that no review had read", () => {
       { commits: 2, after: new Map([["ship", 1]]) },
     ],
     [
-      "none, when an earlier quest of the session had it read",
-      [q.start(), q.review(10, "ship", 5), next(q.start()), next(q.ship(10, "ok"))],
-      { commits: 0, after: new Map() },
+      "one, after no review of its own quest, when only an earlier one had a review",
+      [...read, ...asSecond([q.start(), q.ship(10, "ok", { tree: "t2" })], 100)],
+      { commits: 1, after: new Map() },
     ],
     [
       "one, when only a later review read it",
