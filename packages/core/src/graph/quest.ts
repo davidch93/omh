@@ -100,7 +100,7 @@ export type Answered = z.infer<typeof AnsweredSchema>;
  * the order they said it, since they can take back in one what they said in the other.
  */
 const FollowUpsSchema = z.array(z.union([Said, AnsweredSchema])).max(QUEST_LIMITS.followUps);
-type FollowUps = z.infer<typeof FollowUpsSchema>;
+export type FollowUps = z.infer<typeof FollowUpsSchema>;
 
 export const QuestStateSchema = z.object({
   v: z.literal(QUEST_VERSION),
@@ -208,47 +208,6 @@ export const QuestStateSchema = z.object({
 export type QuestState = z.infer<typeof QuestStateSchema>;
 export type Held = NonNullable<QuestState["held"]>;
 
-export interface QuestStart {
-  ask: string;
-  /** The tree hash when the quest starts. */
-  tree: string;
-  /** `plan` when the first prompt goes to the plan agent. */
-  node: "plan" | "build";
-  /** Epoch ms, from the caller's clock. */
-  at: number;
-  /** The session's totals before the quest, which it is not charged for. */
-  spent: UsageTotals;
-  /** What the user said while the ask was held. */
-  followUps?: FollowUps;
-}
-
-export function firstQuest(session: string, start: QuestStart): QuestState {
-  return {
-    v: QUEST_VERSION,
-    session,
-    quest: 1,
-    ask: start.ask,
-    followUps: start.followUps ?? [],
-    earlierAsks: [],
-    node: start.node,
-    startTree: start.tree,
-    receipts: [],
-    reviews: [],
-    earlierReviews: [],
-    attempts: { fix: 0 },
-    shells: 0,
-    reopened: 0,
-    budget: { tokens: 0, usd: 0, seen: { [session]: start.spent } },
-    stats: {
-      startedAt: start.at,
-      toolCalls: 0,
-      editCalls: 0,
-      toolMs: 0,
-      steps: 0,
-    },
-  };
-}
-
 /** A receipt with exit 0 for exactly `tree`. */
 export function passing(state: QuestState, tree: string): Receipt | undefined {
   return state.receipts.findLast((receipt) => receipt.tree === tree && receipt.exit === 0);
@@ -257,124 +216,4 @@ export function passing(state: QuestState, tree: string): Receipt | undefined {
 /** The receipt a verdict on `tree` rests on: a passing one, else its latest failing one. */
 export function receiptOn(state: QuestState, tree: string): Receipt | undefined {
   return passing(state, tree) ?? state.receipts.findLast((receipt) => receipt.tree === tree);
-}
-
-/**
- * What the Critic said of the commit with `tree`, in this quest or an earlier one of the session. So a
- * commit that never went out is not read again, and one that was refused is a question.
- */
-export const reviewOn = ({ earlierReviews, reviews }: QuestState, tree: string) =>
-  [...earlierReviews, ...reviews].findLast((review) => review.tree === tree);
-
-/** The quest's last review, when it refused its commit and the user hasn't overruled it. */
-export function openRefusal({ reviews }: QuestState): Review | undefined {
-  const last = reviews.at(-1);
-  return last?.verdict === "fix" && !last.overruled ? last : undefined;
-}
-
-/** A push of the quest can still get a review: its first, or the one for the commit after a refusal (#17). */
-export const reviewLeft = (s: QuestState, maxPerQuest: number): boolean =>
-  s.reviews.length < maxPerQuest && (s.reviews.length === 0 || openRefusal(s) !== undefined);
-
-/**
- * Stores a review. One that refuses a push at `ready` also tells what the prompt held there asks for:
- * to ship this quest. So it is a follow-up, and so is what followed it, or the edit that fixes the
- * defects would start a quest that knows neither them nor the ask. At `done` this quest has shipped, so
- * a prompt still held asks for the next one.
- */
-export function addReview(s: QuestState, review: Review): QuestState {
-  const { held, ...rest } = s;
-  const reviews = [...s.reviews, review];
-  const refusedAtReady = review.verdict === "fix" && s.node === "ready";
-  if (!refusedAtReady || held === undefined) return { ...s, reviews };
-  const followUps = latest([...s.followUps, ...heldWords(s)]);
-  return freshRounds({ ...rest, reviews, followUps });
-}
-
-/** For the user's yes to a push of the commit with `tree`, whether or not the push then succeeds. */
-export function overrule(s: QuestState, tree: string): QuestState {
-  const refused = (review: Review) => review.tree === tree && review.verdict === "fix";
-  if (!s.reviews.some(refused)) return s;
-  const reviews = s.reviews.map((r) => (refused(r) ? { ...r, overruled: true as const } : r));
-  return { ...s, reviews };
-}
-
-/** The prompt held at `ready`, and what the user said since. */
-export const heldWords = ({ held }: QuestState): FollowUps =>
-  held ? [held.ask, ...held.followUps] : [];
-
-/** The latest of `said`, each text cut between characters, so the state stays within its caps. */
-function latest(said: FollowUps): FollowUps {
-  const cut = (text: string) => [...text].slice(0, QUEST_LIMITS.followUpChars).join("");
-  return said
-    .slice(-QUEST_LIMITS.followUps)
-    .map((one) =>
-      typeof one === "string" ? cut(one) : { question: cut(one.question), answer: cut(one.answer) }
-    );
-}
-
-/** For a prompt that the quest goes on with. */
-export function withFollowUp(s: QuestState, text: string): QuestState {
-  return freshRounds({ ...s, followUps: latest([...s.followUps, text]) });
-}
-
-/**
- * For another prompt while one is `held` at `ready`, which may be what it answers ("yes, do that"). The
- * next quest still starts from the first one's tree, since a script may have begun the work in between.
- * Its time is the last one's, since until then it may only have waited for the user.
- */
-export function withHeldFollowUp(s: QuestState, held: Held, text: string, at: number): QuestState {
-  return { ...s, held: { ...held, followUps: latest([...held.followUps, text]), at } };
-}
-
-/**
- * For the Conductor's questions that the user answered. Unlike a prompt, an answer gives no fresh
- * rounds: the Conductor decides when to ask, so a question must not lift a cap. A quest at `done` with
- * no prompt held is over, and keeps none.
- */
-export function withAnswers(s: QuestState, answered: Answered[]): QuestState {
-  const { held } = s;
-  if (answered.length === 0 || (s.node === "done" && !held)) return s;
-  if (held === undefined) return { ...s, followUps: latest([...s.followUps, ...answered]) };
-  return { ...s, held: { ...held, followUps: latest([...held.followUps, ...answered]) } };
-}
-
-/**
- * What the user's word buys, their prompt as much as `continue` to the escalation question: fresh
- * rounds, still cut short by a repeated failure. The loops are capped because no user is in them,
- * and now one is.
- */
-export const freshRounds = (s: QuestState): QuestState => ({
-  ...s,
-  reopened: 0,
-  attempts: { fix: 0 },
-});
-
-/**
- * What the user said since the session's last push. Also in a quest that changed nothing, where they may
- * have settled how to do the work, or asked to ship what was there and had it refused.
- */
-function saidSincePush(s: QuestState): FollowUps {
-  if (s.outcome === "shipped") return [];
-  return latest([...s.earlierAsks, s.ask, ...s.followUps, ...heldWords(s)]);
-}
-
-/**
- * The session's next quest, fresh but for what the user said since the last push, and for the receipts
- * and the reviews, which name their tree, and so still hold. Not a review that did not come back, since
- * nobody read that commit, nor that of the commit the quest shipped: it is settled, and its tree on top
- * of other published work is another change. A child session's totals stay with its quest, or `seen`
- * would grow by one per child for the session's life. A child still running books its earlier usage
- * again: an overcount.
- */
-export function newQuest(prev: QuestState, start: QuestStart): QuestState {
-  const holds = (r: Review) => r.verdict !== "error" && r.tree !== prev.shippedTree;
-  const kept = [...prev.earlierReviews, ...prev.reviews].filter(holds);
-  return {
-    ...firstQuest(prev.session, start),
-    quest: prev.quest + 1,
-    earlierAsks: saidSincePush(prev),
-    receipts: prev.receipts,
-    earlierReviews: kept.slice(-QUEST_LIMITS.earlierReviews),
-  };
 }

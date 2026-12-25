@@ -2,7 +2,9 @@
 // Conductor's account of the work: of its words, only the questions that the user answered. Pure.
 import { posix } from "node:path";
 import type { DiffStat, FileStat } from "../git";
-import { heldWords, openRefusal, type QuestState, type Review, receiptOn } from "../graph/quest";
+import { type QuestState, type Review, receiptOn } from "../graph/quest";
+import { openRefusal } from "../graph/reviews";
+import { heldWords } from "../graph/said";
 import { plural, tagged } from "../text";
 import type { Change } from "./change";
 import { bullets, defectLines } from "./notices";

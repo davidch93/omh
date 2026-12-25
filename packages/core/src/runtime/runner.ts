@@ -6,16 +6,9 @@ import { messageOf } from "../errors";
 import { headTree, treeHash, treeIn } from "../git";
 import { EDGES } from "../graph/edges";
 import { newWork, untouched } from "../graph/guards";
-import {
-  firstQuest,
-  type Held,
-  NOTHING_SPENT,
-  newQuest,
-  type QuestStart,
-  type QuestState,
-  withFollowUp,
-  withHeldFollowUp,
-} from "../graph/quest";
+import { firstQuest, newQuest, type QuestStart } from "../graph/new-quest";
+import { type Held, NOTHING_SPENT, type QuestState } from "../graph/quest";
+import { withFollowUp, withHeldFollowUp } from "../graph/said";
 import { firstNode, step } from "../graph/step";
 import type { Edge, Event } from "../graph/types";
 import type { ScopedHost } from "../host/scope";

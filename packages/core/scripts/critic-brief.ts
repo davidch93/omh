@@ -4,7 +4,8 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 import { commitTree, topLevel, treeHash } from "../src/git";
-import { firstQuest, NOTHING_SPENT, type QuestState } from "../src/graph/quest";
+import { firstQuest } from "../src/graph/new-quest";
+import { NOTHING_SPENT, type QuestState } from "../src/graph/quest";
 import { criticMessage, ReviewSubmitSchema } from "../src/review/brief";
 import { changeBetween } from "../src/review/change";
 

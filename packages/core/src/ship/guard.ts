@@ -9,7 +9,7 @@
 import { createCalls } from "../calls";
 import { isUnderConductor } from "../conductor";
 import { messageOf } from "../errors";
-import { overrule } from "../graph/quest";
+import { overrule } from "../graph/reviews";
 import { ToolRefusal } from "../host/port";
 import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
 import type { ModuleContext, OmhModule } from "../runtime/module";
