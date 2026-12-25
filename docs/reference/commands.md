@@ -37,6 +37,7 @@ _Get a pull request (PR) ready to merge: answer review comments, fix CI and conf
 
 - check each comment before it acts on it, then push a fix with a test, or reply with what shows that the comment is wrong or goes beyond the pull request
 - ask you about a comment that is a choice of what the product should do
+- leave a point that you have answered, unless someone wrote there after you
 - fix the cause of a failed check, and not skip the test or turn off the rule
 - merge the base branch in when the two conflict, and keep what both sides meant
 
