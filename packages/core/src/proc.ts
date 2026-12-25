@@ -1,3 +1,5 @@
+// The one module that starts a process (rule 5), with a timeout and a cap on its output.
+
 export interface RunOptions {
   cwd: string;
   timeoutMs: number;

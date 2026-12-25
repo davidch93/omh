@@ -1,3 +1,4 @@
+// Keeps OMH's errors from the host (rule 7), and parses each payload that the host sends.
 import { ToolRefusal } from "@omh/core";
 import { z } from "zod";
 import type { Log } from "./debug";

@@ -1,3 +1,4 @@
+// Finds OMH's own directory for a repo.
 import { join } from "node:path";
 import { commonDir, type ReadOptions } from "./git";
 

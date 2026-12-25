@@ -1,3 +1,5 @@
+// What OMH reads of git: the tree of the work tree and of a commit, diffs, and what a remote already
+// has. It never writes the user's index.
 import { copyFile, mkdtemp, realpath, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";

@@ -1,3 +1,5 @@
+// `ctx.host`, the port as a module sees it: a prompt or a result that the host delivers twice comes
+// once, and each release waits for the plugin's stop.
 import type { HostPort } from "./port";
 import { deliveryKey, type Release, type SessionRef } from "./types";
 

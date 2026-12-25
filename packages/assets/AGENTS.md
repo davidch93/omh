@@ -15,7 +15,7 @@ Adds to the root `AGENTS.md`. `prompts/` holds what the models read, and `src/ca
 - **Leave out any rule that must hold every time** (invariants 1 and 2). A prompt explains the work, and code holds the rules: an edge, a guard or a permission.
 - **Call an agent by its role**, such as the Conductor. Where the model must type an agent's id, write a placeholder, `{{scout}}`, which code fills in from `AGENT`. Likewise `{{shell}}` stands for the commands a helper's shell runs.
 - **Keep per-quest data out.** Code renders it into a notice or the Critic's checklist, so the file never changes and the prompt cache holds.
-- **Try a new wording against the old one**, on the same cases. For the Critic these are changes with a known defect, and one with none: `bun run critic-brief` prints what it gets. A sentence that tells it to leave something out can stop it from looking there.
+- **Try a new wording against the old one**, on the same cases. For the Critic these are changes with a known defect, and one with none: `bun run critic-brief` prints what it gets. Two runs a side often differ by chance, so repeat a case that differs before you believe it. A sentence that tells it to leave something out can stop it from looking there.
 
 ## Write a command's prompt
 

@@ -1,6 +1,6 @@
 # packages/opencode2
 
-Adds to the root `AGENTS.md`. This is the only package that imports an OpenCode package. Most files in `src/` open with a comment on their job, so `head -3` on a folder's files gives you its map.
+Adds to the root `AGENTS.md`. This is the only package that imports an OpenCode package.
 
 ## Where a change goes
 

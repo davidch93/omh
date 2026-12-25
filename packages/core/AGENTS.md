@@ -1,6 +1,6 @@
 # packages/core
 
-Adds to the root `AGENTS.md`. Paths are under `src/`. Most files open with a comment on their job, so `head -3` on a folder's files gives you its map.
+Adds to the root `AGENTS.md`. Paths are under `src/`.
 
 ## Layers
 
