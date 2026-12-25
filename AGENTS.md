@@ -8,7 +8,7 @@ OMH is an OpenCode 2 plugin that routes a coding agent's work through one graph 
 bun run check
 ```
 
-CI runs exactly this: Biome, `tsc --noEmit` and `bun test`. A PR that changes `packages/opencode2` also gets the host check, on a real OpenCode. `bun run fix` applies Biome's safe fixes, `bun test <path>` runs one suite, and `bun test -u <path>` rewrites that suite's inline snapshots after a wording change you meant. Bun is pinned once, in `package.json`'s `packageManager`.
+CI runs exactly this: Biome, `tsc --noEmit` and `bun test`, four files at a time. A PR that changes `packages/opencode2` also gets the host check, on a real OpenCode. `bun run fix` applies Biome's safe fixes, `bun test <path>` runs one suite, and `bun test -u <path>` rewrites that suite's inline snapshots after a wording change you meant. Bun is pinned once, in `package.json`'s `packageManager`.
 
 ## Before you change code
 
