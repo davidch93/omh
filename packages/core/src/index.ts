@@ -1,3 +1,4 @@
+export { messageOf } from "./errors";
 export { appendPrivate } from "./files";
 export type { HostPort } from "./host/port";
 export { ToolRefusal } from "./host/port";

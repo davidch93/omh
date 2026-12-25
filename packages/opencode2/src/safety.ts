@@ -42,11 +42,6 @@ export function describe(error: unknown): string {
   return error instanceof Error ? (error.stack ?? error.message) : String(error);
 }
 
-/** For a reason core passes on to people: the message alone. */
-export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 export type Validate = <T>(type: string, schema: z.ZodType<T>, value: unknown) => T | undefined;
 
 /** A payload that fails its schema is dropped, and logged the first time for each type. */
