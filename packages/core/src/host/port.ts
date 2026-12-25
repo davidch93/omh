@@ -2,6 +2,7 @@ import type {
   AgentDef,
   AgentId,
   Answer,
+  CommandDef,
   ExecOptions,
   ExecOutcome,
   Goal,
@@ -34,6 +35,8 @@ import type {
  * | `registerAgent`   | `agent.transform`: an `internal` agent is a hidden primary one (#8), and  |
  * |                   | the user's `default_agent` wins over a `default` one (#126)               |
  * | `transformAgent`  | `agent.transform`: `name` shows only on a subagent's report line (#8)     |
+ * | `registerCommand` | `command.transform`, whose `execute` calls `session.switchAgent` and then   |
+ * |                   | `session.prompt` (#170)                                                   |
  * | `postNotice`      | `session.synthetic`: the user sees only its `description`, at once (#6),  |
  * |                   | or once the run has ended if it is `quiet` (#60)                          |
  * | `ask`             | `session.form.create`, then the event that answers or closes it (#6)      |
@@ -89,6 +92,12 @@ export interface HostPort {
   onUsage(fn: (usage: UsageUpdate) => Promise<void>): Promise<Release>;
   registerAgent(agent: AgentDef): Promise<Release>;
   transformAgent(id: AgentId, fn: (agent: AgentDef) => AgentDef): Promise<Release>;
+  /**
+   * Sent, the command switches the session to its agent and prompts it, so `onUserPrompt` gets its text
+   * like any other prompt. Sent while the agent works, it joins that run. A command that fails tells the
+   * user why, since they sent it and would wait for nothing.
+   */
+  registerCommand(command: CommandDef): Promise<Release>;
 
   /**
    * The label shows at once, even while an `onIdle` handler still waits. Posted while that handler

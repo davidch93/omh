@@ -22,6 +22,7 @@ Under `src/`:
   - `notices.ts`: posts a notice, a quiet one a second after the session's run has ended.
   - `helpers.ts`: read-only helper sessions that answer through one `submit` tool.
 - `agents.ts`: the agents OMH registers or transforms, their rules kept over the project's and the session's. For a helper it also keeps the user's denies, which its session's rules would lift.
+- `commands.ts`: the slash commands OMH registers. One switches the session to its agent and prompts it, and its error goes on to the host.
 - `exec.ts`: OMH's own run of the check, once the host's `shell` permission lets the Conductor run that line.
 - `shell-env.ts`: the environment the host's shell tool gives a session's commands, which OMH's own run of the check gets too: read at `shell` `create.before`, or the release's variables before the session's first shell call.
 - `vocabulary.ts`: the one map from OpenCode's tool names, argument keys and token counts to OMH's words.
@@ -43,7 +44,7 @@ There is one check per host behaviour, in `checks/` by what it is about, and `ch
 ## Rules
 
 - Import `@opencode/plugin` for types only. The host provides it, and refuses a plugin-local copy.
-- Run every hook body inside `withHostSafety`, or `withRefusals` where a `ToolRefusal` must pass (rule 7). Parse each payload with core's schemas through the validator, which logs and drops one that fails.
+- Run every hook body inside `withHostSafety`, or `withRefusals` where a `ToolRefusal` must pass (rule 7). A command's `execute` is no hook: it logs its error and throws it again. Parse each payload with core's schemas through the validator, which logs and drops one that fails.
 - An OpenCode tool name or argument key goes in `vocabulary.ts`, and an experimental call in `experimental.ts`. A new host hook family is a new file in `hooks/` on `createHandlers`, wired in `host.ts`.
 - A registration holds its host hook only while something needs it, so the plugin's stop leaves nothing behind and a reload starts with one of each.
 - Trust a measurement over OpenCode's docs. Code that relies on a host behaviour cites the spike that measured it (`docs/explanation/spikes/`, #5–#8) or the host check that proves it.

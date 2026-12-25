@@ -38,6 +38,19 @@ export interface StubTool {
   execute(input: unknown, context: { sessionID: string }): Promise<unknown>;
 }
 
+/** What the host hands a command that the user sent. */
+export interface StubInvocation {
+  sessionID: string;
+  prompt: { text: string; files?: unknown[] };
+  delivery: "steer" | "queue";
+}
+
+export interface StubCommand {
+  name: string;
+  description?: string;
+  execute(input: StubInvocation): Promise<void>;
+}
+
 interface StubForm {
   id: string;
   sessionID: string;
@@ -101,6 +114,8 @@ export interface Stub {
   /** The host's agents after every agent transform, as a `reload` builds and lists them. */
   agents(): StubAgent[];
   tools(): StubTool[];
+  /** The commands plugins added, as the host lists them. */
+  commands(): StubCommand[];
 }
 
 export function createStub(init: StubInit = {}): Stub {
@@ -191,6 +206,7 @@ export function createStub(init: StubInit = {}): Stub {
     settle: () => new Promise((resolve) => setImmediate(resolve)),
     agents,
     tools: () => collect<StubTool>("tool.transform"),
+    commands: () => collect<StubCommand>("command.transform"),
     context: undefined as unknown as Plugin.Context,
   };
 
@@ -210,6 +226,12 @@ export function createStub(init: StubInit = {}): Stub {
         const id = `ses_helper${++ids}`;
         sessions.set(id, stubSession(id, { location: { directory }, ...structuredClone(input) }));
         return session(id);
+      },
+      switchAgent: async (input: { sessionID: string; agent: string }) => {
+        record("session.switchAgent", input);
+        const found = sessions.get(input.sessionID);
+        if (!found) throw new Error(`no session ${input.sessionID}`);
+        found.agent = input.agent;
       },
       prompt: async (input: { sessionID: string; text: string }) => {
         record("session.prompt", input);
@@ -251,6 +273,9 @@ export function createStub(init: StubInit = {}): Stub {
     tool: {
       hook: (name: string, callback: Callback) => register(`tool:${name}`, callback),
       transform: (callback: Callback) => register("tool.transform", callback),
+    },
+    command: {
+      transform: (callback: Callback) => register("command.transform", callback),
     },
     agent: {
       transform: (callback: Callback) => register("agent.transform", callback),

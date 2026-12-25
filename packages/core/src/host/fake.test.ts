@@ -52,6 +52,27 @@ const question = {
   ],
 };
 
+const sent = { id: "m1", session, spent: { input: 0, cacheRead: 0, output: 0, usd: 0 } };
+
+describe("commands", () => {
+  test("one that the user sends is a prompt to its agent, in its text, until its release", async () => {
+    const { host, driver } = createFakeHost();
+    const seen: unknown[] = [];
+    await host.onUserPrompt(async (prompt) => {
+      seen.push(prompt);
+    });
+    const text = (typed: string) => `Ship ${typed}`;
+    const command = { name: "ship", description: "Push it", agent: AGENT.conductor, text };
+    const release = await host.registerCommand(command);
+
+    await driver.emitCommand("ship", "now", sent);
+    expect(seen).toEqual([{ ...sent, text: "Ship now", agent: AGENT.conductor }]);
+
+    await release();
+    await expect(driver.emitCommand("ship", "now", sent)).rejects.toThrow('no command "ship"');
+  });
+});
+
 describe("inbound hooks", () => {
   test("each emit reaches every live handler, in registration order", async () => {
     const { host, driver } = createFakeHost();
@@ -371,6 +392,18 @@ describe("outbound calls", () => {
     const { title, text } = question;
     expect(driver.shown).toEqual([notice.label, title, text, "Keep fixing", "Stop here"]);
     expect(driver.read).toEqual([notice.text, "not yet", "Review it.", "Report"]);
+  });
+
+  test("a command's description is shown at once, and its prompt read once it is sent", async () => {
+    const { host, driver } = createFakeHost();
+    const text = (typed: string) => `Ship ${typed}`;
+    const command = { name: "ship", description: "Push it", agent: AGENT.conductor, text };
+
+    await host.registerCommand(command);
+    expect([driver.shown, driver.read]).toEqual([["Push it"], []]);
+    await driver.emitCommand("ship", "now", sent);
+
+    expect([driver.shown, driver.read]).toEqual([["Push it"], ["Ship now"]]);
   });
 
   test("a notice whose label is empty or spans lines is refused", async () => {

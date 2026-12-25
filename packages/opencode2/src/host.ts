@@ -4,6 +4,7 @@
 import type { HostPort, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { createAgents } from "./agents";
+import { createCommands } from "./commands";
 import type { Log } from "./debug";
 import { createExec } from "./exec";
 import { createContextHook } from "./hooks/context";
@@ -83,6 +84,7 @@ export function createOpenCodeHost(
     onUsage: usage.onUsage,
     registerAgent: (agent) => withToolBefore(() => agents.register(agent)),
     transformAgent: (id, fn) => withToolBefore(() => agents.transform(id, fn)),
+    registerCommand: createCommands(ctx, log).registerCommand,
     postNotice: notices.postNotice,
     ask: createAsk(ctx.session.form, listen),
     createHelper: createHelpers(ctx, {

@@ -6,6 +6,7 @@ export type {
   AgentDef,
   AgentId,
   Answer,
+  CommandDef,
   HelperOptions,
   HelperPermissions,
   HelperResult,

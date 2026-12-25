@@ -82,11 +82,14 @@ export type FakeToolResult = Omit<ToolResult, "pipefail">;
 export interface FakeDriver {
   /** Every outbound call so far, in order. */
   readonly calls: readonly FakeCall[];
-  /** Every text OMH showed the user so far, in order: a notice's label, a question, its options. */
+  /**
+   * Every text OMH showed the user so far, in order: a notice's label, a question, its options, a
+   * command's description.
+   */
   readonly shown: readonly string[];
   /**
-   * Every text OMH gave an agent so far, in order: a notice's text, a refusal, a helper's prompt and
-   * what its `submit` says it is for.
+   * Every text OMH gave an agent so far, in order: a notice's text, a refusal, a command's prompt, a
+   * helper's and what its `submit` says it is for.
    */
   readonly read: readonly string[];
   /** Read at each call, so a test may change it midway. An unscripted call rejects. */
@@ -94,6 +97,15 @@ export interface FakeDriver {
   /** Unreleased registrations, by method. */
   live(): Record<Registration, number>;
   emitUserPrompt(prompt: UserPrompt): Promise<void>;
+  /**
+   * The user sends `/name typed`: the prompt comes from the command, to its agent, and the rest of it,
+   * such as its session, from `prompt`. Rejects when OMH holds no command of that name.
+   */
+  emitCommand(
+    name: string,
+    typed: string,
+    prompt: Omit<UserPrompt, "text" | "agent">
+  ): Promise<void>;
   /**
    * Stops at the first handler that throws `ToolRefusal`. Any other throw rejects, as does a
    * change returned for a call that is not a shell call. Aborting `signal` is the host dropping
@@ -138,6 +150,7 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     onUsage: new Set(),
     registerAgent: new Set(),
     transformAgent: new Set(),
+    registerCommand: new Set(),
   };
   const asking = new Map<string, number>();
   const agentAsking = new Set<string>();
@@ -233,6 +246,11 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       log({ method: "transformAgent", args: [id, fn] });
       return hold("transformAgent", [id, fn]);
     },
+    registerCommand: async (command) => {
+      log({ method: "registerCommand", args: [command] });
+      shown.push(command.description);
+      return hold("registerCommand", [command]);
+    },
     postNotice: async (session, notice) => {
       log({ method: "postNotice", args: [session, notice] });
       const { label, text } = NoticeSchema.parse(notice);
@@ -258,6 +276,11 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
     topAgent: async (session) => scripted(script.topAgent, "topAgent")(session),
   };
 
+  const emitUserPrompt = async (prompt: UserPrompt) => {
+    const p = UserPromptSchema.parse(prompt);
+    for (const [fn] of [...live.onUserPrompt]) await fn(p);
+  };
+
   const driver: FakeDriver = {
     calls,
     shown,
@@ -267,9 +290,14 @@ export function createFakeHost(script: FakeScripts = {}): FakeHost {
       Object.fromEntries(
         Object.entries(live).map(([method, held]) => [method, held.size])
       ) as Record<Registration, number>,
-    emitUserPrompt: async (prompt) => {
-      const p = UserPromptSchema.parse(prompt);
-      for (const [fn] of [...live.onUserPrompt]) await fn(p);
+    emitUserPrompt,
+    emitCommand: async (name, typed, prompt) => {
+      const held = [...live.registerCommand].find(([command]) => command.name === name);
+      if (!held) throw new Error(`fake host: OMH has no command "${name}"`);
+      const [{ agent, text }] = held;
+      const sent = text(typed);
+      read.push(sent);
+      await emitUserPrompt({ ...prompt, text: sent, agent });
     },
     emitToolBefore: async (input, signal = new AbortController().signal) => {
       const call = ToolCallSchema.parse(input);

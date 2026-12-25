@@ -17,6 +17,12 @@ test("a reload leaves exactly one registration per hook", async () => {
       await host.onUsage(async () => {});
       await host.transformAgent(AGENT.explore, (agent) => agent);
       await host.registerAgent({ id: AGENT.critic, mode: "internal" });
+      await host.registerCommand({
+        name: "probe",
+        description: "Probe",
+        agent: AGENT.conductor,
+        text: (typed) => typed,
+      });
     },
   };
   const stub = createStub({ directory: repo.path });
@@ -27,6 +33,7 @@ test("a reload leaves exactly one registration per hook", async () => {
     "tool:execute.after": 1,
     "session:experimental.idle": 1,
     "agent.transform": 1,
+    "command.transform": 1,
     "permission:evaluate": 1,
     events: 1,
   };

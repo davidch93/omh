@@ -62,6 +62,7 @@ export function scopeHost(
     onUsage: (fn) => hold(host.onUsage(fn)),
     registerAgent: (agent) => hold(host.registerAgent(agent)),
     transformAgent: (id, fn) => hold(host.transformAgent(id, fn)),
+    registerCommand: (command) => hold(host.registerCommand(command)),
     postNotice: (session, notice) => host.postNotice(session, notice),
     ask: (session, question, options) => host.ask(session, question, options),
     createHelper: (options) => host.createHelper(options),

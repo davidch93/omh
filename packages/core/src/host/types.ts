@@ -284,6 +284,20 @@ export const AgentDefSchema = z.object({
 });
 export type AgentDef = z.infer<typeof AgentDefSchema>;
 
+/**
+ * A slash command, which the user sends as `/name` with any text after it. One of the user's or the
+ * project's by the same name runs in its place.
+ */
+export interface CommandDef {
+  name: string;
+  /** The menu that opens on `/` shows it, and searches it too. */
+  description: string;
+  /** The session runs this agent from then on. */
+  agent: AgentId;
+  /** The prompt it sends, for what the user typed after the name: empty when they typed nothing. */
+  text: (typed: string) => string;
+}
+
 /** `exitCode` is `null` when the run timed out, was aborted or never started. */
 const ExecResultSchema = z.object({
   exitCode: z.number().int().nullable(),
