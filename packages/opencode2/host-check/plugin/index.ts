@@ -130,6 +130,15 @@ async function registerProbe(host: Host, write: Write, directory: string): Promi
     permissions: READ_ONLY,
   }));
 
+  await host.registerCommand({
+    name: PROBE.failingCommand,
+    description: "Fails.",
+    agent: AGENT.conductor,
+    text: () => {
+      throw new Error(PROBE.commandFailure);
+    },
+  });
+
   await host.onUserPrompt(async (prompt) => {
     const check = /check:([a-z-]+)/.exec(prompt.text)?.[1];
     if (check && !prompt.session.parentID) checks.set(prompt.session.id, check);

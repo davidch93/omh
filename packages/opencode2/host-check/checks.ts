@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { type Check, expect } from "./check";
 import { AGENTS } from "./checks/agents";
 import { CALLS } from "./checks/calls";
+import { COMMANDS, FAILURE_LOGGED } from "./checks/commands";
 import { HELPERS } from "./checks/helpers";
 import { MOVES } from "./checks/moves";
 import { OWN_RUN } from "./checks/own-run";
@@ -16,10 +17,12 @@ import { USAGE } from "./checks/usage";
 
 /** Last, so it covers every hook that the other checks drove, and each payload that none reads. */
 const NOTHING_LOGGED: Check = {
-  name: "every host payload parsed, and no handler threw: the debug log has no invalid or error line",
+  name: "every host payload parsed, and no handler threw: the debug log has no invalid or error line but that of the command which fails on purpose",
   run: async (env) => {
     const lines = readFileSync(env.debugLog, "utf8").split("\n");
-    const bad = lines.filter((line) => /^\S+ (invalid|error) /.test(line));
+    const bad = lines.filter(
+      (line) => /^\S+ (invalid|error) /.test(line) && !line.includes(FAILURE_LOGGED)
+    );
     expect(bad.length === 0, bad.join("\n      "));
   },
 };
@@ -35,6 +38,7 @@ export const CHECKS: readonly Check[] = [
   ...STOPS,
   ...QUESTIONS,
   ...AGENTS,
+  ...COMMANDS,
   ...SUBAGENTS,
   ...SCOUTS,
   ...SCRIPTS,

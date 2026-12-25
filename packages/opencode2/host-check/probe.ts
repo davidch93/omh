@@ -24,6 +24,8 @@ export const PROBE = {
   tuiReply: "probe-tui-reply",
   pipefailMarker: "probe-pipefail",
   joinMarker: "probe-join",
+  failingCommand: "probe-fails",
+  commandFailure: "OMH host check: this command fails.",
   notice: "probe-notice-text",
   afterNotice: "probe-saw-notice",
   quietNotice: "probe-quiet-text",
