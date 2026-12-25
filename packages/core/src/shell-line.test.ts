@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { endsInTail, readsWhole, splitCommands, withoutComment, wordsOf } from "./commands";
+import { endsInTail, readsWhole, splitCommands, withoutComment, wordsOf } from "./shell-line";
 
 test.each([
   ["bun run check", ["bun run check"]],

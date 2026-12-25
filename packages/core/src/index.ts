@@ -1,4 +1,3 @@
-export { splitCommands } from "./commands";
 export { appendPrivate } from "./files";
 export type { HostPort } from "./host/port";
 export { ToolRefusal } from "./host/port";
@@ -36,3 +35,4 @@ export {
 export { omhDir } from "./paths";
 export { start } from "./plugin";
 export { run } from "./proc";
+export { splitCommands } from "./shell-line";

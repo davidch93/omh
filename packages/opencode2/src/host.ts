@@ -4,7 +4,6 @@
 import type { HostPort, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { createAgents } from "./agents";
-import { createCommands } from "./commands";
 import type { Log } from "./debug";
 import { createExec } from "./exec";
 import { createContextHook } from "./hooks/context";
@@ -24,6 +23,7 @@ import { createNotices, type Wait } from "./sessions/notices";
 import { createQueries } from "./sessions/queries";
 import { createSessions } from "./sessions/sessions";
 import { createShellEnvs } from "./shell-env";
+import { createCommands } from "./slash-commands";
 
 export interface HostOptions {
   log: Log;
