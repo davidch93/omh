@@ -2,12 +2,8 @@
 // prompt closes, and the notice that carries their answer to the Conductor.
 import type { Choice } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
-import type { Answer, Notice, Question } from "../host/types";
-
-/** A question whose options are the choices `step` reads when the quest leaves `ask` (#12). */
-export interface ChoiceQuestion extends Question {
-  options: { id: Choice; label: string }[];
-}
+import type { Answer, Notice } from "../host/types";
+import type { ChoiceQuestion } from "./module";
 
 /** An answer the user gave, rather than closed. */
 export type Given = Exclude<Answer, { kind: "dismissed" }>;

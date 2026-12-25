@@ -4,6 +4,7 @@ import type { AtWork } from "../at-work";
 import type { Config } from "../config";
 import type { QuestState } from "../graph/quest";
 import type {
+  Choice,
   Edge,
   Event,
   EventOf,
@@ -13,9 +14,8 @@ import type {
   StopFacts,
 } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
-import type { Idle, Notice } from "../host/types";
+import type { Idle, Notice, Question } from "../host/types";
 import type { Trace } from "../trace/file";
-import type { ChoiceQuestion } from "./ask";
 
 export type Cleanup = () => void | Promise<void>;
 
@@ -119,6 +119,11 @@ export interface EffectContext {
 /** A long effect runs outside the session's queue, so it may update the state while it works. */
 export interface LongEffectContext extends EffectContext {
   update(fn: (s: QuestState) => QuestState): Promise<void>;
+}
+
+/** A question whose options are the choices `step` reads when the quest leaves `ask` (#12). */
+export interface ChoiceQuestion extends Question {
+  options: { id: Choice; label: string }[];
 }
 
 /** What features give the runner. Facts and effects that throw write a `fault` row. */

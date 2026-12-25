@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createFakeHost } from "../testing";
-import { answeredNotice, type ChoiceQuestion, choiceOf, createAsks } from "./ask";
+import { answeredNotice, choiceOf, createAsks } from "./ask";
+import type { ChoiceQuestion } from "./module";
 
 const QUESTION: ChoiceQuestion = {
   title: "the check still fails",
