@@ -1048,6 +1048,19 @@ describe("the Critic's review before a push", () => {
     expect(second).toContain("Don't report one that the user has said to leave");
   });
 
+  test("gets what the user types as they approve a plan, which may change it", async () => {
+    await using omh = await critical(found());
+    await omh.driver.emitUserPrompt(userPrompt("Plan an export", { agent: AGENT.plan }));
+    await omh.driver.emitUserPrompt(userPrompt("Go ahead, but leave CSV out"));
+    await change(omh);
+
+    expect(await push(omh)).toEqual(allowed);
+
+    const brief = helpers(omh)[0]?.prompt;
+    expect(brief).toContain("<ask>\nPlan an export\n</ask>");
+    expect(brief).toContain("<follow-up>\nGo ahead, but leave CSV out\n</follow-up>");
+  });
+
   test("gets each prompt sent at `ready`, not the last alone", async () => {
     await using omh = await changed(found());
     await omh.driver.emitIdle(conductorIdle());

@@ -27,6 +27,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **After a refusal, a defect that you have said to leave is settled**, in a prompt or in an answer to the Conductor. The Critic is told not to report it again.
 - **It gets your prompts and answers in the order you gave them**, so your last word counts. Each answer comes with its question and the options you had. What you answer the plan agent or OMH itself isn't among them.
 - **It gets more of what you say after your first prompt**: the latest 20 prompts and answers, up to 4,000 characters of each, where it was five prompts of 1,000. If you send several prompts once the work has passed, it gets them all, and not the last one alone. They are kept in [the files on your machine](https://github.com/davidch93/omh/blob/main/docs/reference/files.md).
+- **It gets what you type when you approve a plan**, as in "go ahead, but leave CSV out", and a prompt that you send while OMH's own question is open. Before, it got neither, though the Conductor did.
 - **A prompt that you send while a script is at work no longer hides what the script did.** When it followed another prompt, after work that had passed, the script's changes so far could go out with no review.
 
 **"Pull main" no longer has the agent fix what others merged.** Before, OMH checked the files at any stop where they weren't as the task had found them, also right after a pull or a switch to a merged branch, and sent a failure there back to the agent.

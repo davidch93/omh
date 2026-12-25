@@ -334,14 +334,17 @@ test("a prompt to the plan agent outside plan closes the quest as replanned, and
   ]);
 });
 
-test("a prompt to the Conductor at plan dispatches approved", async () => {
+test("a prompt to the Conductor at plan dispatches approved, and is a follow-up", async () => {
   await using omh = await startOnFake();
   await omh.driver.emitUserPrompt(userPrompt("Plan the migration", { agent: AGENT.plan }));
   await omh.driver.emitUserPrompt(userPrompt("Looks good", { agent: AGENT.plan }));
 
-  await omh.driver.emitUserPrompt(userPrompt("Go"));
+  await omh.driver.emitUserPrompt(userPrompt("Go ahead, but leave CSV out"));
 
-  expect(await quest(omh)).toMatchObject({ node: "build", followUps: ["Looks good"] });
+  expect(await quest(omh)).toMatchObject({
+    node: "build",
+    followUps: ["Looks good", "Go ahead, but leave CSV out"],
+  });
   expect((await omh.rows()).at(-1)).toMatchObject({ from: "plan", on: "approved", to: "build" });
 });
 
@@ -366,7 +369,7 @@ async function atOpenQuestion(): Promise<{ started: Started; stopped: Promise<vo
   return { started, stopped };
 }
 
-test("a prompt to the Conductor at ask closes OMH's open question and answers continue", async () => {
+test("a prompt to the Conductor at ask closes OMH's open question, answers continue and is a follow-up", async () => {
   const { started, stopped } = await atOpenQuestion();
   await using omh = started;
   expect(await omh.ctx.host.hasOpenQuestion(s1)).toBe(true);
@@ -376,7 +379,11 @@ test("a prompt to the Conductor at ask closes OMH's open question and answers co
 
   expect(await omh.ctx.host.hasOpenQuestion(s1)).toBe(false);
   const state = await quest(omh);
-  expect(state).toMatchObject({ node: "build", attempts: { fix: 0 } });
+  expect(state).toMatchObject({
+    node: "build",
+    attempts: { fix: 0 },
+    followUps: ["Keep going, try the other fix"],
+  });
   expect(state?.question).toBeUndefined();
   expect((await omh.rows()).slice(-2)).toMatchObject([
     { kind: "prompt", node: "ask" },
