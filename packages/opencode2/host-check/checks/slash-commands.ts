@@ -60,9 +60,11 @@ export const COMMANDS: readonly Check[] = [
       mkdirSync(folder, { recursive: true });
       const own = "probe-own-ship";
       writeFileSync(join(folder, "ship.md"), `---\ndescription: ${own}\n---\n\n${own}\n`);
-      const listed = await listing(env, directory, ["ship", "fix-pr"]);
-      const ship = listed.find(({ name }) => name === "ship");
-      expect(ship?.description === own, `\`ship\` is listed as ${ship?.description}`);
+      // As the host first loads the folder, it lists OMH's for some 20 ms before the project's own.
+      await until(async () => {
+        const listed = await listing(env, directory, ["ship", "fix-pr"]);
+        return listed.find(({ name }) => name === "ship")?.description === own;
+      }, "`ship` stays OMH's");
 
       const session = await env.session("build", directory);
       env.model.script({ when: own, text: "done" });
