@@ -54,7 +54,7 @@ The command exits 1 and keeps the run's directory, whose path it prints last:
 
 **When OMH's own run differs from the shell tool's**, the release builds a command's environment in another way (`docs/explanation/spikes/tool-hooks.md`, section 3). If only the check without a session environment fails, the release sets another variable on every command: add it to `packages/opencode2/src/shell-env.ts` for the releases that set it. If the check with one fails, the shell tool now sets a variable after the `shell` `create.before` hook, or the hook's input changed: read what the release's shell tool does before you change `shell-env.ts`. Either way a check then exits and prints the same in both runs.
 
-The last check fails on any `invalid` or `error` line in the debug log, even when every other check passed: a payload that no check reads can still drift.
+The last check fails on any `invalid` or `error` line in the debug log, even when every other check passed: a payload that no check reads can still drift. It passes over one, the `error` line of the command `probe-fails`, which a check makes fail on purpose.
 
 ## 3. Widen the supported range
 
