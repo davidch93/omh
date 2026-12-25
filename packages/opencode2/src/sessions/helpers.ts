@@ -1,12 +1,12 @@
 // `createHelper` on OpenCode, as spike #8's "What OMH does with a helper" sets out: a session
 // with no host parent, read-only through its own rules, answering through one `submit` tool.
-import type { HelperOptions, HelperResult, Release } from "@omh/core";
+import { type HelperOptions, type HelperResult, messageOf, type Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import type { Log } from "../debug";
 import { helperRules, type Rule } from "../permissions/rules";
 import { shared } from "../registrations";
-import { describe, messageOf } from "../safety";
+import { describe } from "../safety";
 import { type ModelRef, modelName, modelRef, SUBMIT_TOOL } from "../vocabulary";
 import type { HostEvent, Listen } from "./events";
 import { helperMetadata, type Sessions } from "./sessions";

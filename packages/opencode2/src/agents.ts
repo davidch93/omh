@@ -1,6 +1,6 @@
 // The agents OMH registers or transforms, on one `agent.transform`, and their rules kept over the
 // project's and the session's in `permission.evaluate` (#8).
-import { type AgentDef, AgentDefSchema, type AgentId, type Release } from "@omh/core";
+import { type AgentDef, AgentDefSchema, type AgentId, messageOf, type Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import type { AgentEditor } from "@opencode/plugin/promise/agent";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
@@ -8,7 +8,7 @@ import type { Log } from "./debug";
 import { RULES_ONLY } from "./metadata";
 import { agentRules, type Rule, refusal } from "./permissions/rules";
 import { both, once, released, shared } from "./registrations";
-import { describe, messageOf, withHostSafety } from "./safety";
+import { describe, withHostSafety } from "./safety";
 import type { Live } from "./sessions/helpers";
 import { modelName, modelRef, SUBMIT_TOOL } from "./vocabulary";
 
