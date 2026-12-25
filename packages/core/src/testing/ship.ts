@@ -52,3 +52,20 @@ export const steps = ({ calls }: Started["driver"]) =>
   calls.map((call) => call.method).filter((method) => method !== "postNotice");
 export const answers = (answer: Answer): StartOptions => ({ script: { ask: () => answer } });
 export const allowed = { kind: "allowed" } as const;
+
+/**
+ * Resolves once two calls have posted the notice that comes right before a call waits for the check
+ * or the Critic, and no notice of how a wait ended counts. A scripted run that ends sooner can be over
+ * before a slow second call joins it.
+ */
+export function bothWaiting({ ctx: { host } }: Started): Promise<void> {
+  const both = Promise.withResolvers<void>();
+  const post = host.postNotice.bind(host);
+  let waiting = 0;
+  host.postNotice = async (session, notice) => {
+    await post(session, notice);
+    if (notice.label.startsWith("OMH ▸")) waiting += 1;
+    if (waiting === 2) both.resolve();
+  };
+  return both.promise;
+}
