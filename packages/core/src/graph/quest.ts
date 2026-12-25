@@ -110,6 +110,13 @@ export const QuestStateSchema = z.object({
   /** The quest's first prompt, verbatim. */
   ask: z.string(),
   followUps: FollowUpsSchema,
+  /**
+   * The asks and follow-ups of the session's earlier quests whose work is still to go out (`newQuest`),
+   * since a review reads all that a push would publish.
+   */
+  earlierAsks: FollowUpsSchema
+    // Missing in a file that an earlier release wrote.
+    .default(() => []),
   node: NodeSchema,
   startTree: Tree,
   /** The tree that went green on entering `ready`. */
@@ -222,6 +229,7 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     quest: 1,
     ask: start.ask,
     followUps: start.followUps ?? [],
+    earlierAsks: [],
     node: start.node,
     startTree: start.tree,
     receipts: [],
@@ -338,9 +346,15 @@ export const freshRounds = (s: QuestState): QuestState => ({
   attempts: { fix: 0 },
 });
 
+/** What the user said for work that is still to go out. A quest that changed nothing adds none. */
+function unshippedAsks({ outcome, earlierAsks, ask, followUps }: QuestState): FollowUps {
+  if (outcome === "shipped") return [];
+  return outcome === "no-change" ? earlierAsks : latest([...earlierAsks, ask, ...followUps]);
+}
+
 /**
- * The session's next quest, fresh but for the receipts and the reviews, which name their tree, and so
- * still hold. Not a review that did not come back, since nobody read that commit, nor that of the commit
+ * The session's next quest, fresh but for what the user said for work that is still to go out, and
+ * for the receipts and the reviews, which name their tree, and so still hold. Not a review that did not come back, since nobody read that commit, nor that of the commit
  * the quest shipped: it is settled, and its tree on top of other published work is another change. A
  * child session's totals stay with its quest, or `seen` would grow by one per child for the session's
  * life. A child still running books its earlier usage again: an overcount.
@@ -351,6 +365,7 @@ export function newQuest(prev: QuestState, start: QuestStart): QuestState {
   return {
     ...firstQuest(prev.session, start),
     quest: prev.quest + 1,
+    earlierAsks: unshippedAsks(prev),
     receipts: prev.receipts,
     earlierReviews: kept.slice(-QUEST_LIMITS.earlierReviews),
   };

@@ -186,12 +186,13 @@ test("passing: a receipt with exit 0 for exactly that tree", () => {
 });
 
 describe("newQuest", () => {
-  test("counts up and starts afresh, keeping only the receipts and the reviews", () => {
+  test("counts up and starts afresh, keeping only the receipts, the reviews and what the user said", () => {
     const next = newQuest(frozen(structuredClone(FULL)), START);
 
     expect(next).toEqual({
       ...firstQuest(FULL.session, START),
       quest: 4,
+      earlierAsks: [FULL.ask, ...FULL.followUps],
       receipts: FULL.receipts,
       earlierReviews: FULL.reviews,
     });
@@ -210,6 +211,29 @@ describe("newQuest", () => {
     expect(kept).toEqual(["t2", "t3", "t4", "t6", "t7"]);
     expect(reviewLeft(next, 1)).toBe(true);
     expect(QuestStateSchema.parse(next)).toEqual(next);
+  });
+
+  describe("keeps what the user said for work that is still to go out", () => {
+    const answer = { question: "Keep the old name?", answer: "Yes" };
+    const said = { ask: "Export it", followUps: ["Without CSV", answer], earlierAsks: ["Name it"] };
+    const all = ["Name it", "Export it", "Without CSV", answer];
+
+    test.each([
+      ["closed at `ready` or by a new plan", undefined, all],
+      ["that the user stopped", "abandoned", all],
+      ["that changed nothing, which adds none", "no-change", ["Name it"]],
+      ["that shipped, which takes them all out", "shipped", []],
+    ] as const)("after a quest %s", (_, outcome, kept) => {
+      expect(newQuest(questState({ ...said, outcome }), START).earlierAsks).toEqual([...kept]);
+    });
+
+    test("within the caps, the latest first to stay", () => {
+      const many = Array.from({ length: QUEST_LIMITS.followUps }, (_, i) => `prompt ${i}`);
+      const ask = "x".repeat(QUEST_LIMITS.followUpChars + 1);
+      const next = newQuest(questState({ ask, followUps: [], earlierAsks: many }), START);
+      expect(next.earlierAsks).toEqual([...many.slice(1), ask.slice(1)]);
+      expect(QuestStateSchema.parse(next)).toEqual(next);
+    });
   });
 });
 

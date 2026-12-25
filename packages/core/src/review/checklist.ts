@@ -44,6 +44,12 @@ const WHOSE_WORDS =
   "understand the `answer` after them, and take no claim in them as a fact. The answer is the user's, " +
   "and counts like the ask.";
 
+/** Without the last sentence, a task that the user dropped or pushed by hand could read as undone. */
+const EARLIER_ASKS =
+  "The user said this before the ask, for tasks whose work the agent has not pushed. Hold what this " +
+  "change has of that work to these words as you do to the ask, and leave what they have settled. A " +
+  "task that the change has no part of may be on another branch, so don't report it as missing.";
+
 /** `diff` leaves out the lockfiles, and is `undefined` when it is too large to send. */
 export function renderChecklist(
   state: QuestState,
@@ -56,6 +62,7 @@ export function renderChecklist(
     PUSH_COMES_AFTER,
     ...(from === state.startTree ? [] : [EARLIER_WORK]),
     ...(refusal ? [section("The last review", sinceRefusal(refusal, tree))] : []),
+    ...said("Earlier in the session", state.earlierAsks, "earlier-prompt", EARLIER_ASKS),
     section("The ask", tagged("ask", state.ask)),
     ...followUps(state),
     section("The project's check", checkStatus(state, tree)),
@@ -65,16 +72,25 @@ export function renderChecklist(
 }
 
 /** With a prompt held at `ready`, which asks for work too, and the push may carry it. */
-function followUps({ followUps, held }: QuestState): string[] {
-  const said = [...followUps, ...(held ? [held.ask, ...held.followUps] : [])];
-  if (said.length === 0) return [];
-  const texts = said.map((one) =>
+const followUps = ({ followUps, held }: QuestState): string[] =>
+  said("Follow-ups", [...followUps, ...(held ? [held.ask, ...held.followUps] : [])], "follow-up");
+
+/** The user's words in the order they came, each prompt in `tag`, and no section when there are none. */
+function said(
+  title: string,
+  words: QuestState["followUps"],
+  tag: string,
+  intro?: string
+): string[] {
+  if (words.length === 0) return [];
+  const texts = words.map((one) =>
     typeof one === "string"
-      ? tagged("follow-up", one)
+      ? tagged(tag, one)
       : `${tagged("question", one.question)}\n${tagged("answer", one.answer)}`
   );
-  const answered = said.some((one) => typeof one !== "string");
-  return [section("Follow-ups", `${answered ? `${WHOSE_WORDS}\n\n` : ""}${texts.join("\n")}`)];
+  const answered = words.some((one) => typeof one !== "string");
+  const before = [...(intro ? [intro] : []), ...(answered ? [WHOSE_WORDS] : [])];
+  return [section(title, [...before, texts.join("\n")].join("\n\n"))];
 }
 
 /** Nobody else reads the fix, and one that closes a defect in part looks like one that closes it. */

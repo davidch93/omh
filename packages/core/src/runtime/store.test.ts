@@ -184,6 +184,7 @@ test.each(["build", "ready"])(
     expect<unknown>(state).toEqual({
       ...without(saved, "depth", "found"),
       budget: without(saved.budget, "ms", "warned", "extended"),
+      earlierAsks: [],
       earlierReviews: [],
     });
     expect(await listRuns(dir.path)).toEqual(["s1.json"]);
