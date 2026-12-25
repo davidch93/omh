@@ -1,3 +1,4 @@
+// `HostPort`: every call OMH makes to its host, in OMH's words (rule 1).
 import type {
   AgentDef,
   AgentId,

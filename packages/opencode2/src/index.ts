@@ -1,3 +1,4 @@
+// The plugin entry that OpenCode's server loads, and the one reader of the environment (rule 5).
 import { homedir } from "node:os";
 import { start } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";

@@ -8,12 +8,13 @@ OMH is an OpenCode 2 plugin that routes a coding agent's work through one graph 
 bun run check
 ```
 
-CI runs exactly this. `bun run fix` applies Biome's safe fixes, `bun test <path>` runs one suite, and `bun test -u <path>` rewrites that suite's inline snapshots after a wording change you meant.
+CI runs this, and the host check too when `packages/opencode2` changes. `bun run fix` applies Biome's safe fixes, `bun test <path>` runs one suite, and `bun test -u <path>` rewrites that suite's inline snapshots after a wording change you meant.
 
 ## Read first
 
 - **Before you edit under `packages/<name>/`**, its `AGENTS.md`.
 - **Before you change what OMH does**, the one page that [`docs/README.md`](docs/README.md#change-omh) names for that part. [Architecture](docs/explanation/architecture.md) is the overview, and the [glossary](docs/reference/glossary.md) defines OMH's terms.
+- **To find a file**, print a package's map, the first line of each file: `git grep -m1 '^/[/*]' -- packages/core/src ':!*.test.ts'`.
 
 | Package     | Holds                                                                                |
 | ----------- | ------------------------------------------------------------------------------------ |
@@ -52,7 +53,7 @@ What OMH does at runtime, in the user's project. [Architecture](docs/explanation
 - **Repeats**: a hook may fire twice or out of order, so check before changing state. Prompts and tool calls carry the host's `id`, and usage arrives as running totals, so a repeat can be told apart.
 - **Time and randomness** are parameters wherever a test depends on them.
 - **Shape**: plain functions and `createX()` factories, a class only for an `Error` subclass, named exports only. A module is one file until it needs a second, then a folder of the same name (`budget.ts` → `budget/`). A package's only barrels are `src/index.ts` and `src/testing.ts`. Past about 300 lines, ask whether a file still does one job.
-- **Comments**: a file opens with a line or two on its job, where its name doesn't say it. TSDoc only for what the code cannot say: why, a contract, a unit, a side effect.
+- **Comments**: a file opens with a comment whose first line says its job, since the map above prints that line. TSDoc only for what the code cannot say: why, a contract, a unit, a side effect.
 - **Names of agents**: code and any text that a model reads use the role (`the Critic`), and an agent's id comes from `AGENT` in `host/types.ts`. A character's name (Professor Snape) is for text that only the user reads, and only `CAST` in `@omh/assets` spells it _(tested)_: take it from there, or from `nameOf`. Themed names of features (Prior Incantato) stay in docs and user-facing text.
 - **Logging**: no `console.*` in `packages/*/src`, since OpenCode's TUI owns the terminal. Write to the trace, or to the debug log under `OMH_DEBUG=1`.
 - **Tests**: beside their code, asserting behaviour (returns, the fake's call log, files written), never internals.
@@ -67,4 +68,5 @@ What OMH does at runtime, in the user's project. [Architecture](docs/explanation
 - Each PR gets one `type:`, `priority:`, `area:` and `size:` label and the issue's milestone. Size counts changed lines outside tests: `S` to ~150, `M` to ~400, `L` above.
 - Commit subjects read `type(scope): what changed`, such as `fix(host): …` or `docs: …`.
 - No agent attribution in commits or PRs, also where your harness adds it by default: no co-author trailer, no "generated with" footer.
-- `AGENTS.md` files are the only agent instructions: this one and one per package. Never commit a `CLAUDE.md`. Put in one only what an agent would get wrong without it and can't see in the code, such as a trap, a decision or a command, and no map of the files. A change that makes one wrong fixes it in the same PR.
+- `AGENTS.md` files are the only agent instructions: this one and one per package. Never commit a `CLAUDE.md`.
+- An `AGENTS.md` holds only what an agent would get wrong without it and can't see in the code: a trap, a decision or a command, and no map of the files. A change that makes one wrong fixes it in the same PR.

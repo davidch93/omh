@@ -1,3 +1,5 @@
+// Puts OMH together: the features in `MODULES`, what they give the runner in `wire()`, and `start()`,
+// which an adapter calls.
 import { createAtWork } from "./at-work";
 import { budget } from "./budget";
 import { conductor } from "./conductor";
