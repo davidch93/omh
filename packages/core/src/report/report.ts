@@ -68,9 +68,10 @@ export interface Report {
   commits: { sent: number; checked: number; allowed: number; unexplained: number };
   /**
    * Those of `commits.sent` that the Critic had not read by then in their session, as with its flag
-   * off. `afterReview`: in a quest that had a review, so one after its last (#17), or a later push (#20).
+   * off. `after`: the verdict of their quest's last review before them, for each that had one. It says
+   * why nothing read the commit, and each has a remedy of its own (`docs/reference/files.md`).
    */
-  unread: { commits: number; afterReview: number };
+  unread: { commits: number; after: Map<RowOf<"review">["verdict"], number> };
   /** Each request in the quests' own sessions. */
   requests: RequestSize[];
   /** The push and PR commands the guard saw, and how often each rule refused or asked. */
@@ -354,12 +355,12 @@ function countOf(
 }
 
 function unreadIn(quests: readonly Quest[], read: HadBy): Report["unread"] {
-  const unread = quests.flatMap(({ rows }) =>
+  const after = quests.flatMap(({ rows }) =>
     sentIn(rows)
       .filter((ship) => !read(ship, ship.ts))
-      .map((ship) => only(rows, "review").some((review) => review.ts <= ship.ts))
+      .map((ship) => only(rows, "review").findLast((review) => review.ts <= ship.ts)?.verdict)
   );
-  return { commits: unread.length, afterReview: unread.filter(Boolean).length };
+  return { commits: after.length, after: tally(after.filter((verdict) => verdict !== undefined)) };
 }
 
 function guardIn(ships: readonly RowOf<"ship">[]): Report["guard"] {

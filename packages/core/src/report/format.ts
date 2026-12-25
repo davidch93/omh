@@ -21,6 +21,9 @@ const LONG_MS = 60_000;
 
 const NO_ROWS = "n/a (no rows)";
 
+/** What a review did, by its verdict. */
+const REVIEW_DID = { ship: "passed", fix: "refused", error: "failed" } as const;
+
 /** What the report can't know, so nobody reads a number as more than it is. */
 const UNSEEN =
   "The trace doesn't show a wait on the Conductor's question tool, on a permission, or after the " +
@@ -180,7 +183,12 @@ function otherLines({ commits, unread, guard, reviews, requests }: Report): Line
       metric: "Commits sent out that no review had read",
       n: sent,
       of: "commit",
-      value: `${unread.commits}${unread.afterReview > 0 ? `, ${unread.afterReview} in a quest that had a review` : ""}`,
+      value: [
+        unread.commits,
+        ...[...unread.after].map(
+          ([verdict, n]) => `${n} after a review that ${REVIEW_DID[verdict]}`
+        ),
+      ].join(", "),
     },
     {
       metric: "What the ship guard refused or asked, by rule",

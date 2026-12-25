@@ -64,7 +64,10 @@ bun run --silent omh:report --since 2026-12-21 <your project>/.git/omh
 - **The directory** is the one found at the top of this page. Name several to read their traces as one.
 - **`--since`** keeps the quests that started on that day or later. Without it, the report covers every quest in the trace.
 - **A quest that changed nothing**, such as a question, a review or a pull, has a time of its own. The targets for a quest's time, tool calls and overhead leave it out: OMH had nothing to check there, so it would only hide the others. One that only pushed counts in the overhead. Work that a quest pushed counts as a change wherever it was made, such as in another worktree.
-- **A commit that no review had read** went out before the Critic had read that exact version in its session. With the Critic off, that is every commit. Those in a quest that had a review are a fix made after the quest's last one, a later push, or a commit whose review failed.
+- **A commit that no review had read** went out before the Critic had read that exact version in its session. With the Critic off, that is every commit. For a commit whose quest had a review, the line says how the last one before it ended:
+  - **refused**: the quest had no review left for the fix. [`review.maxPerQuest`](configuration.md#options) allows more, except once you have let a refused commit out: what follows that gets no review.
+  - **failed**: that review read nothing, and the quest gets no other. Its row in the trace says why, such as that it ran past `critic.timeoutMs`.
+  - **passed**: a later push gets no review, nor does the fix of a check that failed beside that review. No option changes that.
 - **Missing data** shows as `n/a (no rows)`, never as 0. `n` is how many quests, runs or commits a value comes from.
 
 It prints a Markdown table, ready to post: it names no command, path, session or branch. `--silent` keeps Bun from printing the command first, which names your directory.
