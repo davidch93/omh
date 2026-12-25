@@ -27,7 +27,7 @@ The Conductor commits the work, pushes the branch and opens a pull request, or p
 
 The command is your go-ahead for the commit, the push and the pull request, and not for a merge, a force-push, a tag or a release.
 
-**Name the issue, as in `/ship for issue 42`.** The Critic then opens it and reads the change against it. With `/ship` alone in a new session, the Critic doesn't know what the work is for, and has the code, the commit messages and the docs to go by. In the session that did the work it has your first prompt too, unless the Conductor changes something before that first push.
+**Name the issue, as in `/ship for issue 42`.** The Critic then opens it and reads the change against it. With `/ship` alone in a new session, the Critic doesn't know what the work is for, and has the code, the commit messages and the docs to go by. In the session that did the work, it also has what you asked for there since the last push.
 
 ## `/fix-pr`
 
