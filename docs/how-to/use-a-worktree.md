@@ -12,7 +12,7 @@ Any of these does it:
 
 A move that you make while OMH runs the check waits for the check to end.
 
-**A `cd` in a shell command doesn't move the session.** No check run there counts, and no review reads the change. So OMH refuses the first push from such a folder and tells the Conductor to move the session. If it pushes from outside again, OMH asks you, and your yes sends the commit out with no check and no review. A push from another repo is that question at once.
+**A `cd` in a shell command doesn't move the session.** No check run there counts, and no review reads the change. So OMH refuses a quest's first push from such a folder, and tells the Conductor to move the session. If it pushes from outside again, OMH asks you, and your yes sends the commit out with no check and no review. A push from another repo is that question at once.
 
 ## Set up what the new folder lacks
 

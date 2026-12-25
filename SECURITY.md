@@ -25,4 +25,4 @@ The maintainer answers in your report. One person maintains OMH, so no reply tim
 
 ## Which versions get fixes
 
-The [latest release](https://github.com/davidch93/omh/releases/latest) only. A fix comes out as a new release, and [`opencode plugin update`](README.md#upgrade) installs it. If your config names a version, as in `#v0.3.0`, change that by hand.
+The [latest release](https://github.com/davidch93/omh/releases/latest) only. A fix comes out as a new release, and [`opencode plugin update`](README.md#upgrade) installs it. If your config names a version, as in `#v<version>`, change that by hand.

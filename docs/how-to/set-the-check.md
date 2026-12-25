@@ -19,7 +19,7 @@ Where nothing names a check, the first push has OMH ask: **Which command checks 
 - **No check in this project**: this push and later ones go out on [the Critic's review](../reference/critic.md) alone, and OMH asks no more. A push from [a folder that the session isn't in](use-a-worktree.md) still needs your yes.
 - **Don't push**: nothing goes out, and the next push asks again.
 
-OMH keeps the command, or that there is none, for the whole repo: for later sessions and in every worktree. Your answer is in [`omh/check.json`](../reference/files.md) in the repo's git directory, so nobody else gets it. Until you have answered, nothing is checked at a stop.
+OMH keeps the command, or that there is none, for the whole repo: for later sessions and in every worktree. Your answer is in [`omh/check.json`](../reference/files.md) in the repo's git directory, so nobody else gets it. Until you have answered, nothing is checked at a stop, and a line says `OMH ▸ no check yet: OMH asks at the next push`.
 
 **To change your answer**, or if you mistyped it, delete that file, or have the agent do it. OMH then asks at the next push.
 

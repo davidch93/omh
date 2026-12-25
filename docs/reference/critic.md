@@ -36,13 +36,13 @@ A question about the push comes after the review, and says what came of it. Only
 
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. It can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a merge of two published branches, a file that is as one of them has it is left out. After a rebase it is the whole branch again, and at a repo's first push the whole repo. In a clone of a single branch, which `git clone --depth` makes too, a later task reads a pushed branch again.
 - **Your words**: the quest's first prompt in full, then your latest 20 prompts and answers to the Conductor's questions, in order, up to 4,000 characters of each. It also gets what you said earlier in the session since its last push, with the same limits.
-- **The issue or PR that your prompt names**, opened with your own `gh`. For a task kept elsewhere, paste the text into the prompt.
+- **The issue or PR that your prompt names**, opened with your own `gh`. Without `gh`, or for a task kept elsewhere, paste the text into the prompt.
 - **Your project's `AGENTS.md`**, so what you want a review to look for can go there.
 - **Not** the Conductor's other messages, nor what you answer the plan agent or OMH itself.
 
 Two habits help it:
 
-- **Name the issue when all you ask is to push what is there.** The Critic otherwise doesn't know what the work is for.
+- **Name the issue when all you ask of a new session is to push what is there.** The Critic otherwise doesn't know what the work is for.
 - **When you answer a refusal in a new prompt, name the defect that you leave, and not its number.** The review of the fix can get your words without the list.
 
 ## What it may read
@@ -61,7 +61,7 @@ At a model's default effort level, a review of a few lines takes less than a min
 
 ## Pick its model
 
-**How good a review is depends on the model.** On the same commits with known defects, one strong model named most of them, another none, and a small, fast one hardly any. So try yours on a commit whose defect you know.
+**How good a review is depends on the model.** On the same commits with known defects, one strong model named more than half of them, and another none. So try yours on a commit whose defect you know.
 
 - **Another model than the one that wrote the change** has other blind spots. Name it in `critic.model`.
 - **A higher effort level finds more, and takes longer.** The Conductor's level isn't passed on: with none in `critic.model` or `agents.critic.model`, a review runs at the model's default.

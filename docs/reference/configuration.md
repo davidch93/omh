@@ -1,6 +1,6 @@
 # Configuration
 
-OMH reads its options from its entry in OpenCode's `plugins` list, in the global `~/.config/opencode/opencode.json`:
+OMH reads its options from its entry in OpenCode's `plugins` list. Keep that entry in the global `~/.config/opencode/opencode.json`:
 
 ```json
 {
@@ -15,7 +15,7 @@ OMH reads its options from its entry in OpenCode's `plugins` list, in the global
 
 Every option may be left out. Most projects need none: see [the check](#the-check) for the one thing that OMH has to know.
 
-- **Keep the entry in the global config.** One left uncommitted in a project can be published by the agent's `git add -A`, or bring a question at a push.
+- **An entry in a project's config** [replaces the global one's options](../how-to/set-the-check.md#set-the-option). Left uncommitted, it can be published by the agent's `git add -A`, or bring a question at a push.
 - **An object given in part keeps its other defaults.** A dotted name is a nested key, so `fix.maxRounds` is `{ "fix": { "maxRounds": 3 } }`.
 - **With an unknown key or a wrong value, OMH doesn't load**, and [nothing is checked](../../README.md#when-omh-isnt-running). OpenCode's footer then says that a plugin failed, and `/plugins` shows which key is wrong. An option that OMH once had is ignored, so an upgrade never stops on it, unless ignoring it would check less.
 
