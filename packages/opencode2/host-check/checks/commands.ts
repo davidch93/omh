@@ -101,9 +101,11 @@ export const COMMANDS: readonly Check[] = [
         (error: unknown) => String(error)
       );
       expect(failure.includes(PROBE.commandFailure), `the error is ${failure}`);
-      const log = readFileSync(env.debugLog, "utf8").split("\n");
-      expect(
-        log.some((line) => line.includes(FAILURE_LOGGED) && line.includes(PROBE.commandFailure)),
+      // The log is written behind the call, so its line can come after the error.
+      const logged = (line: string) =>
+        line.includes(FAILURE_LOGGED) && line.includes(PROBE.commandFailure);
+      await until(
+        async () => readFileSync(env.debugLog, "utf8").split("\n").some(logged),
         "the debug log does not have it"
       );
       const { agent } = await env.client.session.get({ sessionID: session });
