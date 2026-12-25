@@ -26,7 +26,7 @@ const LAYERS = [
       "host",
       "proc",
       "git",
-      "commands",
+      "shell-line",
       "calls",
       "at-work",
       "paths",

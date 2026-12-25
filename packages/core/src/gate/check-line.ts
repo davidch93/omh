@@ -10,7 +10,7 @@ import {
   readsWhole,
   TAIL,
   wordsOf,
-} from "../commands";
+} from "../shell-line";
 
 /**
  * How a line that counts runs the check, by what its exit code says:

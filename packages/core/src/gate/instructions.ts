@@ -2,7 +2,7 @@
 // as they stand there. `check.ts` decides whether one of them is the check.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { withoutComment } from "../commands";
+import { withoutComment } from "../shell-line";
 
 /**
  * The project's instruction files, in the order OpenCode reads them: 2.5.1 loads `CLAUDE.md` beside
