@@ -1,0 +1,50 @@
+# Known limits
+
+What OMH can't see or doesn't do. [Security](../explanation/security.md#what-it-doesnt-protect-you-from) has the ones that matter when you don't trust a repo.
+
+## Who is gated
+
+- **Only the Conductor.** Work by another agent, such as `build`, passes no check and no guard. In a git repo the Conductor is the default agent, unless `default_agent` in OpenCode's config names another.
+- **Only the Conductor pushes.** A subagent that it starts can edit and commit, but OMH refuses its push. Its commit goes out with the Conductor's push, checked and reviewed as one change. This goes by the agent that the main session runs at that moment: once you switch it to `build`, OMH refuses no push there.
+- **Neither the Conductor nor its subagents** can schedule an automation, or start or prompt another session. No check or guard sees what is done there.
+- **The Conductor doesn't start `general`**, OpenCode's own subagent that edits. It can start any other. To keep one from it, add this to `agents.conductor.permissions`: `{ "action": "subagent", "resource": "my-agent", "effect": "deny" }`.
+- **Outside a git repo, OMH does nothing.**
+
+## What the guard can't see
+
+- **What a command starts.** It can't see a push inside a shell script, a variable, a `$(…)` or quotes, as in `bash -c 'git push'`, or one by git's full path. It judges `env -C DIR git push` in the line's folder, not in `DIR`. And it takes `echo git push` for a push.
+- **What git's own config adds** to a plain `git push`, through `push.default` or `remote.<name>.push`.
+- **A commit made while a push goes out.** OpenCode runs the commands that the agent sends together side by side. OMH refuses a push sent after a commit that still runs, but not one sent just before it, and it refuses only once for a commit left running in the background. The new commit can then go out unchecked.
+- **A name that the same command moves**, as with `git tag -f`. It is checked where it was.
+
+**One commit a push.** OMH checks the commit that is checked out, so it refuses a push that sends another one, or all of them, as with `--tags`. It also refuses a name that git can't read before the command runs, such as a tag made in the same command or `"$BRANCH"`.
+
+## What the check can miss
+
+- **One folder at a time**, the one the session is in. A check run in another folder, or in a subfolder, doesn't count. A push from another folder goes out unchecked if you say yes, so [move the session](../how-to/use-a-worktree.md).
+- **Work that went out unseen**, as with `gt submit`. A remote then has the commit, and OMH can take it for the work of others. It still checks the commit when the agent used its edit tools in the same task, or OMH had checked its work there before. It doesn't when only shell commands or a subagent changed the files, when an earlier push did go through OMH, or when you ask for a push that rebases the work in a new prompt after it has passed.
+- **An edit that OpenCode didn't make while the check runs**: yours in an editor, one by another program, one by a command started with `&`, or one by a session opened in another folder of the repo. It can count as checked. What OpenCode does itself makes the pass not count, and OMH runs the check again.
+- **A subagent's work at the same time.** It edits the same files, and a commit that it makes while a push is judged can go out unchecked. The Conductor is told to let its subagents finish first, which is a request and not a lock.
+- **A file you always keep uncommitted brings a question at each new commit's push.** If it is untracked, name it in `.git/info/exclude`. Do so above all for one that a dev server keeps writing, such as its log: until then, no run of the check beside the server gives a result for the push.
+
+## Scripts
+
+**A script has nobody to answer a question.** `opencode run` closes any question from OMH, and exits 1. Its error ends in what OMH asked about:
+
+| The error ends in                        | What happened                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------ |
+| `OMH: a push needs your answer`          | the push is refused                                                            |
+| `OMH: a push needs this project's check` | the push is refused: name the check in `AGENTS.md`, or answer in the TUI first |
+| `OMH: the check still fails`             | the task ended with a failing check                                            |
+
+With no `--agent`, it runs the default agent, so the Conductor. Name another one for a script that is to run without OMH's checks.
+
+## Agents that OMH changes
+
+- **An agent of your own called `critic` becomes OMH's.** With the Critic on, OpenCode no longer lists yours, it can only read, and its prompt goes into each review. Rename it, or turn the Critic off.
+- **`explore` changes under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg`, `git log` and `gh issue view`, whatever your config allows. It takes no redirect, variable or `$(…)`, and no `find` over the whole disk or home directory. For a path outside your project it asks OpenCode's `external_directory` permission, as its `read` does. Where that rule says `ask` and you allow it once, a line that also changes folder can ask twice.
+- **Scouts can't use MCP tools**, though the Conductor can. The same goes for a tool that another plugin adds, unless the plugin registers it under a permission that a Scout has, such as `read`. Nor can they run a script (`execute`), unless `experimental.full_codemode` is on. There they may do only what they may outside one.
+
+## Where it is tested
+
+OMH is tested in OpenCode's terminal UI. On OpenCode 2.5.1, the web app doesn't show a question from OMH, so a push that needs your answer waits until you stop the run. On 2.6 it does. The desktop app is untested.

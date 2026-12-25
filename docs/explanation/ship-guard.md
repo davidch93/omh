@@ -1,0 +1,97 @@
+# The ship guard
+
+The guard reads each push and PR command of the Conductor before it runs, and judges the commit that the command would send. This page shows how it decides, and why.
+
+```mermaid
+flowchart TB
+  push(["the Conductor pushes"]) ==> one
+  one["<b>1. The commit</b><br/>can OMH see which one?"]
+  two["<b>2. Your check</b><br/>runs on that commit"]
+  three["<b>3. The Critic</b><br/>reads the change"]
+  out(["<b>the push goes out</b>"])
+  refused["<b>refused</b><br/>the Conductor reads why"]
+  ask(["<b>OMH asks you</b>"])
+
+  one ==>|"yes"| two
+  two ==>|"passed"| three
+  three ==>|"nothing blocks it"| out
+
+  one -->|"no"| refused
+  two -->|"failed"| refused
+  three -->|"blocking defect"| refused
+  refused -->|"the same commit again"| ask
+  ask -->|"you say yes"| out
+
+  classDef step fill:#F3F1EA,stroke:#16163A,color:#16163A
+  classDef proof fill:#FFB224,stroke:#16163A,color:#16163A
+  classDef held fill:#FF8A7A,stroke:#16163A,color:#16163A
+  class push,one,two,three step
+  class out proof
+  class refused,ask held
+```
+
+The thick line is a push that goes well. OMH runs the check only when no run speaks for the commit yet, and a [review](reviews.md) that is due goes on at the same time. A push that fails step 1 is refused each time, and never becomes a question. Some pushes go straight to the question, as the table below says.
+
+**Refuse or ask?** One rule decides: the guard refuses when the Conductor can settle it, and the refusal names how. It asks when only the user can.
+
+## The order of the rules
+
+The first one that applies wins. `ship/verdict.ts` has the wording, and `rule` is the name in the trace.
+
+| The push                                                                    | Verdict                                                                            | `rule`         |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------- |
+| comes from a subagent                                                       | refused                                                                            |                |
+| comes from a folder whose commit git can't read                             | refused                                                                            | `unreadable`   |
+| follows a command that moves `HEAD`, in its line or its step                | refused                                                                            | `commit-first` |
+| also sends another commit                                                   | refused                                                                            | `other-commit` |
+| names a branch or tag that git can't read                                   | refused                                                                            | `unreadable`   |
+| sends a commit that this quest already sent                                 | goes out                                                                           |                |
+| comes from a session with no quest                                          | a question                                                                         |                |
+| has a passing receipt                                                       | goes out, after the review                                                         |                |
+| comes from another worktree of the repo                                     | refused once, then a question                                                      | `elsewhere`    |
+| comes from another repo                                                     | a question                                                                         | `elsewhere`    |
+| is in a project with no check, by the user's word                           | goes out, after the review                                                         | `no-check`     |
+| is in a project whose check nothing names                                   | OMH asks for the command                                                           | `no-check`     |
+| leaves out files that changed in the quest                                  | refused once, then a question                                                      | `uncommitted`  |
+| leaves out only files from before the quest                                 | OMH runs the check, and a pass is a question                                       | `uncommitted`  |
+| has a failing receipt                                                       | a question                                                                         | `red`          |
+| has no receipt                                                              | OMH runs the check. A failure is refused, and the same commit again is a question. | `red`          |
+| is left with no result, since the run wasn't allowed or files kept changing | a question                                                                         | `no-receipt`   |
+
+**A review can change the verdict.** One that is due runs before a push goes out, and before a question. Its blocking defects then refuse the push, with the rule `review`, and the same commit pushed again is a question. A push that is refused for another reason gets no review yet, unless it was waiting for OMH's own run of the check.
+
+## Why it judges the commit at `HEAD`
+
+A receipt, a review and the user's yes all speak for one commit, the one that is checked out.
+
+- **It goes by the commit's tree, not the work tree**, so an uncommitted fix can't vouch for a broken commit.
+- **A commit and a push in one line are refused.** The guard reads `HEAD` before the line runs. In `git commit -am x && git push` it would judge the commit before the new one, which often has a pass.
+- **So is a push sent beside a commit**, while the commit runs. A commit left in the background holds the pushes of one later step too, since no hook hears of its end. The host runs the calls of one step side by side, so `HEAD` can still name the old commit. The guard doesn't wait for the other call, because the host never reports back on one whose permission the user rejects.
+- **So is a push that sends another commit**, as `git push origin main other` or `--tags` does. Judging several would take a check run on a tree that isn't checked out.
+- **So is a name that git can't read yet**, as in `git tag v1 && git push origin v1` or `"$BRANCH"`.
+
+These refusals come before every question. A yes there would be to a commit that nobody could read.
+
+## Why it refuses once, and then asks
+
+- **The Conductor has not seen the failure.** It can often fix it, so a failed run comes back with the end of its output, and a blocking defect with its reason.
+- **A second refusal would protect nothing.** The user can push from their own terminal. Refusing for good would only teach them to push outside OMH.
+- **The refusal says that the same commit pushed again is a question** only for a user who has already said to push. Said to every Conductor, it would turn each red push into a question, and users say yes to nearly every one. A blocking defect in the same refusal is news to the user, so the refusal then leaves that out.
+
+## Why it holds some pushes that passed nothing
+
+- **Another worktree.** OMH works in the folder that the session is in: only runs there give receipts, and only those files are the Critic's to read. The Conductor can move the session, so the first refusal names the folder and the move.
+- **Files that were there before the quest.** A run of the check reads the work tree, so while the commit leaves part of it out, no run speaks for that commit. The quest's own files, such as a forgotten `git add`, are the Conductor's to commit. The user's `notes.md` is not, so the user is asked.
+- **Files that changed in the quest but aren't the Conductor's**, such as notes that the user edits meanwhile. The guard can't tell, so it refuses a commit over its files once, and then asks.
+
+## Smaller rules
+
+- **A pushed commit goes out again unasked.** Most PRs are opened by a push and then `gh pr create`, each in its own call.
+- **Whatever OMH starts at a push also ends in a text**: a notice, or the refusal when the check failed or the review blocks. A notice of a pass says that OMH held the push. Otherwise a model takes a review that it read of as started for one still to come, and tells the user that the push didn't wait. No notice says that the push went out, since something else may still refuse it.
+- **A push piped into `tail` runs with `pipefail`**, or a failed push would end its quest as `shipped`.
+- **A push counts wherever it stands in a command**, as in `env -u A git push`. Any program can run another, and a list of those is never complete. So `echo git push` counts too, which is cheaper than a push missed.
+- **A guard that fails refuses.** The adapter catches a handler's error and lets the call run, so the guard turns its own into a refusal.
+
+## What it is not
+
+**It is a guardrail for the Conductor, and no security boundary.** It splits a line as the shell does, but it expands and runs nothing. A push hidden in a variable, a `$(…)`, a script or `bash -c 'git push'` passes unseen. Of the commands that move `HEAD` it knows only git's own, so in `npm version patch && git push` it judges the commit before the new one. [The known limits](../reference/known-limits.md) have what that means for a user.

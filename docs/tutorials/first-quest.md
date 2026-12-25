@@ -123,4 +123,6 @@ Use it on real work: ask for a change and a push, and type the command that your
 }
 ```
 
-[Pick the Critic's model](../reference/configuration.md#pick-the-critics-model) says how to tell a good one, and [the configuration page](../reference/configuration.md) has the other options.
+[Pick its model](../reference/critic.md#pick-its-model) says how to tell a good one, and [the configuration page](../reference/configuration.md) has the other options.
+
+**On a team, name the check in the project's `AGENTS.md`**, so that everyone's OMH uses it: [Set the check](../how-to/set-the-check.md).

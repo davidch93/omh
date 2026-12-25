@@ -1,0 +1,47 @@
+# Reviews
+
+The Critic reads what a push would publish, while the [ship guard](ship-guard.md) holds that push. This page says why it works the way it does. [The Critic](../reference/critic.md) has what a user can expect and set.
+
+## When a review runs
+
+**At the push**, since that is the last moment before others see the work, and the guard already holds it there.
+
+- **A quest's first push gets one, whoever made the change.** In a new session, "push this branch" sends out what an earlier one left, and nobody may have read it.
+- **The change's size doesn't matter.** A few lines hide a defect as well as many do.
+- **It comes before a question about the push.** Users say yes to nearly every question, so a commit that was asked about first would go out unread.
+- **It runs beside the check**, so the push waits for the longer of the two and not for both.
+
+**The commit after a refusal gets one too.** The check had passed on the refused commit as well, so nothing else would read the fix, and a fix can leave a hole. The Critic then checks first that each defect is closed.
+
+**No later one does**, by default: `review.maxPerQuest` is the cap, and the last refusal has the Conductor tell the user that nothing reviewed the fix.
+
+**A commit that never went out isn't read again in the session.** A review names its tree, as a receipt does, so the session's next quest keeps both. Otherwise "push it anyway" would have the same commit read and refused again, and OMH would never ask.
+
+**Once the user says yes to a refused commit**, they have judged its defects. The quest gets no other review, also when the push then fails.
+
+## What the Critic reads
+
+**The change is what the push would publish**: the commit against the newest one behind it that a remote has. OMH doesn't measure from the quest's start, which is whatever the user had checked out. From there, a pull would read as the quest's own work, and an earlier quest that was never pushed would go out unread. The cost: after a rebase, the review reads the whole branch again.
+
+**It gets the user's words, and no claim about the work:**
+
+- **Prompts and answers in one list, in the order given**, so a later word counts over an earlier one. An answer comes with its question and options, since it can't be read without them.
+- **What the user said earlier in the session, back to the last push.** Each prompt after a green starts a quest of its own, but this push sends out all of their work. Without those words the Critic reports defects that the user had said to leave.
+- **None of the Conductor's other messages.** The Critic can read its commit messages and its PR.
+
+The brief also says which parts of a task come after the push, such as a reply on the PR. Otherwise the Critic reports them as not done.
+
+## What a review does
+
+- **Blocking defects refuse the push, once.** The Conductor hasn't seen them, so it gets a turn to fix them. The same commit pushed again is a question.
+- **Minor defects never hold a push.** They are the user's to decide on, so they come in a notice that tells the Conductor to report them and to fix none unasked. A refusal leaves them out, or the Conductor would fix those too, in a commit that nothing reviews. The notice's label gives their number, so the user knows of them even when the Conductor doesn't say so.
+- **The Critic is asked for at most 5 minor defects**, the worst first. Asked for every one, it lists many with no consequence, and the real ones drown. No code holds that limit, since cutting the list would hide a defect without a word.
+- **A review that fails or runs out of time holds nothing**, since a Critic that is down would otherwise stop every push. The quest gets no other. An interrupted one leaves no trace, so the next push gets it.
+
+## How it runs
+
+- **Its own session, with no parent.** On the host, a child session posts its last message into its parent and wakes it. Only what OMH posts may reach the Conductor.
+- **An answer through `submit`**, whose schema code checks. Code derives the verdict from the defects, so the Critic can't grade its own report.
+- **The Conductor's model**, unless the user names another. A review sends the user's code to a provider. With no model named, the host would pick its config's default, which may not be one that the user meant. The adapter passes on the model of the Conductor's last reply.
+- **No effort level is passed on.** A higher one finds more but takes two to three times as long, so the user picks it for the Critic apart.
+- **The same prompt first**, then the brief for this change, so the prompt cache holds.

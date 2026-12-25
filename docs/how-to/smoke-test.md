@@ -2,7 +2,7 @@
 
 This guide runs OMH in a real OpenCode, on a real model, through what a person sees: a task that passes, one that keeps failing, and the pushes. Run it before a release and after a change to `packages/opencode2`. [The host check](check-an-opencode-release.md) covers each host behaviour OMH relies on, in one command.
 
-You need an OpenCode release that OMH supports (`opencode --version` prints, for example, `opencode v2.6.0`), Bun, `jq`, and this repo with `bun install` run. It takes four prompts, so a small model is enough.
+You need an OpenCode release that OMH supports (`opencode --version` says which you have), Bun, `jq`, and this repo with `bun install` run. It takes four prompts, so a small model is enough.
 
 ## 1. Make a throwaway project
 
@@ -55,7 +55,7 @@ OMH_DEBUG=1 OPENCODE_CONFIG_DIR="$(mktemp -d)" opencode --standalone
 
 The empty config directory keeps your global config out of the run. With OMH installed there too, OpenCode would run that version and refuse your checkout as a duplicate, while the prompt box still said Conductor. Your sign-ins stay, but a provider set up in the global config has to go in this project's `opencode.json`.
 
-**To try a newer OpenCode than the one you use**, set `XDG_DATA_HOME` to an empty directory too, and sign in there. A new release may migrate your OpenCode data, and 2.6.0's notes say that its migrations only go forward.
+**To try a newer OpenCode than the one you use**, set `XDG_DATA_HOME` to an empty directory too, and sign in there. A new release may migrate your OpenCode data, and a migration only goes forward.
 
 The prompt box names the agent: **Conductor**, though you picked none. If it doesn't, the footer says that a plugin failed, and `/plugins` shows its error. It lists `omh` twice, under TUI and under Server: the package has a part in each. For invalid options, the error names each wrong key. For an OpenCode release OMH does not support, it names the supported range. `opencode plugin list` doesn't help here: it names a failed plugin like any other.
 

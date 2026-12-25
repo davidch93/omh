@@ -1,6 +1,6 @@
 # packages/core
 
-Adds to the root `AGENTS.md`. Paths are under `src/`, and [architecture.md](../../docs/explanation/architecture.md) section 3 says what each module does.
+Adds to the root `AGENTS.md`. Paths are under `src/`, and [architecture.md](../../docs/explanation/architecture.md#how-the-parts-fit) says what each part does.
 
 ## Layers
 

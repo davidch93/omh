@@ -1,8 +1,8 @@
 // The environment the host's shell tool gives a session's commands, which OMH's own run of the check
 // gets too, so the check exits and prints the same whoever runs it (#108). The host builds it in
-// three steps (#5, section 3): the session's environment or else the server's, the variables its
-// shell sets by release, then the shell tool's own. `shell` `create.before` holds the first two, so
-// OMH reads them there for each session's latest shell call, and adds the third.
+// three steps (docs/reference/host-facts.md): the session's environment or else the server's, the
+// variables its shell sets by release, then the shell tool's own. `shell` `create.before` holds the
+// first two, so OMH reads them there for each session's latest shell call, and adds the third.
 import type { Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";

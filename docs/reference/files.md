@@ -12,7 +12,7 @@ All worktrees of a repo share this directory. You may delete it while OpenCode i
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
 | `runs/<session>.json`    | a session's latest quest, so that it survives a restart                                                                                                | 30 days after its last write |
 | `runs/*.bak`             | a run file this version could not read, set aside: `<session>.v<N>.bak` from another version, `<session>.invalid.bak` if it is damaged                 | the same                     |
-| `check.json`             | [your answer](configuration.md#answer-omhs-question) to which command checks the project: the command, or `null` when there is none                    | until you delete it          |
+| `check.json`             | [your answer](../how-to/set-the-check.md#answer-omhs-question) to which command checks the project: the command, or `null` when there is none          | until you delete it          |
 | `check.json.invalid.bak` | a `check.json` that OMH could not read, set aside                                                                                                      | until you delete it          |
 | `events.jsonl`           | the trace: one JSON object per line, for each quest's start and end, later prompt, model request, move in the graph, check run, push, review and fault | until you delete it          |
 | `debug.log`              | one line per OpenCode hook, only with `OMH_DEBUG=1`                                                                                                    | until you delete it          |
@@ -55,10 +55,10 @@ jq -c 'select(.kind == "review") | {verdict, model, blocking, minor, ms, detail}
 
 ## Measuring the trace
 
-The metrics report reads a trace and sets its quests against v0's targets: their time, OMH's overhead, the check runs, the pushes and more. It is a script in OMH's own repo, not part of the installed plugin, so run it from a clone, after `bun install`:
+The metrics report reads a trace and sets its quests against OMH's targets: their time, OMH's overhead, the check runs, the pushes and more. It is a script in OMH's own repo, not part of the installed plugin, so run it from a clone, after `bun install`:
 
 ```sh
-bun run --silent omh:report --since 2026-12-21 <your project>/.git/omh
+bun run --silent omh:report --since 2026-01-31 <your project>/.git/omh
 ```
 
 - **The directory** is the one found at the top of this page. Name several to read their traces as one.
@@ -69,7 +69,7 @@ bun run --silent omh:report --since 2026-12-21 <your project>/.git/omh
   - **failed**: that review read nothing, and the quest gets no other. Its row in the trace says why, such as that it ran past `critic.timeoutMs`.
   - **passed**: a later push gets no review, nor does the fix of a check that failed beside that review. No option changes that.
 
-  The others had no review in their quest by then: the Critic was off, or the push published nothing new or came from [a folder that the session isn't in](configuration.md#work-in-a-git-worktree). Such a push gets no review after a refusal either.
+  The others had no review in their quest by then: the Critic was off, or the push published nothing new or came from [a folder that the session isn't in](../how-to/use-a-worktree.md). Such a push gets no review after a refusal either.
 - **Missing data** shows as `n/a (no rows)`, never as 0. `n` is how many quests, runs or commits a value comes from.
 
 It prints a Markdown table, ready to post: it names no command, path, session or branch. `--silent` keeps Bun from printing the command first, which names your directory.

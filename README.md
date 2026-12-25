@@ -46,7 +46,7 @@ Then open any git repo in OpenCode:
 
 1. **The prompt box says Conductor.** That is OMH's agent, and you didn't have to pick it.
 2. **Give it a task**, then type `/ship`.
-3. **At the first push, OMH asks which command checks the project**, unless its `AGENTS.md` names one. Type the one that runs what your CI runs. OMH keeps your answer for that repo, and [runs that command](docs/reference/configuration.md#the-check) at each stop and push from then on.
+3. **At the first push, OMH asks which command checks the project**, unless its `AGENTS.md` names one. Type the one that runs what your CI runs. OMH keeps your answer for that repo, and [runs that command](docs/reference/check.md) at each stop and push from then on.
 
 Your projects need no setup. New to it? [Your first quest](docs/tutorials/first-quest.md) walks through all of this in a project that you throw away.
 
@@ -69,7 +69,7 @@ npm run check
 
 The line `OMH ✓ <command> passed` at the end of a task shows which check OMH took.
 
-**Give the Critic a second model.** It reads each change on the model you work on, unless [`critic.model`](docs/reference/configuration.md#pick-the-critics-model) names another.
+**Give the Critic a second model.** It reads each change on the model you work on, unless [`critic.model`](docs/reference/critic.md#pick-its-model) names another.
 
 ### Upgrade
 
@@ -104,7 +104,7 @@ To upgrade OMH alone, name it: `opencode plugin update "github:davidch93/omh#sta
 
 ## How it works
 
-OMH takes the work through one graph, declared in code. The Conductor does the work its own way. Each time it stops with changes, OMH makes sure your check passed on exactly those files. [The full graph](docs/explanation/architecture.md#2-the-graph) shows every step and what leads to it.
+OMH takes the work through one graph, declared in code. The Conductor does the work its own way. Each time it stops with changes, OMH makes sure your check passed on exactly those files. [The quest graph](docs/explanation/quest-graph.md) shows every step and what leads to it.
 
 Three agents, each with a character's name beside its role. OpenCode's agent picker and your config go by the id:
 
@@ -120,7 +120,7 @@ Three agents, each with a character's name beside its role. OpenCode's agent pic
 
 That is one check: any other that your `AGENTS.md` asks for is up to the agent. Once you have told OMH that a project has no check, its pushes go out on the Critic's review alone. OMH reads the agent's commands, so it can't see a push inside a shell script. The guarantee is only as good as your check.
 
-**The Critic finds what a check can't, but not everything.** It [reads each change](docs/reference/configuration.md#the-critic) before a task's first push, and refuses the push over a blocking defect. In the later part of a field trial, 48 tasks in three private repos, it refused four pushes, each over a real defect, while OMH's own run of the check found none. In the earlier part, one of its three refusals was wrong. How much it finds depends on the model: on six commits of real work with seven known defects, one strong model named four in a single review, and another none. It runs on the Conductor's model and spends its tokens, unless you [pick another](docs/reference/configuration.md#pick-the-critics-model) or turn it off.
+**The Critic finds what a check can't, but not everything.** It [reads each change](docs/reference/critic.md) before a task's first push, and refuses the push over a blocking defect. In the later part of a field trial, 48 tasks in three private repos, it refused four pushes, each over a real defect, while OMH's own run of the check found none. In the earlier part, one of its three refusals was wrong. How much it finds depends on the model: on six commits of real work with seven known defects, one strong model named four in a single review, and another none. It runs on the Conductor's model and spends its tokens, unless you [pick another](docs/reference/critic.md#pick-its-model) or turn it off.
 
 **OMH doesn't claim better or faster work.** In a pilot of four tasks, it took about as long as OpenCode alone and wasn't shown to do better work.
 
@@ -136,11 +136,14 @@ That is one check: any other that your `AGENTS.md` asks for is up to the agent. 
 ## Docs
 
 - [Your first quest](docs/tutorials/first-quest.md): a tutorial of ten minutes, from the install to a checked push
-- [Configuration](docs/reference/configuration.md): every option, how OMH finds and runs the check, and the known limits
+- [Set the check](docs/how-to/set-the-check.md): tell OMH which command checks your project
+- [Configuration](docs/reference/configuration.md): every option, and the models
+- [The Critic](docs/reference/critic.md): what it reads, and how to pick its model
+- [Known limits](docs/reference/known-limits.md): what OMH can't see or doesn't do
 - [Commands](docs/reference/commands.md): what `/ship` and `/fix-pr` do, and how to replace one
 - [Files](docs/reference/files.md): what OMH writes in your repo's git directory
 - [Architecture](docs/explanation/architecture.md): how it works, and why
-- [All docs](docs/README.md) and the [changelog](CHANGELOG.md)
+- [All docs](docs/README.md), by what you want to do, and the [changelog](CHANGELOG.md)
 
 **A bug, an idea, a question, or want to help?** [Contributing](CONTRIBUTING.md) says how. A vulnerability goes [in private](SECURITY.md).
 
