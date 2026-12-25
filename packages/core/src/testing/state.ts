@@ -11,9 +11,14 @@ export function questState(overrides: Partial<QuestState> = {}): QuestState {
   return { ...firstQuest("s1", start), ...overrides };
 }
 
-/** A state with every field set, so a test sees what is kept of each: `tsc` fails when one is left out. */
+/**
+ * A state with every field set, so a test sees what is kept of each. `tsc` fails when a field of the
+ * state itself is left out, not one inside it, such as a receipt's.
+ */
 export function fullState(): Required<QuestState> {
-  const receipt = { command: "bun run check", exit: 0, tree: "t1", tail: "12 pass\n0 fail\n" };
+  const command = "bun run check";
+  const check = { command, source: "option" } as const;
+  const receipt = { command, exit: 0, tree: "t1", tail: "12 pass\n0 fail\n", check };
   const spent = { input: 90_000, cacheRead: 400_000, output: 30_000, usd: 1.25 };
   return {
     v: QUEST_VERSION,
@@ -33,7 +38,7 @@ export function fullState(): Required<QuestState> {
     reopened: 2,
     outcome: "ready",
     receipts: [
-      { ...receipt, ms: 4_210, at: 1_000, by: "agent", callId: "m1/c1" },
+      { ...receipt, ms: 4_210.5, at: 1_000, by: "agent", callId: "m1/c1" },
       { ...receipt, exit: null, tree: "t2", tail: "", ms: 4_210, at: 1_000, by: "omh" },
     ],
     reviews: [

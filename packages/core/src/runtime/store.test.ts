@@ -2,27 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdir, readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { QuestState } from "../graph/quest";
-import { openBits, questState, tempDir } from "../testing";
+import { fullState, openBits, tempDir } from "../testing";
 import { createStore, RUN_RETENTION_MS } from "./store";
 
 const runsOf = (dir: string) => join(dir, "runs");
 const listRuns = async (dir: string) => (await readdir(runsOf(dir))).sort();
 
-/** A state that uses every kind of field, so a round trip that drops one fails. */
-const STATE = questState({
-  node: "ready",
-  readyTree: "t1",
-  followUps: ['Keep "quotes", `ticks` and\nnewlines', { question: "Rename it?", answer: "No" }],
-  held: { ask: "Push it", followUps: ["To main"], tree: "t1", at: 9 },
-  receipts: [
-    { command: "bun run check", exit: 0, tree: "t1", tail: "ok\n", ms: 1.5, at: 9, by: "agent" },
-  ],
-  budget: {
-    tokens: 10,
-    usd: 0.01,
-    seen: { s1: { input: 8, cacheRead: 100, output: 2, usd: 0.01 } },
-  },
-});
+const STATE = fullState();
 
 const without = (value: object, ...keys: string[]) =>
   Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
