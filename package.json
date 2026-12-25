@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "check": "biome check --error-on-warnings . && tsc --noEmit && bun test --timeout 30000",
+    "check": "biome check --error-on-warnings . && tsc --noEmit && bun test --parallel=4 --timeout 30000",
     "fix": "biome check --write .",
     "host-check": "bun packages/opencode2/host-check/run.ts",
     "pack": "bun install --frozen-lockfile && bun packages/opencode2/scripts/pack.ts",
