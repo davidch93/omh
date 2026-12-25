@@ -1,5 +1,5 @@
-name: Feature
-description: One unit of work, buildable from this issue alone. One issue becomes one PR.
+name: Planned work
+description: For the maintainer. One unit of work, buildable from this issue alone. One issue becomes one PR.
 labels: ["type:feature"]
 body:
   - type: textarea

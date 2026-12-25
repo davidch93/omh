@@ -1,5 +1,7 @@
 Closes #
 
+<!-- With no issue, write "No issue:" and why instead. -->
+
 ## Context
 
 <!-- Why this change is needed, and what it builds on. -->

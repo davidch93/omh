@@ -1,0 +1,16 @@
+name: Idea
+description: Something that OMH could do for you, or do better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What gets in your way
+      description: What you were doing, and what went wrong or took too long. A real case says more than a feature.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: Your idea, if you have one, and how you get by today.
