@@ -111,8 +111,8 @@ export const QuestStateSchema = z.object({
   ask: z.string(),
   followUps: FollowUpsSchema,
   /**
-   * The asks and follow-ups of the session's earlier quests whose work is still to go out (`newQuest`),
-   * since a review reads all that a push would publish.
+   * What the user said in the session's earlier quests since its last push (`newQuest`), since a review
+   * reads all that a push would publish.
    */
   earlierAsks: FollowUpsSchema
     // Missing in a file that an earlier release wrote.
@@ -287,7 +287,7 @@ export function addReview(s: QuestState, review: Review): QuestState {
   const reviews = [...s.reviews, review];
   const refusedAtReady = review.verdict === "fix" && s.node === "ready";
   if (!refusedAtReady || held === undefined) return { ...s, reviews };
-  const followUps = latest([...s.followUps, held.ask, ...held.followUps]);
+  const followUps = latest([...s.followUps, ...heldWords(s)]);
   return freshRounds({ ...rest, reviews, followUps });
 }
 
@@ -298,6 +298,10 @@ export function overrule(s: QuestState, tree: string): QuestState {
   const reviews = s.reviews.map((r) => (refused(r) ? { ...r, overruled: true as const } : r));
   return { ...s, reviews };
 }
+
+/** The prompt held at `ready`, and what the user said since. */
+export const heldWords = ({ held }: QuestState): FollowUps =>
+  held ? [held.ask, ...held.followUps] : [];
 
 /** The latest of `said`, each text cut between characters, so the state stays within its caps. */
 function latest(said: FollowUps): FollowUps {
@@ -346,18 +350,22 @@ export const freshRounds = (s: QuestState): QuestState => ({
   attempts: { fix: 0 },
 });
 
-/** What the user said for work that is still to go out. A quest that changed nothing adds none. */
-function unshippedAsks({ outcome, earlierAsks, ask, followUps }: QuestState): FollowUps {
-  if (outcome === "shipped") return [];
-  return outcome === "no-change" ? earlierAsks : latest([...earlierAsks, ask, ...followUps]);
+/**
+ * What the user said since the session's last push. Also in a quest that changed nothing, where they may
+ * have settled how to do the work, or asked to ship what was there and had it refused.
+ */
+function saidSincePush(s: QuestState): FollowUps {
+  if (s.outcome === "shipped") return [];
+  return latest([...s.earlierAsks, s.ask, ...s.followUps, ...heldWords(s)]);
 }
 
 /**
- * The session's next quest, fresh but for what the user said for work that is still to go out, and
- * for the receipts and the reviews, which name their tree, and so still hold. Not a review that did not come back, since nobody read that commit, nor that of the commit
- * the quest shipped: it is settled, and its tree on top of other published work is another change. A
- * child session's totals stay with its quest, or `seen` would grow by one per child for the session's
- * life. A child still running books its earlier usage again: an overcount.
+ * The session's next quest, fresh but for what the user said since the last push, and for the receipts
+ * and the reviews, which name their tree, and so still hold. Not a review that did not come back, since
+ * nobody read that commit, nor that of the commit the quest shipped: it is settled, and its tree on top
+ * of other published work is another change. A child session's totals stay with its quest, or `seen`
+ * would grow by one per child for the session's life. A child still running books its earlier usage
+ * again: an overcount.
  */
 export function newQuest(prev: QuestState, start: QuestStart): QuestState {
   const holds = (r: Review) => r.verdict !== "error" && r.tree !== prev.shippedTree;
@@ -365,7 +373,7 @@ export function newQuest(prev: QuestState, start: QuestStart): QuestState {
   return {
     ...firstQuest(prev.session, start),
     quest: prev.quest + 1,
-    earlierAsks: unshippedAsks(prev),
+    earlierAsks: saidSincePush(prev),
     receipts: prev.receipts,
     earlierReviews: kept.slice(-QUEST_LIMITS.earlierReviews),
   };

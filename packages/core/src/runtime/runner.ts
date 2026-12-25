@@ -239,10 +239,14 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     return { ask: prompt.text, tree: hashed.tree, node, at: now(), spent: prompt.spent };
   }
 
-  /** What was spent between the held prompt and now is already booked into `state`'s quest. */
+  /**
+   * What was spent between the held prompt and now is already booked into `state`'s quest. The prompt
+   * leaves that quest, or it would count among what the user said before it too (`newQuest`).
+   */
   function startHeld(state: QuestState, held: Held): Promise<QuestState> {
     const spent = state.budget.seen[state.session] ?? NOTHING_SPENT;
-    return open(state.session, state, { ...held, node: "build", spent });
+    const prev = { ...state, held: undefined };
+    return open(state.session, prev, { ...held, node: "build", spent });
   }
 
   /** Closes `prev`'s quest, if any, starts the next from `start`, and resolves to it as saved. */

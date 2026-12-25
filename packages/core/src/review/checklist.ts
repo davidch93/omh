@@ -2,7 +2,7 @@
 // Conductor's account of the work: of its words, only the questions that the user answered. Pure.
 import { posix } from "node:path";
 import type { DiffStat, FileStat } from "../git";
-import { openRefusal, type QuestState, type Review, receiptOn } from "../graph/quest";
+import { heldWords, openRefusal, type QuestState, type Review, receiptOn } from "../graph/quest";
 import { plural, tagged } from "../text";
 import type { Change } from "./change";
 import { bullets, defectLines } from "./notices";
@@ -46,9 +46,9 @@ const WHOSE_WORDS =
 
 /** Without the last sentence, a task that the user dropped or pushed by hand could read as undone. */
 const EARLIER_ASKS =
-  "The user said this before the ask, for tasks whose work the agent has not pushed. Hold what this " +
-  "change has of that work to these words as you do to the ask, and leave what they have settled. A " +
-  "task that the change has no part of may be on another branch, so don't report it as missing.";
+  "The user said this before the ask, and the agent has not pushed since. Hold what this change has of " +
+  "it to these words as you do to the ask, and leave what they have settled. A task that the change has " +
+  "no part of may be on another branch, so don't report it as missing.";
 
 /** `diff` leaves out the lockfiles, and is `undefined` when it is too large to send. */
 export function renderChecklist(
@@ -72,8 +72,8 @@ export function renderChecklist(
 }
 
 /** With a prompt held at `ready`, which asks for work too, and the push may carry it. */
-const followUps = ({ followUps, held }: QuestState): string[] =>
-  said("Follow-ups", [...followUps, ...(held ? [held.ask, ...held.followUps] : [])], "follow-up");
+const followUps = (state: QuestState): string[] =>
+  said("Follow-ups", [...state.followUps, ...heldWords(state)], "follow-up");
 
 /** The user's words in the order they came, each prompt in `tag`, and no section when there are none. */
 function said(

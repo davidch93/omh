@@ -1455,7 +1455,7 @@ describe("the Critic's review before a push", () => {
       expect(questions(omh)).toEqual([]);
     });
 
-    test("work on another commit gets its own, and so does its fix", async () => {
+    test("work on another commit gets its own, with what the user said before, and so does its fix", async () => {
       await using omh = await earlier(found(blocking));
       expect(await push(omh)).toMatchObject({ kind: "refused" });
       await stopped(omh, "Leave that, and do this");
@@ -1464,6 +1464,8 @@ describe("the Critic's review before a push", () => {
         expect(await push(omh)).toMatchObject({ kind: "refused" });
         expect(helpers(omh)).toHaveLength(reviews);
       }
+      const [, next] = helpers(omh);
+      expect(next?.prompt).toContain("<earlier-prompt>\nPush it\n</earlier-prompt>");
     });
 
     test("but one that never came back is not", async () => {

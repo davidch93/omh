@@ -192,7 +192,12 @@ describe("newQuest", () => {
     expect(next).toEqual({
       ...firstQuest(FULL.session, START),
       quest: 4,
-      earlierAsks: [FULL.ask, ...FULL.followUps],
+      earlierAsks: [
+        FULL.ask,
+        ...FULL.followUps,
+        "Push it",
+        { question: "To main?", answer: "Yes" },
+      ],
       receipts: FULL.receipts,
       earlierReviews: FULL.reviews,
     });
@@ -213,15 +218,17 @@ describe("newQuest", () => {
     expect(QuestStateSchema.parse(next)).toEqual(next);
   });
 
-  describe("keeps what the user said for work that is still to go out", () => {
+  describe("keeps what the user said since the session's last push", () => {
     const answer = { question: "Keep the old name?", answer: "Yes" };
-    const said = { ask: "Export it", followUps: ["Without CSV", answer], earlierAsks: ["Name it"] };
-    const all = ["Name it", "Export it", "Without CSV", answer];
+    const held = { ask: "Leave the footer", followUps: ["For now"], tree: "t2", at: 2 };
+    const followUps = ["Without CSV", answer];
+    const said = { ask: "Export it", followUps, earlierAsks: ["Name it"], held };
+    const all = ["Name it", "Export it", ...followUps, held.ask, ...held.followUps];
 
     test.each([
-      ["closed at `ready` or by a new plan", undefined, all],
+      ["closed by a prompt to the plan agent", undefined, all],
       ["that the user stopped", "abandoned", all],
-      ["that changed nothing, which adds none", "no-change", ["Name it"]],
+      ["that changed nothing", "no-change", all],
       ["that shipped, which takes them all out", "shipped", []],
     ] as const)("after a quest %s", (_, outcome, kept) => {
       expect(newQuest(questState({ ...said, outcome }), START).earlierAsks).toEqual([...kept]);
