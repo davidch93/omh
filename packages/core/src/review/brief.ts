@@ -3,16 +3,31 @@
 import { PROMPTS } from "@omh/assets";
 import { z } from "zod";
 import { diff, type GitFailed, pathsOf, type ReadOptions } from "../git";
-import { type QuestState, ReviewSchema } from "../graph/quest";
+import { DefectSchema, QUEST_LIMITS, type QuestState } from "../graph/quest";
 import { withShell } from "../readonly";
+import { clip } from "../text";
 import type { Change } from "./change";
 import { isLockfile, renderChecklist } from "./checklist";
 
 /** The most of a diff the message holds, in bytes. A larger one the Critic reads file by file. */
 const MAX_DIFF_BYTES = 200 * 1024;
 
-/** The stored review's defects, so both share one set of caps. */
-export const ReviewSubmitSchema = z.object({ defects: ReviewSchema.shape.defects });
+/**
+ * A stored defect, but a `why` past its cap is cut and not refused: a second refusal ends the review,
+ * and the push would go out unread over a few words too many.
+ */
+const SubmittedDefectSchema = DefectSchema.extend({
+  why: z
+    .string()
+    // Before `max`, which would refuse first. A `transform` has no JSON Schema to show the model.
+    .overwrite((why) => clip(why, QUEST_LIMITS.whyChars))
+    .min(1)
+    .max(QUEST_LIMITS.whyChars),
+});
+
+export const ReviewSubmitSchema = z.object({
+  defects: z.array(SubmittedDefectSchema).max(QUEST_LIMITS.defects),
+});
 export type ReviewSubmit = z.infer<typeof ReviewSubmitSchema>;
 
 /**

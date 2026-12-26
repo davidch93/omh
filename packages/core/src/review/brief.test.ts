@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { PROMPTS } from "@omh/assets";
 import { READ_ONLY_SHELL, withShell } from "../readonly";
 import { type GitRepo, gitRepo, questState, treeOf } from "../testing";
-import { criticMessage } from "./brief";
+import { criticMessage, ReviewSubmitSchema } from "./brief";
 import { changeBetween } from "./change";
 
 /** The Critic's message for the change `edit` makes to a repo that holds `before`. */
@@ -89,4 +89,30 @@ test("a renamed file shows as a rename in the diff, not as added in full", async
   const tree = await commit(repo, {});
 
   expect(await textOf(repo, from, tree)).toContain("rename from old.ts\nrename to new.ts");
+});
+
+const defect = { path: "a.ts", line: 1, severity: "blocking", why: "Loses a row" } as const;
+
+/** The `why` that a submit of one defect ends up with, or `undefined` when it is refused. */
+const submitted = (why: string): string | undefined =>
+  ReviewSubmitSchema.safeParse({ defects: [{ ...defect, why }] }).data?.defects[0]?.why;
+
+test("a why over 400 characters is cut to 400, with an ellipsis and between characters", () => {
+  expect(submitted("x".repeat(401))).toBe(`${"x".repeat(399)}…`);
+  expect(submitted("🧪".repeat(401))).toBe(`${"🧪".repeat(399)}…`);
+});
+
+test("a why of at most 400 characters stays as the Critic wrote it", () => {
+  for (const why of ["x".repeat(400), "🧪".repeat(400), " Loses a row:\n\n  `a  b`\n"]) {
+    expect(submitted(why)).toBe(why);
+  }
+});
+
+const { why: _, ...unexplained } = defect;
+test.each<[string, unknown[]]>([
+  ["an empty why", [{ ...defect, why: "" }]],
+  ["no why", [unexplained]],
+  ["more than 20 defects", Array(21).fill(defect)],
+])("a submit with %s is refused", (_, defects) => {
+  expect(ReviewSubmitSchema.safeParse({ defects }).success).toBe(false);
 });

@@ -24,7 +24,10 @@ export const QUEST_LIMITS = {
   followUpChars: 4_000,
   /** A commit whose review fell out is read once more. */
   earlierReviews: 5,
-  /** Per review. The Critic's `submit` schema shares both, so every review it returns fits. */
+  /**
+   * Per review. The Critic's `submit` holds to both, so every review it returns fits: it refuses more
+   * defects, and cuts a longer `why`.
+   */
   defects: 20,
   whyChars: 400,
 } as const;
@@ -61,7 +64,7 @@ export const ReceiptSchema = z.object({
 });
 export type Receipt = z.infer<typeof ReceiptSchema>;
 
-const DefectSchema = z.object({
+export const DefectSchema = z.object({
   path: z.string().min(1),
   line: Count,
   severity: z.enum(["blocking", "minor"]),
