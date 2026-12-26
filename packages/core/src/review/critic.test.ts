@@ -114,6 +114,22 @@ test.each([
   });
 });
 
+test("a blocking defect described in too many words is cut, and still counts at the first submit", async () => {
+  const wordy = { ...blocking, why: "x".repeat(590) };
+  const { omh, request } = await reviewing(() => ({ submits: [{ defects: [wordy] }] }));
+  await using _ = omh;
+
+  expect(await runCritic(omh.ctx, request)).toEqual({
+    kind: "reviewed",
+    review: {
+      tree: request.tree,
+      verdict: "fix",
+      defects: [{ ...blocking, why: `${"x".repeat(399)}…` }],
+    },
+    failure: undefined,
+  });
+});
+
 const invalid = { defects: [{ ...minor, why: "" }] };
 test.each<[string, FakeHelper, string]>([
   ["runs out of time", { ms: 900_001 }, "it ran past 900000 ms"],

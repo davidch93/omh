@@ -17,11 +17,14 @@ export const capital = (text: string): string => text.charAt(0).toUpperCase() + 
 
 export const oneLine = (text: string): string => text.trim().replace(/\s+/g, " ");
 
-/** `text` on one line of at most `max` characters, the last an ellipsis when it is cut. */
-export function cut(text: string, max: number): string {
-  const chars = [...oneLine(text)];
-  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
+/** `text` as it is, or cut to `max` characters, the last an ellipsis. */
+export function clip(text: string, max: number): string {
+  const chars = [...text];
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : text;
 }
+
+/** `text` on one line of at most `max` characters, the last an ellipsis when it is cut. */
+export const cut = (text: string, max: number): string => clip(oneLine(text), max);
 
 /** What is said of a pass of the check that counts for nothing, since `files` changed beside it (#163). */
 export const changedMeanwhile = (files: readonly string[]): string =>

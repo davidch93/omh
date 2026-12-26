@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
-import { capital, changedMeanwhile, checkOutput, cut, lastLines, tagged } from "./text";
+import { capital, changedMeanwhile, checkOutput, clip, cut, lastLines, tagged } from "./text";
 
 test("capital starts a sentence, and changes no other letter", () => {
   expect(capital("the Critic read it")).toBe("The Critic read it");
   expect(capital("")).toBe("");
+});
+
+test("clip leaves text that fits as it is, and ends a longer one with an ellipsis, between characters", () => {
+  expect(clip("  two\n  lines ", 14)).toBe("  two\n  lines ");
+  expect(clip("  two\n  lines ", 13)).toBe("  two\n  line…");
+  expect(clip("🧪🧪🧪", 2)).toBe("🧪…");
 });
 
 test("cut puts text on one line, and ends it with an ellipsis past the cap, between characters", () => {
