@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## Unreleased
+
+**A defect that the Critic describes at too much length no longer costs you the review.** Before, a description of over 400 characters was refused. After two refusals the review was lost, and the push went out on the check alone, even over a blocking defect. OMH now cuts the text, and an `…` at its end shows that some is missing.
+
 ## 0.4.0
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.3.0. To upgrade, run `opencode plugin update`. One default changed: `critic.timeoutMs`, below.
