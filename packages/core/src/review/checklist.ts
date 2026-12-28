@@ -7,7 +7,7 @@ import { openRefusal } from "../graph/reviews";
 import { heldWords } from "../graph/said";
 import { plural, tagged } from "../text";
 import type { Change } from "./change";
-import { bullets, defectLines } from "./notices";
+import { bullets, defectLine, defectLines } from "./notices";
 
 /** Generated files, matched by name in any directory: they show in the diffstat only. */
 const LOCKFILES: ReadonlySet<string> = new Set([
@@ -52,6 +52,9 @@ const EARLIER_ASKS =
   "it to these words as you do to the ask, and leave what they have settled. A task that the change has " +
   "no part of may be on another branch, so don't report it as missing.";
 
+/** The title of the section that numbers the defects the user let through. */
+export const SETTLED = "Settled by the user";
+
 /** `diff` leaves out the lockfiles, and is `undefined` when it is too large to send. */
 export function renderChecklist(
   state: QuestState,
@@ -65,7 +68,7 @@ export function renderChecklist(
     ...(from === state.startTree ? [] : [EARLIER_WORK]),
     ...(refusal ? [section("The last review", sinceRefusal(refusal, tree))] : []),
     ...said("Earlier in the session", state.earlierAsks, "earlier-prompt", EARLIER_ASKS),
-    ...(state.settled.length > 0 ? [section("Settled by the user", letThrough(state))] : []),
+    ...(state.settled.length > 0 ? [section(SETTLED, letThrough(state))] : []),
     section("The ask", tagged("ask", state.ask)),
     ...followUps(state),
     section("The project's check", checkStatus(state, tree)),
@@ -107,15 +110,16 @@ const sinceRefusal = (refusal: Review, tree: string) =>
   "changed since.";
 
 /**
- * Without the last sentence, a list of what to leave out can keep the Critic from looking there. The
- * list also shows it what once blocked, so it can refuse over a defect that it would have called minor.
+ * It asks for a number, and never to leave one out: told not to report a defect, the Critic more often
+ * refused the push over another that it calls minor without the list. Code leaves them out (`critic.ts`).
  */
 const letThrough = ({ settled }: QuestState) =>
   "Earlier in this session a review refused a push over these defects, and the user had it pushed as " +
-  `it was:\n\n${bullets(defectLines({ defects: settled }, "blocking"))}\n\n` +
-  "Their lines may have moved since. The user has settled them, so don't report one again, unless this " +
-  "change makes it worse or was meant to fix it and doesn't. Look for every other defect, and rate it, " +
-  "as you would without this list, also in the same lines.";
+  `it was:\n\n${settled.map((defect, i) => `${i + 1}. ${defectLine(defect)}`).join("\n")}\n\n` +
+  "The user has settled them, so OMH holds no push over one again. Report what you find, and rate it, " +
+  "as you would without this list. When a defect you report is one of these, also give its number as " +
+  "`settled`. Their lines may have moved since. Give no number when this change makes the defect " +
+  "worse, or was meant to fix it and doesn't.";
 
 const section = (title: string, body: string) => `## ${title}\n\n${body}`;
 

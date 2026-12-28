@@ -177,6 +177,8 @@ const ReviewRowSchema = rowOf("review", {
   verdict: ReviewSchema.shape.verdict,
   blocking: Count,
   minor: Count,
+  /** Defects that the user had let through before, found again and left out of both counts. */
+  settled: Count.optional(),
   ms: Ms,
   /** The commit's. */
   tree: Text,

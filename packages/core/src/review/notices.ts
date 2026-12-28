@@ -7,14 +7,12 @@ import { cut, oneLine, plural, short } from "../text";
 
 const FAILURE_CHARS = 200;
 
-/** A line per defect of that severity, as `path:line why`. */
-export const defectLines = (
-  { defects }: Pick<Review, "defects">,
-  severity: Defect["severity"]
-): string[] =>
-  defects
-    .filter((defect) => defect.severity === severity)
-    .map(({ path, line, why }) => `${path}:${line} ${oneLine(why)}`);
+export const defectLine = ({ path, line, why }: Defect): string =>
+  `${path}:${line} ${oneLine(why)}`;
+
+/** A line per defect of that severity. */
+export const defectLines = ({ defects }: Review, severity: Defect["severity"]): string[] =>
+  defects.filter((defect) => defect.severity === severity).map(defectLine);
 
 export const bullets = (lines: readonly string[]): string =>
   lines.map((line) => `- ${line}`).join("\n");

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Defect } from "../graph/quest";
 import { AGENT, type Notice, type ToolCall } from "../host/types";
 import { wire } from "../plugin";
 import { reviewNotice } from "../review/notices";
@@ -39,7 +40,7 @@ describe("the Critic's review before a push", () => {
   const blocking = { path: "c0.ts", line: 4, severity: "blocking", why: "Loses a row." } as const;
   const missed = { path: "c2.ts", line: 7, severity: "blocking", why: "Loses it too." } as const;
   const minor = { path: "c1.ts", line: 9, severity: "minor", why: "Names the old flag." } as const;
-  const found = (...defects: (typeof blocking | typeof missed | typeof minor)[]) => ({
+  const found = (...defects: Defect[]) => ({
     createHelper: () => ({ submits: [{ defects }] }),
   });
 
@@ -728,14 +729,14 @@ describe("the Critic's review before a push", () => {
   });
 
   describe("is told of the defects that the user let through", () => {
-    const TOLD = ["- c0.ts:4 Loses a row."];
+    const TOLD = ["1. c0.ts:4 Loses a row."];
     /** The defects that the last review's brief lists as settled, or `undefined` with no such list. */
     const told = (omh: Started): string[] | null | undefined =>
       helpers(omh)
         .at(-1)
         ?.prompt.split("\n\n## ")
         .find((section) => section.startsWith("Settled by the user\n"))
-        ?.match(/^- .+$/gm);
+        ?.match(/^\d+\. .+$/gm);
     /** The Conductor stops, and the user sends `prompt`. */
     const next = async (omh: Started, prompt: string) => {
       await omh.driver.emitIdle(conductorIdle());
@@ -774,6 +775,22 @@ describe("the Critic's review before a push", () => {
       await work(omh);
       expect(helpers(omh)).toHaveLength(2);
       expect(told(omh)).toEqual(TOLD);
+    });
+
+    test("so a push is refused over none of them again, and still over any other", async () => {
+      await using omh = await refused();
+      await letOut(omh);
+      await next(omh, "Now a footer");
+      const settled = { ...blocking, line: 6, settled: 1 };
+      Object.assign(omh.driver.script, found(settled));
+      await work(omh);
+      expect(await verdicts(omh)).toEqual(["refused", "confirmed", "ok"]);
+      await publish(omh, "feat");
+      await next(omh, "Now a header");
+      Object.assign(omh.driver.script, found(settled, missed));
+      await work(omh);
+      expect(await verdicts(omh)).toEqual(["refused", "confirmed", "ok", "refused"]);
+      expect((await reviews(omh))?.at(-1)?.defects).toEqual([missed]);
     });
 
     test("when the agent works on after that push with no prompt", async () => {

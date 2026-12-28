@@ -194,10 +194,10 @@ test("the defects that the user let through come before the ask, and the rest is
 
     Earlier in this session a review refused a push over these defects, and the user had it pushed as it was:
 
-    - src/sum.ts:4 Counts the first row twice.
-    - src/avg.ts:2 Divides by 0.
+    1. src/sum.ts:4 Counts the first row twice.
+    2. src/avg.ts:2 Divides by 0.
 
-    Their lines may have moved since. The user has settled them, so don't report one again, unless this change makes it worse or was meant to fix it and doesn't. Look for every other defect, and rate it, as you would without this list, also in the same lines."
+    The user has settled them, so OMH holds no push over one again. Report what you find, and rate it, as you would without this list. When a defect you report is one of these, also give its number as \`settled\`. Their lines may have moved since. Give no number when this change makes the defect worse, or was meant to fix it and doesn't."
   `);
 });
 

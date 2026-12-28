@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -127,6 +127,53 @@ test("a blocking defect described in too many words is cut, and still counts at 
       defects: [{ ...blocking, why: `${"x".repeat(399)}…` }],
     },
     failure: undefined,
+  });
+});
+
+describe("a defect that the Critic numbers as one the user has let through", () => {
+  const other = { path: "b.ts", line: 3, severity: "blocking", why: "Never closes" } as const;
+  /** What comes of a review that submits `defects`, with `blocking` and then `other` settled. */
+  const review = async (...defects: unknown[]) => {
+    const { omh, request } = await reviewing(() => ({ submits: [{ defects }] }));
+    await using _ = omh;
+    const state = { ...request.state, settled: [blocking, other] };
+    const reviewed = await runCritic(omh.ctx, { ...request, state });
+    if (reviewed.kind === "aborted") throw new Error("aborted");
+    const { verdict, defects: kept } = reviewed.review;
+    return { verdict, defects: kept, row: (await omh.rows())[0] };
+  };
+
+  test("is left out of the review, and the trace counts it", async () => {
+    const found = await review(
+      { ...blocking, line: 9, settled: 1 },
+      { ...other, settled: 2 },
+      minor
+    );
+
+    expect(found).toMatchObject({ verdict: "ship", defects: [minor] });
+    expect(found.row).toMatchObject({ verdict: "ship", blocking: 0, minor: 1, settled: 2 });
+  });
+
+  test("hides no other defect beside it", async () => {
+    const found = await review({ ...blocking, settled: 1 }, { ...blocking, why: "And a column" });
+
+    expect(found.verdict).toBe("fix");
+    expect(found.defects).toEqual([{ ...blocking, why: "And a column" }]);
+    expect(found.row).toMatchObject({ verdict: "fix", blocking: 1, settled: 1 });
+  });
+
+  test.each([
+    ["another file's", 2],
+    ["one past the list", 3],
+    ["0", 0],
+    ["null", null],
+    ["a string", "1"],
+  ])("still blocks when the number is %s", async (_, settled) => {
+    const found = await review({ ...blocking, settled });
+
+    expect(found).toMatchObject({ verdict: "fix", defects: [blocking] });
+    expect(found.defects[0]).not.toHaveProperty("settled");
+    expect(found.row).not.toHaveProperty("settled");
   });
 });
 

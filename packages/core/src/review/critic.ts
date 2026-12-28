@@ -2,13 +2,13 @@
 // The verdict is code's. `ship/judge.ts` decides when to ask for a review, and what it means for the
 // push.
 import { CAST } from "@omh/assets";
-import type { QuestState, Review } from "../graph/quest";
+import type { Defect, QuestState, Review } from "../graph/quest";
 import { addReview } from "../graph/reviews";
 import { AGENT, type HelperResult } from "../host/types";
 import { CRITIC_PERMISSIONS, READ_ONLY } from "../readonly";
 import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
 import { createShare } from "../share";
-import { criticMessage, type ReviewSubmit, ReviewSubmitSchema } from "./brief";
+import { criticMessage, type ReviewSubmit, submitSchema } from "./brief";
 import type { ChangeRead } from "./change";
 import { defectLines, reviewNotice } from "./notices";
 
@@ -42,11 +42,13 @@ export type Reviewed =
 /** Runs one review and writes its row. A Critic that gives no answer is a verdict, never a throw. */
 export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Promise<Reviewed> {
   const { tree, change } = request;
-  const { session, quest } = request.state;
+  const { session, quest, settled } = request.state;
   const startedAt = ctx.now();
   const answer = await ask(ctx, request);
   if (answer.kind === "aborted") return { kind: "aborted" };
-  const review = reviewOf(tree, answer);
+  const review = reviewOf(tree, answer, settled);
+  const again =
+    answer.kind === "submitted" ? answer.value.defects.length - review.defects.length : 0;
   const failure = failureOf(answer, ctx.config.critic.timeoutMs);
   const ts = ctx.now();
   await ctx.trace.append({
@@ -58,6 +60,7 @@ export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Pr
     verdict: review.verdict,
     blocking: defectLines(review, "blocking").length,
     minor: defectLines(review, "minor").length,
+    ...(again > 0 ? { settled: again } : {}),
     ms: Math.max(0, ts - startedAt),
     tree,
     ...(change.kind === "ok" ? { from: change.from } : {}),
@@ -67,9 +70,20 @@ export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Pr
   return { kind: "reviewed", review, failure };
 }
 
-function reviewOf(tree: string, answer: HelperResult<ReviewSubmit>): Review {
+/**
+ * Leaves out what the user has let through before, which the Critic only numbers. A number counts for
+ * a defect in the same file alone: a wrong one would hide a defect that nobody has judged, and without
+ * one the user is asked once more.
+ */
+function reviewOf(
+  tree: string,
+  answer: HelperResult<ReviewSubmit>,
+  settled: readonly Defect[]
+): Review {
   if (answer.kind !== "submitted") return { tree, verdict: "error", defects: [] };
-  const { defects } = answer.value;
+  const defects = answer.value.defects.flatMap(({ settled: number = 0, ...defect }) =>
+    settled[number - 1]?.path === defect.path ? [] : [defect]
+  );
   const blocks = defects.some(({ severity }) => severity === "blocking");
   return { tree, verdict: blocks ? "fix" : "ship", defects };
 }
@@ -91,7 +105,7 @@ async function ask(
     permissions: CRITIC_PERMISSIONS,
     submit: {
       description: "Report the defects you found, the blocking ones first, or an empty list.",
-      schema: ReviewSubmitSchema,
+      schema: submitSchema(state),
       maxInvalid: 2,
     },
     timeoutMs,
