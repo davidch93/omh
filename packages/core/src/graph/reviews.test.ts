@@ -44,7 +44,9 @@ describe("a yes to a refused commit settles its blocking defects", () => {
   const blocking = (why: string): Defect => ({ path: "a.ts", line: 1, severity: "blocking", why });
   const minor: Defect = { ...blocking("Names the old flag"), severity: "minor" };
   const refused = (tree: string, ...defects: Defect[]): Review => ({
-    ...{ tree, verdict: "fix", defects },
+    tree,
+    verdict: "fix",
+    defects,
   });
   const review = refused("t1", minor, blocking("Loses a row"));
   const other = refused("t2", blocking("Never closes"));
