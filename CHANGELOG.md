@@ -4,7 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 ## Unreleased
 
-**The Critic now knows which defects you have let through in the session.** Before, when you said yes to a push that it had refused, the next task's push could be refused over the same defect. Each later review in the session now gets a list of them, and is told to report one again only if the change makes it worse or was meant to fix it.
+**The Critic now knows which defects you have let through in the session.** Before, when you said yes to a push that it had refused, the next task's push could be refused over the same defect. Each later review in the session now gets a list of them, and says which of the defects it finds are on it. OMH refuses no push over those, unless the change makes one worse or was meant to fix it.
 
 ## 0.5.0
 

@@ -33,7 +33,9 @@ The Critic reads what a push would publish, while the [ship guard](ship-guard.md
 
 - **The state keeps them in a list of their own**, `settled`, and not by their reviews. The next quest drops the review of a commit that went out, or opening its PR would bring the same question again.
 - **The yes fills the list**, whichever quest had the refusal, and only with blocking defects. The user was never asked about a minor one.
-- **The list ends by asking for every other defect**, found and rated as without it. A line that tells the Critic what to leave out can otherwise keep it from looking there. The list also shows it what once blocked, so it can still refuse over a defect that it would have called minor.
+- **The Critic reports a settled defect like any other, with its number on the list, and code leaves it out.** Told not to report one, it more often refuses the push over another defect that it calls minor without the list. Its silence wouldn't say either whether it had looked.
+- **A number counts only in the file that the list names.** A wrong one would hide a defect that nobody has judged, while a missing one costs the user one more question. Whether the change made the defect worse is the Critic's to say, and then it gives no number. The trace counts what was left out.
+- **The list still shows the Critic what once blocked**, so it can refuse over a defect that it would have called minor.
 
 The brief also says which parts of a task come after the push, such as a reply on the PR. Otherwise the Critic reports them as not done.
 
