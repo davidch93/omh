@@ -45,7 +45,7 @@ export const EDGES: readonly Edge[] = [
     from: "build",
     on: "idle",
     to: "done",
-    // A fix of what the Conductor's own run finds would be in no quest after `done`, so this waits too.
+    // A fix of what the Conductor's own run finds is this quest's work, so this waits too.
     when: (s, { stop }, cfg) => !stop.changed && !pending(stop) && !awaitsRun(s, stop, cfg),
     outcome: "no-change",
     note: "stops, no change",

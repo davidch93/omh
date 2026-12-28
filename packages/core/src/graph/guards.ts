@@ -29,14 +29,6 @@ export const awaitsRun = (
   checking && needsCheck && (s.reviews.length === 0 || reviewLeft(s, review.maxPerQuest));
 
 /**
- * Since the last join the Conductor has run no tool, and no shell it left running has ended. So a
- * tree that moved is not its work: a dev server's log, say. After a green, verifying that would
- * loop, as each notice continues the run.
- */
-export const untouched = (s: QuestState, shells: number): boolean =>
-  s.stats.toolCalls === s.lastJoin?.toolCalls && shells >= s.shells;
-
-/**
  * The quest's latest push took all its work, and nothing has changed since. A file that was there
  * before the quest, such as the user's notes, stays in the work tree and is no work of its own.
  */

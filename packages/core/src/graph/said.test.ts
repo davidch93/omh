@@ -40,12 +40,16 @@ describe("what the user says after the ask", () => {
     });
   });
 
-  test("adds nothing with no answer, or once the quest is done with no prompt held", () => {
+  test("adds nothing with no answer", () => {
     const build = questState();
-    const done = questState({ node: "done" });
 
     expect(withAnswers(build, [])).toBe(build);
-    expect(withAnswers(done, [first])).toBe(done);
+  });
+
+  test("is kept once the quest is done too, for the one that its work may go on in", () => {
+    const done = questState({ node: "done", followUps: ["Use tabs"] });
+
+    expect(withAnswers(done, [first]).followUps).toEqual(["Use tabs", first]);
   });
 
   test("drops the oldest past the cap, and cuts each text between characters", () => {

@@ -277,11 +277,13 @@ describe("a stop on a commit that a remote already has (#165)", () => {
     expect(await omh.stop()).toMatchObject({ node: "build", runs: 1 });
   });
 
-  test("runs the check while a shell is left running, whose end can bring the quest work", async () => {
+  test("runs none beside a shell either: what its end brings goes on in a next quest", async () => {
     await using omh = await behind();
     await omh.sh(PULL);
 
-    expect(await omh.stop("npm install")).toMatchObject({ node: "build", runs: 1 });
+    expect(await omh.stop("npm install")).toMatchObject({ node: "done", runs: 0 });
+    await omh.sh("touch package-lock.json");
+    expect(await omh.stop()).toMatchObject({ node: "build", runs: 1 });
   });
 
   test("runs the check in a quest whose own work it has checked before, whatever made that", async () => {
@@ -334,18 +336,11 @@ describe("a stop on a commit that a remote already has (#165)", () => {
       ["on that work", []],
       ["back on main as it was", ["git switch -q main"]],
       ["back on main with others' work in it", ["git switch -q main", PULL]],
-    ])("%s", async (_, lines) => {
+    ])("%s, also beside a dev server", async (_, lines) => {
       await using omh = await pushed();
       await omh.sh(...lines);
 
-      expect(await omh.stop()).toMatchObject(SHIPPED);
-    });
-
-    test("but not while a shell is left running on others' work", async () => {
-      await using omh = await pushed();
-      await omh.sh("git switch -q main", PULL);
-
-      expect(await omh.stop("npm run dev")).toMatchObject({ node: "build", runs: 2 });
+      expect(await omh.stop("npm run dev")).toMatchObject(SHIPPED);
     });
 
     test("once the Conductor's own run of the check in the background has ended", async () => {

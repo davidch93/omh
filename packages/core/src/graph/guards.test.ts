@@ -80,7 +80,7 @@ describe("awaitsRun", () => {
 
 describe("judged", () => {
   const join = (check: Join["check"]): Partial<QuestState> => ({
-    lastJoin: { tree: "t1", check, toolCalls: 4 },
+    lastJoin: { tree: "t1", check },
   });
   /** The Conductor ran no tool after the join. */
   const replied = { stats: { ...questState().stats, toolCalls: 4 } };

@@ -70,6 +70,38 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    name: "At rest OMH keeps where it looked: a push moves the tree and not the count, and more work ends it",
+    moves: [
+      stopTo("verify", { background: { reports: 0, shells: 2 } }),
+      { ...joinTo("ready"), state: { shells: 2, looked: { tree: "t1", toolCalls: 0 } } },
+      { event: { on: "edited" }, to: "build", state: { looked: undefined } },
+      fixed("t2"),
+      { ...joinTo("ready", { tree: "t2" }), state: { looked: { tree: "t2", toolCalls: 1 } } },
+      {
+        event: { on: "shipped", tree: "c2", work: "w2" },
+        prepare: worked,
+        to: "done",
+        state: { looked: { tree: "w2", toolCalls: 1 } },
+      },
+      {
+        event: { on: "shipped", tree: "c3" },
+        prepare: worked,
+        to: "done",
+        state: { looked: { tree: "c3", toolCalls: 1 } },
+      },
+    ],
+  },
+  {
+    name: "A stop with no change is a look too, beside the shells it left running",
+    moves: [
+      {
+        ...stopTo("done", { changed: false, background: { reports: 0, shells: 1 } }),
+        prepare: worked,
+        state: { shells: 1, looked: { tree: "t1", toolCalls: 1 } },
+      },
+    ],
+  },
+  {
     name: "Red, then green",
     moves: [
       stopTo("verify"),
@@ -79,7 +111,8 @@ const SCENARIOS: Scenario[] = [
         ...joinTo("ready", { tree: "t2" }),
         state: {
           readyTree: "t2",
-          lastJoin: { tree: "t2", check: "pass", toolCalls: 1 },
+          lastJoin: { tree: "t2", check: "pass" },
+          looked: { tree: "t2", toolCalls: 1 },
           attempts: { fix: 0 },
         },
       },
@@ -94,13 +127,13 @@ const SCENARIOS: Scenario[] = [
           check: "unverified",
           unsettled: { kind: "moved", check: "make", tree: "t1", files: ["dev.log"] },
         }),
-        state: { lastJoin: { tree: "t1", check: "unverified", toolCalls: 0, moved: true } },
+        state: { lastJoin: { tree: "t1", check: "unverified", moved: true } },
       },
       { event: { on: "edited" }, to: "build" },
       stopTo("verify", { tree: "t2" }),
       {
         ...joinTo("ready", { tree: "t2" }),
-        state: { lastJoin: { tree: "t2", check: "pass", toolCalls: 0 } },
+        state: { lastJoin: { tree: "t2", check: "pass" } },
       },
     ],
   },
@@ -216,7 +249,7 @@ const SCENARIOS: Scenario[] = [
       node: "ask",
       question: "escalation",
       attempts: SPENT,
-      lastJoin: { tree: "t1", check: "fail", toolCalls: 0 },
+      lastJoin: { tree: "t1", check: "fail" },
     }),
     moves: [keepFixing, { ...stopTo("build"), effects: [] }],
   },
@@ -244,7 +277,7 @@ const SCENARIOS: Scenario[] = [
     start: questState({
       node: "ready",
       readyTree: "t1",
-      lastJoin: { tree: "t1", check: "pass", toolCalls: 0 },
+      lastJoin: { tree: "t1", check: "pass" },
     }),
     moves: [
       { event: { on: "edited" }, to: "build" },

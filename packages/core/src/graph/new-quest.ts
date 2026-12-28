@@ -1,6 +1,7 @@
 // How a session's quests start: the first one, and the next, with what it keeps of the one before.
 import {
   type FollowUps,
+  NOTHING_SPENT,
   QUEST_LIMITS,
   QUEST_VERSION,
   type QuestState,
@@ -22,6 +23,10 @@ export interface QuestStart {
   /** What the user said while the ask was held. */
   followUps?: FollowUps;
 }
+
+/** For a quest that starts with no prompt just sent: what the session has spent is `prev`'s. */
+export const spentSoFar = (prev: QuestState): UsageTotals =>
+  prev.budget.seen[prev.session] ?? NOTHING_SPENT;
 
 /** The node a quest starts at (`QuestStart.node`). */
 export const firstNode = (isPlanAgent: boolean): "plan" | "build" =>
@@ -72,4 +77,21 @@ export function newQuest(prev: QuestState, start: QuestStart): QuestState {
     receipts: prev.receipts,
     earlierReviews: kept.slice(-QUEST_LIMITS.earlierReviews),
   };
+}
+
+/**
+ * The quest that the Conductor's work goes on in once `prev` has ended, with no prompt: from the tree OMH
+ * last looked at, and with what the user said as it stands, since `newQuest` alone would hand it on as
+ * said earlier too. `undefined` when the user stopped `prev`, or `maxRounds` is spent.
+ *
+ * It spends one of the rounds that `ready` has for work with no word from the user. All its other
+ * counters are new, so without that a Conductor told to fix what each review lists would never end.
+ */
+export function goOn(prev: QuestState, maxRounds: number, at: number): QuestState | undefined {
+  const { ask, followUps, looked, reopened } = prev;
+  if (looked === undefined || reopened >= maxRounds) return undefined;
+  const spent = spentSoFar(prev);
+  const next = newQuest(prev, { ask, followUps, tree: looked.tree, node: "build", at, spent });
+  const earlierAsks = prev.outcome === "shipped" ? [] : prev.earlierAsks;
+  return { ...next, earlierAsks, reopened: reopened + 1 };
 }

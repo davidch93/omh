@@ -22,6 +22,8 @@ The Critic can be wrong, and it can miss things: a push that it let through is c
 | One from [a folder that the session isn't in](../how-to/use-a-worktree.md)  | no                                           |
 | One from your own terminal                                                  | no: OMH doesn't see it                       |
 
+What the agent does after a task has ended counts as [a new quest](../explanation/quest-graph.md#work-after-done), also when you typed nothing. So its push gets a review too.
+
 A question about the push comes after the review, and says what came of it. Only the question [which command checks the project](../how-to/set-the-check.md#answer-omhs-question) comes before.
 
 ## What a review does to the push

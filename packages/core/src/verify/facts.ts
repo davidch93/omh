@@ -44,10 +44,9 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
     }
     const { tree } = hashed;
     const held = heldFor(state, check);
-    // A shell's end wakes the Conductor, and what it then does would be in no quest after `done`.
-    const mayHoldWork = shells.length > 0 || holdsWork(state);
     const changed =
-      tree !== state.startTree && (mayHoldWork || !(await isPublished(ctx.root, tree, { signal })));
+      tree !== state.startTree &&
+      (holdsWork(state) || !(await isPublished(ctx.root, tree, { signal })));
     return {
       kind: "ok",
       stop: {

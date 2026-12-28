@@ -1,6 +1,6 @@
 # The quest graph
 
-A quest is one task in a session, from its first prompt to `done`. This page shows the path it takes, and why each rule on that path is there.
+A quest is one task in a session, from its first prompt to `done`. [Work after `done`](#work-after-done) goes on in a next quest. This page shows the path it takes, and why each rule on that path is there.
 
 ```mermaid
 flowchart TB
@@ -45,14 +45,14 @@ Because `step` is pure, each edge has a unit test, and a quest can be replayed f
 
 ## Nodes
 
-| Node     | Who acts                                   | Leaves on                           |
-| -------- | ------------------------------------------ | ----------------------------------- |
-| `plan`   | OpenCode's plan agent, then the user       | `approved`                          |
-| `build`  | the Conductor                              | `idle`                              |
-| `verify` | OMH's code                                 | `joined`, `interrupted`, `prompted` |
-| `ready`  | the user                                   | `edited`, `shipped`                 |
-| `ask`    | the user                                   | `answered`                          |
-| `done`   | nobody: the next prompt starts a new quest |                                     |
+| Node     | Who acts                                                                | Leaves on                           |
+| -------- | ----------------------------------------------------------------------- | ----------------------------------- |
+| `plan`   | OpenCode's plan agent, then the user                                    | `approved`                          |
+| `build`  | the Conductor                                                           | `idle`                              |
+| `verify` | OMH's code                                                              | `joined`, `interrupted`, `prompted` |
+| `ready`  | the user                                                                | `edited`, `shipped`                 |
+| `ask`    | the user                                                                | `answered`                          |
+| `done`   | nobody: a prompt or [more work](#work-after-done) starts the next quest |                                     |
 
 ## Events
 
@@ -111,7 +111,7 @@ Any other shell left running holds nothing, because a dev server never ends.
 - **The tree is `HEAD`'s, and a remote has every commit behind it.** After "pull main", the tree is another one with no work of the quest's in it, and a red would tell the Conductor to fix what others merged. OMH goes by the remote-tracking refs.
 - **OMH already judged the tree red.** Telling the user why a failure stays also ends in a stop. Verifying the same tree again would repeat the failure, and OMH would ask while the user still reads the reply. The quest waits at `build` with no notice. Only a pass since then changes that, such as after an install outside the tree.
 
-A commit that a remote has is verified all the same when the quest may have work that went out unseen, as with `gt submit`. The signs are that the Conductor used an edit tool or that OMH has judged a stop of this quest, with no push seen by the guard. So is a stop with a shell left running, since its end wakes the Conductor and a fix may follow. A merge or a rebase that no remote has is always a change.
+A commit that a remote has is verified all the same when the quest may have work that went out unseen, as with `gt submit`. The signs are that the Conductor used an edit tool or that OMH has judged a stop of this quest, with no push seen by the guard. A merge or a rebase that no remote has is always a change.
 
 ## When the check passes
 
@@ -121,15 +121,15 @@ A commit that a remote has is verified all the same when the quest may have work
 
 **A green must not loop.** A notice that continues the run brings another stop, and the tree can move by itself, as when a dev server writes a log. Two rules end that:
 
-- **Only the Conductor's work is judged again.** A stop after a green holds none when the Conductor ran no tool since and no shell of its own ended.
-- **`ready → build` has a cap**: `fix.maxRounds` times with no word from the user.
+- **Only the Conductor's work is judged again.** A stop after a green holds none when the Conductor ran no tool since [OMH last looked](#work-after-done) and no shell of its own ended.
+- **`ready → build` has a cap**: `fix.maxRounds` times with no word from the user. Quests that go on after `done` count towards it too.
 
 ### Prompts at `ready`
 
 A prompt at `ready` can ask to ship the work, or for new work. Only what follows tells which, so OMH holds it:
 
 - **A push** ships the quest that it came in.
-- **An edit, or a stop on a changed tree,** closes the quest and starts the next one from the held prompt, with its time and its tree.
+- **An edit, or a stop on a changed tree,** closes the quest and starts the next one from the held prompt, as of when it came.
 - **A push that the Critic refuses** makes the prompt a follow-up. The fix stays in the quest that has the task, the defects and the count of its reviews.
 
 What the user says while a prompt is held goes where that prompt goes. The prompt stays held past the push, since one prompt can ask for both, as in "push it, then fix the docs". If `HEAD` has new work by the next push, that push starts the next quest first.
@@ -146,6 +146,24 @@ Every green resets the count, and so does a prompt from the user, since the caps
 **The output is marked as output.** It stands in `<output>` tags with a mark on each line, followed by a sentence that says what it is. The Conductor reads a notice as the user's message, and a test's name or a dependency's error can hold a sentence for an agent. With nothing around it, a small model does what the output says.
 
 **OMH's own run gets the environment of the Conductor's latest command**, so a failure prints the same whichever of the two ran the check.
+
+## Work after `done`
+
+A quest can end while the Conductor still has work to do. A shell that it left running ends, wakes it, and it edits, commits or pushes with no word from the user. Or it goes on after a push, in the same run.
+
+**That work goes on in a next quest**, which the next stop or push starts. The quest has the same ask and follow-ups, so the Critic reads the work against what the user asked for, and its first push gets a review of its own.
+
+**A quest begins where OMH last looked.** By the time a stop, a push or a prompt starts one, the tree already has the work in it, and measured from there, nothing would have changed. OMH looks when a quest comes to `ready` or `done`, and again at each stop there that finds nothing new. It keeps the tree, and how many tools the Conductor has run (`graph/looked.ts`):
+
+- **With no tool run since, a change is the user's own.** It starts no quest, and the next prompt's quest begins at the tree as it is.
+- **With one, a change may be the Conductor's.** The next quest begins at the tree that OMH last saw. That holds for a prompt's quest too, so an edit made just before the prompt is still checked. At a stop, a shell of its own that ended counts as a tool run.
+- **A push moves the tree on, but not the count**, since the Conductor can edit beside its push. The cost: what the user edits between a push and the next stop counts as the Conductor's.
+
+Three things start no quest:
+
+- **A read, or a pull of what others merged.** It holds none of the Conductor's work.
+- **Any work after "Stop here".** The user has ended the task, so only their next prompt starts one.
+- **Work past the cap.** Going on spends the same `fix.maxRounds` as `ready → build`, or a Conductor told to fix what each review lists would never end. A stop then checks nothing until the user's next prompt, whose quest takes that work in. Each push is still checked.
 
 ## Prompts, interrupts and restarts
 
@@ -165,3 +183,5 @@ A prompt that changes nothing costs a new run: "any news?" at the next stop, and
 - **No trap**: `done` can be reached from every node.
 - **No unbounded loop**: without the edges that declare a bound and those that only the user raises, the table has no cycle.
 - **No bound in name only**: an edge that names a counter as its bound is refused once that counter is spent.
+
+A quest that goes on after `done` takes no edge, so `runtime/after-done.test.ts` holds its cap.
