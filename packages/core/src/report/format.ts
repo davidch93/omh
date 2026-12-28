@@ -1,5 +1,5 @@
 // The metrics report in words: a Markdown table, ready to post. So it holds numbers and OMH's own
-// words, never a command, a path or a session. It names the Critic's models only to tell several apart.
+// words, never a command, a path or a session. The one name in it is that of the Critic's model.
 import { plural } from "../text";
 import { type QuestFigures, type Report, type Runs, SILENT_MS } from "./report";
 
@@ -207,7 +207,7 @@ function otherLines(report: Report): Line[] {
       metric: "Commits sent out over a review that refused them",
       n: sent,
       of: "commit",
-      value: String(sum([...overruled.values()])),
+      value: String(overruled),
     },
     {
       metric: "What the ship guard refused or asked, by rule",
@@ -235,28 +235,25 @@ function otherLines(report: Report): Line[] {
   ];
 }
 
-/** One line for them all, or one per model when there are several to compare. */
-function reviewLines({ reviews, overruled }: Report): Line[] {
-  const lineOf = (metric: string, { count, ms }: Runs, ...others: string[]): Line => ({
-    metric: `${metric}, mean time`,
-    n: count,
-    of: "review",
-    value: [`${duration(ms / count)} a review`, ...others].join(", "),
-  });
-  if (reviews.size < 2) {
-    const [all = { count: 0, ms: 0, refused: 0 }] = reviews.values();
-    return [lineOf("Reviews by the Critic before a push", all, `${all.refused} refused the push`)];
-  }
-  return [...reviews].map(([model, own]) =>
+/** A line per model, also with one alone: a week on another model is another report to compare with. */
+function reviewLines({ reviews }: Report): Line[] {
+  const lineOf = (which: string, n: number, value: string): Line => {
+    return { metric: `Reviews by the Critic ${which}, mean time`, n, of: "review", value };
+  };
+  if (reviews.size === 0) return [lineOf("before a push", 0, "")];
+  return [...reviews].map(([model = "a model that the trace doesn't name", own]) =>
     lineOf(
-      `Reviews by the Critic on ${model ?? "a model that the trace doesn't name"}`,
-      own,
-      ...(own.requests.length > 0
-        ? [`${plural(median(own.requests), "request")} at the median`]
-        : []),
-      `${own.refused} refused the push`,
-      `${overruled.get(model) ?? 0} overruled by the user`,
-      `${own.failed} never came back`
+      `on ${model}`,
+      own.count,
+      [
+        `${duration(own.ms / own.count)} a review`,
+        ...(own.requests.length > 0
+          ? [`${plural(median(own.requests), "request")} at the median`]
+          : []),
+        `${own.refused} refused the push`,
+        `${own.overruled} overruled by the user`,
+        `${own.failed} never came back`,
+      ].join(", ")
     )
   );
 }

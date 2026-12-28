@@ -47,13 +47,12 @@ export interface Runs {
   ms: number;
 }
 
-/** The Critic's model, with its effort level if one was set. `undefined`: the review's row names none. */
-type Model = string | undefined;
-
 /** The reviews that ran on one model. */
 export interface ModelReviews extends Runs {
   /** Those that found a blocking defect. */
   refused: number;
+  /** Those of `refused` whose commit the user then let out. */
+  overruled: number;
   /** Those that never came back, so they neither refused nor passed. */
   failed: number;
   /** The model requests of each review whose helper the trace can tell. */
@@ -87,8 +86,8 @@ export interface Report {
    * (`docs/reference/files.md`).
    */
   unread: { commits: number; after: Map<RowOf<"review">["verdict"], number> };
-  /** Those of `commits.sent` that a review had refused and the user let out, by that review's model. */
-  overruled: Map<Model, number>;
+  /** Those of `commits.sent` that a review had refused and the user let out. */
+  overruled: number;
   /** Each request in the quests' own sessions. */
   requests: RequestSize[];
   /**
@@ -100,8 +99,8 @@ export interface Report {
     interrupted: number;
     rules: Map<Rule, { refused: number; asked: number }>;
   };
-  /** The Critic's, each before a push. */
-  reviews: Map<Model, ModelReviews>;
+  /** The Critic's, each before a push, by `modelOf` its row. */
+  reviews: Map<string | undefined, ModelReviews>;
   faults: Map<RowOf<"fault">["during"], number>;
 }
 
@@ -126,7 +125,7 @@ export function report(rows: readonly TraceRow[], { since = 0 }: { since?: numbe
     overruled: overruledIn(quests, blocked),
     requests: quests.flatMap(requestsIn),
     guard: guardIn(only(own, "ship"), blocked),
-    reviews: reviewsIn(only(own, "review"), only(rows, "request")),
+    reviews: reviewsIn(own),
     faults: tally(only(own, "fault").map((r) => r.during)),
   };
 }
@@ -324,16 +323,13 @@ function replyTo(
   return next?.kind === "request" ? next : undefined;
 }
 
-/** The pass, or the review, that the tree had by `at`. OMH keeps both per session, across quests. */
-type HadBy<R = TraceRow> = (
-  on: { session: string; tree?: string | undefined },
-  at: number
-) => R | undefined;
+/** Whether the tree had a pass, or a review, by `at`. OMH keeps both per session, across quests. */
+type HadBy = (on: { session: string; tree?: string | undefined }, at: number) => boolean;
 
 const hadBy =
-  <R extends RowOf<"receipt" | "review">>(rows: readonly R[]): HadBy<R> =>
+  (rows: readonly RowOf<"receipt" | "review">[]): HadBy =>
   ({ session, tree }, at) =>
-    rows.findLast((r) => r.session === session && r.tree === tree && r.ts <= at);
+    rows.some((r) => r.session === session && r.tree === tree && r.ts <= at);
 
 /** A receipt with exit 0. */
 const passesIn = (rows: readonly TraceRow[]) =>
@@ -400,15 +396,10 @@ function unreadIn(quests: readonly Quest[], read: HadBy): Report["unread"] {
 }
 
 /** Goes by the review, not by the rule: the question may be about a red check, and name the review. */
-function overruledIn(
-  quests: readonly Quest[],
-  blocked: HadBy<RowOf<"review">>
-): Report["overruled"] {
-  const allowed = quests
+const overruledIn = (quests: readonly Quest[], blocked: HadBy): number =>
+  quests
     .flatMap(({ rows }) => sentIn(rows))
-    .filter((ship) => ship.verdict === "confirmed");
-  return tally(allowed.flatMap((ship) => blocked(ship, ship.ts) ?? []).map(({ model }) => model));
-}
+    .filter((ship) => ship.verdict === "confirmed" && blocked(ship, ship.ts)).length;
 
 function guardIn(ships: readonly RowOf<"ship">[], blocked: HadBy): Report["guard"] {
   const rules: Report["guard"]["rules"] = new Map();
@@ -429,38 +420,44 @@ function guardIn(ships: readonly RowOf<"ship">[], blocked: HadBy): Report["guard
   return { seen: ships.length, interrupted, rules };
 }
 
-/** `requests` are the whole trace's, since the host can report a helper's last one in the next quest. */
-function reviewsIn(
-  reviews: readonly RowOf<"review">[],
-  requests: readonly RowOf<"request">[]
-): Report["reviews"] {
+/** Over the rows of all the quests at once: a yes, or a helper's last request, can come in a later one. */
+function reviewsIn(rows: readonly TraceRow[]): Report["reviews"] {
+  const yeses = only(rows, "ship").filter((ship) => ship.verdict === "confirmed");
+  const overruled = ({ session, tree, ts }: RowOf<"review">) =>
+    yeses.some((yes) => yes.session === session && yes.tree === tree && yes.ts >= ts);
+  const helped = only(rows, "request").filter((request) => request.helper !== undefined);
+  const bySession = Map.groupBy(helped, (request) => request.session);
   const byModel: Report["reviews"] = new Map();
-  for (const [model, own] of Map.groupBy(reviews, (review) => review.model)) {
-    const ended = tally(own.map((review) => review.verdict));
+  for (const [model, own] of Map.groupBy(only(rows, "review"), modelOf)) {
+    const refusals = own.filter((review) => review.verdict === "fix");
     byModel.set(model, {
       ...runsOf(own),
-      refused: ended.get("fix") ?? 0,
-      failed: ended.get("error") ?? 0,
-      requests: own.flatMap((review) => requestsOf(review, requests) ?? []),
+      refused: refusals.length,
+      overruled: refusals.filter(overruled).length,
+      failed: own.filter((review) => review.verdict === "error").length,
+      requests: own.flatMap((r) => requestsOf(r, bySession.get(r.session) ?? []) ?? []),
     });
   }
   return byModel;
 }
 
 /**
- * How many model requests a review made. Its row doesn't name its helper, so that is the one whose
- * first request came while the review ran. `undefined` unless exactly one fits: with a Scout sent
- * beside it, two do.
+ * The model that a review ran on, with its effort level if one was set. Without the provider's id: the
+ * user picks that name, so it can be their company's, and the report is for posting.
+ */
+const modelOf = ({ model }: RowOf<"review">) => model?.slice(model.indexOf("/") + 1);
+
+/**
+ * How many model requests a review made, of those that helpers made in its session. Its row doesn't
+ * name its helper, so that is the one whose first request came while the review ran. `undefined`
+ * unless exactly one fits: with a Scout sent beside it, two do.
  */
 function requestsOf(
   review: RowOf<"review">,
   requests: readonly RowOf<"request">[]
 ): number | undefined {
   const { from, to } = spanOf(review);
-  const helpers = Map.groupBy(
-    requests.filter((r) => r.session === review.session && r.helper !== undefined),
-    (r) => r.helper
-  );
+  const helpers = Map.groupBy(requests, (request) => request.helper);
   const [found, ...others] = [...helpers.values()].filter((own) => {
     const first = Math.min(...own.map((r) => r.ts));
     return from <= first && first <= to;

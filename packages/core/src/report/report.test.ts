@@ -577,7 +577,7 @@ test("a review costs its time, once where OMH's run of the check repeated one be
   expect(found.quests.map((quest) => quest.helped)).toEqual([false, true]);
   expect(linesOf(found, /Reviews by the Critic/)).toMatchInlineSnapshot(`
     [
-      "| Reviews by the Critic before a push, mean time | 50 s a review, 1 refused the push | | 2 reviews |",
+      "| Reviews by the Critic on a model that the trace doesn't name, mean time | 50 s a review, 1 request at the median, 1 refused the push, 0 overruled by the user, 0 never came back | | 2 reviews |",
     ]
   `);
 });
@@ -780,13 +780,13 @@ describe("a commit that no review had read", () => {
   });
 });
 
-describe("the reviews of several models", () => {
+describe("the reviews", () => {
   const high = { model: "provider/strong#high" };
   const other = { model: "provider/quick" };
   const helped = (q: Rows, helper: string, ...seconds: number[]) =>
     seconds.map((second) => q.request(second, { helper }));
 
-  test("get a line each, with what sets them apart", () => {
+  test("get a line per model, with what sets them apart", () => {
     const [overruled, refused, late] = [questOf("overruled"), questOf("refused"), questOf("late")];
     const [passed, unread] = [questOf("passed"), questOf("unread")];
     const found = report([
@@ -797,7 +797,8 @@ describe("the reviews of several models", () => {
       overruled.ship(60, "confirmed", { tree: "t1", rule: "review" }),
       refused.start(),
       ...helped(refused, "h2", 20, 25, 30, 35, 40),
-      refused.review(100, "fix", 90, "t1", high),
+      // The same model, through another provider.
+      refused.review(100, "fix", 90, "t1", { model: "company/strong#high" }),
       late.start(),
       ...helped(late, "h3", 20),
       late.review(130, "error", 120, "t1", high),
@@ -811,9 +812,20 @@ describe("the reviews of several models", () => {
 
     expect(linesOf(found, /Reviews by the Critic/)).toMatchInlineSnapshot(`
       [
-        "| Reviews by the Critic on provider/strong#high, mean time | 1.3 min a review, 3 requests at the median, 2 refused the push, 1 overruled by the user, 1 never came back | | 3 reviews |",
-        "| Reviews by the Critic on provider/quick, mean time | 30 s a review, 2 requests at the median, 0 refused the push, 0 overruled by the user, 0 never came back | | 1 review |",
+        "| Reviews by the Critic on strong#high, mean time | 1.3 min a review, 3 requests at the median, 2 refused the push, 1 overruled by the user, 1 never came back | | 3 reviews |",
+        "| Reviews by the Critic on quick, mean time | 30 s a review, 2 requests at the median, 0 refused the push, 0 overruled by the user, 0 never came back | | 1 review |",
         "| Reviews by the Critic on a model that the trace doesn't name, mean time | 0 s a review, 0 refused the push, 0 overruled by the user, 1 never came back | | 1 review |",
+      ]
+    `);
+  });
+
+  test("of one model alone get its name and the same figures", () => {
+    const q = questOf("s");
+    const rows = [q.review(40, "fix", 30, "t1", high), q.review(90, "error", 40, "t2", high)];
+
+    expect(linesOf(report([q.start(), ...rows]), /Reviews by/)).toMatchInlineSnapshot(`
+      [
+        "| Reviews by the Critic on strong#high, mean time | 35 s a review, 1 refused the push, 0 overruled by the user, 1 never came back | | 2 reviews |",
       ]
     `);
   });
@@ -836,26 +848,33 @@ describe("the reviews of several models", () => {
 
     expect(linesOf(found, /Reviews by the Critic/)).toMatchInlineSnapshot(`
       [
-        "| Reviews by the Critic on provider/strong#high, mean time | 30 s a review, 2 requests at the median, 0 refused the push, 0 overruled by the user, 0 never came back | | 1 review |",
-        "| Reviews by the Critic on provider/quick, mean time | 30 s a review, 0 refused the push, 0 overruled by the user, 0 never came back | | 1 review |",
+        "| Reviews by the Critic on strong#high, mean time | 30 s a review, 2 requests at the median, 0 refused the push, 0 overruled by the user, 0 never came back | | 1 review |",
+        "| Reviews by the Critic on quick, mean time | 30 s a review, 0 refused the push, 0 overruled by the user, 0 never came back | | 1 review |",
       ]
     `);
   });
-});
 
-test("the reviews of one model get the line that all of them had", () => {
-  const q = questOf("s");
-  const model = { model: "provider/strong#high" };
-  const [first, second] = [
-    q.review(40, "fix", 30, "t1", model),
-    q.review(90, "error", 40, "t2", model),
-  ];
+  test("count a refusal as overruled once, by a later yes to its own commit", () => {
+    const [q, other] = [questOf("s"), questOf("other")];
+    const yes = (tree: string) => q.ship(10, "confirmed", { tree });
+    const found = report([
+      q.start(),
+      q.review(20, "fix", 5, "t1", high),
+      // The user let this one out over something else, such as a red check.
+      q.review(30, "ship", 5, "t2", high),
+      q.review(40, "fix", 5, "t3", high),
+      // The first push let out failed, so the next quest is asked about the same commit again.
+      ...asSecond([q.start(), yes("t1"), yes("t2")], 100),
+      ...asSecond([q.start(), yes("t1")], 200).map((row) => ({ ...row, quest: 3 })),
+      // Said yes to before any review, and in another session.
+      other.start(),
+      other.ship(10, "confirmed", { tree: "t1" }),
+      other.review(20, "fix", 5, "t1", high),
+      other.review(30, "fix", 5, "t3", high),
+    ]);
 
-  expect(linesOf(report([q.start(), first, second]), /Reviews by/)).toMatchInlineSnapshot(`
-    [
-      "| Reviews by the Critic before a push, mean time | 35 s a review, 1 refused the push | | 2 reviews |",
-    ]
-  `);
+    expect(found.reviews.get("strong#high")).toMatchObject({ refused: 4, overruled: 1 });
+  });
 });
 
 describe("a commit that went out on the user's yes", () => {
@@ -885,7 +904,7 @@ describe("a commit that went out on the user's yes", () => {
     const found = report([q.start(), ...rows, q.ship(30, "confirmed", { tree: "t1", rule })]);
 
     expect(found.commits).toEqual({ sent: 1, checked, allowed: 1 - checked, unexplained: 0 });
-    expect([...found.overruled.values()]).toEqual(overruled > 0 ? [overruled] : []);
+    expect(found.overruled).toBe(overruled);
   });
 
   test("over a review counts once, also when the next quest opens its PR", () => {
@@ -894,7 +913,7 @@ describe("a commit that went out on the user's yes", () => {
     const found = report([q.start(), pass, refused, yes, ...next]);
 
     expect(found.commits.sent).toBe(2);
-    expect([...found.overruled.values()]).toEqual([1]);
+    expect(found.overruled).toBe(1);
   });
 
   test("over a review has a line of its own, and none among those with no passing check", () => {
