@@ -56,7 +56,7 @@ export function fullState(): Required<QuestState> {
         tree: "t0",
         verdict: "ship",
         defects: [{ path: "README.md", line: 3, severity: "minor", why: "Names the old flag" }],
-        sentBack: true,
+        fixMinors: true,
       },
     ],
     settled: [{ path: "src/login.ts", line: 12, severity: "blocking", why: "Drops the flag" }],

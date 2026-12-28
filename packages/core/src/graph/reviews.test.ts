@@ -6,13 +6,13 @@ import { addReview, firstSinceWord, openRefusal, overrule, reviewLeft } from "./
 describe("a review that refuses its commit", () => {
   const refused: Review = { tree: "t1", verdict: "fix", defects: [] };
   const passed: Review = { tree: "t1", verdict: "ship", defects: [] };
-  const sentBack: Review = { ...passed, sentBack: true };
+  const toFix: Review = { ...passed, fixMinors: true };
   const toMain = { question: "To main?", answer: "Yes" };
   const held = { ask: "Push it", followUps: [toMain], tree: "t1", at: 5 };
 
   test.each([
     ["a blocking defect", refused],
-    ["minor ones alone", sentBack],
+    ["minor ones alone", toFix],
   ])(
     "over %s makes the prompt held at `ready` a follow-up, with what followed it and the fresh rounds that a prompt gives",
     (_, review) => {
@@ -47,8 +47,8 @@ describe("a review that refuses its commit", () => {
   });
 });
 
-describe("a review over minor defects alone", () => {
-  const review: Review = { tree: "t1", verdict: "ship", defects: [], sentBack: true };
+describe("a review whose minor defects alone refuse the push", () => {
+  const review: Review = { tree: "t1", verdict: "ship", defects: [], fixMinors: true };
 
   test("leaves the next commit its review, until its own commit goes out", () => {
     const s = questState({ reviews: [review] });

@@ -43,8 +43,10 @@ The brief also says which parts of a task come after the push, such as a reply o
 
 - **Blocking defects refuse the push, once.** The Conductor hasn't seen them, so it gets a turn to fix them. The same commit pushed again is a question.
 - **Minor defects hold no push by default.** They are the user's to decide on, so they come in a notice that tells the Conductor to report them and to fix none unasked. A refusal leaves them out, or the Conductor would fix those too, in a commit that nothing reviews. The notice's label gives their number, so the user knows of them even when the Conductor doesn't say so.
-- **With `critic.minors` at `fix`, they refuse a push too, at most once for each prompt.** It is for a user who has them fixed nearly every time. Without it, each such task takes two pushes and one more prompt, and nothing reads the fix when the first push left from `build`.
-  - **The Conductor judges what is worth fixing**, since a defect can be older than the change or outside the task. So the same commit pushed again goes out, with no question.
+- **With `critic.minors` at `fix`, the Conductor fixes them before the push goes out, at most once for each prompt.** It is for a user who has them fixed nearly every time. Without it, each such task takes two pushes and one more prompt, and nothing reads the fix when the first push left from `build`.
+  - **The notice still has them**, and only what it tells the Conductor to do changes. So the user sees their number here too, and an interrupt that drops the refusal loses none.
+  - **Beside a blocking defect or a failed check they cost nothing more**, since a new commit and its review follow anyway. Alone, they refuse the push.
+  - **The Conductor judges what is worth fixing**, since a defect can be older than the change or outside the task. So a commit refused over minor defects alone goes out when it is pushed again, with no question.
   - **Only the first review since the user's word does it** (`firstSinceWord` in `graph/reviews.ts`). Work that goes on after a push is in a next quest, with a first review of its own. Without this rule, each of those would send the Conductor back once more.
   - **The next review is told what was found, and that some may have been left on purpose.** Else it lists them again, or even refuses the push over one. It isn't told to keep quiet about them, for the same reason as with [settled ones](#what-the-critic-reads).
   - **It is an option and no line for the project's `AGENTS.md`**, which is the team's. Code also holds the push on every model.

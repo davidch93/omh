@@ -92,6 +92,34 @@ test("beside a blocking defect, minor ones are listed alone, with the same rule:
   `);
 });
 
+test("minor defects to fix first come with that, and the user's line says so", () => {
+  const toFix = (one: Review) => reviewNotice({ ...one, fixMinors: true }, undefined);
+
+  expect(toFix(review("ship", [worse, minor]))).toMatchInlineSnapshot(`
+    {
+      "label": "OMH ✗ Professor Snape (Critic) read 1a2b3c4 and found 2 minor defects to fix first",
+      "text": 
+    "OMH held this push while the Critic read its commit. The Critic is done, and found nothing that blocks it, and 2 minor defects:
+    - src/b.ts:40 Prints a failed write and goes on.
+    - README.md:12 Names the old flag.
+
+    Before the push goes out, fix what is worth fixing and within the task. Leave the rest, and tell the user what and why."
+    ,
+    }
+  `);
+  expect(toFix(review("fix", [blocking, minor]))).toMatchInlineSnapshot(`
+    {
+      "label": "OMH ✗ Professor Snape (Critic) read 1a2b3c4 and found 1 blocking defect and 1 minor defect",
+      "text": 
+    "OMH: the Critic also found 1 minor defect in the commit you're pushing:
+    - README.md:12 Names the old flag.
+
+    Before the push goes out, fix what is worth fixing and within the task. Leave the rest, and tell the user what and why."
+    ,
+    }
+  `);
+});
+
 test("a review that did not come back says why, and that the push is judged without it", () => {
   expect(reviewNotice(review("error"), "it ran past 360000 ms")).toMatchInlineSnapshot(`
     {
@@ -112,7 +140,6 @@ test("a review that finds nothing says so, and that the push was held for it", (
   `);
 });
 
-test("a review whose defects are all in the refusal posts nothing", () => {
+test("a review with blocking defects alone posts nothing: the refusal says it all", () => {
   expect(reviewNotice(review("fix", [blocking]), undefined)).toBeUndefined();
-  expect(reviewNotice({ ...review("ship", [minor]), sentBack: true }, undefined)).toBeUndefined();
 });
