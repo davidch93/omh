@@ -62,8 +62,8 @@ export const shipGuard: OmhModule = {
       moves.end(call, result);
       const push = passed.take(call);
       if (push?.tree === undefined || result.exitCode !== 0) return;
-      const { tree, work } = push;
-      await ctx.runner.dispatch(call.session.id, { on: "shipped", tree, work });
+      const { tree, work, elsewhere } = push;
+      await ctx.runner.dispatch(call.session.id, { on: "shipped", tree, work, elsewhere });
     });
   },
 };
@@ -76,6 +76,8 @@ interface Passed {
   tree?: string | undefined;
   /** The work tree then, when the commit leaves out nothing that the quest changed. */
   work?: string | undefined;
+  /** It ran in another folder than the session's. */
+  elsewhere?: boolean | undefined;
 }
 
 /** What the guard made of a push, with the refusal if it may not run. */
@@ -138,7 +140,8 @@ async function decide(
     if (verdict.rule !== undefined) row.rule = verdict.rule;
     await ctx.trace.append(row);
   }
-  return { refusal, tree, work: push?.leftOut?.quest.length === 0 ? push.workTree : undefined };
+  const work = push?.leftOut?.quest.length === 0 ? push.workTree : undefined;
+  return { refusal, tree, work, elsewhere: push?.inRoot === false };
 }
 
 interface Ruling extends Pick<EntryOf<"ship">, "verdict" | "reason"> {

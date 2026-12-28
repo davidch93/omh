@@ -14,7 +14,7 @@ import type { ModuleContext } from "../runtime/module";
 import type { Ship } from "./line";
 import { createNameCheck } from "./name-check";
 import { checkPassed, reviewing, runningCheck, uncheckedPush } from "./notices";
-import { readPush } from "./push";
+import { placeOf, readPush } from "./push";
 import {
   afterReview,
   failedCheck,
@@ -79,7 +79,9 @@ export function createJudge(ctx: ModuleContext): Judge {
   };
   const nameCheck = createNameCheck(ctx);
   return async (attempt, signal) => {
-    await ctx.runner.startNext(attempt.session);
+    // A push from elsewhere gets no review, so a quest of its own would be for nothing.
+    const { inRoot } = await placeOf(ctx, attempt.dir, { signal });
+    if (inRoot) await ctx.runner.startNext(attempt.session);
     // The answer comes first and the review after it, so no yes sends a commit out unread (#99). Each
     // turn takes an answer from the user, so it ends with them.
     let once = false;

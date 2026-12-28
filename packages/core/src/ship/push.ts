@@ -57,7 +57,7 @@ export async function readPush(
 }
 
 /** Every worktree of a repo shares OMH's directory, which tells one from another repo. */
-async function placeOf(
+export async function placeOf(
   { root, dir: own }: ModuleContext,
   dir: string,
   options: ReadOptions

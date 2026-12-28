@@ -10,6 +10,7 @@ import {
   callsTo,
   conductorIdle,
   type FakeScripts,
+  linkedWorktree,
   questOf,
   ran,
   shExec,
@@ -459,4 +460,23 @@ describe("what the user edits before their next prompt is none of its quest's wo
     await omh.stop();
     expect(omh.runs()).toBe(before);
   });
+});
+
+test("a push from another worktree, and then its PR, start no quest and have nothing here checked", async () => {
+  await using omh = await unchanged();
+  await omh.write("red.ts");
+  await omh.say("Do it in a new worktree, and push");
+  await using other = await linkedWorktree(omh.repo);
+  const there = (line: string) => omh.sh(`cd ${other.path} && ${line}`);
+  await writeFile(join(other.path, "a.ts"), "// there\n");
+  await other.git("commit", "-qam", "change");
+  expect(await there("git push")).toMatchObject({ kind: "refused" });
+  expect(await there("git push")).toEqual({ kind: "allowed" });
+  await omh.stop(["gh run watch"]);
+
+  expect(await there("gh pr create --fill")).toEqual({ kind: "allowed" });
+  await omh.stop();
+
+  expect(await questOf(omh)).toMatchObject({ quest: 2, node: "done", outcome: "shipped" });
+  expect(omh.runs()).toBe(0);
 });

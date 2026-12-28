@@ -36,12 +36,13 @@ function admits(edge: Edge, s: QuestState, event: Event, cfg: Config): boolean {
 
 /**
  * What a push took out. OMH looked at it before it ran, so `looked` keeps its count: a call sent beside
- * the push, or the rest of its own line, may have worked on.
+ * the push, or the rest of its own line, may have worked on. A push from elsewhere took nothing out of
+ * the folder that OMH looked at.
  */
 function remember(s: QuestState, event: Event): QuestState {
   if (event.on !== "shipped") return s;
-  const { tree, work } = event;
-  const looked = s.looked && { ...s.looked, tree: work ?? tree };
+  const { tree, work, elsewhere } = event;
+  const looked = s.looked && !elsewhere ? { ...s.looked, tree: work ?? tree } : s.looked;
   return { ...s, shippedTree: tree, shippedWork: work, looked };
 }
 
