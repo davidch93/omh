@@ -11,6 +11,7 @@ const TYPES = [
   "session.execution.succeeded",
   "session.execution.failed",
   "session.moved",
+  "session.inbox.enqueued",
   "form.replied",
   "form.cancelled",
 ] as const;

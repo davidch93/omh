@@ -51,6 +51,57 @@ describe("stops", () => {
     expect(stub.callsOf("session.form.cancel")).toHaveLength(1);
   });
 
+  describe("a prompt that comes meanwhile", () => {
+    const enqueued = (sessionID: string, inboxID: string) => ({
+      type: "session.inbox.enqueued",
+      data: { sessionID, inboxID },
+    });
+    /** A stop of `ses_1` whose work ends as `msg_1` is prompted, and whether the host has it back. */
+    async function prompted() {
+      const waited = Promise.withResolvers<void>();
+      const { stub, host } = stubHost({ sessions }, { wait: () => waited.promise });
+      const typed = Promise.withResolvers<void>();
+      await host.onUserPrompt(async () => typed.resolve());
+      await host.onIdle(() => typed.promise);
+      const stop = { over: false };
+      const fired = stub.fire("session:experimental.idle", idle("ses_1")).then(() => {
+        stop.over = true;
+      });
+      await stub.settle();
+      const prompt = { sessionID: "ses_1", messageID: "msg_1", prompt: { text: "x" } };
+      await stub.fire("session:prompt", prompt);
+      await stub.settle();
+      expect(stop.over).toBe(false);
+      return { stub, stop, fired, waited };
+    }
+
+    test("holds the stop until it is in the session's inbox", async () => {
+      const { stub, stop, fired } = await prompted();
+      stub.emit(enqueued("ses_1", "msg_0"));
+      await stub.settle();
+      expect(stop.over).toBe(false);
+      stub.emit(enqueued("ses_1", "msg_1"));
+      await fired;
+    });
+
+    test("holds it no longer than the wait, when it never arrives", async () => {
+      const { fired, waited } = await prompted();
+      waited.resolve();
+      await fired;
+    });
+
+    test("holds it no longer than the user's interrupt", async () => {
+      const { stub, fired } = await prompted();
+      stub.emit(interruptedEvent("ses_1"));
+      await fired;
+    });
+
+    test("holds no other session's stop", async () => {
+      const { stub } = await prompted();
+      await stub.fire("session:experimental.idle", idle("ses_2"));
+    });
+  });
+
   test("a new stop aborts the session's older hook before its handlers run", async () => {
     const { stub, host } = stubHost({ sessions });
     const log: string[] = [];

@@ -74,7 +74,8 @@ export interface HostPort {
    * Fires at each stop: a step of a session's run that ends on the agent's reply, including one
    * that asks a question or leaves a job running, and in helper sessions too. Not after an
    * interrupt or a failure. The run stays open until `fn` settles, however long, and a notice
-   * posted meanwhile continues it to another stop. `signal` aborts if the user interrupts
+   * posted meanwhile continues it to another stop, with each prompt that reached `onUserPrompt` by
+   * then. `signal` aborts if the user interrupts
    * meanwhile: then drop the stop's work and post nothing, since a notice would start a run the
    * user stopped. One run's stops reach `fn` one at a time, but the run after an interrupt can stop
    * while the interrupted run's `fn` still runs.
