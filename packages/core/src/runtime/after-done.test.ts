@@ -236,6 +236,32 @@ describe("a push after the quest's end is judged and read in the next quest, whi
     ]);
   });
 
+  test.each([
+    ["", [], "Add an export"],
+    [", in the quest of a prompt held then", ["Push it, then the rest"], "Push it, then the rest"],
+  ])("also of a file that the last push left out%s", async (_, prompts, ask) => {
+    await using omh = await begun();
+    await omh.work("b.ts");
+    await omh.work("left-out.ts");
+    await omh.stop();
+    for (const prompt of prompts) await omh.say(prompt);
+    await omh.commit("b.ts");
+    expect(await omh.push()).toMatchObject({ kind: "refused" });
+    expect(await omh.push()).toEqual({ kind: "allowed" });
+    await omh.commit();
+    await omh.push();
+    await omh.stop();
+
+    expect((await omh.story()).slice(-5)).toEqual([
+      "1 ends: shipped",
+      "2 starts",
+      "2 read",
+      "2 pushed: ok",
+      "2 ends: shipped",
+    ]);
+    expect(await questOf(omh)).toMatchObject({ ask });
+  });
+
   test("in the turn that pushed before, with the ask and each follow-up once", async () => {
     await using omh = await begun();
     await omh.say("Leave CSV out");
