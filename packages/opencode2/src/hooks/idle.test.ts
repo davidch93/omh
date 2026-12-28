@@ -68,28 +68,29 @@ describe("stops", () => {
         stop.over = true;
       });
       await stub.settle();
-      const send = async () => {
-        const prompt = { sessionID: "ses_1", messageID: "msg_1", prompt: { text: "x" } };
+      const send = async (messageID: string) => {
+        const prompt = { sessionID: "ses_1", messageID, prompt: { text: "x" } };
         await stub.fire("session:prompt", prompt);
         await stub.settle();
       };
-      await send();
+      await send("msg_1");
       expect(stop.over).toBe(false);
       return { stub, stop, fired, waited, send };
     }
 
-    test("holds the stop until it is in the session's inbox", async () => {
-      const { stub, stop, fired } = await prompted();
-      stub.emit(enqueued("ses_1", "msg_0"));
+    test("holds the stop until it is in the session's inbox, and so does a second one", async () => {
+      const { stub, stop, fired, send } = await prompted();
+      await send("msg_2");
+      stub.emit(enqueued("ses_1", "msg_1"));
       await stub.settle();
       expect(stop.over).toBe(false);
-      stub.emit(enqueued("ses_1", "msg_1"));
+      stub.emit(enqueued("ses_1", "msg_2"));
       await fired;
     });
 
     test("holds it no longer when the client sends it again under the same id", async () => {
       const { stub, fired, send } = await prompted();
-      await send();
+      await send("msg_1");
       stub.emit(enqueued("ses_1", "msg_1"));
       await fired;
     });

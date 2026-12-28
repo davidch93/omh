@@ -119,8 +119,9 @@ test("an abort kills the process and its children, and is not a timeout", async 
   expect(await stillRuns(result.stdout)).toBe(false);
 });
 
-// It holds a lock until its own trap lets go, and then exits as if it had passed.
-const LOCKED = "mkdir lock; trap 'rmdir lock; exit 0' TERM; sleep 5 & wait";
+// It holds a lock until its own trap lets go, and then exits as if it had passed. Letting go takes a
+// while, so a run that waited only for the shell above it would be over first, and kill it.
+const LOCKED = "trap 'sleep 0.3; rmdir lock; exit 0' TERM; mkdir lock; sleep 5 & wait";
 
 test.each([
   ["a script", ["sh", "-c", LOCKED]],
