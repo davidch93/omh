@@ -70,7 +70,7 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    name: "At rest OMH keeps where it looked: a push moves the tree and not the count, and more work ends it",
+    name: "At rest OMH keeps where it looked: a push from there moves the tree and not the count, and more work ends it",
     moves: [
       stopTo("verify", { background: { reports: 0, shells: 2 } }),
       { ...joinTo("ready"), state: { shells: 2, looked: { tree: "t1", toolCalls: 0 } } },
@@ -88,6 +88,11 @@ const SCENARIOS: Scenario[] = [
         prepare: worked,
         to: "done",
         state: { looked: { tree: "c3", toolCalls: 1 } },
+      },
+      {
+        event: { on: "shipped", tree: "c4", elsewhere: true },
+        to: "done",
+        state: { shippedTree: "c4", looked: { tree: "c3", toolCalls: 1 } },
       },
     ],
   },

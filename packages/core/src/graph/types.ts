@@ -79,9 +79,10 @@ interface Carries {
   answered: { answer: Choice };
   /**
    * The tree of the commit pushed, as the ship guard checked it (#19). `work` is the work tree at
-   * the push, when all it holds beyond that commit was there before the quest (#58).
+   * the push, when all it holds beyond that commit was there before the quest (#58). `elsewhere`: both
+   * are of another folder than the session's.
    */
-  shipped: { tree: string; work?: string | undefined };
+  shipped: { tree: string; work?: string | undefined; elsewhere?: boolean | undefined };
 }
 
 type EventMap = {
