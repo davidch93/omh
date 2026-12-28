@@ -2,7 +2,7 @@
 // The verdict is code's. `ship/judge.ts` decides when to ask for a review, and what it means for the
 // push.
 import { CAST } from "@omh/assets";
-import type { Defect, QuestState, Review } from "../graph/quest";
+import type { QuestState, Review } from "../graph/quest";
 import { addReview } from "../graph/reviews";
 import { AGENT, type HelperResult } from "../host/types";
 import { CRITIC_PERMISSIONS, READ_ONLY } from "../readonly";
@@ -30,6 +30,8 @@ export interface ReviewRequest {
   tree: string;
   /** Its review fails when git could not read it. */
   change: ChangeRead;
+  /** Minor defects alone refuse this push too, so that the Conductor fixes them before it goes out. */
+  fixMinors: boolean;
   signal: AbortSignal;
 }
 
@@ -42,11 +44,11 @@ export type Reviewed =
 /** Runs one review and writes its row. A Critic that gives no answer is a verdict, never a throw. */
 export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Promise<Reviewed> {
   const { tree, change } = request;
-  const { session, quest, settled } = request.state;
+  const { session, quest } = request.state;
   const startedAt = ctx.now();
   const answer = await ask(ctx, request);
   if (answer.kind === "aborted") return { kind: "aborted" };
-  const review = reviewOf(tree, answer, settled);
+  const review = reviewOf(request, answer);
   const again =
     answer.kind === "submitted" ? answer.value.defects.length - review.defects.length : 0;
   const failure = failureOf(answer, ctx.config.critic.timeoutMs);
@@ -76,16 +78,17 @@ export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Pr
  * one the user is asked once more.
  */
 function reviewOf(
-  tree: string,
-  answer: HelperResult<ReviewSubmit>,
-  settled: readonly Defect[]
+  { state, tree, fixMinors }: ReviewRequest,
+  answer: HelperResult<ReviewSubmit>
 ): Review {
   if (answer.kind !== "submitted") return { tree, verdict: "error", defects: [] };
   const defects = answer.value.defects.flatMap(({ settled: number = 0, ...defect }) =>
-    settled[number - 1]?.path === defect.path ? [] : [defect]
+    state.settled[number - 1]?.path === defect.path ? [] : [defect]
   );
-  const blocks = defects.some(({ severity }) => severity === "blocking");
-  return { tree, verdict: blocks ? "fix" : "ship", defects };
+  if (defects.some(({ severity }) => severity === "blocking"))
+    return { tree, verdict: "fix", defects };
+  const sentBack = fixMinors && defects.length > 0 ? { sentBack: true as const } : {};
+  return { tree, verdict: "ship", defects, ...sentBack };
 }
 
 async function ask(

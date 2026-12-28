@@ -100,14 +100,32 @@ function said(
 }
 
 /** Nobody else reads the fix, and one that closes a defect in part looks like one that closes it. */
-const sinceRefusal = (refusal: Review, tree: string) =>
-  `It read tree ${refusal.tree} and refused the push over these defects:\n\n` +
-  `${bullets(defectLines(refusal, "blocking"))}\n\n` +
-  `\`git diff ${refusal.tree} ${tree}\` shows what changed since, and after a rebase also what others ` +
-  "merged. Check first that each defect is closed, in every place it holds and by every way to reach " +
-  "it, and report it again where it is not. Don't report one that the user has said to leave, in a " +
-  "follow-up or in an answer to the agent: they have settled it. Report a minor defect only in what " +
-  "changed since.";
+const BLOCKING = {
+  over: "refused the push over these defects",
+  first:
+    "Check first that each defect is closed, in every place it holds and by every way to reach it, and " +
+    "report it again where it is not. Don't report one that the user has said to leave, in a follow-up " +
+    "or in an answer to the agent: they have settled it.",
+};
+
+/** It says why one may still be there, and not to keep quiet about one (`letThrough`). */
+const MINOR = {
+  over: "found nothing that blocks it, but sent the push back once over these minor defects",
+  first:
+    "The agent was asked to fix those that are worth it and within the task, so one that is still there " +
+    "may have been left on purpose. Check first that what it fixed is right, and breaks nothing else.",
+};
+
+function sinceRefusal(refusal: Review, tree: string): string {
+  const blocks = refusal.verdict === "fix";
+  const { over, first } = blocks ? BLOCKING : MINOR;
+  const defects = defectLines(refusal, blocks ? "blocking" : "minor");
+  return (
+    `It read tree ${refusal.tree} and ${over}:\n\n${bullets(defects)}\n\n` +
+    `\`git diff ${refusal.tree} ${tree}\` shows what changed since, and after a rebase also what others ` +
+    `merged. ${first} Report a minor defect only in what changed since.`
+  );
+}
 
 /**
  * It asks for a number, and never to leave one out: told not to report a defect, the Critic more often

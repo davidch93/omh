@@ -4,7 +4,7 @@ import { nameOf, type Reader } from "@omh/assets";
 import type { UnnamedCheck } from "../gate/check";
 import { keptNote } from "../gate/kept-check";
 import { type QuestState, type Receipt, type Review, receiptOn } from "../graph/quest";
-import { reviewOn } from "../graph/reviews";
+import { refuses, reviewOn } from "../graph/reviews";
 import type { Unsettled } from "../graph/types";
 import type { Answer } from "../host/types";
 import { bullets, defectLines, nothingBlocking } from "../review/notices";
@@ -77,16 +77,15 @@ export function failedCheck(run: Receipt, dir: string, back?: Back): ShipVerdict
   const failed =
     `OMH ran \`${run.command}\` on your working tree before the push, and it ` +
     `${ended(run, "fails")}. Fix it, or tell the user why not.`;
+  const inSpite =
+    back?.review.verdict === "fix"
+      ? ""
+      : " If the user has already told you to push in spite of it, push the same commit again: OMH then " +
+        "asks them.";
   const kept = run.check?.source === "kept" ? [keptNote(dir)] : [];
-  const evidence = [checkOutput(run.tail), ...kept].join("\n\n");
-  if (back?.review.verdict === "fix") {
-    return afterReview(refuse("red", `${failed}\n\n${evidence}`), back);
-  }
-  return refuse(
-    "red",
-    `${failed} If the user has already told you to push in spite of it, push the same commit ` +
-      `again: OMH then asks them.\n\n${evidence}`
-  );
+  const reason = [`${failed}${inSpite}`, checkOutput(run.tail), ...kept].join("\n\n");
+  const verdict = refuse("red", reason);
+  return back ? afterReview(verdict, back) : verdict;
 }
 
 /** The review that held a push, once it is back. */
@@ -103,22 +102,47 @@ export const unreviewed: ShipVerdict = refuse(
 );
 
 /**
- * `verdict`, once the review that held the push is back. Its blocking defects refuse the push, since
- * the Conductor has seen none of them and gets a turn to fix them. It names no minor one, or the
- * Conductor fixes those too (#118): the review's notice has them. A push refused for another reason
- * says both at once. The same commit pushed again is a question. The next one goes out unread after
- * the last review, and the user has no other sign of that.
+ * `verdict`, once the review that held the push is back. One that `refuses` gives the Conductor a turn
+ * to fix what it found, which the Conductor has not seen. A push refused for another reason says both at
+ * once. The next commit goes out unread after the last review, and the user has no other sign of that.
  */
 export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipVerdict {
-  if (review.verdict !== "fix") return verdict;
-  const blocking = defectLines(review, "blocking");
-  const reason =
-    `OMH: the Critic read ${commitOf(review.tree)} and found ` +
-    `${plural(blocking.length, "blocking defect")}:\n${bullets(blocking)}\n\n` +
-    `Fix ${blocking.length === 1 ? "it" : "them"}, or tell the user why not, then push again.` +
-    (last ? " OMH won't review the fix: tell the user that nothing reviewed it." : "");
+  if (!refuses(review)) return verdict;
+  const unread = last ? " OMH won't review the fix: tell the user that nothing reviewed it." : "";
+  const found =
+    review.verdict === "fix" ? overBlocking(review, unread) : overMinor(review, unread, verdict);
+  const reason = `OMH: the Critic read ${commitOf(review.tree)} and found ${found}`;
   if (verdict.kind !== "refuse") return refuse("review", reason);
   return { ...verdict, reason: `${verdict.reason}\n\n${reason}` };
+}
+
+/**
+ * The same commit pushed again is a question. It names no minor defect, or the Conductor fixes those
+ * too (#118): the review's notice has them.
+ */
+function overBlocking(review: Review, unread: string): string {
+  const defects = defectLines(review, "blocking");
+  return (
+    `${plural(defects.length, "blocking defect")}:\n${bullets(defects)}\n\n` +
+    `Fix ${defects.length === 1 ? "it" : "them"}, or tell the user why not, then push again.${unread}`
+  );
+}
+
+/**
+ * The Conductor may answer with the same commit, so it says what that push does. Not beside another
+ * refusal, whose fix is a new commit.
+ */
+function overMinor(review: Review, unread: string, { kind }: ShipVerdict): string {
+  const defects = `${nothingBlocking(review)}:\n${bullets(defectLines(review, "minor"))}`;
+  const rest = `Leave the rest, and tell the user what and why.${unread}`;
+  if (kind === "refuse") {
+    return `${defects}\n\nFix what is worth fixing and within the task too. ${rest}`;
+  }
+  return (
+    `${defects}\n\nBefore it goes out, fix what is worth fixing and within the task, then commit and ` +
+    `push again. ${rest} With nothing to fix, push the same commit again: ` +
+    `${kind === "ask" ? "OMH then asks the user" : "it goes out"}.`
+  );
 }
 
 /**

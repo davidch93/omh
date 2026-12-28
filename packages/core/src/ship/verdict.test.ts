@@ -276,6 +276,58 @@ describe("the Critic's review before a push", () => {
     });
   });
 
+  describe("that refuses over minor defects alone", () => {
+    const minors = [defect("minor", "README.md"), defect("minor", "src/a.ts")];
+    const sentBack: Review = { ...review("ship", ...minors), sentBack: true };
+    const reasonOf = (verdict: ReturnType<typeof afterReview>) =>
+      verdict.kind === "refuse" ? verdict.reason : verdict.kind;
+    const ways = (verdict: ReturnType<typeof afterReview>) => reasonOf(verdict).split("\n").at(-1);
+
+    test("lists them, and says that the same commit goes out", () => {
+      expect(afterReview({ kind: "ok" }, back(sentBack))).toMatchInlineSnapshot(`
+        {
+          "kind": "refuse",
+          "reason": 
+        "OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found nothing that blocks it, and 2 minor defects:
+        - README.md:3 Counts a failed batch as read.
+        - src/a.ts:3 Counts a failed batch as read.
+
+        Before it goes out, fix what is worth fixing and within the task, then commit and push again. Leave the rest, and tell the user what and why. With nothing to fix, push the same commit again: it goes out."
+        ,
+          "rule": "review",
+        }
+      `);
+    });
+
+    test("says it when the same commit brings a question, and when nothing reviews the fix", () => {
+      const question = { kind: "ask", rule: "uncommitted", question: "Push?" } as const;
+
+      expect(ways(afterReview(question, back(sentBack)))).toMatchInlineSnapshot(
+        `"Before it goes out, fix what is worth fixing and within the task, then commit and push again. Leave the rest, and tell the user what and why. With nothing to fix, push the same commit again: OMH then asks the user."`
+      );
+      expect(ways(afterReview({ kind: "ok" }, back(sentBack, true)))).toMatchInlineSnapshot(
+        `"Before it goes out, fix what is worth fixing and within the task, then commit and push again. Leave the rest, and tell the user what and why. OMH won't review the fix: tell the user that nothing reviewed it. With nothing to fix, push the same commit again: it goes out."`
+      );
+    });
+
+    test("is told after a failed run of the check, whose fix is a new commit anyway", () => {
+      const red = failedCheck(receipt(WORK, 1, "1 fail"), DIR);
+      const both = failedCheck(receipt(WORK, 1, "1 fail"), DIR, back(sentBack));
+
+      expect(both).toMatchObject({ kind: "refuse", rule: "red" });
+      expect(reasonOf(both).startsWith(reasonOf(red))).toBe(true);
+      expect(reasonOf(both).slice(reasonOf(red).length)).toMatchInlineSnapshot(`
+        "
+
+        OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found nothing that blocks it, and 2 minor defects:
+        - README.md:3 Counts a failed batch as read.
+        - src/a.ts:3 Counts a failed batch as read.
+
+        Fix what is worth fixing and within the task too. Leave the rest, and tell the user what and why."
+      `);
+    });
+  });
+
   test("that does not block changes no verdict", () => {
     const failed = receipt(WORK, 1, "1 fail");
     const red = failedCheck(failed, DIR);

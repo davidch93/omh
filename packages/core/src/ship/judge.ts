@@ -5,7 +5,7 @@ import { createEnsureReceipt, type EnsureReceipt } from "../gate/own-run";
 import { heldFor } from "../gate/record";
 import { headTree, treeIn } from "../git";
 import type { QuestState } from "../graph/quest";
-import { reviewLeft, reviewOn } from "../graph/reviews";
+import { firstSinceWord, reviewLeft, reviewOn } from "../graph/reviews";
 import type { Unsettled } from "../graph/types";
 import type { Notice } from "../host/types";
 import { unpublished } from "../review/change";
@@ -133,11 +133,13 @@ async function waitFor(
  * its size (#119) and whoever made it, also before the quest (#176). It gets another for the commit
  * that follows a refusal, which nobody else reads (#17), unless the user has overruled it. One
  * that an earlier quest of the session had read, and that never went out, is not read again.
+ *
+ * Minor defects don't refuse a push that the user has just let go `once`: the next would ask them again.
  */
 async function reviewFor(
   { config, root }: ModuleContext,
   state: QuestState,
-  { headTree: tree, inRoot }: Push,
+  { headTree: tree, inRoot, once }: Push,
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
   if (!config.flags.critic || !inRoot) return undefined;
@@ -147,7 +149,8 @@ async function reviewFor(
   const change = await unpublished(root, tree, { signal });
   // When git cannot show the change, there may be one. Its review fails too, and says why.
   if (change.kind === "ok" && change.stat.files.length === 0) return undefined;
-  return { state, tree, change, signal };
+  const fixMinors = config.critic.minors === "fix" && !once && firstSinceWord(state);
+  return { state, tree, change, fixMinors, signal };
 }
 
 /**

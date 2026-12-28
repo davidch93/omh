@@ -8,7 +8,7 @@ const DEFAULTS: Config = {
   checkTimeoutMs: 600_000,
   fix: { maxRounds: 3 },
   review: { maxPerQuest: 2 },
-  critic: { timeoutMs: 900_000 },
+  critic: { timeoutMs: 900_000, minors: "report" },
   scout: {},
   ship: { patterns: [] },
   flags: { critic: true },
@@ -32,7 +32,7 @@ describe("parseConfig", () => {
     expect(config).toEqual({
       ...DEFAULTS,
       check: "make test",
-      critic: { ...critic, timeoutMs: 900_000 },
+      critic: { ...DEFAULTS.critic, ...critic },
       flags: { ...DEFAULTS.flags, critic: false },
     });
   });
@@ -40,6 +40,13 @@ describe("parseConfig", () => {
   test("an invalid option gives one error that names the key", () => {
     expect(errorOf({ fix: { maxRounds: -1 } })).toMatchInlineSnapshot(
       `"OMH options are invalid: fix.maxRounds: Too small: expected number to be >=0"`
+    );
+  });
+
+  test("`critic.minors` takes its two words alone", () => {
+    expect(configOf({ critic: { minors: "fix" } }).critic.minors).toBe("fix");
+    expect(errorOf({ critic: { minors: true } })).toMatchInlineSnapshot(
+      `"OMH options are invalid: critic.minors: Invalid option: expected one of "report"|"fix""`
     );
   });
 

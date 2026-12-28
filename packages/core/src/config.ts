@@ -46,7 +46,12 @@ export const ConfigSchema = z.strictObject({
   fix: section({ maxRounds: count(3) }),
   /** The first review, then one for each commit that follows a refusal (#17). */
   review: section({ maxPerQuest: count(2) }),
-  critic: section({ model, timeoutMs: timeoutMs(900_000) }),
+  critic: section({
+    model,
+    timeoutMs: timeoutMs(900_000),
+    /** With `fix`, a prompt's first push goes back once over minor defects alone (#201). */
+    minors: z.enum(["report", "fix"]).default("report"),
+  }),
   scout: section({ model }),
   /**
    * Each names a command that ships by its first words, such as `npm publish`. They are added to the

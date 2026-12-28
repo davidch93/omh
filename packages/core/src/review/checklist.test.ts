@@ -241,3 +241,31 @@ test("after a refusal, it starts with the blocking defects and what changed sinc
     \`git diff r1 t1\` shows what changed since, and after a rebase also what others merged. Check first that each defect is closed, in every place it holds and by every way to reach it, and report it again where it is not. Don't report one that the user has said to leave, in a follow-up or in an answer to the agent: they have settled it. Report a minor defect only in what changed since."
   `);
 });
+
+test("after a refusal over minor defects alone, it says that one may have been left on purpose", () => {
+  const sentBack: Review = {
+    tree: "r1",
+    verdict: "ship",
+    defects: [
+      { path: "README.md", line: 9, severity: "minor", why: "Names the old flag." },
+      { path: "src/avg.ts", line: 2, severity: "minor", why: "No test\nfor an empty list." },
+    ],
+    sentBack: true,
+  };
+  const sections = (state: Partial<QuestState>) =>
+    renderChecklist(questState(state), change, "").split("\n\n## ");
+
+  const [title, last, ...rest] = sections({ reviews: [sentBack] });
+
+  expect([title, ...rest]).toEqual(sections({}));
+  expect(last).toMatchInlineSnapshot(`
+    "The last review
+
+    It read tree r1 and found nothing that blocks it, but sent the push back once over these minor defects:
+
+    - README.md:9 Names the old flag.
+    - src/avg.ts:2 No test for an empty list.
+
+    \`git diff r1 t1\` shows what changed since, and after a rebase also what others merged. The agent was asked to fix those that are worth it and within the task, so one that is still there may have been left on purpose. Check first that what it fixed is right, and breaks nothing else. Report a minor defect only in what changed since."
+  `);
+});
