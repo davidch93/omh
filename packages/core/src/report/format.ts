@@ -65,10 +65,12 @@ function questLines({ quests, faults }: Report): Line[] {
   const finished = quests.filter(isFinished);
   // The medians are over these: a quest that went on with no prompt is a round of the task before it,
   // and would count as a short task of its own.
-  const prompted = quests.filter((quest) => !quest.wentOn);
+  const prompted = quests.filter((quest) => quest.round === 0);
   const tasks = prompted.filter(isFinished);
   const changed = tasks.filter((quest) => quest.changed);
   const unchanged = tasks.filter((quest) => !quest.changed);
+  // One round after each prompt and several after one prompt call for something else.
+  const later = quests.filter((quest) => quest.round > 1).length;
   const small = changed.filter((quest) => quest.editCalls <= SMALL_EDITS);
   const wallOf = (quest: Finished) => quest.wallMs;
   // Where OMH had nothing to check it cost nothing, and those quests would hide what it cost in the
@@ -91,7 +93,7 @@ function questLines({ quests, faults }: Report): Line[] {
       metric: "Quests that went on after another, with no prompt",
       n: quests.length,
       of: "quest",
-      value: String(quests.length - prompted.length),
+      value: `${quests.length - prompted.length}${later > 0 ? `, ${later} in a second round or later` : ""}`,
     },
     medianLine("Wall clock of a quest that changed something, median", changed.map(wallOf), {
       format: duration,

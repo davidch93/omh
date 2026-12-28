@@ -62,8 +62,11 @@ const StartRowSchema = rowOf("start", {
   node: NodeSchema.extract(["plan", "build"]),
   /** `state.startTree`, which the quest's change is measured from. */
   tree: Text,
-  /** No prompt started it: the work of the quest before goes on in it (`goOn`). */
-  goes_on: z.literal(true).optional(),
+  /**
+   * On a quest that no prompt started, since the work of the one before goes on in it (`goOn`): the
+   * round that it spent, from 1, as `state.reopened` counts them since the user's last word.
+   */
+  round: z.number().int().positive().optional(),
 });
 
 /**

@@ -38,7 +38,7 @@ function questOf(session: string) {
     return { kind: "transition", ...at(seconds), note, ...edge, ...totals(edits) };
   };
   return {
-    start: (of: Pick<RowOf<"start">, "goes_on"> = {}): TraceRow => {
+    start: (of: Pick<RowOf<"start">, "round"> = {}): TraceRow => {
       return { kind: "start", ...at(0), node: "build", tree: "t0", ...of };
     },
     prompt: (seconds: number, node: RowOf<"prompt">["node"]): TraceRow => {
@@ -951,25 +951,25 @@ test("a push interrupted during its review is told apart from one that the revie
 });
 
 test("a quest that went on with no prompt is counted, and in no median", () => {
-  const rounds = [
-    { session: "first", seconds: 600, goes_on: undefined, tree: "t1" },
-    { session: "round 2", seconds: 360, goes_on: true, tree: "t1" },
+  const quests = [
+    { session: "first", seconds: 600, round: undefined, tree: "t1" },
+    { session: "round 1", seconds: 360, round: 1, tree: "t1" },
     // It only pushed what was there, so it changed nothing.
-    { session: "round 3", seconds: 90, goes_on: true, tree: "t0" },
-    { session: "next prompt", seconds: 1_200, goes_on: undefined, tree: "t1" },
+    { session: "round 2", seconds: 90, round: 2, tree: "t0" },
+    { session: "next prompt", seconds: 1_200, round: undefined, tree: "t1" },
   ] as const;
   const found = report(
-    rounds.flatMap(({ session, seconds, goes_on, tree }) => {
+    quests.flatMap(({ session, seconds, round, tree }) => {
       const q = questOf(session);
       const end = { ...q.done(seconds, "shipped"), first_edit_ms: seconds * 100 } as TraceRow;
-      return [q.start(goes_on && { goes_on }), q.ship(5, "ok", { tree }), end];
+      return [q.start(round && { round }), q.ship(5, "ok", { tree }), end];
     })
   );
 
   expect(linesOf(found, /ended|went on|median|The same|Stretches/)).toMatchInlineSnapshot(`
     [
       "| How the quests ended | shipped: 4 | | 4 quests |",
-      "| Quests that went on after another, with no prompt | 2 | | 4 quests |",
+      "| Quests that went on after another, with no prompt | 2, 1 in a second round or later | | 4 quests |",
       "| Wall clock of a quest that changed something, median | 15 min | ≤ 20 min ✓ | 2 quests |",
       "| The same, with at most 5 edit calls | 15 min | ≤ 10 min ✗ | 2 quests |",
       "| Its tool calls, median | 10 | ≤ 120 ✓ | 2 quests |",
@@ -978,6 +978,26 @@ test("a quest that went on with no prompt is counted, and in no median", () => {
       "| Stretches over 5 min with no row to explain them | 3, 35.8 min in all | | 4 quests |",
       "| OMH's overhead where it had work to check, median | 0% | | 2 quests |",
       "| The same, quests over a minute | 0% | ≤ 10% ✓ | 2 quests |",
+    ]
+  `);
+});
+
+test("rounds after one prompt are told apart from one round after each of several", () => {
+  /** 0 for a quest that a prompt started. */
+  const roundsOf = (...rounds: number[]) =>
+    linesOf(
+      report(rounds.map((round, i) => questOf(`s${i}`).start(round > 0 ? { round } : {}))),
+      /went on/
+    );
+
+  expect(roundsOf(0, 1, 2, 3)).toMatchInlineSnapshot(`
+    [
+      "| Quests that went on after another, with no prompt | 3, 2 in a second round or later | | 4 quests |",
+    ]
+  `);
+  expect(roundsOf(0, 1, 0, 1, 0, 1)).toMatchInlineSnapshot(`
+    [
+      "| Quests that went on after another, with no prompt | 3 | | 6 quests |",
     ]
   `);
 });
