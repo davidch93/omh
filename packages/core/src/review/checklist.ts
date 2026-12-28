@@ -105,7 +105,7 @@ const CLOSED =
   "report it again where it is not. Don't report one that the user has said to leave, in a follow-up " +
   "or in an answer to the agent: they have settled it.";
 
-/** For minor ones. It says why one may still be there, and not to keep quiet about it (`letThrough`). */
+/** For minor ones. It says why one may still be there, and doesn't ask for silence on it (`letThrough`). */
 const JUDGED =
   "The agent was asked to fix those that are worth it and within the task, so one that is still there " +
   "may have been left on purpose. Check first that what it fixed is right, and breaks nothing else.";
