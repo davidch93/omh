@@ -39,7 +39,7 @@ function remember(s: QuestState, event: Event): QuestState {
   return { ...s, shippedTree: event.tree, shippedWork: event.work };
 }
 
-/** Moves the quest along `edge`, and the counters with it. `interrupted` moves none. */
+/** Moves the quest along `edge`, and the counters with it. `interrupted` and `prompted` move none. */
 function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   const join = event.on === "joined" ? event.join : undefined;
   const next: QuestState = { ...s, node: edge.to, attempts: attempts(s, edge, join) };

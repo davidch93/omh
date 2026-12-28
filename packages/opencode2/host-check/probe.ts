@@ -31,6 +31,9 @@ export const PROBE = {
   quietNotice: "probe-quiet-text",
   holdMarker: "probe-hold-first",
   holdMs: 1_500,
+  /** A prompt with this is held up by another plugin's hook, after OMH's, for `slowMs`. */
+  slowMarker: "probe-slow-prompt",
+  slowMs: 300,
   heldNotice: "probe-held-text",
   reviewMarker: "probe-review-first",
   helperPrompt: "probe-helper-prompt",

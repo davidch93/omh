@@ -4,14 +4,16 @@ import { copyFile, mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { scopeHost } from "../host/scope";
 import { AGENT } from "../host/types";
-import { start } from "../plugin";
+import { start, wire } from "../plugin";
 import {
+  callsTo,
   conductorIdle,
   configOf,
   createFakeHost,
   type FakeScripts,
   gitRepo,
   joinFacts,
+  rowsOf,
   type Started,
   startOnFake,
   stopFacts,
@@ -332,6 +334,149 @@ test("a stop sent right after an interrupt, while the first still settles, comes
   expect(notices(omh)).toEqual(["OMH verifying", "OMH verifying", "OMH green"]);
 });
 
+test("a prompt during a stop's check ends the run, is kept, and the next stop verifies", async () => {
+  const running = Promise.withResolvers<void>();
+  let runs = 0;
+  await using omh = await questing({
+    parts: checking,
+    script: {
+      exec: () => {
+        runs += 1;
+        if (runs > 1) return { exitCode: 0 };
+        running.resolve();
+        return new Promise<never>(() => {});
+      },
+    },
+  });
+
+  const stop = omh.driver.emitIdle(conductorIdle());
+  await running.promise;
+  await omh.driver.emitUserPrompt(userPrompt("Rename it too"));
+  await stop;
+
+  const [run] = callsTo(omh, "exec");
+  expect(run?.args[1].signal?.aborted).toBe(true);
+  expect(notices(omh)).toEqual(["OMH verifying"]);
+  expect(await quest(omh)).toMatchObject({ node: "build", followUps: ["Rename it too"] });
+
+  await omh.driver.emitIdle(conductorIdle());
+  expect(notices(omh)).toEqual(["OMH verifying", "OMH verifying", "OMH green"]);
+  expect(await moves(omh)).toEqual([
+    "build -idle-> verify",
+    "verify -prompted-> build",
+    "build -idle-> verify",
+    "verify -joined-> ready",
+  ]);
+});
+
+/** A stop whose verify waits for `finish`. */
+async function verifying() {
+  const [started, finish] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const signals: AbortSignal[] = [];
+  const omh = await questing({
+    parts: withVerify(async (_, signal) => {
+      signals.push(signal);
+      started.resolve();
+      await finish.promise;
+      return joinFacts();
+    }),
+  });
+  const stop = omh.driver.emitIdle(conductorIdle());
+  await started.promise;
+  return { omh, stop, signals, finish: finish.resolve };
+}
+
+test("a check that ends as a prompt arrives moves the quest once, whichever comes first", async () => {
+  const late = await verifying();
+  await using omh = late.omh;
+  const said = omh.driver.emitUserPrompt(userPrompt("Rename it too"));
+  late.finish();
+  await Promise.all([said, late.stop]);
+  expect(await moves(omh)).toEqual(["build -idle-> verify", "verify -prompted-> build"]);
+  expect(notices(omh)).toEqual(["OMH verifying"]);
+
+  const early = await verifying();
+  await using other = early.omh;
+  early.finish();
+  await new Promise((queued) => setImmediate(queued));
+  await Promise.all([other.driver.emitUserPrompt(userPrompt("Rename it too")), early.stop]);
+  expect(await moves(other)).toEqual(["build -idle-> verify", "verify -joined-> ready"]);
+  expect(await quest(other)).toMatchObject({ held: { ask: "Rename it too" }, followUps: [] });
+});
+
+test("a prompt to the plan agent during a stop's check ends the run, and starts its quest at plan", async () => {
+  const { omh: started, stop, signals, finish } = await verifying();
+  await using omh = started;
+
+  await omh.driver.emitUserPrompt(userPrompt("Plan the next part", { agent: AGENT.plan }));
+  expect(signals.map((signal) => signal.aborted)).toEqual([true]);
+  finish();
+  await stop;
+
+  expect(await quest(omh)).toMatchObject({ quest: 2, node: "plan", ask: "Plan the next part" });
+  expect(await moves(omh)).toEqual(["build -idle-> verify", "verify -prompted-> build"]);
+  expect((await omh.rows()).slice(-2)).toMatchObject([
+    { kind: "done", quest: 1, outcome: "replanned" },
+    { kind: "start", quest: 2, node: "plan" },
+  ]);
+});
+
+test("a prompt to the plan agent on a tree git can't hash still takes the quest from verify, so a stop verifies", async () => {
+  const { omh: started, stop, finish } = await verifying();
+  await using omh = started;
+  await writeFile(join(omh.repo.path, ".git", "index"), "no index");
+
+  await omh.driver.emitUserPrompt(userPrompt("Plan the next part", { agent: AGENT.plan }));
+  finish();
+  await stop;
+  expect(await quest(omh)).toMatchObject({ quest: 1, node: "build" });
+
+  await omh.driver.emitIdle(conductorIdle());
+  expect(await quest(omh)).toMatchObject({ quest: 1, node: "ready" });
+});
+
+test("the next stop on the same tree runs the check itself, while the run that a prompt ended winds down", async () => {
+  const [running, woundDown] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let [runs, verified] = [0, 0];
+  const passes = { kind: "ran", exitCode: 0, output: "", ms: 1, timedOut: false } as const;
+  const exec: FeatureContext["host"]["exec"] = async () => {
+    runs += 1;
+    if (runs > 1) return { ...passes, exitCode: 1 };
+    running.resolve();
+    // It takes no notice of its signal, and passes in the end.
+    await woundDown.promise;
+    return passes;
+  };
+  await using omh = await questing({
+    options: { check: "bun test" },
+    parts: (ctx) => {
+      const real = wire({ ...ctx, host: { ...ctx.host, exec } });
+      const verify: RunnerParts["effects"]["verify"] = (effect) => {
+        const join = real.effects.verify(effect);
+        verified += 1;
+        if (verified === 2) woundDown.resolve();
+        return join;
+      };
+      return { ...real, effects: { verify } };
+    },
+  });
+  await writeFile(join(omh.repo.path, "a.ts"), "// changed\n");
+
+  const first = omh.driver.emitIdle(conductorIdle());
+  await running.promise;
+  await omh.driver.emitUserPrompt(userPrompt("Any news?"));
+  await Promise.all([first, omh.driver.emitIdle(conductorIdle())]);
+
+  expect(runs).toBe(2);
+  expect(await rowsOf(omh, "receipt")).toMatchObject([{ exit: 1, by: "omh", counted: true }]);
+  expect(await moves(omh)).toEqual([
+    "build -idle-> verify",
+    "verify -prompted-> build",
+    "build -idle-> verify",
+    "verify -joined-> build",
+  ]);
+});
+
 /** OMH with a quest that a red join takes straight to the escalation question. */
 function asking(script: FakeScripts): Promise<Started> {
   const red = joinFacts({ check: "fail", failure: "f1" });
@@ -590,13 +735,10 @@ test.each([
 );
 
 test("a verify that throws leaves the quest at verify until the user's next prompt takes it back", async () => {
-  const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
   let runs = 0;
   const parts = withVerify(async () => {
     runs += 1;
     if (runs === 1) throw new Error("the check crashed");
-    started.resolve();
-    await gate.promise;
     return joinFacts();
   });
   await using omh = await questing({ parts });
@@ -606,18 +748,11 @@ test("a verify that throws leaves the quest at verify until the user's next prom
   expect(await quest(omh)).toMatchObject({ node: "verify" });
   await omh.driver.emitUserPrompt(userPrompt("Why did it stop?"));
   expect(await quest(omh)).toMatchObject({ node: "build", followUps: ["Why did it stop?"] });
-
-  // A prompt while a verify runs is a follow-up, as ever.
-  const stop = omh.driver.emitIdle(conductorIdle());
-  await started.promise;
-  await omh.driver.emitUserPrompt(userPrompt("Any news?"));
-  expect(await quest(omh)).toMatchObject({ node: "verify" });
-  gate.resolve();
-  await stop;
+  await omh.driver.emitIdle(conductorIdle());
 
   expect(await moves(omh)).toEqual([
     "build -idle-> verify",
-    "verify -interrupted-> build",
+    "verify -prompted-> build",
     "build -idle-> verify",
     "verify -joined-> ready",
   ]);

@@ -75,6 +75,11 @@ const CASES: { edge: string; select: Input; miss: Input }[] = [
     miss: { state: at("ready"), event: { on: "interrupted" } },
   },
   {
+    edge: "verify prompted → build: you type a prompt",
+    select: { state: at("verify"), event: { on: "prompted" } },
+    miss: { state: at("build"), event: { on: "prompted" } },
+  },
+  {
     edge: "verify joined → ready: green",
     select: { state: at("verify"), event: green },
     miss: { state: at("verify"), event: red },
@@ -186,14 +191,14 @@ const SPENT: Record<Counter, Partial<QuestState>> = {
 };
 
 /**
- * The edges whose bound holds in name only. `user` is for the one event that takes the user each
- * time, their interrupt. A counter must stop its edge: with all of it spent, the edge's guard
+ * The edges whose bound holds in name only. `user` is for the events that take the user each time,
+ * their interrupt and their prompt. A counter must stop its edge: with all of it spent, the edge's guard
  * refuses the input that takes the edge in its own case. `edges` is in table order, as `CASES` is.
  */
 const unbound = (edges: readonly Edge[]) =>
   edges.filter((edge, index) => {
     if (edge.bounded === undefined) return false;
-    if (edge.bounded === "user") return edge.on !== "interrupted";
+    if (edge.bounded === "user") return edge.on !== "interrupted" && edge.on !== "prompted";
     const input = CASES[index]?.select;
     if (input === undefined) return true;
     const when = edge.when as Guard<Event> | undefined;
@@ -226,13 +231,13 @@ describe("invariant 5: every loop has a cap and an exit", () => {
   });
 
   // The rule above takes each `bounded` at its word, so a bound must be more than a word.
-  test("no bound in name only: a counter stops its edge, and only an interrupt names the user", () => {
+  test("no bound in name only: a counter stops its edge, and only an interrupt or a prompt names the user", () => {
     const reopen = ["ready edited → build: edited"];
 
     expect(unbound(EDGES).map(label)).toEqual([]);
     // The counter still counts, and nothing reads it.
     expect(unbound(reopening("reopened")).map(label)).toEqual(reopen);
-    // `edited` is no interrupt: OMH raises it at a stop, with no user there.
+    // `edited` is neither: OMH raises it at a stop, with no user there.
     expect(unbound(reopening("user")).map(label)).toEqual(reopen);
   });
 });

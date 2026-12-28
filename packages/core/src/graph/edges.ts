@@ -51,6 +51,9 @@ export const EDGES: readonly Edge[] = [
     note: "stops, no change",
   },
   { from: "verify", on: "interrupted", to: "build", bounded: "user", note: "you interrupt" },
+  // The host hands a prompt over only once the stop's work is done, and what it asks for mostly
+  // changes the tree. So the run ends for it, and the next stop verifies (#200).
+  { from: "verify", on: "prompted", to: "build", bounded: "user", note: "you type a prompt" },
   {
     from: "verify",
     on: "joined",

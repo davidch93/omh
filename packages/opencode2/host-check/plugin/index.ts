@@ -66,7 +66,12 @@ export default {
     const host = createOpenCodeHost(context, { log, shell, aiAgent, home: homedir() });
     if (features) {
       await writeEvaluations(context, write);
-      return start(host, { directory, options: features });
+      const stop = await start(host, { directory, options: features });
+      // The host runs the hooks in the order they came, so this one follows OMH's.
+      await context.session.hook("prompt", async ({ prompt }) => {
+        if (prompt.text.includes(PROBE.slowMarker)) await Bun.sleep(PROBE.slowMs);
+      });
+      return stop;
     }
     await addReadTool(context);
     const probe: Module = {

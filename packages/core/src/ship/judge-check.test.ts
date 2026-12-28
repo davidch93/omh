@@ -292,6 +292,25 @@ describe("a push that nothing has run the check for", () => {
     ]);
   });
 
+  test("waits for the run also when the user types meanwhile", async () => {
+    const [running, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    await using omh = await unchecked(async () => {
+      running.resolve();
+      await gate.promise;
+      return PASSES;
+    });
+
+    const pushed = push(omh);
+    await running.promise;
+    await omh.driver.emitUserPrompt(userPrompt("Any news?"));
+    gate.resolve();
+
+    expect(await pushed).toEqual(allowed);
+    expect(callsTo(omh, "exec").map(({ args }) => args[1].signal?.aborted)).toEqual([false]);
+    expect(await rowsOf(omh, "transition")).toEqual([]);
+    expect(await verdicts(omh)).toEqual(["ok"]);
+  });
+
   test("shares the run with a PR command sent beside it", async () => {
     await using omh = await questing();
     const waiting = bothWaiting(omh);

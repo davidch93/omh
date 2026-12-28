@@ -333,6 +333,7 @@ test("rows out of order in the file read in the order they happened", () => {
 const working = { from: "build", on: "idle", to: "verify" } as const;
 const judged = { from: "build", on: "idle", to: "build" } as const;
 const interrupted = { from: "verify", on: "interrupted", to: "build" } as const;
+const prompted = { from: "verify", on: "prompted", to: "build" } as const;
 const red = { from: "verify", on: "joined", to: "build" } as const;
 
 test.each([
@@ -341,6 +342,7 @@ test.each([
   ["at build, while the Conductor works", [], "build", 100],
   ["at build, after a stop on a tree already judged", [judged], "build", 30],
   ["at build, after an interrupt", [working, interrupted], "build", 30],
+  ["at build, after a prompt ended the check", [working, prompted], "build", 100],
   ["at build, after a red sent the work back", [working, red], "build", 100],
   ["at verify, while the check runs", [working], "verify", 100],
 ] as const)("a prompt %s", (_, moves, node, seconds) => {
@@ -351,16 +353,25 @@ test.each([
   expect(secondsOf(report([...rows, q.done(100, "abandoned")]))).toEqual([[seconds, 0]]);
 });
 
-test("a prompt that frees a verify that failed ends a wait, and the next one typed at work doesn't", () => {
-  const q = questOf("s");
-  const stalled = [q.start(), q.stop(10, "t1"), q.fault(10, "verify")];
-  // The runner takes the quest back to `build` first, so the prompt's row comes after that move.
-  const freed = [q.move(80, interrupted), q.prompt(80, "build"), q.request(90)];
-  const rows = [...stalled, ...freed, q.prompt(95, "build"), q.done(100, "abandoned")];
+test.each([
+  ["", false],
+  [" after a restart", true],
+] as const)(
+  "a prompt%s that frees a verify that failed ends a wait, and the next one typed at work doesn't",
+  (_, restarted) => {
+    const q = questOf("s");
+    const stalled = [q.start(), q.stop(10, "t1"), q.fault(10, "verify")];
+    // A restarted OMH takes the quest back to `build` as it loads it, before it writes the prompt's row.
+    const freed = restarted
+      ? [q.move(80, interrupted), q.prompt(80, "build")]
+      : [q.prompt(80, "verify"), q.move(80, prompted)];
+    const after = [q.request(90), q.prompt(95, "build"), q.done(100, "abandoned")];
+    const rows = [...stalled, ...freed, ...after];
 
-  expect(secondsOf(report(rows))).toEqual([[30, 0]]);
-  expect(formatReport(report(rows))).toMatch(/\| Faults +\| verify: 1 +\| 0 ✗/);
-});
+    expect(secondsOf(report(rows))).toEqual([[30, 0]]);
+    expect(formatReport(report(rows))).toMatch(/\| Faults +\| verify: 1 +\| 0 ✗/);
+  }
+);
 
 test("what the user waited on after ready isn't taken from the time before it", () => {
   const q = questOf("s");

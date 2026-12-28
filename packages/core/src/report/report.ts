@@ -223,7 +223,7 @@ function waitsIn(rows: readonly TraceRow[]): Span[] {
 function endsWait(row: TraceRow, halted: boolean): boolean {
   if (row.kind === "prompt") return halted || !AT_WORK.has(row.node);
   if (row.kind === "ship") return row.verdict === "confirmed" || row.verdict === "declined";
-  // After a fault no run is left to interrupt: it is the move that the user's prompt makes first.
+  // After a fault no run is left to interrupt: it is a restart's, right before the user's prompt.
   if (row.kind === "transition" && row.on === "interrupted") return halted;
   return row.kind === "transition" && row.on === "answered";
 }

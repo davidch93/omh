@@ -347,9 +347,9 @@ describe("step", () => {
     }
   );
 
-  test("interrupted changes nothing but the node", () => {
+  test.each(["interrupted", "prompted"] as const)("%s changes nothing but the node", (on) => {
     const s = at("verify", { attempts: SPENT, reopened: 2 });
-    const result = step(s, { on: "interrupted" }, cfg);
+    const result = step(s, { on }, cfg);
     expect(result.state).toEqual({ ...s, node: "build" });
     expect(result.effects).toEqual([]);
   });
