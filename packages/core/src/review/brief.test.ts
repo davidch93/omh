@@ -2,9 +2,11 @@ import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PROMPTS } from "@omh/assets";
+import { z } from "zod";
+import type { Defect } from "../graph/quest";
 import { READ_ONLY_SHELL, withShell } from "../readonly";
 import { type GitRepo, gitRepo, questState, treeOf } from "../testing";
-import { criticMessage, ReviewSubmitSchema } from "./brief";
+import { criticMessage, ReviewSubmitSchema, submitSchema } from "./brief";
 import { changeBetween } from "./change";
 
 /** The Critic's message for the change `edit` makes to a repo that holds `before`. */
@@ -115,4 +117,15 @@ test.each<[string, unknown[]]>([
   ["more than 20 defects", Array(21).fill(defect)],
 ])("a submit with %s is refused", (_, defects) => {
   expect(ReviewSubmitSchema.safeParse({ defects }).success).toBe(false);
+});
+
+test("a submit has room for a number only when the brief has a list of settled defects", () => {
+  const shown = (settled: Defect[]) =>
+    JSON.stringify(z.toJSONSchema(submitSchema(questState({ settled }))));
+
+  expect(shown([])).toBe(JSON.stringify(z.toJSONSchema(ReviewSubmitSchema)));
+  expect(shown([])).not.toContain("settled");
+  expect(shown([defect])).toContain(
+    JSON.stringify('Its number under "Settled by the user", when it is one of those.')
+  );
 });
