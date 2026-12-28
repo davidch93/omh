@@ -11,11 +11,12 @@ import {
   firstNode,
   firstQuest,
   goOn,
+  heldQuest,
   newQuest,
   type QuestStart,
-  spentSoFar,
+  questAfter,
 } from "../graph/new-quest";
-import type { Held, QuestState } from "../graph/quest";
+import type { QuestState } from "../graph/quest";
 import { withFollowUp, withHeldFollowUp } from "../graph/said";
 import { step } from "../graph/step";
 import type { Edge, Event, StopFacts } from "../graph/types";
@@ -167,7 +168,10 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     }
     const { tree } = hashed;
     if (!newWork(state, tree)) return keep(state, lookedAgain(state, { tree, background }), signal);
-    if (state.held) return { state: await startHeld(state, state.held), settled: DONE };
+    if (state.held) {
+      const next = await open(heldQuest(state, state.held), state);
+      return { state: next, settled: DONE };
+    }
     return transition(state, { on: "edited" }, signal);
   }
 
@@ -289,25 +293,6 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     return { ask: prompt.text, tree, node, at: now(), spent: prompt.spent };
   }
 
-  /**
-   * What was spent between the held prompt and now is already booked into `state`'s quest. The prompt
-   * leaves that quest, or it would count among what the user said before it too (`newQuest`).
-   */
-  function startHeld(state: QuestState, held: Held): Promise<QuestState> {
-    const prev = { ...state, held: undefined };
-    return open(newQuest(prev, { ...held, node: "build", spent: spentSoFar(state) }), prev);
-  }
-
-  /** For a push after `state`'s end: the quest that a held prompt asked for, or else one that goes on. */
-  async function startAfter(state: QuestState): Promise<void> {
-    if (state.held) {
-      await startHeld(state, state.held);
-      return;
-    }
-    const next = goOn(state, config.fix.maxRounds, now());
-    if (next !== undefined) await open(next, state);
-  }
-
   /** Closes `prev`, if any, starts `next`, and resolves to it as saved. */
   async function open(next: QuestState, prev: QuestState | undefined): Promise<QuestState> {
     await store.save(next);
@@ -353,7 +338,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     edit: (session) =>
       queues.run(session, async () => {
         const state = stopped.aborted ? undefined : await load(session);
-        if (state?.held) await startHeld(state, state.held);
+        if (state?.held) await open(heldQuest(state, state.held), state);
       }),
     // Not at `ready`: a rebase before the quest's first push changes the tree too, and the Critic has to
     // get the ask that the work came from.
@@ -362,7 +347,10 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
         const state = stopped.aborted ? undefined : await load(session);
         if (state?.node !== "done") return;
         const head = treeIn(await headTree(root, { signal: stopped }));
-        if (head !== undefined && newWork(state, head)) await startAfter(state);
+        // Not `newWork`: a file that the last push left out was there at the green, and is not out yet.
+        if (head === undefined || head === state.shippedTree) return;
+        const next = questAfter(state, config.fix.maxRounds, now());
+        if (next !== undefined) await open(next, state);
       }),
     drain: async () => {
       await queues.drained();

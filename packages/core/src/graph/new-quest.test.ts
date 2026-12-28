@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { frozen, fullState, questState } from "../testing";
-import { firstQuest, goOn, newQuest, type QuestStart } from "./new-quest";
-import { QUEST_LIMITS, type QuestState, QuestStateSchema, type Review } from "./quest";
+import { firstQuest, goOn, heldQuest, newQuest, type QuestStart } from "./new-quest";
+import { type Held, QUEST_LIMITS, type QuestState, QuestStateSchema, type Review } from "./quest";
 import { reviewLeft } from "./reviews";
 
 const START: QuestStart = {
@@ -94,6 +94,19 @@ describe("newQuest", () => {
       expect(next.earlierAsks).toEqual([...many.slice(1), ask.slice(1)]);
       expect(QuestStateSchema.parse(next)).toEqual(next);
     });
+  });
+});
+
+test("heldQuest starts from the held prompt, whose words then count as no earlier ones", () => {
+  const prev = fullState();
+  const held = prev.held as Held;
+  const spent = prev.budget.seen.s1 as QuestStart["spent"];
+
+  const next = heldQuest(frozen(structuredClone(prev)), held);
+
+  expect(next).toEqual({
+    ...newQuest(prev, { ...held, node: "build", spent }),
+    earlierAsks: [...prev.earlierAsks, prev.ask, ...prev.followUps],
   });
 });
 
