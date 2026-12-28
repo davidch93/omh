@@ -65,7 +65,7 @@ The hook is `experimental.idle`. It fires after each step that ends on a reply, 
 - **The hook gets only the session's id and `background`.** `session.get` gives the agent and the parent, since a Scout's session has stops too.
 - **No stop follows an interrupt or a failed run.**
 - **The host waits for the hook, with no time limit.** Whatever arrives meanwhile is delivered once it returns, and continues the same run. Within a run, a session has one stop at a time.
-- **A prompt sent during a stop reaches the `prompt` hook at once**, but the inbox only after every plugin's hook has returned. `session.inbox.enqueued` tells when, with the prompt's `messageID` as its `inboxID`. A stop that ends in between goes on without the prompt if a notice was posted, so the adapter holds the stop until then.
+- **A prompt sent during a stop reaches the `prompt` hook at once**, but the inbox only after every plugin's hook has returned. `session.inbox.enqueued` tells when, with the prompt's `messageID` as its `inboxID`. A client can choose that id and send the prompt again under it, and the hook then fires again. A stop that ends in between goes on without the prompt if a notice was posted, so the adapter holds the stop until then.
 - **After an interrupt, the hook runs on**, and the next run's stop can overlap it.
 - **A throw fails the user's run.**
 - **`background` lists each job that still runs.** A shell comes with its command as the host runs it, but not its folder. A job of a Scout's is listed at its parent's stop too.

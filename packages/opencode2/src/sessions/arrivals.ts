@@ -32,7 +32,8 @@ export function createArrivals(listen: Listen, wait: Wait = sleep): Arrivals {
       })
     ),
     expect: async (session, message, hook) => {
-      coming.set(message, { session, here: Promise.withResolvers() });
+      // A client can send a prompt again under its id, and a stop may already wait for the first.
+      if (!coming.has(message)) coming.set(message, { session, here: Promise.withResolvers() });
       try {
         await hook();
       } finally {

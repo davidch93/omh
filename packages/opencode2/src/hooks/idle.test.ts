@@ -68,11 +68,14 @@ describe("stops", () => {
         stop.over = true;
       });
       await stub.settle();
-      const prompt = { sessionID: "ses_1", messageID: "msg_1", prompt: { text: "x" } };
-      await stub.fire("session:prompt", prompt);
-      await stub.settle();
+      const send = async () => {
+        const prompt = { sessionID: "ses_1", messageID: "msg_1", prompt: { text: "x" } };
+        await stub.fire("session:prompt", prompt);
+        await stub.settle();
+      };
+      await send();
       expect(stop.over).toBe(false);
-      return { stub, stop, fired, waited };
+      return { stub, stop, fired, waited, send };
     }
 
     test("holds the stop until it is in the session's inbox", async () => {
@@ -80,6 +83,13 @@ describe("stops", () => {
       stub.emit(enqueued("ses_1", "msg_0"));
       await stub.settle();
       expect(stop.over).toBe(false);
+      stub.emit(enqueued("ses_1", "msg_1"));
+      await fired;
+    });
+
+    test("holds it no longer when the client sends it again under the same id", async () => {
+      const { stub, fired, send } = await prompted();
+      await send();
       stub.emit(enqueued("ses_1", "msg_1"));
       await fired;
     });
