@@ -298,9 +298,15 @@ describe("the Critic's review before a push", () => {
       ),
     });
     // The review's notice has them, whatever refuses the push.
-    const red = failedCheck(receipt(WORK, 1, "1 fail"), DIR);
-    expect(failedCheck(receipt(WORK, 1, "1 fail"), DIR, back(toFix))).toEqual(red);
-    expect(afterReview(red, back(toFix))).toBe(red);
+    const failed = receipt(WORK, 1, "1 fail");
+    const red = failedCheck(failed, DIR);
+    expect(failedCheck(failed, DIR, back(toFix))).toEqual(red);
+    expect(failedCheck(failed, DIR, back(toFix, true))).toMatchObject({
+      rule: "red",
+      reason: expect.stringMatching(
+        /\n\nOMH won't review the fix: tell the user that nothing reviewed it\.$/
+      ),
+    });
     const blocks = review("fix", defect("blocking", "src/a.ts"), ...minors);
     expect(afterReview({ kind: "ok" }, back({ ...blocks, fixMinors: true }))).toEqual(
       afterReview({ kind: "ok" }, back(blocks))
