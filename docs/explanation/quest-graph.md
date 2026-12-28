@@ -108,7 +108,7 @@ Any other shell left running holds nothing, because a dev server never ends.
 ### Stops that need no check
 
 - **The tree was already pushed.** The Conductor often edits, checks, commits and pushes in one run. The guard has judged that commit, so the stop ends the quest as `shipped`. The quest also keeps the work tree at that push, in case files from before the quest were left out.
-- **The tree is `HEAD`'s, and a remote has every commit behind it.** After "pull main", the tree is another one with no work of the quest's in it, and a red would tell the Conductor to fix what others merged. OMH goes by the remote-tracking refs.
+- **A remote has every commit behind `HEAD`, and nothing else in the tree is the quest's.** After "pull main", the tree is another one with no work of the quest's in it, and a red would tell the Conductor to fix what others merged. OMH goes by the remote-tracking refs. A file that is uncommitted but as it was when the quest started, such as the user's notes, is no work of the quest's either.
 - **OMH already judged the tree red.** Telling the user why a failure stays also ends in a stop. Verifying the same tree again would repeat the failure, and OMH would ask while the user still reads the reply. The quest waits at `build` with no notice. Only a pass since then changes that, such as after an install outside the tree.
 
 A commit that a remote has is verified all the same when the quest may have work that went out unseen, as with `gt submit`. The signs are that the Conductor used an edit tool or that OMH has judged a stop of this quest, with no push seen by the guard. A merge or a rebase that no remote has is always a change.
