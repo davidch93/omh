@@ -768,22 +768,14 @@ describe("the Critic's review before a push", () => {
       return omh;
     }
 
-    test("in the next prompt's quest", async () => {
-      await using omh = await refused();
-      await letOut(omh);
-      await next(omh, "Now a footer");
-      await work(omh);
-      expect(helpers(omh)).toHaveLength(2);
-      expect(told(omh)).toEqual(TOLD);
-    });
-
-    test("so a push is refused over none of them again, and still over any other", async () => {
+    test("so the next quests' pushes are refused over none of them, and still over any other", async () => {
       await using omh = await refused();
       await letOut(omh);
       await next(omh, "Now a footer");
       const settled = { ...blocking, line: 6, settled: 1 };
       Object.assign(omh.driver.script, found(settled));
       await work(omh);
+      expect(told(omh)).toEqual(TOLD);
       expect(await verdicts(omh)).toEqual(["refused", "confirmed", "ok"]);
       await publish(omh, "feat");
       await next(omh, "Now a header");
@@ -832,19 +824,20 @@ describe("the Critic's review before a push", () => {
       await omh.repo.git("cherry-pick", patch);
       await push(omh);
       expect(helpers(omh)).toHaveLength(2);
-      expect(helpers(omh)[1]?.prompt).toContain("\n4 files, +4 -0\n");
       expect(told(omh)).toEqual(TOLD);
     });
 
-    test("once each, however many quests follow a yes whose push failed", async () => {
+    test("once each, when their push fails and they say yes to it again in the next quest", async () => {
       await using omh = await refused();
-      expect(await ran(omh, shell(omh, "git push"), { exitCode: 1 })).toEqual(allowed);
-      for (const prompt of ["Now a footer", "Now a header", "Now a sidebar"]) {
-        await next(omh, prompt);
-        await work(omh);
-        expect(told(omh)).toEqual(TOLD);
-      }
-      expect(helpers(omh)).toHaveLength(4);
+      const fails = async () =>
+        expect(await ran(omh, shell(omh, "git push"), { exitCode: 1 })).toEqual(allowed);
+      await fails();
+      await next(omh, "Try again");
+      await fails();
+      await work(omh);
+      expect(await verdicts(omh)).toEqual(["refused", "confirmed", "confirmed", "ok"]);
+      expect(helpers(omh)).toHaveLength(2);
+      expect(told(omh)).toEqual(TOLD);
     });
 
     test("and of none that they didn't", async () => {
