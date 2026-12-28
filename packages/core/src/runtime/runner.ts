@@ -5,12 +5,20 @@ import type { Config } from "../config";
 import { messageOf } from "../errors";
 import { headTree, treeHash, treeIn } from "../git";
 import { EDGES } from "../graph/edges";
-import { newWork, untouched } from "../graph/guards";
-import { firstNode, firstQuest, newQuest, type QuestStart } from "../graph/new-quest";
-import { type Held, NOTHING_SPENT, type QuestState } from "../graph/quest";
+import { newWork } from "../graph/guards";
+import { lookedAgain, unseenFrom, untouched } from "../graph/looked";
+import {
+  firstNode,
+  firstQuest,
+  goOn,
+  newQuest,
+  type QuestStart,
+  spentSoFar,
+} from "../graph/new-quest";
+import type { Held, QuestState } from "../graph/quest";
 import { withFollowUp, withHeldFollowUp } from "../graph/said";
 import { step } from "../graph/step";
-import type { Edge, Event } from "../graph/types";
+import type { Edge, Event, StopFacts } from "../graph/types";
 import type { ScopedHost } from "../host/scope";
 import { AGENT, type Idle, type UserPrompt } from "../host/types";
 import type { Trace } from "../trace/file";
@@ -129,6 +137,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
 
   async function apply(saved: QuestState, event: Dispatched, signal: AbortSignal) {
     if (event.on !== "idle") return transition(saved, event, signal);
+    if (saved.node === "done" && !saved.held) return stopAtDone(saved, event.idle, signal);
     if (saved.node !== "ready" && !saved.held) return stopAt(saved, event.idle, signal);
     const left = await leaveReady(saved, event.idle, signal);
     if (left === undefined) return { state: saved, settled: DONE };
@@ -140,36 +149,64 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
    * A stop at `ready` after work that changed the tree since its green leaves `ready`: into the quest
    * a prompt held there asked for, or else back to `build` on `edited`. The stop then counts as one
    * at `build`. So does a stop at `done` with a prompt still held, on a tree the push did not ship.
+   * One that finds no such work leaves the quest where it is, and OMH has looked again.
    */
   async function leaveReady(
     state: QuestState,
     idle: Idle,
     signal: AbortSignal
   ): Promise<Applied | undefined> {
-    if (untouched(state, idle.background.shells.length)) return undefined;
+    const { reports, shells } = idle.background;
+    const background = { reports, shells: shells.length };
+    if (untouched(state, background.shells)) return undefined;
     const hashed = await treeHash(root, { signal });
     if (dropped(signal)) return undefined;
     if (hashed.kind === "failed") {
       await fault(state, "facts", hashed.reason);
       return undefined;
     }
-    if (!newWork(state, hashed.tree)) return undefined;
+    const { tree } = hashed;
+    if (!newWork(state, tree)) return keep(state, lookedAgain(state, { tree, background }), signal);
     if (state.held) return { state: await startHeld(state, state.held), settled: DONE };
     return transition(state, { on: "edited" }, signal);
+  }
+
+  /**
+   * A stop at `done` after more work of the Conductor's, such as once a shell's end woke it. That work
+   * goes on in a next quest, which this stop then moves. A read, or a pull of what others merged,
+   * starts none.
+   */
+  async function stopAtDone(saved: QuestState, idle: Idle, signal: AbortSignal): Promise<Applied> {
+    const stays = { state: saved, settled: DONE };
+    const next = goOn(saved, config.fix.maxRounds, now());
+    if (next === undefined || untouched(saved, idle.background.shells.length)) return stays;
+    const stop = await stopOf(saved, await factsOf(next, idle, signal), signal);
+    if (stop === undefined) return stays;
+    if (!stop.changed || !newWork(saved, stop.tree)) {
+      return keep(saved, lookedAgain(saved, stop), signal);
+    }
+    return transition(await open(next, saved), { on: "idle", stop }, signal);
   }
 
   /** Reads the facts only where a stop can move the quest: elsewhere they would cost for nothing. */
   async function stopAt(saved: QuestState, idle: Idle, signal: AbortSignal): Promise<Applied> {
     const stays = { state: saved, settled: DONE };
     if (!MOVED_BY_STOPS.has(saved.node)) return stays;
-    const facts = await factsOf(saved, idle, signal);
-    if (dropped(signal)) return stays;
-    if (facts.kind === "no-tree") {
-      // The quest stays at `build`, and the next stop tries again.
-      await fault(saved, "facts", facts.reason);
-      return stays;
-    }
-    return transition(saved, { on: "idle", stop: facts.stop }, signal);
+    const stop = await stopOf(saved, await factsOf(saved, idle, signal), signal);
+    // With none, the quest stays at `build`, and the next stop tries again.
+    return stop === undefined ? stays : transition(saved, { on: "idle", stop }, signal);
+  }
+
+  /** `undefined` when the stop was dropped, or has no tree, which writes a fault row for `state`. */
+  async function stopOf(
+    state: QuestState,
+    facts: Facts,
+    signal: AbortSignal
+  ): Promise<StopFacts | undefined> {
+    if (dropped(signal)) return undefined;
+    if (facts.kind === "ok") return facts.stop;
+    await fault(state, "facts", facts.reason);
+    return undefined;
   }
 
   async function factsOf(state: QuestState, idle: Idle, signal: AbortSignal): Promise<Facts> {
@@ -224,7 +261,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       await keep(state, withHeldFollowUp(state, state.held, prompt.text, now()), stopped);
       return;
     }
-    const start = await startOf(prompt);
+    const start = await startOf(prompt, state);
     if (start === undefined) return;
     const { ask, tree, at } = start;
     await keep(state, { ...state, held: { ask, followUps: [], tree, at } }, stopped);
@@ -232,16 +269,24 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
 
   /** No tree, no quest: the prompt runs without OMH, and the next one tries again. */
   async function begin(prompt: UserPrompt, prev: QuestState | undefined): Promise<void> {
-    const start = await startOf(prompt);
-    if (start !== undefined) await open(prompt.session.id, prev, start);
+    const start = await startOf(prompt, prev);
+    if (start === undefined) return;
+    await open(prev ? newQuest(prev, start) : firstQuest(prompt.session.id, start), prev);
   }
 
-  /** The quest `prompt` would start, on the tree as it is, or none when it cannot be hashed. */
-  async function startOf(prompt: UserPrompt): Promise<QuestStart | undefined> {
+  /**
+   * The quest `prompt` would start, or none when the tree cannot be hashed. It takes in what the
+   * Conductor did since OMH last looked at `prev`, or no stop would judge that.
+   */
+  async function startOf(
+    prompt: UserPrompt,
+    prev: QuestState | undefined
+  ): Promise<QuestStart | undefined> {
     const hashed = await treeHash(root, { signal: stopped });
     if (hashed.kind === "failed" || stopped.aborted) return undefined;
+    const tree = (prev && unseenFrom(prev)) ?? hashed.tree;
     const node = firstNode(prompt.agent === AGENT.plan);
-    return { ask: prompt.text, tree: hashed.tree, node, at: now(), spent: prompt.spent };
+    return { ask: prompt.text, tree, node, at: now(), spent: prompt.spent };
   }
 
   /**
@@ -249,21 +294,31 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
    * leaves that quest, or it would count among what the user said before it too (`newQuest`).
    */
   function startHeld(state: QuestState, held: Held): Promise<QuestState> {
-    const spent = state.budget.seen[state.session] ?? NOTHING_SPENT;
     const prev = { ...state, held: undefined };
-    return open(state.session, prev, { ...held, node: "build", spent });
+    return open(newQuest(prev, { ...held, node: "build", spent: spentSoFar(state) }), prev);
   }
 
-  /** Closes `prev`'s quest, if any, starts the next from `start`, and resolves to it as saved. */
-  async function open(session: string, prev: QuestState | undefined, start: QuestStart) {
-    const next = prev ? newQuest(prev, start) : firstQuest(session, start);
+  /** For a push after `state`'s end: the quest that a held prompt asked for, or else one that goes on. */
+  async function startAfter(state: QuestState): Promise<void> {
+    if (state.held) {
+      await startHeld(state, state.held);
+      return;
+    }
+    const next = goOn(state, config.fix.maxRounds, now());
+    if (next !== undefined) await open(next, state);
+  }
+
+  /** Closes `prev`, if any, starts `next`, and resolves to it as saved. */
+  async function open(next: QuestState, prev: QuestState | undefined): Promise<QuestState> {
     await store.save(next);
     // A quest at `done` wrote its row on the way in.
     if (prev && prev.node !== "done") {
       await trace.append(doneRow(prev, prev.node === "ready" ? "ready" : "replanned", now()));
     }
-    const { at: ts, node, tree } = start;
-    await trace.append({ kind: "start", ts, session, quest: next.quest, node, tree });
+    const { session, quest, startTree: tree } = next;
+    const node = next.node === "plan" ? "plan" : "build";
+    const ts = next.stats.startedAt;
+    await trace.append({ kind: "start", ts, session, quest, node, tree });
     if (prev) effects.closeQuestion(session);
     return next;
   }
@@ -305,9 +360,9 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     startNext: (session) =>
       queues.run(session, async () => {
         const state = stopped.aborted ? undefined : await load(session);
-        if (state?.node !== "done" || !state.held) return;
+        if (state?.node !== "done") return;
         const head = treeIn(await headTree(root, { signal: stopped }));
-        if (head !== undefined && newWork(state, head)) await startHeld(state, state.held);
+        if (head !== undefined && newWork(state, head)) await startAfter(state);
       }),
     drain: async () => {
       await queues.drained();

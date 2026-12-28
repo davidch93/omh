@@ -215,7 +215,7 @@ describe("ensureReceipt", () => {
     });
 
     test("after a stop where the second run met the same, there is one run alone", async () => {
-      const last = { tree: "t0", check: "unverified", toolCalls: 0 } as const;
+      const last = { tree: "t0", check: "unverified" } as const;
       const once = await moving([{ text: "1\n", exitCode: 0 }], { ...last, moved: true });
       await using _ = once.omh;
       expect(once.ensured).toMatchObject({ kind: "moved", tree: once.left, files: ["a.ts"] });

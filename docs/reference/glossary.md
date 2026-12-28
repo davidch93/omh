@@ -15,7 +15,7 @@ A themed name (Prior Incantato, Time-Turner) appears only in docs and user-facin
 - **notice** (`verify/notices.ts`): A message that code posts into the Conductor's session. The user sees its one-line label, and the Conductor its text. A quiet one waits until the run has ended.
 - **overhead** (`report/report.ts`): The time that OMH takes in a quest without finding anything, such as its own pass on a tree already checked. A review counts, whatever it finds.
 - **persona** (`packages/assets/src/cast.ts`): An agent's themed name, for the user alone: `<Character> (<Role>)` in a label or a question.
-- **quest** (`graph/quest.ts`): One task in a session, from its first prompt to `done`. [What starts and ends one](../explanation/quest-graph.md).
+- **quest** (`graph/quest.ts`): One task in a session, from its first prompt to `done`. Work after that goes on in a next one. [What starts and ends one](../explanation/quest-graph.md).
 - **receipt** (`gate/record.ts`): A recorded run of the check: the command, the exit code, and the tree it speaks for. [Which runs count](../explanation/receipts.md).
 - **receipt gate** (`gate/receipts.ts`, `gate/own-run.ts`): Records the Conductor's runs of the check, and runs it only when no receipt matches the tree. Themed name: Prior Incantato.
 - **Scout** (`scouts.ts`): OpenCode's `explore` subagent, held to reading.

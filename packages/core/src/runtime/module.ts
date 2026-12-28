@@ -98,8 +98,9 @@ export interface Runner {
    */
   dispatch(session: string, event: Raised): Promise<Moved>;
   /**
-   * Before a push is judged: starts the quest that a prompt held past the last push asked for, once
-   * `HEAD` has work from after that push, whoever did it.
+   * Before a push is judged: when the quest is over and `HEAD` has work from after it, whoever did it,
+   * starts the next one, so that the push gets a review of its own. It is the quest that a prompt held
+   * past the last push asked for, or else one that goes on with the last one's ask (`goOn`).
    */
   startNext(session: string): Promise<void>;
 }

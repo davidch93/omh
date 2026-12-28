@@ -34,19 +34,30 @@ function admits(edge: Edge, s: QuestState, event: Event, cfg: Config): boolean {
   return when?.(s, event, cfg) ?? true;
 }
 
+/**
+ * What a push took out. OMH looked at it before it ran, so `looked` keeps its count: a call sent beside
+ * the push, or the rest of its own line, may have worked on.
+ */
 function remember(s: QuestState, event: Event): QuestState {
   if (event.on !== "shipped") return s;
-  return { ...s, shippedTree: event.tree, shippedWork: event.work };
+  const { tree, work } = event;
+  const looked = s.looked && { ...s.looked, tree: work ?? tree };
+  return { ...s, shippedTree: tree, shippedWork: work, looked };
 }
 
 /** Moves the quest along `edge`, and the counters with it. `interrupted` and `prompted` move none. */
 function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   const join = event.on === "joined" ? event.join : undefined;
-  const next: QuestState = { ...s, node: edge.to, attempts: attempts(s, edge, join) };
-  if (edge.to === "verify" && event.on === "idle") next.shells = event.stop.background.shells;
+  const next: QuestState = {
+    ...s,
+    node: edge.to,
+    attempts: attempts(s, edge, join),
+    looked: looked(s, edge, event),
+  };
+  if (event.on === "idle") next.shells = event.stop.background.shells;
   if (edge.to === "ready" && join) next.readyTree = join.tree;
   if (join) {
-    next.lastJoin = { tree: join.tree, check: join.check, toolCalls: s.stats.toolCalls };
+    next.lastJoin = { tree: join.tree, check: join.check };
     if (join.unsettled?.kind === "moved") next.lastJoin.moved = true;
   }
   if (edge.bounded === "reopened") next.reopened = s.reopened + 1;
@@ -56,6 +67,15 @@ function transition(s: QuestState, edge: Edge, event: Event): QuestState {
   const asks = edge.effects?.find((effect) => effect.kind === "ask");
   if (asks?.kind === "ask") next.question = asks.question;
   return next;
+}
+
+/** What OMH has seen as the quest comes to rest: nothing when the user stopped it, or it goes on. */
+function looked(s: QuestState, edge: Edge, event: Event): QuestState["looked"] {
+  if (event.on === "shipped") return s.looked;
+  const { toolCalls } = s.stats;
+  if (edge.to === "ready" && event.on === "joined") return { tree: event.join.tree, toolCalls };
+  if (edge.to === "done" && event.on === "idle") return { tree: event.stop.tree, toolCalls };
+  return undefined;
 }
 
 /** The escalation ladder: a red sent back spends a round, and a green gives them all back. */

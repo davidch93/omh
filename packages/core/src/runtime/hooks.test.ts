@@ -452,17 +452,15 @@ test("what the user answers the Conductor is kept with its question, and moves n
   expect((await omh.rows()).map(summary)).toEqual(["1: start"]);
 });
 
-test("a question of another agent's or a helper's, and one with no open quest, add nothing", async () => {
+test("a question of another agent's or a helper's, and one with no quest, add nothing", async () => {
   await using omh = await atReady();
 
   await asked(omh, "Which way?", "Left", { agent: AGENT.plan });
   await asked(omh, "Which way?", "Left", { agent: AGENT.explore });
   await asked(omh, "Which way?", "Left", { session: { id: "h1", parentID: "s1" } });
-  await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: omh.green });
-  await asked(omh, "Which way?", "Left");
   await asked(omh, "Which way?", "Left", { session: { id: "s2" } });
 
-  expect(await quest(omh)).toMatchObject({ node: "done", followUps: [] });
+  expect(await quest(omh)).toMatchObject({ node: "ready", followUps: [] });
   expect(await omh.ctx.runner.read("s2")).toBeUndefined();
 });
 

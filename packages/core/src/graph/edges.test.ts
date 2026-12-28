@@ -28,7 +28,7 @@ const shipped: Event = { on: "shipped", tree: "t1" };
 const red = joined({ check: "fail", failure: "f1" });
 const green = joined();
 const spent = { attempts: { fix: 3, lastFailure: "f0" } };
-const judged = { lastJoin: { tree: "t1", check: "fail", toolCalls: 0 } } as const;
+const judged = { lastJoin: { tree: "t1", check: "fail" } } as const;
 
 /** In table order: an input that takes the edge, and one that does not. */
 const CASES: { edge: string; select: Input; miss: Input }[] = [

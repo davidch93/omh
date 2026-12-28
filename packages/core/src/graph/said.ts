@@ -32,12 +32,12 @@ export function withHeldFollowUp(s: QuestState, held: Held, text: string, at: nu
 
 /**
  * For the Conductor's questions that the user answered. Unlike a prompt, an answer gives no fresh
- * rounds: the Conductor decides when to ask, so a question must not lift a cap. A quest at `done` with
- * no prompt held is over, and keeps none.
+ * rounds: the Conductor decides when to ask, so a question must not lift a cap. A quest at `done` keeps
+ * them too, since the work they are about may go on in a next one (`goOn`).
  */
 export function withAnswers(s: QuestState, answered: Answered[]): QuestState {
   const { held } = s;
-  if (answered.length === 0 || (s.node === "done" && !held)) return s;
+  if (answered.length === 0) return s;
   if (held === undefined) return { ...s, followUps: latest([...s.followUps, ...answered]) };
   return { ...s, held: { ...held, followUps: latest([...held.followUps, ...answered]) } };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { frozen, fullState, questState } from "../testing";
-import { firstQuest, newQuest, type QuestStart } from "./new-quest";
-import { QUEST_LIMITS, QuestStateSchema, type Review } from "./quest";
+import { firstQuest, goOn, newQuest, type QuestStart } from "./new-quest";
+import { QUEST_LIMITS, type QuestState, QuestStateSchema, type Review } from "./quest";
 import { reviewLeft } from "./reviews";
 
 const START: QuestStart = {
@@ -94,5 +94,31 @@ describe("newQuest", () => {
       expect(next.earlierAsks).toEqual([...many.slice(1), ask.slice(1)]);
       expect(QuestStateSchema.parse(next)).toEqual(next);
     });
+  });
+});
+
+describe("goOn", () => {
+  const looked = { tree: "t5", toolCalls: 7 };
+  const ended = { ...fullState(), node: "done", held: undefined, looked, reopened: 1 } as const;
+
+  test("starts from where OMH last looked, with the user's words as they stand and one round spent", () => {
+    const prev = { ...ended, outcome: "no-change" } as const;
+    const { ask, followUps, earlierAsks } = prev;
+
+    const next = goOn(frozen(structuredClone(prev)), 3, 9);
+
+    const spent = prev.budget.seen.s1 as QuestStart["spent"];
+    const start: QuestStart = { ask, followUps, tree: "t5", node: "build", at: 9, spent };
+    expect(next).toEqual({ ...newQuest(prev, start), earlierAsks, reopened: 2 });
+    expect(QuestStateSchema.parse(next)).toEqual(next as QuestState);
+  });
+
+  test("hands on nothing from before a push", () => {
+    expect(goOn({ ...ended, outcome: "shipped" }, 3, 9)?.earlierAsks).toEqual([]);
+  });
+
+  test("starts none once the rounds are spent, or where OMH keeps no look", () => {
+    expect(goOn({ ...ended, reopened: 3 }, 3, 9)).toBeUndefined();
+    expect(goOn({ ...ended, looked: undefined }, 3, 9)).toBeUndefined();
   });
 });

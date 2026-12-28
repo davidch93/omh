@@ -13,7 +13,7 @@ The Critic reads what a push would publish, while the [ship guard](ship-guard.md
 
 **The commit after a refusal gets one too.** The check had passed on the refused commit as well, so nothing else would read the fix, and a fix can leave a hole. The Critic then checks first that each defect is closed.
 
-**No later one does**, by default: `review.maxPerQuest` is the cap, and the last refusal has the Conductor tell the user that nothing reviewed the fix.
+**No later one does**, by default: `review.maxPerQuest` is the cap, and the last refusal has the Conductor tell the user that nothing reviewed the fix. Work that comes after the quest's end gets its own review, since [it goes on in a next quest](quest-graph.md#work-after-done).
 
 **A commit that never went out isn't read again in the session.** A review names its tree, as a receipt does, so the session's next quest keeps both. Otherwise "push it anyway" would have the same commit read and refused again, and OMH would never ask.
 

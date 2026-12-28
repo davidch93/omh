@@ -110,7 +110,7 @@ export const QuestStateSchema = z.object({
   session: z.string().min(1),
   /** The session's first quest is 1. */
   quest: z.number().int().positive(),
-  /** The quest's first prompt, verbatim. */
+  /** The quest's first prompt, verbatim, or that of the quest it goes on from (`goOn`). */
   ask: z.string(),
   followUps: FollowUpsSchema,
   /**
@@ -138,18 +138,26 @@ export const QuestStateSchema = z.object({
     .object({
       tree: Tree,
       check: CheckResultSchema,
-      /** `stats.toolCalls` at the join, so a later stop can tell whether any work came after it. */
-      toolCalls: Count,
       /** Files changed while OMH ran the check, so its next run is not made twice (`gate/own-run.ts`). */
       moved: z.literal(true).optional(),
     })
     .optional(),
   /**
-   * The shells the Conductor had left running at the stop that last entered `verify`. With fewer at a
-   * later stop, one has ended, and may have changed the tree (`untouched`).
+   * Where OMH last looked, while the quest rests at `ready` or `done`: the tree then, and
+   * `stats.toolCalls`. Set on the way there, and by each stop there that finds no new work
+   * (`looked.ts`). A push moves the tree alone, since OMH looked before it ran. Missing once the user
+   * has stopped the quest, so nothing goes on from there.
+   */
+  looked: z.object({ tree: Tree, toolCalls: Count }).optional(),
+  /**
+   * The shells the Conductor had left running at the last stop that moved the quest, or that OMH looked
+   * at. With fewer at a later one, one has ended, and may have changed the tree (`untouched`).
    */
   shells: Count,
-  /** Times the quest left `ready` for more work with no word from the user in between. */
+  /**
+   * Times that work went on with no word from the user in between: the quest left `ready` for it, or
+   * began with it after the last one's end (`goOn`).
+   */
   reopened: Count,
   outcome: z.enum(["shipped", "no-change", "abandoned", "ready", "replanned"]).optional(),
   receipts: z.array(ReceiptSchema).max(QUEST_LIMITS.receipts),

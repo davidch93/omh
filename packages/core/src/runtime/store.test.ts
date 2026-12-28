@@ -129,7 +129,7 @@ test("save refuses a state that breaks the schema, and keeps the previous file",
 
 test("a state that v0.1.7 saved loads, without the fields that went since", async () => {
   await using dir = await tempDir();
-  const lastJoin = { tree: "t1", check: "fail", toolCalls: 4 } as const;
+  const lastJoin = { tree: "t1", check: "fail" } as const;
   const state = { ...STATE, lastJoin, attempts: { fix: 1, lastFailure: "f1" } };
   const saved = {
     ...state,
@@ -167,8 +167,10 @@ test.each(["build", "ready"])(
 
     const state = await createStore(dir.path).load("s1");
 
+    const { lastJoin } = saved;
     expect<unknown>(state).toEqual({
       ...without(saved, "depth", "found"),
+      ...(lastJoin ? { lastJoin: without(lastJoin, "toolCalls") } : {}),
       budget: without(saved.budget, "ms", "warned", "extended"),
       earlierAsks: [],
       earlierReviews: [],

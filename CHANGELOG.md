@@ -10,6 +10,17 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **A check that OMH ends can clean up first**, such as let go of a lock. Before, OMH killed it at once when you interrupted it or when it ran too long. Now it asks the check to end, and kills what is left after 2 seconds.
 
+**Work that the agent does after a task has ended is now checked and reviewed.** Before, OMH took a task as ended once its push went out, or once a stop found nothing changed. When a command left running then ended and woke the agent, what it changed got no check at its next stop, and its next push went out with no review. Such work now goes on as a new task with the same request.
+
+- **It has a limit**: `fix.maxRounds` times with no word from you, so the agent can't go on for ever. After that, OMH checks each push but no stop, until your next prompt.
+- **After "Stop here", OMH checks nothing at a stop until your next prompt**, as before.
+- **What you edit yourself between two tasks is not taken for the agent's**, unless you do so in the moment between its push and its stop.
+- **An edit that the agent made just before your prompt is checked too.** Before, the next task could start from the broken file, and its stop then found nothing changed.
+
+**A pull beside a dev server no longer runs the check on what others merged.** Before, any command left running had OMH check a pulled commit, and a failure told the agent to fix it.
+
+**To go back to v0.4.0, start a new session.** It can't read all that this version saves for a session, so a task in progress there can start over. This version reads what v0.4.0 saved.
+
 ## 0.4.0
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.3.0. To upgrade, run `opencode plugin update`. One default changed: `critic.timeoutMs`, below.
