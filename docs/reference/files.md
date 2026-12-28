@@ -51,7 +51,7 @@ jq -c 'select(.kind == "ship") | {command, verdict, rule}' "$(git rev-parse --gi
 jq -c 'select(.kind == "review") | {verdict, model, blocking, minor, settled, ms, detail}' "$(git rev-parse --git-common-dir)/omh/events.jsonl"
 ```
 
-`fix` refused the push, `ship` didn't, and with `error` no review came back: `detail` says why. `settled` counts the defects that it found again after [you had let them through](critic.md#what-a-review-does-to-the-push), which are in neither other count. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
+`fix` refused the push over a blocking defect, and with `error` no review came back: `detail` says why. `ship` found nothing that blocks it, and refused the push only over minor defects that you [have fixed first](critic.md#have-minor-defects-fixed-first). `settled` counts the defects that it found again after [you had let them through](critic.md#what-a-review-does-to-the-push), which are in neither other count. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
 
 ## Measuring the trace
 
@@ -68,11 +68,11 @@ bun run --silent omh:report --since 2026-01-31 <your project>/.git/omh
 - **A commit that no review had read** went out before the Critic had read that exact version in its session. The line first counts them all. Then it counts those whose quest had a review, by how the last one before the commit ended:
   - **refused**: in most cases, the quest had no review left for the fix. [`review.maxPerQuest`](configuration.md#options) allows more, except once you have let a refused commit out: what follows that gets no review.
   - **failed**: that review read nothing, and the quest gets no other. Its row in the trace says why, such as that it ran past `critic.timeoutMs`.
-  - **passed**: a later push gets no review, nor does the fix of a check that failed beside that review. No option changes that.
+  - **passed**: a later push gets no review, nor does the fix of a check that failed beside that review. Only [`critic.minors`](critic.md#have-minor-defects-fixed-first) changes that, where the review had minor defects.
 
   The others had no review in their quest by then: the Critic was off, or the push published nothing new or came from [a folder that the session isn't in](../how-to/use-a-worktree.md). Such a push gets no review after a refusal either.
 - **A commit sent out over a review** is one that the Critic had refused and you let out. If its check had passed, it isn't among those with no passing check.
-- **Reviews** get a line for each model that they ran on. It gives what a review took in time and in model requests, how many refused the push, how many of those refusals you overruled, and how many reviews never came back. The requests are left out where the trace can't tell which were the Critic's, as when a Scout started beside it. Each model read other changes, so the lines don't say which one is stricter.
+- **Reviews** get a line for each model that they ran on. It gives what a review took in time and in model requests, how many refused the push over a blocking defect, how many of those refusals you overruled, and how many reviews never came back. The requests are left out where the trace can't tell which were the Critic's, as when a Scout started beside it. Each model read other changes, so the lines don't say which one is stricter.
 - **Missing data** shows as `n/a (no rows)`, never as 0. `n` is how many quests, runs or commits a value comes from.
 
 It prints a Markdown table, ready to post: it names no command, path, session or branch. It names the models that the Critic ran on, without the provider's id, which can be your company's name. `--silent` keeps Bun from printing the command first, which names your directory.

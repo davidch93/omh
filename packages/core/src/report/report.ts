@@ -110,6 +110,7 @@ export function report(rows: readonly TraceRow[], { since = 0 }: { since?: numbe
   const own = quests.flatMap((quest) => quest.rows);
   const passed = passesIn(rows);
   const blocked = blocksIn(rows);
+  const read = readsIn(rows);
   const receipts = only(own, "receipt");
   const joins = only(own, "transition").filter((r) => r.from === "verify" && r.on === "joined");
   return {
@@ -121,10 +122,10 @@ export function report(rows: readonly TraceRow[], { since = 0 }: { since?: numbe
     },
     repeated: runsOf(quests.flatMap(repeatsIn)),
     commits: commitsIn(quests, passed),
-    unread: unreadIn(quests, readsIn(rows)),
+    unread: unreadIn(quests, read),
     overruled: overruledIn(quests, blocked),
     requests: quests.flatMap(requestsIn),
-    guard: guardIn(only(own, "ship"), blocked),
+    guard: guardIn(only(own, "ship"), read),
     reviews: reviewsIn(own),
     faults: tally(only(own, "fault").map((r) => r.during)),
   };
@@ -407,15 +408,15 @@ const overruledIn = (quests: readonly Quest[], blocked: HadBy): number =>
     .flatMap(({ rows }) => sentIn(rows))
     .filter((ship) => ship.verdict === "confirmed" && blocked(ship, ship.ts)).length;
 
-function guardIn(ships: readonly RowOf<"ship">[], blocked: HadBy): Report["guard"] {
+function guardIn(ships: readonly RowOf<"ship">[], read: HadBy): Report["guard"] {
   const rules: Report["guard"]["rules"] = new Map();
   let interrupted = 0;
   for (const ship of ships) {
     const { rule, verdict } = ship;
     // With `ok` the rule says why no pass was needed, and nothing was refused or asked.
     if (rule === undefined || verdict === "ok") continue;
-    // Its review was interrupted, and so wrote no row.
-    if (rule === "review" && verdict === "refused" && !blocked(ship, ship.ts)) {
+    // Its review was interrupted, and so wrote no row. One over minor defects alone has its row.
+    if (rule === "review" && verdict === "refused" && !read(ship, ship.ts)) {
       interrupted++;
       continue;
     }
