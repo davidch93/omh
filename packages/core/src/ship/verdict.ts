@@ -77,16 +77,14 @@ export function failedCheck(run: Receipt, dir: string, back?: Back): ShipVerdict
   const failed =
     `OMH ran \`${run.command}\` on your working tree before the push, and it ` +
     `${ended(run, "fails")}. Fix it, or tell the user why not.`;
+  const again =
+    back?.review.verdict === "fix"
+      ? ""
+      : " If the user has already told you to push in spite of it, push the same commit again: OMH " +
+        "then asks them.";
   const kept = run.check?.source === "kept" ? [keptNote(dir)] : [];
-  const evidence = [checkOutput(run.tail), ...kept].join("\n\n");
-  if (back?.review.verdict === "fix") {
-    return afterReview(refuse("red", `${failed}\n\n${evidence}`), back);
-  }
-  return refuse(
-    "red",
-    `${failed} If the user has already told you to push in spite of it, push the same commit ` +
-      `again: OMH then asks them.\n\n${evidence}`
-  );
+  const red = refuse("red", [failed + again, checkOutput(run.tail), ...kept].join("\n\n"));
+  return back ? afterReview(red, back) : red;
 }
 
 /** The review that held a push, once it is back. */
@@ -125,9 +123,12 @@ export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipV
 /**
  * Minor defects to fix first refuse a push that nothing else does (`critic.minors`). The Conductor may
  * find none worth it, so the same commit pushed again goes on to its own verdict, and this says which.
+ * Beside another refusal the review's notice is enough, but for the word that nothing reads the fix.
  */
 function overMinors(verdict: ShipVerdict, review: Review, unread: string): ShipVerdict {
-  if (verdict.kind === "refuse") return verdict;
+  if (verdict.kind === "refuse") {
+    return unread ? { ...verdict, reason: `${verdict.reason}\n\n${unread.trimStart()}` } : verdict;
+  }
   const again = verdict.kind === "ask" ? "OMH then asks the user" : "it goes out";
   return refuse(
     "minors",
