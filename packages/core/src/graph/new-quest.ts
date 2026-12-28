@@ -48,6 +48,7 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
     receipts: [],
     reviews: [],
     earlierReviews: [],
+    settled: [],
     attempts: { fix: 0 },
     shells: 0,
     reopened: 0,
@@ -63,12 +64,12 @@ export function firstQuest(session: string, start: QuestStart): QuestState {
 }
 
 /**
- * The session's next quest, fresh but for what the user said since the last push, and for the receipts
- * and the reviews, which name their tree, and so still hold. Not a review that did not come back, since
- * nobody read that commit, nor that of the commit the quest shipped: it is settled, and its tree on top
- * of other published work is another change. A child session's totals stay with its quest, or `seen`
- * would grow by one per child for the session's life. A child still running books its earlier usage
- * again: an overcount.
+ * The session's next quest, fresh but for what the user said since the last push, the defects that
+ * they have settled, and the receipts and the reviews, which name their tree, and so still hold. Not a
+ * review that did not come back, since nobody read that commit, nor that of the commit the quest
+ * shipped: it is settled, and its tree on top of other published work is another change. A child
+ * session's totals stay with its quest, or `seen` would grow by one per child for the session's life. A
+ * child still running books its earlier usage again: an overcount.
  */
 export function newQuest(prev: QuestState, start: QuestStart): QuestState {
   const holds = (r: Review) => r.verdict !== "error" && r.tree !== prev.shippedTree;
@@ -79,6 +80,7 @@ export function newQuest(prev: QuestState, start: QuestStart): QuestState {
     earlierAsks: saidSincePush(prev),
     receipts: prev.receipts,
     earlierReviews: kept.slice(-QUEST_LIMITS.earlierReviews),
+    settled: prev.settled,
   };
 }
 

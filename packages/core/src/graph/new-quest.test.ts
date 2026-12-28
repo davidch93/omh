@@ -37,7 +37,7 @@ describe("firstQuest", () => {
 });
 
 describe("newQuest", () => {
-  test("counts up and starts afresh, keeping only the receipts, the reviews and what the user said", () => {
+  test("counts up and starts afresh, keeping only the receipts, the reviews and what the user said and settled", () => {
     const full = fullState();
     const next = newQuest(frozen(structuredClone(full)), START);
 
@@ -53,6 +53,7 @@ describe("newQuest", () => {
       ],
       receipts: full.receipts,
       earlierReviews: [...full.earlierReviews, ...full.reviews],
+      settled: full.settled,
     });
   });
 

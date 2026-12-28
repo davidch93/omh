@@ -8,7 +8,10 @@ import { cut, oneLine, plural, short } from "../text";
 const FAILURE_CHARS = 200;
 
 /** A line per defect of that severity, as `path:line why`. */
-export const defectLines = ({ defects }: Review, severity: Defect["severity"]): string[] =>
+export const defectLines = (
+  { defects }: Pick<Review, "defects">,
+  severity: Defect["severity"]
+): string[] =>
   defects
     .filter((defect) => defect.severity === severity)
     .map(({ path, line, why }) => `${path}:${line} ${oneLine(why)}`);

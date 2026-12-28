@@ -727,6 +727,119 @@ describe("the Critic's review before a push", () => {
     });
   });
 
+  describe("is told of the defects that the user let through", () => {
+    const TOLD = ["- c0.ts:4 Loses a row."];
+    /** The defects that the last review's brief lists as settled, or `undefined` with no such list. */
+    const told = (omh: Started): string[] | null | undefined =>
+      helpers(omh)
+        .at(-1)
+        ?.prompt.split("\n\n## ")
+        .find((section) => section.startsWith("Settled by the user\n"))
+        ?.match(/^- .+$/gm);
+    /** The Conductor stops, and the user sends `prompt`. */
+    const next = async (omh: Started, prompt: string) => {
+      await omh.driver.emitIdle(conductorIdle());
+      await omh.driver.emitUserPrompt(userPrompt(prompt));
+    };
+    /** Work on what the user sent, which an edit starts, up to its push. */
+    const work = async (omh: Started) => {
+      const edit = shell(omh, "", { tool: "edit", kind: "edit", paths: ["c0.ts"] });
+      await omh.driver.emitToolAfter(edit, { exitCode: null, output: "", ms: null });
+      await change(omh);
+      await push(omh);
+    };
+    const letOut = async (omh: Started) => {
+      expect(await push(omh)).toEqual(allowed);
+      await publish(omh, "feat");
+    };
+    /**
+     * A commit at `ready` that is refused over a blocking defect, beside a minor one. No later review
+     * finds any, and the user answers each question with `answer`.
+     */
+    async function refused(answer = "push", before?: (omh: Started) => Promise<void>) {
+      const ask = () => ({ kind: "option", id: answer }) as const;
+      const omh = await changed({ ...found(blocking, minor), ask }, {}, {}, { parts: wire });
+      await omh.driver.emitIdle(conductorIdle());
+      await before?.(omh);
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+      expect(told(omh)).toBeUndefined();
+      Object.assign(omh.driver.script, found());
+      return omh;
+    }
+
+    test("in the next prompt's quest", async () => {
+      await using omh = await refused();
+      await letOut(omh);
+      await next(omh, "Now a footer");
+      await work(omh);
+      expect(helpers(omh)).toHaveLength(2);
+      expect(told(omh)).toEqual(TOLD);
+    });
+
+    test("when the agent works on after that push with no prompt", async () => {
+      await using omh = await refused();
+      await letOut(omh);
+      await work(omh);
+      expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 2 });
+      expect(helpers(omh)).toHaveLength(2);
+      expect(told(omh)).toEqual(TOLD);
+    });
+
+    test("later in the quest of the yes, when the refusal was in the one before", async () => {
+      // A quest that only pushes, so its stop ends it.
+      await using omh = await refused("push", async (at) => {
+        await at.driver.emitUserPrompt(userPrompt("Now this branch", { agent: AGENT.plan }));
+        await at.driver.emitUserPrompt(userPrompt("Push it"));
+      });
+      await next(omh, "Push it anyway");
+      await letOut(omh);
+      await work(omh);
+      const quests = (await rowsOf(omh, "ship")).map(({ quest, verdict }) => [quest, verdict]);
+      expect(quests).toEqual([
+        [2, "refused"],
+        [3, "confirmed"],
+        [3, "ok"],
+      ]);
+      expect(helpers(omh)).toHaveLength(2);
+      expect(told(omh)).toEqual(TOLD);
+    });
+
+    test("when a rebase leaves the same patch", async () => {
+      await using omh = await refused();
+      await letOut(omh);
+      await next(omh, "Rebase it and push");
+      const patch = (await omh.repo.git("rev-parse", "HEAD")).trim();
+      await omh.repo.git("switch", "-qc", "rebased", "origin/main");
+      await commit(omh, "by-others.ts");
+      await publish(omh, "main");
+      await omh.repo.git("cherry-pick", patch);
+      await push(omh);
+      expect(helpers(omh)).toHaveLength(2);
+      expect(helpers(omh)[1]?.prompt).toContain("\n4 files, +4 -0\n");
+      expect(told(omh)).toEqual(TOLD);
+    });
+
+    test("once each, however many quests follow a yes whose push failed", async () => {
+      await using omh = await refused();
+      expect(await ran(omh, shell(omh, "git push"), { exitCode: 1 })).toEqual(allowed);
+      for (const prompt of ["Now a footer", "Now a header", "Now a sidebar"]) {
+        await next(omh, prompt);
+        await work(omh);
+        expect(told(omh)).toEqual(TOLD);
+      }
+      expect(helpers(omh)).toHaveLength(4);
+    });
+
+    test("and of none that they didn't", async () => {
+      await using omh = await refused("cancel");
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+      await next(omh, "Now a footer");
+      await work(omh);
+      expect(helpers(omh)).toHaveLength(2);
+      expect(told(omh)).toBeUndefined();
+    });
+  });
+
   test("comes for no push from another worktree, whose commit may have its pass", async () => {
     await using omh = await changed();
     await ran(omh, shell(omh, CHECK));

@@ -155,6 +155,13 @@ test("a state that v0.3.0 saved with a prompt held loads, with nothing after tha
   expect(loaded).toEqual({ ...state, held: { ...held, followUps: [] } });
 });
 
+test("a state that v0.5.0 saved loads, with nothing settled", async () => {
+  await using dir = await tempDir();
+  await writeRun(dir.path, "s1.json", JSON.stringify(without(STATE, "settled")));
+
+  expect(await createStore(dir.path).load("s1")).toEqual({ ...STATE, settled: [] });
+});
+
 test.each(["build", "ready"])(
   "a run file that v0.2.0 wrote for a quest at %s loads, without the fields that went since",
   async (node) => {
@@ -174,6 +181,7 @@ test.each(["build", "ready"])(
       budget: without(saved.budget, "ms", "warned", "extended"),
       earlierAsks: [],
       earlierReviews: [],
+      settled: [],
     });
     expect(await listRuns(dir.path)).toEqual(["s1.json"]);
   }

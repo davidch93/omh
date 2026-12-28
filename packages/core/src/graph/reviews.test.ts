@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { questState } from "../testing";
-import type { Review } from "./quest";
+import { type Defect, QUEST_LIMITS, QuestStateSchema, type Review } from "./quest";
 import { addReview, openRefusal, overrule } from "./reviews";
 
 describe("a review that refuses its commit", () => {
@@ -37,5 +37,38 @@ describe("a review that refuses its commit", () => {
     const settled = overrule(s, "t1");
     expect(settled.reviews).toEqual([passed, { ...refused, overruled: true }]);
     expect(openRefusal(settled)).toBeUndefined();
+  });
+});
+
+describe("a yes to a refused commit settles its blocking defects", () => {
+  const blocking = (why: string): Defect => ({ path: "a.ts", line: 1, severity: "blocking", why });
+  const minor: Defect = { ...blocking("Names the old flag"), severity: "minor" };
+  const refused = (tree: string, ...defects: Defect[]): Review => ({
+    ...{ tree, verdict: "fix", defects },
+  });
+  const review = refused("t1", minor, blocking("Loses a row"));
+  const other = refused("t2", blocking("Never closes"));
+
+  test.each([
+    ["this quest", { reviews: [other, review] }],
+    ["an earlier one", { earlierReviews: [review, other] }],
+  ])("when the refusal was in %s, once however often they say it", (_, reviews) => {
+    const s = questState({ ...reviews, settled: [blocking("Settled before")] });
+
+    const settled = overrule(s, "t1");
+
+    expect(settled.settled).toEqual([blocking("Settled before"), blocking("Loses a row")]);
+    const marked = [...settled.earlierReviews, ...settled.reviews].filter((r) => r.overruled);
+    expect(marked).toEqual([{ ...review, overruled: true }]);
+    expect(overrule(settled, "t1")).toBe(settled);
+  });
+
+  test("and the oldest go once the list is full", () => {
+    const many = Array.from({ length: QUEST_LIMITS.defects }, (_, i) => blocking(`defect ${i}`));
+
+    const settled = overrule(questState({ reviews: [review], settled: many }), "t1");
+
+    expect(settled.settled).toEqual([...many.slice(1), blocking("Loses a row")]);
+    expect(QuestStateSchema.parse(settled)).toEqual(settled);
   });
 });
