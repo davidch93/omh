@@ -40,7 +40,7 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
   }
   const minor = defectLines(review, "minor");
   const read = `${nameOf("critic", "user")} read ${commit}`;
-  const told = `${bullets(minor)}\n\n${leftToUser(minor.length)}`;
+  const told = `:\n${bullets(minor)}\n\n${leftToUser(minor.length)}`;
   if (review.verdict === "fix") {
     // The refusal says it all.
     if (minor.length === 0) return undefined;
@@ -48,24 +48,19 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
     const blocking = plural(defectLines(review, "blocking").length, "blocking defect");
     return {
       label: `OMH ✗ ${read} and found ${blocking} and ${also}`,
-      // It leaves out the reason below, since OMH can review the commit after a refusal.
-      text: `OMH: the Critic also found ${also} in the commit you're pushing:\n${told}.`,
+      text: `OMH: the Critic also found ${also} in the commit you're pushing${told}`,
     };
   }
   const found = nothingBlocking(review);
-  const rest =
-    minor.length === 0
-      ? "."
-      : `:\n${told}: OMH reviews again only after a refusal, so nothing would review the fix.`;
   return {
     label: `OMH ✓ ${read} and found ${found}`,
     text:
       "OMH held this push while the Critic read its commit. The Critic is done, and found " +
-      `${found}${rest}`,
+      `${found}${minor.length === 0 ? "." : told}`,
   };
 }
 
 const leftToUser = (minor: number) =>
   minor === 1
-    ? "Tell the user about it, and don't fix it unless they ask"
-    : "Tell the user about them, and fix none unless they ask";
+    ? "Tell the user about it, and don't fix it unless they ask."
+    : "Tell the user about them, and fix none unless they ask.";
