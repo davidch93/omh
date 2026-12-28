@@ -1,7 +1,7 @@
 // Every route a quest can take. The runtime, the tests and the trace all read this table, and
 // nothing else routes (invariant 3). Within one `from` and `on`, the first edge whose guard passes
 // wins, so order matters.
-import { awaitsRun, green, judged, pending, progressed, shipped } from "./guards";
+import { awaitsRun, green, judged, pending, progressed, roundLeft, shipped } from "./guards";
 import type { Edge, Effect, NoticeTemplate, QuestionKind } from "./types";
 
 const notice = (template: NoticeTemplate): Effect => ({ kind: "notice", template });
@@ -78,7 +78,7 @@ export const EDGES: readonly Edge[] = [
     from: "ready",
     on: "edited",
     to: "build",
-    when: (s, _, cfg) => s.reopened < cfg.fix.maxRounds,
+    when: (s, _, cfg) => roundLeft(s, cfg),
     bounded: "reopened",
     note: "edited",
   },

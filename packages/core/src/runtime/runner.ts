@@ -5,7 +5,7 @@ import type { Config } from "../config";
 import { messageOf } from "../errors";
 import { headTree, treeHash, treeIn } from "../git";
 import { EDGES } from "../graph/edges";
-import { newWork } from "../graph/guards";
+import { newWork, roundLeft } from "../graph/guards";
 import { lookedAgain, unseenFrom, untouched } from "../graph/looked";
 import {
   firstNode,
@@ -182,13 +182,15 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
    */
   async function stopAtDone(saved: QuestState, idle: Idle, signal: AbortSignal): Promise<Applied> {
     const stays = { state: saved, settled: DONE };
-    const next = goOn(saved, config.fix.maxRounds, now());
+    const next = goOn(saved, now());
     if (next === undefined || untouched(saved, idle.background.shells.length)) return stays;
     const stop = await stopOf(saved, await factsOf(next, idle, signal), signal);
     if (stop === undefined) return stays;
     if (!stop.changed || !newWork(saved, stop.tree)) {
       return keep(saved, lookedAgain(saved, stop), signal);
     }
+    // OMH keeps its last look, so the next prompt's quest takes this work in.
+    if (!roundLeft(saved, config)) return stays;
     return transition(await open(next, saved), { on: "idle", stop }, signal);
   }
 
@@ -349,7 +351,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
         const head = treeIn(await headTree(root, { signal: stopped }));
         // Not `newWork`: a file that the last push left out was there at the green, and is not out yet.
         if (head === undefined || head === state.shippedTree) return;
-        const next = questAfter(state, config.fix.maxRounds, now());
+        const next = questAfter(state, config, now());
         if (next !== undefined) await open(next, state);
       }),
     drain: async () => {

@@ -28,6 +28,10 @@ export const awaitsRun = (
 ): boolean =>
   checking && needsCheck && (s.reviews.length === 0 || reviewLeft(s, review.maxPerQuest));
 
+/** Work may go on once more with no word from the user, from `ready` or after `done`. */
+export const roundLeft = (s: QuestState, { fix }: Pick<Config, "fix">): boolean =>
+  s.reopened < fix.maxRounds;
+
 /**
  * The quest's latest push took all its work, and nothing has changed since. A file that was there
  * before the quest, such as the user's notes, stays in the work tree and is no work of its own.
