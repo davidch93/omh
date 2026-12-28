@@ -30,7 +30,7 @@ A question about the push comes after the review, and says what came of it. Only
 
 - **A blocking defect refuses it.** The Conductor fixes it, or tells you why not. When it pushes the same commit again, OMH asks you.
 - **The review of a fix** checks first that each defect is closed, and can refuse that commit as well. The commit after the last review goes out on the check alone, and the Conductor is told to say that nothing reviewed it.
-- **Your yes to a refused commit ends the reviews of that quest**, even if the push then fails.
+- **Your yes to a refused commit ends the reviews of that quest**, even if the push then fails. It also settles the commit's blocking defects: every later review in the session is told not to report one again, unless the change makes it worse or was meant to fix it.
 - **Minor defects don't hold the push, and you decide on them.** The Conductor is told to report them and to fix none unless you ask. A line from OMH gives their number. The Critic is asked for 5 at most, the worst first, so a list of 5 may not be all of them.
 - **A review that fails or runs out of time doesn't hold it either.** A line says that none came back, and the quest gets no other.
 
@@ -38,9 +38,10 @@ A question about the push comes after the review, and says what came of it. Only
 
 - **The change is what the push would publish**: every commit that no remote has yet, going by your last fetch. It can hold your own commits and the work of earlier quests, but nothing that others merged, and no uncommitted file. After a merge of two published branches, a file that is as one of them has it is left out. After a rebase it is the whole branch again, and at a repo's first push the whole repo. In a clone of a single branch, which `git clone --depth` makes too, a later task reads a pushed branch again.
 - **Your words**: the quest's first prompt in full, then your latest 20 prompts and answers to the Conductor's questions, in order, up to 4,000 characters of each. It also gets what you said earlier in the session since its last push, with the same limits.
+- **The blocking defects that you let through**, each time you said yes to a refused commit in this session: the latest 20.
 - **The issue or PR that your prompt names**, opened with your own `gh`. Without `gh`, or for a task kept elsewhere, paste the text into the prompt.
 - **The `AGENTS.md` at your project's root**, so what you want every review to look for can go there. A subfolder's own `AGENTS.md` may not reach it: OpenCode adds that one only when the Critic opens a file below it with the `read` tool, and not for a search or a shell command.
-- **Not** the Conductor's other messages, nor what you answer the plan agent or OMH itself.
+- **Not** the Conductor's other messages, nor what you answer the plan agent, nor any other answer of yours to OMH itself.
 
 Two habits help it:
 
