@@ -17,7 +17,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **What you edit yourself between two tasks is not taken for the agent's**, unless you do so in the moment between its push and its stop.
 - **An edit that the agent made just before your prompt is checked too.** Before, the next task could start from the broken file, and its stop then found nothing changed.
 
-**A pull beside a dev server no longer runs the check on what others merged.** Before, any command left running had OMH check a pulled commit, and a failure told the agent to fix it.
+**A pull no longer runs the check on what others merged when a dev server is running, or when you have a file of your own uncommitted**, such as notes from before the task. Before, either one had OMH check the pulled commit, and a failure told the agent to fix it.
 
 **To go back to v0.4.0, start a new session.** It can't read all that this version saves for a session, so a task in progress there can start over. This version reads what v0.4.0 saved.
 

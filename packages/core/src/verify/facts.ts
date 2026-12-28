@@ -6,6 +6,7 @@ import { headTree, onRemote, type ReadOptions, treeHash, treeIn } from "../git";
 import { pending } from "../graph/guards";
 import { passing, type QuestState } from "../graph/quest";
 import type { FeatureContext, RunnerParts } from "../runtime/module";
+import { readLeftOut } from "../ship/left-out";
 import { unhashable } from "./notices";
 
 /**
@@ -46,7 +47,7 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
     const held = heldFor(state, check);
     const changed =
       tree !== state.startTree &&
-      (holdsWork(state) || !(await isPublished(ctx.root, tree, { signal })));
+      (holdsWork(state) || !(await isPublished(ctx.root, state.startTree, tree, { signal })));
     return {
       kind: "ok",
       stop: {
@@ -67,6 +68,19 @@ export function createFacts(ctx: FeatureContext): RunnerParts["facts"] {
 const holdsWork = ({ stats, lastJoin, shippedTree }: QuestState): boolean =>
   shippedTree === undefined && (stats.editCalls > 0 || lastJoin !== undefined);
 
-/** The work tree, whose hash is `tree`, is a commit that a remote already has, as after a pull. */
-const isPublished = async (root: string, tree: string, options: ReadOptions): Promise<boolean> =>
-  treeIn(await headTree(root, options)) === tree && (await onRemote(root, options));
+/**
+ * `HEAD` is a commit that a remote already has, as after a pull, and the work tree, whose hash is `work`,
+ * holds no more than that and what was there at `start`, such as the user's notes.
+ */
+async function isPublished(
+  root: string,
+  start: string,
+  work: string,
+  options: ReadOptions
+): Promise<boolean> {
+  if (!(await onRemote(root, options))) return false;
+  const head = treeIn(await headTree(root, options));
+  if (head === work) return true;
+  const leftOut = await readLeftOut(root, { start, head, work }, options);
+  return leftOut?.quest.length === 0;
+}

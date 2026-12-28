@@ -190,9 +190,10 @@ describe("a stop on a commit that a remote already has (#165)", () => {
 
   /**
    * A quest in a repo on `main`, one commit behind its `origin`: there someone has added `red.ts`, which
-   * fails the check. `origin` has a branch `feat` too, with a file of its own.
+   * fails the check. `origin` has a branch `feat` too, with a file of its own. `before` lists the files
+   * that the user left uncommitted before the quest.
    */
-  async function behind() {
+  async function behind(...before: string[]) {
     const repo = await gitRepo();
     const { git } = repo;
     const commit = async (file: string) => {
@@ -224,6 +225,7 @@ describe("a stop on a commit that a remote already has (#165)", () => {
       options: { check: CHECK, flags: { critic: false } },
       script: { exec: shExec },
     });
+    for (const file of before) await writeFile(join(repo.path, file), `${file}, by the user\n`);
     await omh.driver.emitUserPrompt(userPrompt("Do it"));
     /** Each line in the Conductor's shell, for real. */
     const sh = async (...lines: string[]) => {
@@ -259,6 +261,15 @@ describe("a stop on a commit that a remote already has (#165)", () => {
     await omh.sh(line);
 
     expect(await omh.stop()).toEqual({ node: "done", outcome: "no-change", runs: 0, notices: [] });
+  });
+
+  test("runs none beside what the user left uncommitted either, until the quest changes that", async () => {
+    await using omh = await behind("a.ts", "notes.md");
+    await omh.sh(PULL);
+    expect(await omh.stop()).toMatchObject({ node: "done", outcome: "no-change", runs: 0 });
+
+    await omh.sh("echo more >> notes.md");
+    expect(await omh.stop()).toMatchObject({ node: "build", runs: 1 });
   });
 
   test.each([

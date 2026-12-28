@@ -52,8 +52,8 @@ async function begun(script: FakeScripts = {}, options: object = {}) {
   /** With no tool call, as the user or a script in the background does it. */
   const write = (file: string) => writeFile(join(repo.path, file), `// ${++edits}\n`);
   const sh = (line: string) => ran(omh, shell(omh, line));
-  const add = async () => {
-    await repo.git("add", "-A");
+  const add = async (file = "-A") => {
+    await repo.git("add", file);
     await repo.git("commit", "-qm", "change");
   };
   const publish = () => repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -66,8 +66,8 @@ async function begun(script: FakeScripts = {}, options: object = {}) {
       await write(file);
       await sh(`./generate ${file}`);
     },
-    async commit() {
-      await add();
+    async commit(file?: string) {
+      await add(file);
       await sh("git commit -am change");
     },
     async push(line = "git push") {
@@ -78,7 +78,7 @@ async function begun(script: FakeScripts = {}, options: object = {}) {
     /** A pull of `file`, which others merged. */
     async pull(file: string) {
       await write(file);
-      await add();
+      await add(file);
       await publish();
       await sh("git pull");
     },
@@ -344,6 +344,23 @@ describe("no quest starts, and no check runs", () => {
     await omh.stop();
 
     expect(await questOf(omh)).toMatchObject({ quest: 1, node: "done" });
+    expect(omh.runs()).toBe(before);
+  });
+
+  test("after a pull beside a file from before the ask, such as the user's notes", async () => {
+    await using omh = await begun();
+    await omh.write("notes.md");
+    await omh.say("Add an import", AGENT.plan);
+    await omh.say("Go ahead");
+    await omh.work("b.ts");
+    await omh.commit("b.ts");
+    await omh.stop();
+    await omh.push();
+    const before = omh.runs();
+    await omh.pull("red.ts");
+    await omh.stop();
+
+    expect(await questOf(omh)).toMatchObject({ quest: 2, node: "done", outcome: "shipped" });
     expect(omh.runs()).toBe(before);
   });
 
