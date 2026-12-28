@@ -48,10 +48,10 @@ jq -c 'select(.kind == "ship") | {command, verdict, rule}' "$(git rev-parse --gi
 `verdict` is `ok`, `refused`, or your answer: `confirmed` or `declined`. This prints every review, with the model it ran on:
 
 ```sh
-jq -c 'select(.kind == "review") | {verdict, model, blocking, minor, ms, detail}' "$(git rev-parse --git-common-dir)/omh/events.jsonl"
+jq -c 'select(.kind == "review") | {verdict, model, blocking, minor, settled, ms, detail}' "$(git rev-parse --git-common-dir)/omh/events.jsonl"
 ```
 
-`fix` refused the push, `ship` didn't, and with `error` no review came back: `detail` says why. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
+`fix` refused the push, `ship` didn't, and with `error` no review came back: `detail` says why. `settled` counts the defects that it found again after [you had let them through](critic.md#what-a-review-does-to-the-push), which are in neither other count. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
 
 ## Measuring the trace
 
