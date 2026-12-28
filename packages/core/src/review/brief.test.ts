@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Defect } from "../graph/quest";
 import { READ_ONLY_SHELL, withShell } from "../readonly";
 import { type GitRepo, gitRepo, questState, treeOf } from "../testing";
-import { criticMessage, ReviewSubmitSchema, submitSchema } from "./brief";
+import { criticMessage, submitSchema } from "./brief";
 import { changeBetween } from "./change";
 
 /** The Critic's message for the change `edit` makes to a repo that holds `before`. */
@@ -97,7 +97,7 @@ const defect = { path: "a.ts", line: 1, severity: "blocking", why: "Loses a row"
 
 /** The `why` that a submit of one defect ends up with, or `undefined` when it is refused. */
 const submitted = (why: string): string | undefined =>
-  ReviewSubmitSchema.safeParse({ defects: [{ ...defect, why }] }).data?.defects[0]?.why;
+  submitSchema(questState()).safeParse({ defects: [{ ...defect, why }] }).data?.defects[0]?.why;
 
 test("a why over 400 characters is cut to 400, with an ellipsis and between characters", () => {
   expect(submitted("x".repeat(401))).toBe(`${"x".repeat(399)}…`);
@@ -116,16 +116,25 @@ test.each<[string, unknown[]]>([
   ["no why", [unexplained]],
   ["more than 20 defects", Array(21).fill(defect)],
 ])("a submit with %s is refused", (_, defects) => {
-  expect(ReviewSubmitSchema.safeParse({ defects }).success).toBe(false);
+  expect(submitSchema(questState()).safeParse({ defects }).success).toBe(false);
 });
 
-test("a submit has room for a number only when the brief has a list of settled defects", () => {
+test("a submit has room for a number only with a list of settled defects, and never has to give one", () => {
   const shown = (settled: Defect[]) =>
-    JSON.stringify(z.toJSONSchema(submitSchema(questState({ settled }))));
+    z.toJSONSchema(submitSchema(questState({ settled }))).properties?.defects;
+  const required = ["path", "line", "severity", "why"];
 
-  expect(shown([])).toBe(JSON.stringify(z.toJSONSchema(ReviewSubmitSchema)));
-  expect(shown([])).not.toContain("settled");
-  expect(shown([defect])).toContain(
-    JSON.stringify('Its number under "Settled by the user", when it is one of those.')
-  );
+  expect(JSON.stringify(shown([]))).not.toContain("settled");
+  expect(shown([defect])).toMatchObject({
+    items: {
+      properties: {
+        settled: {
+          type: "integer",
+          minimum: 1,
+          description: 'Its number under "Settled by the user", when it is one of those.',
+        },
+      },
+      required,
+    },
+  });
 });
