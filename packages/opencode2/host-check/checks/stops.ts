@@ -6,10 +6,18 @@ import { hasPipefail, PIPEFAIL } from "../../src/hooks/tools";
 import { type Check, expect } from "../check";
 import { inactive, prompt, promptConductor, stopOf, until, untilInInbox } from "../drive";
 import { PROBE } from "../probe";
-import { checks, TOUCH, TOUCHED } from "../projects";
+import { checks } from "../projects";
 import { adds, shell } from "../replies";
 import { repliesIn, rows, withTools } from "../seen";
 import { ALLOW_ALL } from "../server";
+
+function isRunning(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
 
 export const STOPS: readonly Check[] = [
   {
@@ -137,11 +145,14 @@ export const STOPS: readonly Check[] = [
     // The host waits for the stop's work, so without its end the agent would answer after 30 seconds.
     name: "onIdle, onUserPrompt, exec: a prompt sent while OMH runs the check at a stop reaches OMH at once, which ends the run, and it is in the agent's next request, also when another plugin's hook holds it up (#200)",
     run: async (env) => {
-      const began = ".git/omh-check-began";
-      const check = checks(`touch ${began} && sleep 30 && ${TOUCH}`);
+      const pidFile = ".git/omh-check-pid";
+      const check = checks(`echo $$ > ${pidFile} && sleep 30`);
       const directory = env.projectUnder("check-prompted", ALLOW_ALL, check);
       const { session } = await promptConductor(env, "check:prompted", directory, adds("typed"));
-      await until(async () => existsSync(join(directory, began)), "the check never began");
+      const pid = () => Number(readFileSync(join(directory, pidFile), "utf8"));
+      const began = async () => existsSync(join(directory, pidFile)) && pid() > 0;
+      await until(began, "the check never began");
+      const run = pid();
       const next = `check:prompted-next ${PROBE.slowMarker}`;
       const requests = () => withTools(env, "check:prompted");
       const before = requests().length;
@@ -149,9 +160,9 @@ export const STOPS: readonly Check[] = [
       await env.client.session.prompt({ sessionID: session, text: next });
       await until(async () => requests().length > before, "the prompt waited for the check");
       expect(requests()[before]?.raw.includes(next) === true, "the run went on without the prompt");
+      expect(!isRunning(run), "the check still ran");
       await env.client.session.interrupt({ sessionID: session });
       await inactive(env, session);
-      expect(!existsSync(join(directory, TOUCHED)), "the check ran to its end");
     },
   },
   {
