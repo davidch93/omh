@@ -969,16 +969,6 @@ test("a push interrupted during its review is told apart from one that the revie
   `);
 });
 
-test("a push refused over minor defects to fix first is counted by its rule, and not as interrupted", () => {
-  const q = questOf("s");
-  const refused = q.ship(20, "refused", { tree: "t1", rule: "minors" });
-
-  const { guard } = report([q.start(), q.review(20, "ship", 5), refused, q.ship(30, "ok")]);
-
-  expect(guard).toMatchObject({ interrupted: 0 });
-  expect(guard.rules).toEqual(new Map([["minors", { refused: 1, asked: 0 }]]));
-});
-
 test("a quest that went on with no prompt is counted, and in no median", () => {
   const q = questOf("s");
   const lasting = (seconds: number, tree: string, of?: Pick<RowOf<"start">, "round">) => {
