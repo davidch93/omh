@@ -13,6 +13,7 @@ import {
   linkedWorktree,
   questOf,
   ran,
+  rowsOf,
   shExec,
   shell,
   startOnFake,
@@ -297,6 +298,35 @@ describe("a push after the quest's end is judged and read in the next quest, whi
 
     expect(omh.briefs()).toEqual([["Add an export", "Leave CSV out"]]);
   });
+});
+
+test("the trace marks a quest that goes on with no prompt, and no other", async () => {
+  await using omh = await pushed();
+  await omh.work("b.ts");
+  await omh.commit();
+  await omh.stop();
+  await omh.push();
+  await omh.work("b.ts");
+  await omh.commit();
+  await omh.push();
+  await omh.stop();
+  await omh.say("Add an import");
+  await omh.work("b.ts");
+  await omh.stop();
+  // Held at `ready` until the work on it begins.
+  await omh.say("And a test");
+  await omh.work("b.test.ts");
+  await omh.stop();
+
+  const starts = await rowsOf(omh, "start");
+  expect(starts.map((row) => [row.quest, row.goes_on])).toEqual([
+    [1, undefined],
+    // One from the stop, and one from the push.
+    [2, true],
+    [3, true],
+    [4, undefined],
+    [5, undefined],
+  ]);
 });
 
 test("told to fix what each review lists, the Conductor ends after `fix.maxRounds` more quests, and a prompt gives them back", async () => {
