@@ -64,12 +64,15 @@ bun run --silent omh:report --since 2026-01-31 <your project>/.git/omh
 - **The directory** is the one found at the top of this page. Name several to read their traces as one.
 - **`--since`** keeps the quests that started on that day or later. Without it, the report covers every quest in the trace.
 - **A quest that changed nothing**, such as a question, a review or a pull, has a time of its own. The targets for a quest's time, tool calls and overhead leave it out: OMH had nothing to check there, so it would only hide the others. One that only pushed counts in the overhead. Work that a quest pushed counts as a change wherever it was made, such as in another worktree.
+- **A quest that went on after another** began with no prompt from you, when the agent did more work [after a quest's end](../explanation/quest-graph.md#work-after-done). It is a round of the same task, so a line counts these quests and the medians leave them out. An older trace doesn't mark them: there the line says 0, and each counts as a task of its own.
 - **A commit that no review had read** went out before the Critic had read that exact version in its session. The line first counts them all. Then it counts those whose quest had a review, by how the last one before the commit ended:
   - **refused**: in most cases, the quest had no review left for the fix. [`review.maxPerQuest`](configuration.md#options) allows more, except once you have let a refused commit out: what follows that gets no review.
   - **failed**: that review read nothing, and the quest gets no other. Its row in the trace says why, such as that it ran past `critic.timeoutMs`.
   - **passed**: a later push gets no review, nor does the fix of a check that failed beside that review. No option changes that.
 
   The others had no review in their quest by then: the Critic was off, or the push published nothing new or came from [a folder that the session isn't in](../how-to/use-a-worktree.md). Such a push gets no review after a refusal either.
+- **A commit sent out over a review** is one that the Critic had refused and you let out. If its check had passed, it isn't among those with no passing check.
+- **Reviews on several models** get a line for each model. It gives what a review took in time and in model requests, how many refused the push, how many of the refused commits you let out, and how many reviews never came back. The requests are left out where the trace can't tell which were the Critic's, as when a Scout started beside it. Each model read other changes, so the lines don't say which one is stricter.
 - **Missing data** shows as `n/a (no rows)`, never as 0. `n` is how many quests, runs or commits a value comes from.
 
-It prints a Markdown table, ready to post: it names no command, path, session or branch. `--silent` keeps Bun from printing the command first, which names your directory.
+It prints a Markdown table, ready to post: it names no command, path, session or branch. With reviews on several models, it names those models, each with its provider's id from your config. `--silent` keeps Bun from printing the command first, which names your directory.
