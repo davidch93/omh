@@ -32,8 +32,8 @@ export function createNotices({ config, dir }: Context): Notices {
   const { maxRounds } = config.fix;
   return {
     // Posted during a stop, it continues the run, so it comes only when there is a wait to explain:
-    // a check to run. `green` is quiet in the other case. Read with the result or, after an
-    // interrupt, with the user's next prompt, so the text says only what OMH started.
+    // a check to run. `green` is quiet in the other case. Read with the result or, when the user
+    // ended the run, with their prompt, so the text says only what OMH started.
     verifying: (_, event) => {
       const stop = stopIn(event);
       if (!stop.needsCheck) return undefined;

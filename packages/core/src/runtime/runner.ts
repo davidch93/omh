@@ -181,10 +181,12 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   }
 
   /** What a prompt does to the quest: the first case that fits (#15). */
-  async function onPrompt(prompt: UserPrompt, state: QuestState | undefined): Promise<void> {
-    if (state === undefined || state.node === "done") return begin(prompt, state);
-    const { session, quest, node } = state;
-    await trace.append({ kind: "prompt", ts: now(), session, quest, node });
+  async function onPrompt(prompt: UserPrompt, found: QuestState | undefined): Promise<void> {
+    if (found === undefined || found.node === "done") return begin(prompt, found);
+    const { session, quest } = found;
+    await trace.append({ kind: "prompt", ts: now(), session, quest, node: found.node });
+    const state = await leaveVerify(found);
+    const { node } = state;
     const plan = prompt.agent === AGENT.plan;
     if (plan && node !== "plan") return begin(prompt, state);
     if (node === "ready") return hold(prompt, state);
@@ -199,6 +201,16 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     } else {
       await keep(state, said, stopped);
     }
+  }
+
+  /**
+   * Any prompt at `verify` goes on as one at `build`: the plan agent's too, and one after a verify
+   * that threw. The run ends before the move, so that a join queued behind this prompt is dropped.
+   */
+  async function leaveVerify(state: QuestState): Promise<QuestState> {
+    if (state.node !== "verify") return state;
+    effects.stopVerify(state.session);
+    return (await transition(state, { on: "prompted" }, stopped)).state;
   }
 
   /**
@@ -281,9 +293,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     prompt: (prompt) =>
       queues.run(prompt.session.id, async () => {
         if (stopped.aborted) return;
-        const state = await load(prompt.session.id);
-        const stalled = effects.takeStalled(prompt.session.id);
-        await onPrompt(prompt, stalled ? await resume(state) : state);
+        await onPrompt(prompt, await load(prompt.session.id));
       }),
     edit: (session) =>
       queues.run(session, async () => {

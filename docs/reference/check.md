@@ -43,8 +43,9 @@ OMH counts the Conductor's own run on the same files, made at the root of the re
 - a line that changes the check or can hide its exit code. For `npm test`, that is `CI=1 npm test`, `npm test > out.log` or `npm test; echo done`. [`checkMatch`](configuration.md#options) can add the first.
 - a run that passes while other work in OpenCode changes files. OMH then runs the check once more. It [can't see an edit made elsewhere](known-limits.md#what-the-check-can-miss).
 
-At a stop, OMH sometimes waits or runs nothing:
+At a stop, OMH sometimes waits, runs nothing or ends its run early:
 
+- **You type while the check runs.** OMH ends that run, so that the agent answers you at once, and runs the check again at the next stop. A push still waits for its own run.
 - **The agent's own run is in the background.** OMH waits for it, if it would count in the foreground. Once the task has had its review, it waits only when the review refused the commit.
 - **A remote already has the commit**, such as after "pull main", going by your last fetch. OMH then runs nothing, unless something is uncommitted, the agent left a command running, or the task may have [work that went out unseen](known-limits.md#what-the-check-can-miss).
 

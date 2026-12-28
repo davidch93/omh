@@ -121,6 +121,6 @@ The Conductor's limits are the host's own permissions and one hook, which refuse
 
 > Every optional edge has a flag, and the graph stays well-formed with any flag off.
 
-**Why:** unbounded loops and dead ends are the classic bugs of a state machine. The caps are the fix rounds, as many returns from `ready`, and `review.maxPerQuest`. An `interrupted` edge needs the user each time. No edge guard waits for a shell that may never end, with one exception: the Conductor's own run of the check. In watch mode, that run can hold every stop, but no push.
+**Why:** unbounded loops and dead ends are the classic bugs of a state machine. The caps are the fix rounds, as many returns from `ready`, and `review.maxPerQuest`. An `interrupted` or a `prompted` edge needs the user each time. No edge guard waits for a shell that may never end, with one exception: the Conductor's own run of the check. In watch mode, that run can hold every stop, but no push.
 
 No edge has a flag today. The one flag, `critic`, turns off a review that the ship guard runs, which is no node and no edge.
