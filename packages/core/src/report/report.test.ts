@@ -421,6 +421,12 @@ function reading(session: string, seconds: number, rows: TraceRow[] = []): Trace
 const asSecond = (rows: TraceRow[], seconds: number): TraceRow[] =>
   rows.map((row) => ({ ...row, quest: 2, ts: row.ts + seconds * 1_000 }));
 
+/** Each of `quests` as the session's next one, hours after the one before. */
+const inTurn = (...quests: TraceRow[][]): TraceRow[] =>
+  quests.flatMap((rows, i) =>
+    rows.map((row) => ({ ...row, quest: i + 1, ts: row.ts + i * 10_000_000 }))
+  );
+
 test("a session that only read meets no target of the work OMH checks", () => {
   const q = questOf("s");
   const first = reading("s", 120, [
@@ -970,19 +976,19 @@ test("a push interrupted during its review is told apart from one that the revie
 });
 
 test("a quest that went on with no prompt is counted, and in no median", () => {
-  const quests = [
-    { session: "first", seconds: 600, round: undefined, tree: "t1" },
-    { session: "round 1", seconds: 360, round: 1, tree: "t1" },
-    // It only pushed what was there, so it changed nothing.
-    { session: "round 2", seconds: 90, round: 2, tree: "t0" },
-    { session: "next prompt", seconds: 1_200, round: undefined, tree: "t1" },
-  ] as const;
+  const q = questOf("s");
+  const lasting = (seconds: number, tree: string, of?: Pick<RowOf<"start">, "round">) => {
+    const end = { ...q.done(seconds, "shipped"), first_edit_ms: seconds * 100 } as TraceRow;
+    return [q.start(of), q.ship(5, "ok", { tree }), end];
+  };
   const found = report(
-    quests.flatMap(({ session, seconds, round, tree }) => {
-      const q = questOf(session);
-      const end = { ...q.done(seconds, "shipped"), first_edit_ms: seconds * 100 } as TraceRow;
-      return [q.start(round && { round }), q.ship(5, "ok", { tree }), end];
-    })
+    inTurn(
+      lasting(600, "t1"),
+      lasting(360, "t1", { round: 1 }),
+      // It only pushed what was there, so it changed nothing.
+      lasting(90, "t0", { round: 2 }),
+      lasting(1_200, "t1")
+    )
   );
 
   expect(linesOf(found, /ended|went on|median|The same|Stretches/)).toMatchInlineSnapshot(`
@@ -1001,22 +1007,14 @@ test("a quest that went on with no prompt is counted, and in no median", () => {
   `);
 });
 
-test("rounds after one prompt are told apart from one round after each of several", () => {
-  /** 0 for a quest that a prompt started. */
-  const roundsOf = (...rounds: number[]) =>
-    linesOf(
-      report(rounds.map((round, i) => questOf(`s${i}`).start(round > 0 ? { round } : {}))),
-      /went on/
-    );
+test.each<[string, (number | undefined)[], number[]]>([
+  ["several after one prompt", [undefined, 1, 2, 3], [0, 1, 2, 3]],
+  ["one after each prompt", [undefined, 1, undefined, 1], [0, 1, 0, 1]],
+  ["one after a prompt that came during another", [undefined, 1, 1], [0, 1, 1]],
+  ["those after a quest that spent a round of its own", [undefined, 2, 3], [0, 1, 2]],
+])("rounds are counted from the user's last prompt: %s", (_, spent, rounds) => {
+  const q = questOf("s");
+  const found = report(inTurn(...spent.map((round) => [q.start(round ? { round } : {})])));
 
-  expect(roundsOf(0, 1, 2, 3)).toMatchInlineSnapshot(`
-    [
-      "| Quests that went on after another, with no prompt | 3, 2 in a second round or later | | 4 quests |",
-    ]
-  `);
-  expect(roundsOf(0, 1, 0, 1, 0, 1)).toMatchInlineSnapshot(`
-    [
-      "| Quests that went on after another, with no prompt | 3 | | 6 quests |",
-    ]
-  `);
+  expect(found.quests.map((quest) => quest.round)).toEqual(rounds);
 });

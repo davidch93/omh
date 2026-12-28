@@ -22,7 +22,7 @@ export interface QuestFigures {
   guarded: boolean;
   /** It sent a subagent, such as a Scout. The Critic, which OMH sends, is not one. */
   helped: boolean;
-  /** 0 for one that a prompt started. Else the work of the quest before went on in it (`trace/rows.ts`). */
+  /** 0 for one that a prompt started. Else its place among those that went on since the last prompt. */
   round: number;
   /** To the end of its work, the waits on the user left out. An unfinished quest has none. */
   wallMs?: number;
@@ -132,6 +132,8 @@ export function report(rows: readonly TraceRow[], { since = 0 }: { since?: numbe
 
 interface Quest {
   start: RowOf<"start">;
+  /** As in its `QuestFigures`. */
+  round: number;
   /** In the order they happened: a file can hold a row before an earlier one. */
   rows: TraceRow[];
 }
@@ -141,9 +143,13 @@ function questsIn(rows: readonly TraceRow[]): Quest[] {
   for (const session of Map.groupBy(rows, (row) => row.session).values()) {
     const inOrder = session.toSorted((a, b) => a.ts - b.ts);
     const starts = only(inOrder, "start");
+    let round = 0;
     for (const own of Map.groupBy(inOrder, (row) => questOf(row, starts)).values()) {
       const [start] = only(own, "start");
-      if (start !== undefined) quests.push({ start, rows: own });
+      if (start === undefined) continue;
+      // The row's number can be higher, since work after a green in the same quest spends a round too.
+      round = start.round === undefined ? 0 : Math.min(round + 1, start.round);
+      quests.push({ start, round, rows: own });
     }
   }
   return quests;
@@ -159,7 +165,7 @@ function questOf(row: TraceRow, starts: readonly RowOf<"start">[]): number {
   return starts.findLast((start) => start.ts <= row.ts)?.quest ?? row.quest;
 }
 
-function figuresOf({ start, rows }: Quest, passed: HadBy): QuestFigures {
+function figuresOf({ start, round, rows }: Quest, passed: HadBy): QuestFigures {
   const [done] = only(rows, "done");
   const transitions = only(rows, "transition");
   const last = transitions.at(-1);
@@ -174,7 +180,7 @@ function figuresOf({ start, rows }: Quest, passed: HadBy): QuestFigures {
     changed,
     guarded: changed || only(rows, "ship").length > 0,
     helped: helpersIn(rows) > only(rows, "review").length,
-    round: start.round ?? 0,
+    round,
     // A cost that overlaps another, or a wait, counts once.
     overheadMs: covered([...costsIn(rows, passed), ...waits]) - covered(waits),
     silentMs: [],

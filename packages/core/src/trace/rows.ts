@@ -64,7 +64,8 @@ const StartRowSchema = rowOf("start", {
   tree: Text,
   /**
    * On a quest that no prompt started, since the work of the one before goes on in it (`goOn`): the
-   * round that it spent, from 1, as `state.reopened` counts them since the user's last word.
+   * round that it spent, from 1, as `state.reopened` counts them since the user's last word. So work
+   * after a green in the quest before has spent one too.
    */
   round: z.number().int().positive().optional(),
 });
