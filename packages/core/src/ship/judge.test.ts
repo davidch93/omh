@@ -747,8 +747,9 @@ describe("the Critic's review before a push", () => {
 
   describe("with `critic.minors` at `fix`", () => {
     const FIX = { critic: { minors: "fix" } };
-    const REST = "Leave the rest, and tell the user what and why.";
-    const AGAIN = "With nothing to fix, push the same commit again:";
+    const TO_FIX =
+      /- c1\.ts:9 Names the old flag\.\n\nBefore the push goes out, fix what is worth /;
+    const told = (omh: Started) => notices(omh).map((notice) => notice.text);
     const later = { ...minor, path: "c3.ts", why: "Repeats a default." } as const;
     /** What the last review's brief says of the one before it. */
     const lastReview = (omh: Started) =>
@@ -769,12 +770,13 @@ describe("the Critic's review before a push", () => {
 
       expect(await push(omh)).toMatchObject({
         kind: "refused",
-        reason: expect.stringMatching(/- c1\.ts:9 Names the old flag\.\n\n.* it goes out\.$/),
+        reason: expect.stringMatching(/ push the same commit again: it goes out\.$/),
       });
-      const tree = await headOf(omh);
-      expect(held(notices(omh))).toEqual([reviewing(tree, CHECK), passed(tree)]);
+      expect(told(omh)).toContainEqual(expect.stringMatching(TO_FIX));
+      const posted = notices(omh).length;
       expect(await push(omh)).toEqual(allowed);
 
+      expect(notices(omh)).toHaveLength(posted);
       expect(helpers(omh)).toHaveLength(1);
       expect(callsTo(omh, "ask")).toEqual([]);
       expect(await verdicts(omh)).toEqual(["refused", "ok"]);
@@ -792,8 +794,9 @@ describe("the Critic's review before a push", () => {
       expect(await push(omh)).toEqual(allowed);
 
       expect(lastReview(omh)).toContain("\n- c1.ts:9 Names the old flag.\n");
-      const told = notices(omh).map((notice) => notice.text);
-      expect(told).toContainEqual(expect.stringMatching(/ Repeats a default\.\n\n.* fix none /));
+      expect(told(omh)).toContainEqual(
+        expect.stringMatching(/ Repeats a default\.\n\n.* fix none /)
+      );
       await change(omh);
       expect(await push(omh)).toEqual(allowed);
       expect(helpers(omh)).toHaveLength(2);
@@ -812,15 +815,24 @@ describe("the Critic's review before a push", () => {
       expect(helpers(omh)).toHaveLength(2);
     });
 
-    test("a first review that blocks, finds nothing or never comes back is as by default", async () => {
-      await using blocks = await changed(found(blocking, minor), {}, FIX);
-      expect(await push(blocks)).toMatchObject({
-        reason: expect.not.stringContaining("Names the old flag."),
-      });
-      Object.assign(blocks.driver.script, found(minor));
-      await change(blocks);
-      expect(await push(blocks)).toEqual(allowed);
+    test("beside a blocking defect, they are fixed in the round that it takes anyway", async () => {
+      await using omh = await changed(found(blocking, minor), {}, FIX);
 
+      expect(await push(omh)).toMatchObject({
+        kind: "refused",
+        reason: expect.stringMatching(/ 1 blocking defect:\n- c0\.ts:4 Loses a row\.\n\nFix it, /),
+      });
+      expect(told(omh)).toContainEqual(expect.stringMatching(TO_FIX));
+      Object.assign(omh.driver.script, found(minor));
+      await change(omh);
+      expect(await push(omh)).toEqual(allowed);
+
+      expect(lastReview(omh)).toMatch(/ over these defects:\n\n- c0\.ts:4 .+\n\n- c1\.ts:9 /s);
+      expect(told(omh)).toContainEqual(expect.stringMatching(/ don't fix it unless they ask\.$/));
+      expect(helpers(omh)).toHaveLength(2);
+    });
+
+    test("a first review that finds nothing or never comes back is as by default", async () => {
       await using clear = await changed(found(), {}, FIX);
       expect(await push(clear)).toEqual(allowed);
       await using failed = await changed({ createHelper: () => ({}) }, {}, FIX);
@@ -831,27 +843,48 @@ describe("the Critic's review before a push", () => {
       await using omh = await changed(found(minor), {}, { ...FIX, review: { maxPerQuest: 1 } });
 
       expect(await push(omh)).toMatchObject({
-        reason: expect.stringContaining(
-          `${REST} OMH won't review the fix: tell the user that nothing reviewed it. ${AGAIN}`
-        ),
+        reason: expect.stringContaining(" tell the user that nothing reviewed it."),
       });
       await change(omh);
       expect(await push(omh)).toEqual(allowed);
       expect(helpers(omh)).toHaveLength(1);
     });
 
-    test("one refusal holds both a failed check and the minor defects", async () => {
+    test("beside a failed check, they come at once with it, and the fix of both is reviewed", async () => {
       const exec = () => ({ exitCode: 1, output: "1 fail\n" });
       await using omh = await changed({ ...found(minor), exec }, {}, FIX);
 
-      expect(await push(omh)).toMatchObject({
-        reason: expect.stringMatching(/\n\| 1 fail\n.+c1\.ts:9 .+ within the task too\. /s),
-      });
-      expect(notices(omh)).toEqual([reviewing(await headOf(omh), CHECK)]);
+      expect(await push(omh)).toMatchObject({ reason: expect.stringContaining("\n| 1 fail\n") });
+      expect(told(omh)).toContainEqual(expect.stringMatching(TO_FIX));
+      Object.assign(omh.driver.script, { exec: () => PASSES });
+      await change(omh);
       expect(await push(omh)).toEqual(allowed);
 
-      expect(questions(omh)).toEqual([expect.stringMatching(/ 1 minor defect\. .* 1 fail\. /)]);
-      expect(await rules(omh)).toEqual(["red", "red"]);
+      expect(helpers(omh)).toHaveLength(2);
+      expect(await rules(omh)).toEqual(["red", undefined]);
+    });
+
+    test("they are told when the user interrupts the check that still runs beside the review", async () => {
+      await using omh = await changed(
+        { ...found(minor), exec: () => new Promise(() => {}) },
+        {},
+        FIX
+      );
+      const call = new AbortController();
+      const { host } = omh.ctx;
+      const post = host.postNotice.bind(host);
+      host.postNotice = async (session, notice) => {
+        await post(session, notice);
+        if (TO_FIX.test(notice.text)) call.abort();
+      };
+
+      const outcome = await omh.driver.emitToolBefore(shell(omh, "git push"), call.signal);
+
+      expect(outcome).toMatchObject({ kind: "refused" });
+      expect(told(omh)).toContainEqual(expect.stringMatching(TO_FIX));
+      Object.assign(omh.driver.script, { exec: () => PASSES });
+      expect(await push(omh)).toEqual(allowed);
+      expect(helpers(omh)).toHaveLength(1);
     });
 
     test("they come before a question, which the refusal announces", async () => {

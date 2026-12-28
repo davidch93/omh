@@ -49,7 +49,7 @@ export const ConfigSchema = z.strictObject({
   critic: section({
     model,
     timeoutMs: timeoutMs(900_000),
-    /** With `fix`, a prompt's first push goes back once over minor defects alone (#201). */
+    /** With `fix`, those of a prompt's first review are fixed before the push goes out (#201). */
     minors: z.enum(["report", "fix"]).default("report"),
   }),
   scout: section({ model }),

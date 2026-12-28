@@ -2,7 +2,7 @@
 // The verdict is code's. `ship/judge.ts` decides when to ask for a review, and what it means for the
 // push.
 import { CAST } from "@omh/assets";
-import type { QuestState, Review } from "../graph/quest";
+import type { Defect, QuestState, Review } from "../graph/quest";
 import { addReview } from "../graph/reviews";
 import { AGENT, type HelperResult } from "../host/types";
 import { CRITIC_PERMISSIONS, READ_ONLY } from "../readonly";
@@ -30,7 +30,7 @@ export interface ReviewRequest {
   tree: string;
   /** Its review fails when git could not read it. */
   change: ChangeRead;
-  /** Minor defects alone refuse this push too, so that the Conductor fixes them before it goes out. */
+  /** The Conductor is to fix its minor defects before the push goes out, so they refuse it too. */
   fixMinors: boolean;
   signal: AbortSignal;
 }
@@ -85,10 +85,9 @@ function reviewOf(
   const defects = answer.value.defects.flatMap(({ settled: number = 0, ...defect }) =>
     state.settled[number - 1]?.path === defect.path ? [] : [defect]
   );
-  if (defects.some(({ severity }) => severity === "blocking"))
-    return { tree, verdict: "fix", defects };
-  const sentBack = fixMinors && defects.length > 0 ? { sentBack: true as const } : {};
-  return { tree, verdict: "ship", defects, ...sentBack };
+  const has = (severity: Defect["severity"]) => defects.some((one) => one.severity === severity);
+  const verdict = has("blocking") ? "fix" : "ship";
+  return { tree, verdict, defects, ...(fixMinors && has("minor") ? { fixMinors } : {}) };
 }
 
 async function ask(

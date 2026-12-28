@@ -10,9 +10,9 @@ import { freshRounds, heldWords, latest } from "./said";
 export const reviewOn = ({ earlierReviews, reviews }: QuestState, tree: string) =>
   [...earlierReviews, ...reviews].findLast((review) => review.tree === tree);
 
-/** It sends its push back to the Conductor: over a blocking defect, or once over minor ones alone. */
-export const refuses = ({ verdict, sentBack }: Review): boolean =>
-  verdict === "fix" || sentBack === true;
+/** It sends its push back to the Conductor: over a blocking defect, or over minor ones to fix first. */
+export const refuses = ({ verdict, fixMinors }: Review): boolean =>
+  verdict === "fix" || fixMinors === true;
 
 /**
  * The quest's last review, when it refused its commit and that commit hasn't gone out since. One with
@@ -30,8 +30,8 @@ export const reviewLeft = (s: QuestState, maxPerQuest: number): boolean =>
 
 /**
  * The quest's next review is its first, and the user's word began this work or has come since. Work that
- * goes on after a push without one is in a next quest (`goOn`). If that one's first review refused over
- * minor defects too, one prompt's work could be refused again and again.
+ * goes on after a push without one is in a next quest (`goOn`). If the minor defects of its first review
+ * were to be fixed too, one prompt's work could be sent back again and again.
  */
 export const firstSinceWord = (s: QuestState): boolean =>
   s.reviews.length === 0 && (s.reopened === 0 || s.held !== undefined);

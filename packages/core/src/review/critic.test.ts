@@ -116,19 +116,23 @@ test.each([
 });
 
 test.each([
-  ["minor defects alone refuse", [minor], { verdict: "ship", sentBack: true }],
-  ["a blocking one refuses as ever", [minor, blocking], { verdict: "fix" }],
-  ["nothing refuses with none", [], { verdict: "ship" }],
-] as const)("with the minor ones to be fixed first, %s", async (_, defects, came) => {
-  const { omh, request } = await reviewing(() => ({ submits: [{ defects }] }));
-  await using _omh = omh;
+  ["minor defects alone", [minor], { verdict: "ship", fixMinors: true }],
+  ["one beside a blocking defect", [minor, blocking], { verdict: "fix", fixMinors: true }],
+  ["a blocking one alone", [blocking], { verdict: "fix" }],
+  ["none", [], { verdict: "ship" }],
+] as const)(
+  "asked for its minor defects to be fixed, a review marks them: %s",
+  async (_, defects, came) => {
+    const { omh, request } = await reviewing(() => ({ submits: [{ defects }] }));
+    await using _omh = omh;
 
-  expect(await runCritic(omh.ctx, { ...request, fixMinors: true })).toEqual({
-    kind: "reviewed",
-    review: { tree: request.tree, defects: [...defects], ...came },
-    failure: undefined,
-  });
-});
+    expect(await runCritic(omh.ctx, { ...request, fixMinors: true })).toEqual({
+      kind: "reviewed",
+      review: { tree: request.tree, defects: [...defects], ...came },
+      failure: undefined,
+    });
+  }
+);
 
 test("a blocking defect described in too many words is cut, and still counts at the first submit", async () => {
   const wordy = { ...blocking, why: "x".repeat(590) };
