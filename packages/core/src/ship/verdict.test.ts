@@ -285,11 +285,11 @@ describe("the Critic's review before a push", () => {
       {
         "kind": "refuse",
         "reason": "OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found nothing that blocks it, and 2 minor defects, which OMH's message lists. Once you have fixed what is worth it, commit and push again. With nothing to fix, push the same commit again: it goes out.",
-        "rule": "review",
+        "rule": "minors",
       }
     `);
     expect(afterReview(question, back(toFix))).toMatchObject({
-      rule: "review",
+      rule: "minors",
       reason: expect.stringMatching(/ push the same commit again: OMH then asks the user\.$/),
     });
     expect(afterReview({ kind: "ok" }, back(toFix, true))).toMatchObject({

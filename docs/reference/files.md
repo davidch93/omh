@@ -51,7 +51,7 @@ jq -c 'select(.kind == "ship") | {command, verdict, rule}' "$(git rev-parse --gi
 jq -c 'select(.kind == "review") | {verdict, model, blocking, minor, settled, ms, detail}' "$(git rev-parse --git-common-dir)/omh/events.jsonl"
 ```
 
-`fix` refused the push over a blocking defect, and with `error` no review came back: `detail` says why. `ship` found nothing that blocks it, and refused the push only over minor defects that you [have fixed first](critic.md#have-minor-defects-fixed-first). `settled` counts the defects that it found again after [you had let them through](critic.md#what-a-review-does-to-the-push), which are in neither other count. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
+`fix` refused the push over a blocking defect, and with `error` no review came back: `detail` says why. `ship` found nothing that blocks it. A push that went back over minor defects alone, which you [have fixed first](critic.md#have-minor-defects-fixed-first), has the rule `minors` in its own row. `settled` counts the defects that it found again after [you had let them through](critic.md#what-a-review-does-to-the-push), which are in neither other count. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
 
 ## Measuring the trace
 

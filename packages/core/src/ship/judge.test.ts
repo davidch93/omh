@@ -780,7 +780,7 @@ describe("the Critic's review before a push", () => {
       expect(helpers(omh)).toHaveLength(1);
       expect(callsTo(omh, "ask")).toEqual([]);
       expect(await verdicts(omh)).toEqual(["refused", "ok"]);
-      expect(await rules(omh)).toEqual(["review", undefined]);
+      expect(await rules(omh)).toEqual(["minors", undefined]);
       // What the Conductor left is settled, so later work gets no more than it does by default.
       await change(omh);
       expect(await push(omh)).toEqual(allowed);
