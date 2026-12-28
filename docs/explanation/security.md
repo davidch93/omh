@@ -35,7 +35,7 @@ Every other command is an agent's, and goes through OpenCode's own shell tool. O
 Its agents run on the models that you set in OpenCode, and what an agent reads goes to its model:
 
 - **The Conductor**, on your model: besides its own work, what OMH tells it, such as the last 40 lines of a failing check and what a review found ([`text.ts`](../../packages/core/src/text.ts)).
-- **The Critic**: your prompts since the session's last push, your answers to the Conductor's questions, the diff, and what it opens ([`brief.ts`](../../packages/core/src/review/brief.ts)).
+- **The Critic**: your prompts since the session's last push, your answers to the Conductor's questions, the defects that its earlier reviews refused a push over, the diff, and what it opens ([`brief.ts`](../../packages/core/src/review/brief.ts)).
 - **A Scout**: what the Conductor asks it, and what it opens.
 
 The last two run on the Conductor's model, unless [an option or your OpenCode config](../reference/configuration.md#models) names another.

@@ -17,7 +17,7 @@ The Critic reads what a push would publish, while the [ship guard](ship-guard.md
 
 **A commit that never went out isn't read again in the session.** A review names its tree, as a receipt does, so the session's next quest keeps both. Otherwise "push it anyway" would have the same commit read and refused again, and OMH would never ask.
 
-**Once the user says yes to a refused commit**, they have judged its defects. The quest gets no other review, also when the push then fails.
+**Once the user says yes to a refused commit**, they have judged its defects. The quest gets no other review, also when the push then fails. The session's next quests do, so [the Critic is told](#what-the-critic-reads) what they let through.
 
 ## What the Critic reads
 
@@ -28,6 +28,12 @@ The Critic reads what a push would publish, while the [ship guard](ship-guard.md
 - **Prompts and answers in one list, in the order given**, so a later word counts over an earlier one. An answer comes with its question and options, since it can't be read without them.
 - **What the user said earlier in the session, back to the last push.** Each prompt after a green starts a quest of its own, but this push sends out all of their work. Without those words the Critic reports defects that the user had said to leave.
 - **None of the Conductor's other messages.** The Critic can read its commit messages and its PR.
+
+**It gets the defects that the user let through in this session**, since their yes counts as much as what they type. Each review starts in a clean context, so without that list the next one can refuse a push over a defect that the user has settled.
+
+- **The state keeps them in a list of their own**, `settled`, and not by their reviews. The next quest drops the review of a commit that went out, or opening its PR would bring the same question again.
+- **The yes fills the list**, whichever quest had the refusal, and only with blocking defects. The user was never asked about a minor one.
+- **The list ends by asking for every other defect**, found and rated as without it. A line that tells the Critic what to leave out can otherwise keep it from looking there. The list also shows it what once blocked, so it can still refuse over a defect that it would have called minor.
 
 The brief also says which parts of a task come after the push, such as a reply on the PR. Otherwise the Critic reports them as not done.
 

@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## Unreleased
+
+**The Critic now knows which defects you have let through in the session.** Before, when you said yes to a push that it had refused, the next task's push could be refused over the same defect. Each later review in the session now gets a list of them, and is told to report one again only if the change makes it worse or was meant to fix it.
+
 ## 0.5.0
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.4.0. To upgrade, run `opencode plugin update`. No option or default changed.
