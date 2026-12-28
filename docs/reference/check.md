@@ -57,6 +57,7 @@ At a stop, OMH sometimes waits, runs nothing or ends its run early:
 - **It needs no input.**
 - **It ends within `checkTimeoutMs`**, and is best kept under 10 minutes. Past that, OpenCode 2.6 moves the Conductor's own run to the background, where it counts for nothing, and OMH runs the check again after it.
 - **It ends by itself.** While the agent has a run in the background that never does, as in watch mode, OMH can leave each stop unchecked, and doesn't say so. It still judges each push.
+- **It can be ended at any time**: when you type or interrupt, and past `checkTimeoutMs`. OMH sends it `SIGTERM`, and kills what is left 2 seconds later. So a check that takes a lock lets go of it in a trap, or takes one that the system frees, as `flock` does.
 - **It can run twice at once**, when the agent pushes while its own run still goes. A check that needs a fixed port can then fail.
 
 ## Its environment

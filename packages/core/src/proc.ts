@@ -7,14 +7,17 @@ export interface RunOptions {
   env?: Record<string, string | undefined>;
   /** `false` inherits nothing, so `env` is the whole environment. */
   inherit?: boolean;
-  /** Aborting kills the process and its group, as a timeout does, but `timedOut` stays false. */
+  /** Aborting ends the process and its group, as a timeout does, but `timedOut` stays false. */
   signal?: AbortSignal | undefined;
   /** Per stream; past it the oldest bytes are dropped and `truncated` is set. `Infinity` keeps all. */
   maxOutputBytes?: number;
 }
 
 export interface RunResult {
-  /** `null` when a signal ended the process (a timeout, an abort or a crash), or it never started. */
+  /**
+   * `null` when the process timed out, was aborted or crashed, or never started. Also when it exited
+   * with a code of its own on being ended: it did not get to its end.
+   */
   exitCode: number | null;
   stdout: string;
   stderr: string;
@@ -26,6 +29,9 @@ export interface RunResult {
 
 /** The longest delay a timer takes; a longer one, or `NaN`, would fire at once with a warning. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
+/** How long a process group that is ended may clean up, such as let go of a lock, before it is killed. */
+const GRACE_MS = 2_000;
+const GRACE_POLL_MS = 10;
 /** How long output is still read once the process group is gone. */
 const DRAIN_MS = 200;
 /** OMH runs inside the host's process, so a check that floods its output must not exhaust it. */
@@ -33,8 +39,9 @@ const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 
 /**
  * Starts `argv` without a shell; a caller that needs one passes `["sh", "-c", script]` itself.
- * Once the process exits, times out or is aborted, anything it left running in its process group is
- * killed. A process that left the group may still hold the pipes, so reading stops `DRAIN_MS` later.
+ * One that times out or is aborted is asked to end, with its process group, and killed if it doesn't
+ * (`endGroup`). Anything that a process leaves running in its group when it exits by itself is killed at
+ * once. A process that left the group may still hold the pipes, so reading stops `DRAIN_MS` later.
  */
 export async function run(argv: readonly string[], options: RunOptions): Promise<RunResult> {
   const started = performance.now();
@@ -49,28 +56,33 @@ export async function run(argv: readonly string[], options: RunOptions): Promise
   const limit = options.maxOutputBytes ?? MAX_OUTPUT_BYTES;
   const stdout = capture(child.stdout, limit);
   const stderr = capture(child.stderr, limit);
-  let fired = false;
+  let timedOut = false;
+  let ending: Promise<void> | undefined;
+  const end = () => {
+    ending ??= endGroup(child);
+  };
   const timer = setTimeout(() => {
-    fired = true;
-    killGroup(child);
+    // A process that exited just as the timer fired did not time out.
+    if (child.exitCode !== null) return;
+    timedOut = true;
+    end();
   }, Math.min(options.timeoutMs, MAX_TIMER_MS) || 0);
-  const abort = () => killGroup(child);
-  signal?.addEventListener("abort", abort, { once: true });
+  signal?.addEventListener("abort", end, { once: true });
   await child.exited;
   clearTimeout(timer);
-  signal?.removeEventListener("abort", abort);
-  killGroup(child);
+  signal?.removeEventListener("abort", end);
+  await ending;
+  signalGroup(child, "SIGKILL");
   await within(DRAIN_MS, Promise.all([stdout.done, stderr.done]));
   const out = stdout.stop();
   const err = stderr.stop();
 
   return {
-    exitCode: child.exitCode,
+    exitCode: ending ? null : child.exitCode,
     stdout: out.text,
     stderr: err.text,
     ms: elapsed(),
-    // A process that exited just as the timer fired did not time out.
-    timedOut: fired && child.exitCode === null,
+    timedOut,
     truncated: out.truncated || err.truncated,
   };
 }
@@ -105,12 +117,31 @@ function environment(
   return env;
 }
 
-function killGroup(child: Child): void {
+/**
+ * Asks the group to end, and kills what is left of it after `GRACE_MS`. It waits for the whole group:
+ * the shell of a line such as `cd web && ./check.sh` ends at once, and the script below it cleans up.
+ */
+async function endGroup(child: Child): Promise<void> {
+  signalGroup(child, "SIGTERM");
+  const deadline = performance.now() + GRACE_MS;
+  while (groupRuns(child) && performance.now() < deadline) await Bun.sleep(GRACE_POLL_MS);
+  signalGroup(child, "SIGKILL");
+}
+
+function signalGroup(child: Child, signal: "SIGTERM" | "SIGKILL"): void {
   try {
-    process.kill(-child.pid, "SIGKILL");
+    process.kill(-child.pid, signal);
   } catch {
     // The group is already gone, or the platform has no process groups.
-    child.kill("SIGKILL");
+    child.kill(signal);
+  }
+}
+
+function groupRuns(child: Child): boolean {
+  try {
+    return process.kill(-child.pid, 0);
+  } catch {
+    return false;
   }
 }
 
