@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { questState } from "../testing";
-import { lookedAgain, unseenFrom, untouched } from "./looked";
+import { lookedAgain, lookedIn, unseenFrom, untouched } from "./looked";
 
 const stats = { ...questState().stats, toolCalls: 4 };
 const s = questState({ node: "ready", looked: { tree: "t1", toolCalls: 4 }, shells: 1, stats });
@@ -14,6 +14,13 @@ test("untouched: no tool ran since OMH last looked, and no shell has ended", () 
 
 test("unseenFrom: the tree OMH last looked at, once a tool ran since", () => {
   expect([s, worked, questState()].map(unseenFrom)).toEqual([undefined, "t1", undefined]);
+});
+
+test("lookedIn: none in another folder than the one it was in", () => {
+  const here = { ...s, root: "/repo" };
+
+  expect(lookedIn(here, "/repo")).toBe(here);
+  expect(lookedIn(here, "/worktree")).toEqual({ ...here, looked: undefined });
 });
 
 test("lookedAgain: from this stop on, unless a report is still to come", () => {

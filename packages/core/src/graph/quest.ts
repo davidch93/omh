@@ -146,9 +146,11 @@ export const QuestStateSchema = z.object({
    * Where OMH last looked, while the quest rests at `ready` or `done`: the tree then, and
    * `stats.toolCalls`. Set on the way there, and by each stop there that finds no new work
    * (`looked.ts`). A push moves the tree alone, since OMH looked before it ran. Missing once the user
-   * has stopped the quest, so nothing goes on from there.
+   * has stopped the quest or the session has moved (`lookedIn`), so nothing goes on from there.
    */
   looked: z.object({ tree: Tree, toolCalls: Count }).optional(),
+  /** The work tree's top level that the session was in at the last save. The runner sets it. */
+  root: z.string().min(1).optional(),
   /**
    * The shells the Conductor had left running at the last stop that moved the quest, or that OMH looked
    * at. With fewer at a later one, one has ended, and may have changed the tree (`untouched`).

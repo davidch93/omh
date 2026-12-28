@@ -19,6 +19,13 @@ export const unseenFrom = (s: QuestState): string | undefined =>
   s.stats.toolCalls === s.looked?.toolCalls ? undefined : s.looked?.tree;
 
 /**
+ * `s` for a session in `root`. What OMH saw in another folder says nothing of this one, which may hold
+ * the user's own unfinished work, as after a move back from a worktree.
+ */
+export const lookedIn = (s: QuestState, root: string): QuestState =>
+  s.looked === undefined || s.root === root ? s : { ...s, looked: undefined };
+
+/**
  * For a stop that found no new work on `tree`, so what the user then edits is not taken for the
  * Conductor's. Not while a report is still to come, since the job behind it may be about to edit.
  */
