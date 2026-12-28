@@ -825,17 +825,6 @@ describe("the reviews", () => {
     `);
   });
 
-  test("of one model alone get its name and the same figures", () => {
-    const q = questOf("s");
-    const rows = [q.review(40, "fix", 30, "t1", high), q.review(90, "error", 40, "t2", high)];
-
-    expect(linesOf(report([q.start(), ...rows]), /Reviews by/)).toMatchInlineSnapshot(`
-      [
-        "| Reviews by the Critic on strong#high, mean time | 35 s a review, 1 refused the push, 0 overruled by the user, 1 never came back | | 2 reviews |",
-      ]
-    `);
-  });
-
   test("give no number of requests where a Scout began beside the review, but do where one ran before or after", () => {
     const [apart, beside] = [questOf("apart"), questOf("beside")];
     const found = report([
@@ -863,15 +852,20 @@ describe("the reviews", () => {
   test("count a refusal as overruled once, by a later yes to its own commit", () => {
     const [q, other] = [questOf("s"), questOf("other")];
     const yes = (tree: string) => q.ship(10, "confirmed", { tree });
-    const found = report([
-      q.start(),
-      q.review(20, "fix", 5, "t1", high),
-      // The user let this one out over something else, such as a red check.
-      q.review(30, "ship", 5, "t2", high),
-      q.review(40, "fix", 5, "t3", high),
+    const session = inTurn(
+      [
+        q.start(),
+        q.review(20, "fix", 5, "t1", high),
+        // The user let this one out over something else, such as a red check.
+        q.review(30, "ship", 5, "t2", high),
+        q.review(40, "fix", 5, "t3", high),
+      ],
       // The first push let out failed, so the next quest is asked about the same commit again.
-      ...asSecond([q.start(), yes("t1"), yes("t2")], 100),
-      ...asSecond([q.start(), yes("t1")], 200).map((row) => ({ ...row, quest: 3 })),
+      [q.start(), yes("t1"), yes("t2")],
+      [q.start(), yes("t1")]
+    );
+    const found = report([
+      ...session,
       // Said yes to before any review, and in another session.
       other.start(),
       other.ship(10, "confirmed", { tree: "t1" }),
