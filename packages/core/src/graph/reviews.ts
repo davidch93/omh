@@ -1,6 +1,6 @@
 // The Critic's reviews in a quest: which one speaks for a commit, whether another may come, and what
 // the user's yes settles.
-import type { QuestState, Review } from "./quest";
+import { QUEST_LIMITS, type QuestState, type Review } from "./quest";
 import { freshRounds, heldWords, latest } from "./said";
 
 /**
@@ -35,10 +35,23 @@ export function addReview(s: QuestState, review: Review): QuestState {
   return freshRounds({ ...rest, reviews, followUps });
 }
 
-/** For the user's yes to a push of the commit with `tree`, whether or not the push then succeeds. */
+/**
+ * For the user's yes to a push of the commit with `tree`, whether or not the push then succeeds. The
+ * refusal may be an earlier quest's, as when the user answers it in a new prompt. Its blocking
+ * defects are settled for the rest of the session. A push that failed can bring the question again,
+ * so a review that is marked already adds nothing.
+ */
 export function overrule(s: QuestState, tree: string): QuestState {
-  const refused = (review: Review) => review.tree === tree && review.verdict === "fix";
-  if (!s.reviews.some(refused)) return s;
-  const reviews = s.reviews.map((r) => (refused(r) ? { ...r, overruled: true as const } : r));
-  return { ...s, reviews };
+  const refused = (r: Review) => r.tree === tree && r.verdict === "fix" && !r.overruled;
+  const overruled = [...s.earlierReviews, ...s.reviews].filter(refused);
+  if (overruled.length === 0) return s;
+  const mark = (reviews: Review[]) =>
+    reviews.map((r) => (refused(r) ? { ...r, overruled: true as const } : r));
+  const blocking = overruled.flatMap((r) => r.defects.filter((d) => d.severity === "blocking"));
+  return {
+    ...s,
+    reviews: mark(s.reviews),
+    earlierReviews: mark(s.earlierReviews),
+    settled: [...s.settled, ...blocking].slice(-QUEST_LIMITS.defects),
+  };
 }

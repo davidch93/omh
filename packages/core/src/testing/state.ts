@@ -52,6 +52,7 @@ export function fullState(): Required<QuestState> {
       },
     ],
     earlierReviews: [{ tree: "t0", verdict: "ship", defects: [] }],
+    settled: [{ path: "src/login.ts", line: 12, severity: "blocking", why: "Drops the flag" }],
     attempts: { fix: 2, lastFailure: "9f1c" },
     budget: {
       tokens: 120_000,

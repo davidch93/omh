@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { DiffStat } from "../git";
-import type { Review } from "../graph/quest";
+import type { QuestState, Review } from "../graph/quest";
 import { questState } from "../testing";
 import { renderChecklist } from "./checklist";
 
@@ -174,6 +174,31 @@ test("what the user said in earlier quests comes before the ask, and a task that
   expect(renderChecklist(state, change, "")).toContain(
     "</answer>\n\n## The ask\n\n<ask>\nNow a footer"
   );
+});
+
+test("the defects that the user let through come before the ask, and the rest is as without them", () => {
+  const settled: Review["defects"] = [
+    { path: "src/sum.ts", line: 4, severity: "blocking", why: "Counts\nthe first row twice." },
+    { path: "src/avg.ts", line: 2, severity: "blocking", why: "Divides by 0." },
+  ];
+  const sections = (state: Partial<QuestState>) =>
+    renderChecklist(questState({ earlierAsks: ["Add avg"], ...state }), change, "").split(
+      "\n\n## "
+    );
+
+  const [title, earlier, list, ...rest] = sections({ settled });
+
+  expect([title, earlier, ...rest]).toEqual(sections({}));
+  expect(list).toMatchInlineSnapshot(`
+    "Settled by the user
+
+    Earlier in this session a review refused a push over these defects, and the user had it pushed as it was:
+
+    - src/sum.ts:4 Counts the first row twice.
+    - src/avg.ts:2 Divides by 0.
+
+    Their lines may have moved since. The user has settled them, so don't report one again, unless this change makes it worse or was meant to fix it and doesn't. Look for every other defect, and rate it, as you would without this list, also in the same lines."
+  `);
 });
 
 test("a change from another tree than the quest's start says that some of it may be older", () => {

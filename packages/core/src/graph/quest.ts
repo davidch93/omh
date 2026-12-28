@@ -26,7 +26,7 @@ export const QUEST_LIMITS = {
   earlierReviews: 5,
   /**
    * Per review. The Critic's `submit` holds to both, so every review it returns fits: it refuses more
-   * defects, and cuts a longer `why`.
+   * defects, and cuts a longer `why`. `settled` holds as many, so a yes to any one review fits too.
    */
   defects: 20,
   whyChars: 400,
@@ -168,6 +168,15 @@ export const QuestStateSchema = z.object({
   earlierReviews: z
     .array(ReviewSchema)
     .max(QUEST_LIMITS.earlierReviews)
+    // Missing in a file that an earlier release wrote.
+    .default(() => []),
+  /**
+   * The blocking defects that the user has let through in this session (`overrule`), the latest of
+   * them. Kept apart from their reviews, since `newQuest` drops that of a commit that went out.
+   */
+  settled: z
+    .array(DefectSchema)
+    .max(QUEST_LIMITS.defects)
     // Missing in a file that an earlier release wrote.
     .default(() => []),
   /** The escalation ladder of the current red streak. Every green resets it. */

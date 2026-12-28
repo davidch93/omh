@@ -65,6 +65,7 @@ export function renderChecklist(
     ...(from === state.startTree ? [] : [EARLIER_WORK]),
     ...(refusal ? [section("The last review", sinceRefusal(refusal, tree))] : []),
     ...said("Earlier in the session", state.earlierAsks, "earlier-prompt", EARLIER_ASKS),
+    ...(state.settled.length > 0 ? [section("Settled by the user", letThrough(state))] : []),
     section("The ask", tagged("ask", state.ask)),
     ...followUps(state),
     section("The project's check", checkStatus(state, tree)),
@@ -104,6 +105,17 @@ const sinceRefusal = (refusal: Review, tree: string) =>
   "it, and report it again where it is not. Don't report one that the user has said to leave, in a " +
   "follow-up or in an answer to the agent: they have settled it. Report a minor defect only in what " +
   "changed since.";
+
+/**
+ * Without the last sentence, a list of what to leave out can keep the Critic from looking there. The
+ * list also shows it what once blocked, so it can refuse over a defect that it would have called minor.
+ */
+const letThrough = ({ settled }: QuestState) =>
+  "Earlier in this session a review refused a push over these defects, and the user had it pushed as " +
+  `it was:\n\n${bullets(defectLines({ defects: settled }, "blocking"))}\n\n` +
+  "Their lines may have moved since. The user has settled them, so don't report one again, unless this " +
+  "change makes it worse or was meant to fix it and doesn't. Look for every other defect, and rate it, " +
+  "as you would without this list, also in the same lines.";
 
 const section = (title: string, body: string) => `## ${title}\n\n${body}`;
 
