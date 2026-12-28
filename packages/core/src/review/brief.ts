@@ -25,7 +25,7 @@ const SubmittedDefectSchema = DefectSchema.extend({
     .max(QUEST_LIMITS.whyChars),
 });
 
-export const ReviewSubmitSchema = z.object({
+const ReviewSubmitSchema = z.object({
   defects: z.array(SubmittedDefectSchema).max(QUEST_LIMITS.defects),
 });
 

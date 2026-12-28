@@ -6,7 +6,7 @@ import { z } from "zod";
 import { commitTree, topLevel, treeHash } from "../src/git";
 import { firstQuest } from "../src/graph/new-quest";
 import { NOTHING_SPENT, type QuestState } from "../src/graph/quest";
-import { criticMessage, ReviewSubmitSchema } from "../src/review/brief";
+import { criticMessage, submitSchema } from "../src/review/brief";
 import { changeBetween } from "../src/review/change";
 
 function ok<T extends { kind: "ok" }>(result: T | { kind: "failed"; reason: string }): T {
@@ -37,4 +37,5 @@ const state: QuestState = {
 };
 const change = ok(await changeBetween(dir, start.tree, tree));
 const { text } = ok(await criticMessage(dir, state, change));
-console.log(JSON.stringify({ message: text, schema: z.toJSONSchema(ReviewSubmitSchema) }, null, 2));
+const schema = z.toJSONSchema(submitSchema(state));
+console.log(JSON.stringify({ message: text, schema }, null, 2));
