@@ -62,6 +62,8 @@ const StartRowSchema = rowOf("start", {
   node: NodeSchema.extract(["plan", "build"]),
   /** `state.startTree`, which the quest's change is measured from. */
   tree: Text,
+  /** No prompt started it: the work of the quest before goes on in it (`goOn`). */
+  goes_on: z.literal(true).optional(),
 });
 
 /**
