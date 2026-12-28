@@ -42,7 +42,12 @@ The brief also says which parts of a task come after the push, such as a reply o
 ## What a review does
 
 - **Blocking defects refuse the push, once.** The Conductor hasn't seen them, so it gets a turn to fix them. The same commit pushed again is a question.
-- **Minor defects never hold a push.** They are the user's to decide on, so they come in a notice that tells the Conductor to report them and to fix none unasked. A refusal leaves them out, or the Conductor would fix those too, in a commit that nothing reviews. The notice's label gives their number, so the user knows of them even when the Conductor doesn't say so.
+- **Minor defects hold no push by default.** They are the user's to decide on, so they come in a notice that tells the Conductor to report them and to fix none unasked. A refusal leaves them out, or the Conductor would fix those too, in a commit that nothing reviews. The notice's label gives their number, so the user knows of them even when the Conductor doesn't say so.
+- **With `critic.minors` at `fix`, they refuse a push too, at most once for each prompt.** It is for a user who has them fixed nearly every time. Without it, each such task takes two pushes and one more prompt, and nothing reads the fix when the first push left from `build`.
+  - **The Conductor judges what is worth fixing**, since a defect can be older than the change or outside the task. So the same commit pushed again goes out, with no question.
+  - **Only the first review since the user's word does it** (`firstSinceWord` in `graph/reviews.ts`). Work that goes on after a push is in a next quest, with a first review of its own. Without this rule, each of those would send the Conductor back once more.
+  - **The next review is told what was found, and that some may have been left on purpose.** Else it lists them again, or even refuses the push over one. It isn't told to keep quiet about them, for the same reason as with [settled ones](#what-the-critic-reads).
+  - **It is an option and no line for the project's `AGENTS.md`**, which is the team's. Code also holds the push on every model.
 - **The Critic is asked for only a few minor defects**, the worst first. Asked for every one, it lists many with no consequence, and the real ones drown. No code holds that limit, since cutting the list would hide a defect without a word.
 - **A review that fails or runs out of time holds nothing**, since a Critic that is down would otherwise stop every push. The quest gets no other. An interrupted one leaves no trace, so the next push gets it.
 
