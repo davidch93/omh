@@ -16,6 +16,7 @@ import { createExitCheck } from "./permissions/outside";
 import { createUnseenCheck } from "./permissions/unseen";
 import { both } from "./registrations";
 import { createValidator } from "./safety";
+import { createArrivals } from "./sessions/arrivals";
 import { createAsk } from "./sessions/ask";
 import { createEvents } from "./sessions/events";
 import { createHelpers, type LiveHelpers } from "./sessions/helpers";
@@ -36,7 +37,7 @@ export interface HostOptions {
   aiAgent?: string | undefined;
   /** The user's home folder, where a `~` in a helper's shell line leads. */
   home: string;
-  /** Waits out a quiet notice's delay: a timer, unless a test says otherwise. */
+  /** Waits, for a quiet notice or a prompt that may never arrive: a timer, unless a test says otherwise. */
   wait?: Wait;
 }
 
@@ -49,7 +50,8 @@ export function createOpenCodeHost(
   const live: LiveHelpers = new Map();
   const agents = createAgents(ctx, (session) => live.get(session), log);
   const deps = { sessions, listen, validate: createValidator(log), log };
-  const prompts = createPromptHook(ctx, deps);
+  const arrivals = createArrivals(listen, wait);
+  const prompts = createPromptHook(ctx, { ...deps, arrivals });
   const { directory, project } = ctx.location;
   const shellEnvs = createShellEnvs(ctx, { ...deps, version: ctx.app.version, aiAgent });
   const tools = createToolHooks(ctx, {
@@ -63,7 +65,7 @@ export function createOpenCodeHost(
     pipefail: hasPipefail(shell),
     shellLines: shellEnvs,
   });
-  const idle = createIdleHook(ctx, deps);
+  const idle = createIdleHook(ctx, { ...deps, arrivals });
   const notices = createNotices(ctx, listen, wait);
   const holdContext = createContextHook(ctx, {
     log,

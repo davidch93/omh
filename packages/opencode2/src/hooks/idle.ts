@@ -5,13 +5,14 @@ import type { Plugin } from "@opencode/plugin";
 import { hookIdle, type SessionIdle } from "../experimental";
 import { both } from "../registrations";
 import { withHostSafety } from "../safety";
+import type { Arrivals } from "../sessions/arrivals";
 import { backgroundOf } from "../vocabulary";
 import { createHandlers, type HookDeps } from "./handlers";
 import { createInFlight } from "./inflight";
 
 export function createIdleHook(
   host: Pick<Plugin.Context, "session">,
-  { sessions, listen, validate, log }: HookDeps
+  { sessions, listen, validate, log, arrivals }: HookDeps & { arrivals: Arrivals }
 ): Pick<HostPort, "onIdle"> {
   const stops = createInFlight(listen);
   const onIdle = (p: SessionIdle) =>
@@ -29,12 +30,14 @@ export function createIdleHook(
         const stop = { session: facts.ref, agent, cwd: facts.directory, background };
         const idle = validate("idle", IdleSchema, stop);
         if (idle) await handlers.each((fn) => fn(idle, signal));
+        // One of them may have ended its work for a prompt that the host is still taking in.
+        await arrivals.settled(p.sessionID, signal);
       } finally {
         end();
       }
     });
   const handlers = createHandlers("onIdle", log, () =>
-    both(stops.hold, () => hookIdle(host.session, onIdle))
+    both(stops.hold, () => both(arrivals.hold, () => hookIdle(host.session, onIdle)))
   );
   return { onIdle: handlers.add };
 }

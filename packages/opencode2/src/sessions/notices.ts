@@ -12,7 +12,7 @@ const QUIET_DELAY_MS = 1_000;
 
 export type Wait = (ms: number) => Promise<void>;
 
-const sleep: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface Notices extends Pick<HostPort, "postNotice"> {
   /** Listens for the end of each run: hold it with `onIdle`, whose handlers post the quiet ones. */
