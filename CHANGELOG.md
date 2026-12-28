@@ -2,13 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
-## Unreleased
+## 0.5.0
 
-**A defect that the Critic describes at too much length no longer costs you the review.** Before, a description of over 400 characters was refused. After two refusals the review was lost, and the push went out on the check alone, even over a blocking defect. OMH now cuts the text, and an `…` at its end shows that some is missing.
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.4.0. To upgrade, run `opencode plugin update`. No option or default changed.
 
-**What you type while OMH runs the check at a stop is answered at once.** Before, it waited until the check had ended, often for minutes. OMH now ends that run, and checks the files as they are at the next stop. A push still waits for its check, whatever you type.
-
-**A check that OMH ends can clean up first**, such as let go of a lock. Before, OMH killed it at once when you interrupted it or when it ran too long. Now it asks the check to end, and kills what is left after 2 seconds.
+**To go back to v0.4.0, start a new session.** It can't read all that this version saves for a session, so a task in progress there can start over. This version reads what v0.4.0 saved.
 
 **Work that the agent does after a task has ended is now checked and reviewed.** Before, OMH took a task as ended once its push went out, or once a stop found nothing changed. When a command left running then ended and woke the agent, what it changed got no check at its next stop, and its next push went out with no review. Such work now goes on as a new task with the same request.
 
@@ -19,7 +17,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **A pull no longer runs the check on what others merged when a dev server is running, or when you have a file of your own uncommitted**, such as notes from before the task. Before, either one had OMH check the pulled commit, and a failure told the agent to fix it.
 
-**To go back to v0.4.0, start a new session.** It can't read all that this version saves for a session, so a task in progress there can start over. This version reads what v0.4.0 saved.
+**What you type while OMH runs the check at a stop is answered at once.** Before, it waited until the check had ended, often for minutes. OMH now ends that run, and checks the files as they are at the next stop. A push still waits for its check, whatever you type.
+
+**A check that OMH ends can clean up first**, such as let go of a lock. Before, OMH killed it at once when you interrupted it or when it ran too long. Now it asks the check to end, and kills what is left after 2 seconds.
+
+**A defect that the Critic describes at too much length no longer costs you the review.** Before, a description of over 400 characters was refused. After two refusals the review was lost, and the push went out on the check alone, even over a blocking defect. OMH now cuts the text, and an `…` at its end shows that some is missing.
 
 ## 0.4.0
 
