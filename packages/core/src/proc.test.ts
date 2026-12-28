@@ -119,6 +119,36 @@ test("an abort kills the process and its children, and is not a timeout", async 
   expect(await stillRuns(result.stdout)).toBe(false);
 });
 
+// It holds a lock until its own trap lets go, and then exits as if it had passed.
+const LOCKED = "mkdir lock; trap 'rmdir lock; exit 0' TERM; sleep 5 & wait";
+
+test.each([
+  ["a script", ["sh", "-c", LOCKED]],
+  ["a script below a shell that ends at once", ["sh", "-c", `sh -c "${LOCKED}"; true`]],
+] as const)("%s that is ended cleans up first, and has no exit code", async (_, argv) => {
+  for (const by of ["timeout", "abort"] as const) {
+    await using dir = await tempDir();
+    const ended =
+      by === "timeout"
+        ? { timeoutMs: 500 }
+        : { timeoutMs: 10_000, signal: AbortSignal.timeout(500) };
+
+    const result = await run(argv, { cwd: dir.path, ...ended });
+
+    expect(result).toMatchObject({ exitCode: null, timedOut: by === "timeout" });
+    expect(await readdir(dir.path)).toEqual([]);
+  }
+});
+
+test("a process that won't end when asked is killed", async () => {
+  const stubborn = ["sh", "-c", "trap '' TERM; sleep 10 & echo $!; wait"];
+  const result = await run(stubborn, { cwd, timeoutMs: 500 });
+
+  expect(result).toMatchObject({ exitCode: null, timedOut: true });
+  expect(result.ms).toBeLessThan(6_000);
+  expect(await stillRuns(result.stdout)).toBe(false);
+});
+
 test("an aborted signal starts nothing", async () => {
   await using dir = await tempDir();
 

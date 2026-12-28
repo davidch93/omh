@@ -8,6 +8,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **What you type while OMH runs the check at a stop is answered at once.** Before, it waited until the check had ended, often for minutes. OMH now ends that run, and checks the files as they are at the next stop. A push still waits for its check, whatever you type.
 
+**A check that OMH ends can clean up first**, such as let go of a lock. Before, OMH killed it at once when you interrupted it or when it ran too long. Now it asks the check to end, and kills what is left after 2 seconds.
+
 ## 0.4.0
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.3.0. To upgrade, run `opencode plugin update`. One default changed: `critic.timeoutMs`, below.
