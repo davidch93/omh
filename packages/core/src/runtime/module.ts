@@ -112,7 +112,7 @@ export interface EffectContext {
   state: QuestState;
   /** The event that took the edge, with what it carries. */
   event: Event;
-  /** The stop's, for an effect a stop started; else the plugin's. */
+  /** The stop's, for an effect a stop started; else the plugin's. A prompt aborts `verify`'s too. */
   signal: AbortSignal;
 }
 

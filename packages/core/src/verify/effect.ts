@@ -6,7 +6,7 @@ import type { Join } from "../graph/types";
 import type { RunnerParts } from "../runtime/module";
 import { stopIn } from "./notices";
 
-/** Runs inside the stop that entered `verify`, under its signal. The runner dispatches the join. */
+/** Runs inside the stop that entered `verify`. The runner dispatches the join. */
 export function createVerify(ensureReceipt: EnsureReceipt): RunnerParts["effects"]["verify"] {
   return async (ctx) => {
     const { tree } = stopIn(ctx.event);
@@ -18,8 +18,8 @@ export function createVerify(ensureReceipt: EnsureReceipt): RunnerParts["effects
  * The join of a stop on `tree`. It names the tree its receipt speaks for: a check that fixes files
  * and passes leaves another tree than the stop's, and a join on the stop's would have the next stop
  * verify and announce the fixed one again. For the same reason, one whose pass is no receipt names the
- * tree that is there now. `aborted` reads as `unverified`, since the runner drops the join of an aborted
- * stop.
+ * tree that is there now. `aborted` reads as `unverified`, since the runner drops the join of a verify
+ * that the user ended.
  */
 export function joinOf(tree: string, ensured: Ensured): Join {
   const receipt = ensured.kind === "receipt" ? ensured.receipt : undefined;
