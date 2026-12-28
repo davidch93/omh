@@ -30,7 +30,7 @@ A question about the push comes after the review, and says what came of it. Only
 
 - **A blocking defect refuses it.** The Conductor fixes it, or tells you why not. When it pushes the same commit again, OMH asks you.
 - **The review of a fix** checks first that each defect is closed, and can refuse that commit as well. The commit after the last review goes out on the check alone, and the Conductor is told to say that nothing reviewed it.
-- **Your yes to a refused commit ends the reviews of that quest**, even if the push then fails. It also settles the commit's blocking defects: OMH refuses no later push of the session over one of them, unless the change makes it worse or was meant to fix it. The Critic says which defects those are, so it can take one for new and refuse the push over it again.
+- **Your yes to a refused commit ends the reviews of that quest**, even if the push then fails. It also settles the commit's blocking defects: OMH refuses no later push of the session over one of them, unless the change makes it worse, or was meant to fix it and doesn't. The Critic says which defects those are, so it can take one for new and refuse the push over it again.
 - **Minor defects don't hold the push, and you decide on them.** The Conductor is told to report them and to fix none unless you ask. A line from OMH gives their number. The Critic is asked for 5 at most, the worst first, so a list of 5 may not be all of them.
 - **A review that fails or runs out of time doesn't hold it either.** A line says that none came back, and the quest gets no other.
 
