@@ -1,4 +1,6 @@
 // How a session's quests start: the first one, and the next, with what it keeps of the one before.
+import type { Config } from "../config";
+import { roundLeft } from "./guards";
 import {
   type FollowUps,
   type Held,
@@ -92,14 +94,15 @@ export function heldQuest(prev: QuestState, held: Held): QuestState {
 /**
  * The quest that the Conductor's work goes on in once `prev` has ended, with no prompt: from the tree OMH
  * last looked at, and with what the user said as it stands, since `newQuest` alone would hand it on as
- * said earlier too. `undefined` when the user stopped `prev`, or `maxRounds` is spent.
+ * said earlier too. `undefined` when OMH keeps no look, as after the user stopped `prev`.
  *
- * It spends one of the rounds that `ready` has for work with no word from the user. All its other
- * counters are new, so without that a Conductor told to fix what each review lists would never end.
+ * It spends one of the rounds that `ready` has for work with no word from the user, so start it only
+ * with a `roundLeft`. All its other counters are new, so without that a Conductor told to fix what each
+ * review lists would never end.
  */
-export function goOn(prev: QuestState, maxRounds: number, at: number): QuestState | undefined {
+export function goOn(prev: QuestState, at: number): QuestState | undefined {
   const { ask, followUps, looked, reopened } = prev;
-  if (looked === undefined || reopened >= maxRounds) return undefined;
+  if (looked === undefined) return undefined;
   const spent = spentSoFar(prev);
   const next = newQuest(prev, { ask, followUps, tree: looked.tree, node: "build", at, spent });
   const earlierAsks = prev.outcome === "shipped" ? [] : prev.earlierAsks;
@@ -107,8 +110,11 @@ export function goOn(prev: QuestState, maxRounds: number, at: number): QuestStat
 }
 
 /** For a push after `prev`'s end: the quest that a prompt held past the last push asked for, or `goOn`'s. */
-export const questAfter = (
+export function questAfter(
   prev: QuestState,
-  maxRounds: number,
+  cfg: Pick<Config, "fix">,
   at: number
-): QuestState | undefined => (prev.held ? heldQuest(prev, prev.held) : goOn(prev, maxRounds, at));
+): QuestState | undefined {
+  if (prev.held) return heldQuest(prev, prev.held);
+  return roundLeft(prev, cfg) ? goOn(prev, at) : undefined;
+}

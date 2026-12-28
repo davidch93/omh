@@ -104,7 +104,7 @@ test.each([
   expect(await runner.read("s1")).toMatchObject({ reopened: 1, shippedTree: "t7" });
 });
 
-test.each(["plan", "verify", "ask", "done"] as const)(
+test.each(["plan", "verify", "ask"] as const)(
   "a stop at %s reads no facts and moves nothing",
   async (node) => {
     let facts = 0;

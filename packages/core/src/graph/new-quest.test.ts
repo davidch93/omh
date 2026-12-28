@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { frozen, fullState, questState } from "../testing";
-import { firstQuest, goOn, heldQuest, newQuest, type QuestStart } from "./new-quest";
+import { configOf, frozen, fullState, questState } from "../testing";
+import { firstQuest, goOn, heldQuest, newQuest, type QuestStart, questAfter } from "./new-quest";
 import { type Held, QUEST_LIMITS, type QuestState, QuestStateSchema, type Review } from "./quest";
 import { reviewLeft } from "./reviews";
 
@@ -118,7 +118,7 @@ describe("goOn", () => {
     const prev = { ...ended, outcome: "no-change" } as const;
     const { ask, followUps, earlierAsks } = prev;
 
-    const next = goOn(frozen(structuredClone(prev)), 3, 9);
+    const next = goOn(frozen(structuredClone(prev)), 9);
 
     const spent = prev.budget.seen.s1 as QuestStart["spent"];
     const start: QuestStart = { ask, followUps, tree: "t5", node: "build", at: 9, spent };
@@ -127,11 +127,14 @@ describe("goOn", () => {
   });
 
   test("hands on nothing from before a push", () => {
-    expect(goOn({ ...ended, outcome: "shipped" }, 3, 9)?.earlierAsks).toEqual([]);
+    expect(goOn({ ...ended, outcome: "shipped" }, 9)?.earlierAsks).toEqual([]);
   });
 
-  test("starts none once the rounds are spent, or where OMH keeps no look", () => {
-    expect(goOn({ ...ended, reopened: 3 }, 3, 9)).toBeUndefined();
-    expect(goOn({ ...ended, looked: undefined }, 3, 9)).toBeUndefined();
+  test("starts none where OMH keeps no look, nor at a push once the rounds are spent", () => {
+    expect(goOn({ ...ended, looked: undefined }, 9)).toBeUndefined();
+
+    const cfg = configOf({ fix: { maxRounds: 3 } });
+    const spent = [2, 3].map((reopened) => questAfter({ ...ended, reopened }, cfg, 9)?.reopened);
+    expect(spent).toEqual([3, undefined]);
   });
 });

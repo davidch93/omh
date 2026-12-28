@@ -439,6 +439,7 @@ describe("what the user edits before their next prompt is none of its quest's wo
   test.each([
     ["a stop with no change", unchanged, []],
     ["a read after that", unchanged, ["git log"]],
+    ["a read past the rounds", () => unchanged({}, { fix: { maxRounds: 0 } }), ["git log"]],
     ["a push", pushed, []],
     ["a push and its PR", pushed, ["gh pr create --fill"]],
     ["a green", green, []],
