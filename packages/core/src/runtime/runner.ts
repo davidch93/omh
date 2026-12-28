@@ -304,12 +304,12 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     if (prev && prev.node !== "done") {
       await trace.append(doneRow(prev, prev.node === "ready" ? "ready" : "replanned", now()));
     }
-    const { session, quest, startTree: tree } = next;
+    const { session, quest, startTree: tree, reopened } = next;
     const node = next.node === "plan" ? "plan" : "build";
     const ts = next.stats.startedAt;
     // Only `goOn` starts a quest with a round spent.
-    const mark = next.reopened > 0 ? { goes_on: true as const } : {};
-    await trace.append({ kind: "start", ts, session, quest, node, tree, ...mark });
+    const spent = reopened > 0 ? { round: reopened } : {};
+    await trace.append({ kind: "start", ts, session, quest, node, tree, ...spent });
     if (prev) effects.closeQuestion(session);
     return next;
   }

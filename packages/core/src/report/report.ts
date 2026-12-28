@@ -22,8 +22,8 @@ export interface QuestFigures {
   guarded: boolean;
   /** It sent a subagent, such as a Scout. The Critic, which OMH sends, is not one. */
   helped: boolean;
-  /** No prompt started it: it is a later round of the work that the quest before was for. */
-  wentOn: boolean;
+  /** 0 for one that a prompt started. Else the work of the quest before went on in it (`trace/rows.ts`). */
+  round: number;
   /** To the end of its work, the waits on the user left out. An unfinished quest has none. */
   wallMs?: number;
   /**
@@ -175,7 +175,7 @@ function figuresOf({ start, rows }: Quest, passed: HadBy): QuestFigures {
     changed,
     guarded: changed || only(rows, "ship").length > 0,
     helped: helpersIn(rows) > only(rows, "review").length,
-    wentOn: start.goes_on === true,
+    round: start.round ?? 0,
     // A cost that overlaps another, or a wait, counts once.
     overheadMs: covered([...costsIn(rows, passed), ...waits]) - covered(waits),
     silentMs: [],

@@ -300,7 +300,7 @@ describe("a push after the quest's end is judged and read in the next quest, whi
   });
 });
 
-test("the trace marks a quest that goes on with no prompt, and no other", async () => {
+test("the trace gives a quest that goes on with no prompt its round, and no other", async () => {
   await using omh = await pushed();
   await omh.work("b.ts");
   await omh.commit();
@@ -317,15 +317,21 @@ test("the trace marks a quest that goes on with no prompt, and no other", async 
   await omh.say("And a test");
   await omh.work("b.test.ts");
   await omh.stop();
+  await omh.commit();
+  await omh.push();
+  await omh.work("b.test.ts");
+  await omh.stop();
 
   const starts = await rowsOf(omh, "start");
-  expect(starts.map((row) => [row.quest, row.goes_on])).toEqual([
+  expect(starts.map((row) => [row.quest, row.round])).toEqual([
     [1, undefined],
     // One from the stop, and one from the push.
-    [2, true],
-    [3, true],
+    [2, 1],
+    [3, 2],
     [4, undefined],
     [5, undefined],
+    // A prompt gives the rounds back.
+    [6, 1],
   ]);
 });
 
