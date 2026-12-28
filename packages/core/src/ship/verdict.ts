@@ -130,7 +130,7 @@ function overMinors(verdict: ShipVerdict, review: Review, unread: string): ShipV
   if (verdict.kind === "refuse") return verdict;
   const again = verdict.kind === "ask" ? "OMH then asks the user" : "it goes out";
   return refuse(
-    "review",
+    "minors",
     `OMH: the Critic read ${commitOf(review.tree)} and found ${nothingBlocking(review)}, which OMH's ` +
       `message lists. Once you have fixed what is worth it, commit and push again.${unread} With ` +
       `nothing to fix, push the same commit again: ${again}.`
