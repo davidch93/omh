@@ -151,14 +151,12 @@ Every green resets the count, and so does a prompt from the user, since the caps
 
 OMH does a stop's work inside the stop. The idle hook holds the run open while `verify` runs, and a status notice tells the user why they wait. The result's notice then continues the same run.
 
-**A prompt or an interrupt ends that work.** OMH drops the result and posts nothing, the quest goes back to `build`, and the next stop verifies the tree as it is then.
+**A prompt or an interrupt ends that work.** OMH drops the result and posts nothing, the quest goes back to `build`, and the next stop verifies the tree as it is then. So no work runs detached from a stop, and OMH never starts a run on its own.
 
 - **A prompt** would otherwise wait, since the host hands it over only once the stop's work is done. Most prompts ask for a change, so the result would be for a tree that is about to go. The quest keeps the prompt as a follow-up. One to the plan agent starts a new quest, as it does from `build`.
 - **An interrupt** mostly means that the user has changed course. A restart that finds the quest at `verify` counts as one.
 
 A prompt that changes nothing costs a new run: "any news?" at the next stop, and "push it" at the push. OMH doesn't keep the old run for these. It would go on beside the Conductor's next edits, and a failure would then count against a tree that the check never read as a whole. Prompts that come faster than the check ends can keep every stop from its result. **The push is the backstop**: the guard runs the check while the push waits, and a prompt doesn't end that run.
-
-So no work runs detached from a stop, and OMH never starts a run on its own.
 
 ## What the tests hold
 
