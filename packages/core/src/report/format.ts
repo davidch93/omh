@@ -1,5 +1,5 @@
 // The metrics report in words: a Markdown table, ready to post. So it holds numbers and OMH's own
-// words, never a command, a path or a session.
+// words, never a command, a path or a session. It names the Critic's models only to tell several apart.
 import { plural } from "../text";
 import { type QuestFigures, type Report, type Runs, SILENT_MS } from "./report";
 
@@ -63,16 +63,20 @@ function cellsOf({ metric, n, of, value, target }: Line): string[] {
 
 function questLines({ quests, faults }: Report): Line[] {
   const finished = quests.filter(isFinished);
-  const changed = finished.filter((quest) => quest.changed);
-  const unchanged = finished.filter((quest) => !quest.changed);
+  // The medians are over these: a quest that went on with no prompt is a round of the task before it,
+  // and would count as a short task of its own.
+  const prompted = quests.filter((quest) => !quest.wentOn);
+  const tasks = prompted.filter(isFinished);
+  const changed = tasks.filter((quest) => quest.changed);
+  const unchanged = tasks.filter((quest) => !quest.changed);
   const small = changed.filter((quest) => quest.editCalls <= SMALL_EDITS);
   const wallOf = (quest: Finished) => quest.wallMs;
   // Where OMH had nothing to check it cost nothing, and those quests would hide what it cost in the
   // others. With no time of its own, such as one that only waited, a quest has no share to give.
-  const timed = finished.filter((quest) => quest.guarded && quest.wallMs > 0);
+  const timed = tasks.filter((quest) => quest.guarded && quest.wallMs > 0);
   const shareOf = (quest: Finished) => quest.overheadMs / quest.wallMs;
   const long = timed.filter((quest) => quest.wallMs > LONG_MS);
-  const firstEdits = quests.flatMap(({ firstEditMs }) => firstEditMs ?? []);
+  const firstEdits = prompted.flatMap(({ firstEditMs }) => firstEditMs ?? []);
   const outcomes = Map.groupBy(quests, (quest) => quest.outcome);
   const silences = finished.flatMap((quest) => quest.silentMs);
   const faultCount = sum([...faults.values()]);
@@ -82,6 +86,12 @@ function questLines({ quests, faults }: Report): Line[] {
       n: quests.length,
       of: "quest",
       value: listed(outcomes, (ended) => ended.length),
+    },
+    {
+      metric: "Quests that went on after another, with no prompt",
+      n: quests.length,
+      of: "quest",
+      value: String(quests.length - prompted.length),
     },
     medianLine("Wall clock of a quest that changed something, median", changed.map(wallOf), {
       format: duration,
@@ -157,7 +167,8 @@ function checkLines({ stops, checks, repeated }: Report): Line[] {
   ];
 }
 
-function otherLines({ commits, unread, guard, reviews, requests }: Report): Line[] {
+function otherLines(report: Report): Line[] {
+  const { commits, unread, overruled, guard, requests } = report;
   const { sent, checked, allowed, unexplained } = commits;
   const large = nearestRank(
     requests.map(({ tokens }) => tokens),
@@ -191,17 +202,21 @@ function otherLines({ commits, unread, guard, reviews, requests }: Report): Line
       ].join(", "),
     },
     {
+      metric: "Commits sent out over a review that refused them",
+      n: sent,
+      of: "commit",
+      value: String(sum([...overruled.values()])),
+    },
+    {
       metric: "What the ship guard refused or asked, by rule",
       n: guard.seen,
       of: "push or PR command",
-      value: listed(guard.rules, ({ refused, asked }) => `${refused} refused, ${asked} asked`),
+      value: [
+        listed(guard.rules, ({ refused, asked }) => `${refused} refused, ${asked} asked`),
+        ...(guard.interrupted > 0 ? [`${guard.interrupted} interrupted during the review`] : []),
+      ].join("; "),
     },
-    {
-      metric: "Reviews by the Critic before a push, mean time",
-      n: reviews.count,
-      of: "review",
-      value: `${duration(reviews.ms / reviews.count)} a review, ${reviews.refused} refused the push`,
-    },
+    ...reviewLines(report),
     {
       metric: "Size of a model request, p90",
       n: requests.length,
@@ -216,6 +231,32 @@ function otherLines({ commits, unread, guard, reviews, requests }: Report): Line
       value: `${over.length}${inherited > 0 ? `, ${inherited} in a quest that began there` : ""}`,
     },
   ];
+}
+
+/** One line for them all, or one per model when there are several to compare. */
+function reviewLines({ reviews, overruled }: Report): Line[] {
+  const lineOf = (metric: string, { count, ms }: Runs, ...others: string[]): Line => ({
+    metric: `${metric}, mean time`,
+    n: count,
+    of: "review",
+    value: [`${duration(ms / count)} a review`, ...others].join(", "),
+  });
+  if (reviews.size < 2) {
+    const [all = { count: 0, ms: 0, refused: 0 }] = reviews.values();
+    return [lineOf("Reviews by the Critic before a push", all, `${all.refused} refused the push`)];
+  }
+  return [...reviews].map(([model, own]) =>
+    lineOf(
+      `Reviews by the Critic on ${model ?? "a model that the trace doesn't name"}`,
+      own,
+      ...(own.requests.length > 0
+        ? [`${plural(median(own.requests), "request")} at the median`]
+        : []),
+      `${own.refused} refused the push`,
+      `${overruled.get(model) ?? 0} overruled by the user`,
+      `${own.failed} never came back`
+    )
+  );
 }
 
 type Finished = QuestFigures & { wallMs: number };
