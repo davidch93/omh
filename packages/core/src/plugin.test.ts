@@ -18,6 +18,7 @@ import {
   shell,
   startOnFake,
   tempDir,
+  treeOf,
   userPrompt,
 } from "./testing";
 
@@ -834,6 +835,26 @@ describe("a session that moves into another worktree of its repo (#128)", () => 
     // The same files, so the run in the worktree speaks for them here too.
     expect(await quest(root)).toMatchObject({ quest: 1, node: "ready" });
     expect(calls(root, "exec")).toEqual([]);
+  });
+
+  test("and back after the quest's end leaves the user's own work there alone, at a stop and at their prompt", async () => {
+    await using root = await startIn();
+    await commit(root, "first.ts");
+    await root.repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+    await root.driver.emitUserPrompt(userPrompt("Fix it in a new worktree, push, and come back"));
+    await using there = await startIn(await linkedWorktree(root.repo));
+    await commit(there, "a.ts");
+    await there.driver.emitIdle(conductorIdle());
+    expect(await ran(there, shell(there, "git push"))).toEqual({ kind: "allowed" });
+    await writeFile(join(root.repo.path, "notes.md"), "mine, and unfinished\n");
+
+    await root.driver.emitIdle(conductorIdle());
+    expect(await quest(root)).toMatchObject({ quest: 1, node: "done", outcome: "shipped" });
+    expect(calls(root, "exec")).toEqual([]);
+
+    await root.driver.emitUserPrompt(userPrompt("What did you change?"));
+    const startTree = await treeOf(root.repo.path);
+    expect(await quest(root)).toMatchObject({ quest: 2, startTree });
   });
 });
 

@@ -35,6 +35,7 @@ export function fullState(): Required<QuestState> {
     elsewhereRefused: true,
     lastJoin: { tree: "t2", check: "pass", moved: true },
     looked: { tree: "t2", toolCalls: 38 },
+    root: "/repo",
     shells: 1,
     reopened: 2,
     outcome: "ready",

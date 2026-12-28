@@ -13,7 +13,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 **Work that the agent does after a task has ended is now checked and reviewed.** Before, OMH took a task as ended once its push went out, or once a stop found nothing changed. When a command left running then ended and woke the agent, what it changed got no check at its next stop, and its next push went out with no review. Such work now goes on as a new task with the same request.
 
 - **It has a limit**: `fix.maxRounds` times with no word from you, so the agent can't go on for ever. After that, OMH checks each push but no stop, until your next prompt.
-- **After "Stop here", OMH checks nothing at a stop until your next prompt**, as before.
+- **After "Stop here", OMH checks nothing at a stop until your next prompt**, as before. Nor does it once the session has moved to another folder after a task, since that folder may hold work of your own.
 - **What you edit yourself between two tasks is not taken for the agent's**, unless you do so in the moment between its push and its stop.
 - **An edit that the agent made just before your prompt is checked too.** Before, the next task could start from the broken file, and its stop then found nothing changed.
 

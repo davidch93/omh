@@ -35,6 +35,7 @@ Git's objects keep git's modes. For the tree hash, git stores each changed file 
 The host loads one instance of OMH per folder, and a session's hooks reach the instance of the folder it is in. The quest is the session's, so the next instance reads it here and goes on. What must outlast a move is therefore in the state, and not in memory.
 
 - **The quest keeps its start tree.** At most that costs a check run or a review of a file that is the user's.
+- **Where OMH last looked stays behind**, so [work after the quest's end](quest-graph.md#work-after-done) goes on in no next quest there. The state names the folder it was saved from, which tells the next instance that the session has moved.
 - **Two instances share no lock.** If their updates of one quest overlap, one is lost. A move never causes that, since the host makes it between two steps of a run or once a stop's work is done. What is left is a Scout still at work in the old folder, whose usage reports are running totals: the next one makes up for one that is lost.
 - **A move to another repo leaves the quest behind.** The next prompt starts a new one there, and until then a push is a question.
 

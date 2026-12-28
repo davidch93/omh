@@ -159,10 +159,11 @@ A quest can end while the Conductor still has work to do. A shell that it left r
 - **With one, a change may be the Conductor's.** The next quest begins at the tree that OMH last saw. That holds for a prompt's quest too, so an edit made just before the prompt is still checked. At a stop, a shell of its own that ended counts as a tool run.
 - **A push moves the tree on, but not the count**, since the Conductor can edit beside its push. The cost: what the user edits between a push and the next stop counts as the Conductor's.
 
-Three things start no quest:
+Four things start no quest:
 
 - **A read, or a pull of what others merged.** It holds none of the Conductor's work.
 - **Any work after "Stop here".** The user has ended the task, so only their next prompt starts one.
+- **Work in another folder.** What OMH saw in one says nothing of another, which may hold the user's own unfinished work. So a push from another worktree starts none, and once the session itself has moved, only the user's next prompt does.
 - **Work past the cap.** Going on spends the same `fix.maxRounds` as `ready → build`, or a Conductor told to fix what each review lists would never end. A stop then checks nothing until the user's next prompt, whose quest takes that work in. Each push is still checked.
 
 ## Prompts, interrupts and restarts

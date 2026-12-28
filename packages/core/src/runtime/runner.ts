@@ -6,7 +6,7 @@ import { messageOf } from "../errors";
 import { headTree, treeHash, treeIn } from "../git";
 import { EDGES } from "../graph/edges";
 import { newWork, roundLeft } from "../graph/guards";
-import { lookedAgain, unseenFrom, untouched } from "../graph/looked";
+import { lookedAgain, lookedIn, unseenFrom, untouched } from "../graph/looked";
 import {
   firstNode,
   firstQuest,
@@ -79,6 +79,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   const running = new Set<Promise<void>>();
   const loaded = new Set<string>();
 
+  const save = (state: QuestState) => store.save({ ...state, root });
   const dropped = (signal: AbortSignal) => signal.aborted || stopped.aborted;
   /** `work` never rejects. `drain` waits for it. */
   const detach = (work: Promise<void>) => {
@@ -96,7 +97,8 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
 
   /** The session's state, resumed on the first load after a start. */
   async function load(session: string): Promise<QuestState | undefined> {
-    const state = await store.load(session);
+    const saved = await store.load(session);
+    const state = saved && lookedIn(saved, root);
     if (loaded.has(session)) return state;
     loaded.add(session);
     return resume(state);
@@ -114,7 +116,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   /** Saves `state` if it changed since `saved`, unless the work was dropped. */
   async function keep(saved: QuestState, state: QuestState, signal: AbortSignal): Promise<Applied> {
     if (state === saved || dropped(signal)) return { state: saved, settled: DONE };
-    await store.save(state);
+    await save(state);
     return { state, settled: DONE };
   }
 
@@ -128,7 +130,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
     if (edge === undefined) return keep(saved, moved, signal);
     const next = besideStep(moved, edge, now());
     if (dropped(signal)) return { state: saved, settled: DONE };
-    await store.save(next);
+    await save(next);
     await trace.append(transitionRow(next, edge, event, now()));
     if (edge.to === "done" && next.outcome) await trace.append(doneRow(next, next.outcome, now()));
     const ctx = { session: next.session, state: next, event, signal };
@@ -297,7 +299,7 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
 
   /** Closes `prev`, if any, starts `next`, and resolves to it as saved. */
   async function open(next: QuestState, prev: QuestState | undefined): Promise<QuestState> {
-    await store.save(next);
+    await save(next);
     // A quest at `done` wrote its row on the way in.
     if (prev && prev.node !== "done") {
       await trace.append(doneRow(prev, prev.node === "ready" ? "ready" : "replanned", now()));
