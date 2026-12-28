@@ -38,7 +38,9 @@ function questOf(session: string) {
     return { kind: "transition", ...at(seconds), note, ...edge, ...totals(edits) };
   };
   return {
-    start: (): TraceRow => ({ kind: "start", ...at(0), node: "build", tree: "t0" }),
+    start: (of: Pick<RowOf<"start">, "goes_on"> = {}): TraceRow => {
+      return { kind: "start", ...at(0), node: "build", tree: "t0", ...of };
+    },
     prompt: (seconds: number, node: RowOf<"prompt">["node"]): TraceRow => {
       return { kind: "prompt", ...at(seconds), node };
     },
@@ -72,10 +74,11 @@ function questOf(session: string) {
       seconds: number,
       verdict: RowOf<"review">["verdict"],
       took: number,
-      tree = "t1"
+      tree = "t1",
+      of: Pick<RowOf<"review">, "model"> = {}
     ): TraceRow => {
       const found = { verdict, blocking: verdict === "fix" ? 1 : 0, minor: 0, ms: took * 1_000 };
-      return { kind: "review", ...at(seconds), mode: "review", tree, ...found };
+      return { kind: "review", ...at(seconds), mode: "review", tree, ...found, ...of };
     },
     fault: (seconds: number, node: RowOf<"fault">["node"]): TraceRow => {
       return { kind: "fault", ...at(seconds), node, during: "verify", reason: "it threw" };
@@ -87,9 +90,18 @@ function questOf(session: string) {
   };
 }
 
+type Rows = ReturnType<typeof questOf>;
+
 /** Each quest's time and overhead, in seconds. */
 const secondsOf = ({ quests }: Report) =>
   quests.map(({ wallMs = Number.NaN, overheadMs }) => [wallMs / 1_000, overheadMs / 1_000]);
+
+/** The report's lines whose metric matches, without the padding. */
+const linesOf = (found: Report, metric: RegExp) =>
+  formatReport(found)
+    .split("\n")
+    .filter((line) => metric.test(line.split("|")[1] ?? ""))
+    .map((line) => line.replace(/ +/g, " "));
 
 test("the hand run's quests leave out the waits, and cost OMH's second run of the check", async () => {
   const found = report(await handRun());
@@ -104,6 +116,7 @@ test("the hand run's quests leave out the waits, and cost OMH's second run of th
     "| Metric                                               | Value          | Target            | n                     |
     | ---------------------------------------------------- | -------------- | ----------------- | --------------------- |
     | How the quests ended                                 | shipped: 3     |                   | 3 quests              |
+    | Quests that went on after another, with no prompt    | 0              |                   | 3 quests              |
     | Wall clock of a quest that changed something, median | 3.9 min        | ≤ 20 min ✓        | 3 quests              |
     | The same, with at most 5 edit calls                  | 5 min          | ≤ 10 min ✓        | 2 quests              |
     | Its tool calls, median                               | 22             | ≤ 120 ✓           | 3 quests              |
@@ -121,6 +134,7 @@ test("the hand run's quests leave out the waits, and cost OMH's second run of th
     | Commits sent out on OMH's pass                       | 3              |                   | 3 commits             |
     | Commits sent out with no passing check               | 0              | 0 without a yes ✓ | 3 commits             |
     | Commits sent out that no review had read             | 3              |                   | 3 commits             |
+    | Commits sent out over a review that refused them     | 0              |                   | 3 commits             |
     | What the ship guard refused or asked, by rule        | none           |                   | 5 push or PR commands |
     | Reviews by the Critic before a push, mean time       | n/a (no rows)  |                   | 0                     |
     | Size of a model request, p90                         | 99.3 K tokens  | < 100 K ✓         | 52 requests           |
@@ -192,6 +206,7 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     "| Metric                                               | Value                                             | Target            | n                     |
     | ---------------------------------------------------- | ------------------------------------------------- | ----------------- | --------------------- |
     | How the quests ended                                 | shipped: 5; abandoned: 1; ready: 1; unfinished: 1 |                   | 8 quests              |
+    | Quests that went on after another, with no prompt    | 0                                                 |                   | 8 quests              |
     | Wall clock of a quest that changed something, median | 2.8 min                                           | ≤ 20 min ✓        | 7 quests              |
     | The same, with at most 5 edit calls                  | 2.8 min                                           | ≤ 10 min ✓        | 5 quests              |
     | Its tool calls, median                               | 10                                                | ≤ 120 ✓           | 7 quests              |
@@ -209,6 +224,7 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     | Commits sent out on OMH's pass                       | 4                                                 |                   | 5 commits             |
     | Commits sent out with no passing check               | 1, 1 on the user's yes                            | 0 without a yes ✓ | 5 commits             |
     | Commits sent out that no review had read             | 5                                                 |                   | 5 commits             |
+    | Commits sent out over a review that refused them     | 0                                                 |                   | 5 commits             |
     | What the ship guard refused or asked, by rule        | red: 0 refused, 1 asked                           |                   | 8 push or PR commands |
     | Reviews by the Critic before a push, mean time       | n/a (no rows)                                     |                   | 0                     |
     | Size of a model request, p90                         | 100.5 K tokens                                    | < 100 K ✗         | 55 requests           |
@@ -417,6 +433,7 @@ test("a session that only read meets no target of the work OMH checks", () => {
     "| Metric                                               | Value                            | Target          | n          |
     | ---------------------------------------------------- | -------------------------------- | --------------- | ---------- |
     | How the quests ended                                 | no-change: 2                     |                 | 2 quests   |
+    | Quests that went on after another, with no prompt    | 0                                |                 | 2 quests   |
     | Wall clock of a quest that changed something, median | n/a (no rows)                    | ≤ 20 min        | 0          |
     | The same, with at most 5 edit calls                  | n/a (no rows)                    | ≤ 10 min        | 0          |
     | Its tool calls, median                               | n/a (no rows)                    | ≤ 120           | 0          |
@@ -434,6 +451,7 @@ test("a session that only read meets no target of the work OMH checks", () => {
     | Commits sent out on OMH's pass                       | n/a (no rows)                    |                 | 0          |
     | Commits sent out with no passing check               | n/a (no rows)                    | 0 without a yes | 0          |
     | Commits sent out that no review had read             | n/a (no rows)                    |                 | 0          |
+    | Commits sent out over a review that refused them     | n/a (no rows)                    |                 | 0          |
     | What the ship guard refused or asked, by rule        | n/a (no rows)                    |                 | 0          |
     | Reviews by the Critic before a push, mean time       | n/a (no rows)                    |                 | 0          |
     | Size of a model request, p90                         | 160.1 K tokens                   | < 100 K ✗       | 4 requests |
@@ -486,7 +504,7 @@ test.each([
   ["that ends in a long run of the check", (q) => [q.check(540, "agent", { took: 500 })], []],
   ["that ends in the user's answer to the guard", (q) => [q.ship(540, "confirmed")], []],
   ["after the work ended", (q) => [q.request(minutes(5)), q.request(minutes(20))], []],
-] as const satisfies [string, (q: ReturnType<typeof questOf>) => TraceRow[], number[]][])(
+] as const satisfies [string, (q: Rows) => TraceRow[], number[]][])(
   "a stretch with no row %s",
   (_, rows, silent) => {
     const [quest] = report(reading("s", minutes(10), rows(questOf("s")))).quests;
@@ -556,14 +574,12 @@ test("a review costs its time, once where OMH's run of the check repeated one be
     [200, 40],
     [200, 60],
   ]);
-  expect(found.reviews).toEqual({ count: 2, ms: 100_000, refused: 1 });
   expect(found.quests.map((quest) => quest.helped)).toEqual([false, true]);
-  const line = formatReport(found)
-    .split("\n")
-    .find((row) => row.includes("Reviews by the Critic"));
-  expect(line?.replace(/ +/g, " ")).toMatchInlineSnapshot(
-    `"| Reviews by the Critic before a push, mean time | 50 s a review, 1 refused the push | | 2 reviews |"`
-  );
+  expect(linesOf(found, /Reviews by the Critic/)).toMatchInlineSnapshot(`
+    [
+      "| Reviews by the Critic before a push, mean time | 50 s a review, 1 refused the push | | 2 reviews |",
+    ]
+  `);
 });
 
 test("the user's prompt right after a green leaves no reply to count", () => {
@@ -672,7 +688,7 @@ test("a commit out of a repo that the user said has no check went on their word,
   const found = report([q.start(), q.ship(20, "ok", { tree: "t0", rule: "no-check" })]);
 
   expect(found.commits).toEqual({ sent: 1, checked: 0, allowed: 1, unexplained: 0 });
-  expect(found.guard).toEqual({ seen: 1, rules: new Map() });
+  expect(found.guard).toEqual({ seen: 1, interrupted: 0, rules: new Map() });
 });
 
 test("a refused, declined or unborn commit was never sent", () => {
@@ -682,7 +698,7 @@ test("a refused, declined or unborn commit was never sent", () => {
   const found = report([q.start(), refused, declined, q.ship(30, "ok", {})]);
 
   expect(found.commits.sent).toBe(0);
-  expect(found.guard).toEqual({ seen: 3, rules: new Map([["red", { refused: 1, asked: 1 }]]) });
+  expect(found.guard.rules).toEqual(new Map([["red", { refused: 1, asked: 1 }]]));
 });
 
 describe("a commit that no review had read", () => {
@@ -755,12 +771,213 @@ describe("a commit that no review had read", () => {
       q.ship(20, "ok", { tree: "t2" }),
       q.ship(30, "ok", { tree: "t3" }),
     ]);
-    const line = formatReport(found)
-      .split("\n")
-      .find((row) => row.includes("no review had read"));
 
-    expect(line?.replace(/ +/g, " ")).toMatchInlineSnapshot(
-      `"| Commits sent out that no review had read | 5, 1 after a review that refused, 1 after a review that failed, 2 after a review that passed | | 6 commits |"`
-    );
+    expect(linesOf(found, /no review had read/)).toMatchInlineSnapshot(`
+      [
+        "| Commits sent out that no review had read | 5, 1 after a review that refused, 1 after a review that failed, 2 after a review that passed | | 6 commits |",
+      ]
+    `);
   });
+});
+
+describe("the reviews of several models", () => {
+  const high = { model: "provider/strong#high" };
+  const other = { model: "provider/quick" };
+  const helped = (q: Rows, helper: string, ...seconds: number[]) =>
+    seconds.map((second) => q.request(second, { helper }));
+
+  test("get a line each, with what sets them apart", () => {
+    const [overruled, refused, late] = [questOf("overruled"), questOf("refused"), questOf("late")];
+    const [passed, unread] = [questOf("passed"), questOf("unread")];
+    const found = report([
+      overruled.start(),
+      // The host reports the last request after the review has ended.
+      ...helped(overruled, "h1", 20, 30, 41),
+      overruled.review(40, "fix", 30, "t1", high),
+      overruled.ship(60, "confirmed", { tree: "t1", rule: "review" }),
+      refused.start(),
+      ...helped(refused, "h2", 20, 25, 30, 35, 40),
+      refused.review(100, "fix", 90, "t1", high),
+      late.start(),
+      ...helped(late, "h3", 20),
+      late.review(130, "error", 120, "t1", high),
+      passed.start(),
+      ...helped(passed, "h4", 20, 30),
+      passed.review(40, "ship", 30, "t1", other),
+      // Git could not read the change, so there was no model to run on.
+      unread.start(),
+      unread.review(10, "error", 0),
+    ]);
+
+    expect(linesOf(found, /Reviews by the Critic/)).toMatchInlineSnapshot(`
+      [
+        "| Reviews by the Critic on provider/strong#high, mean time | 1.3 min a review, 3 requests at the median, 2 refused the push, 1 overruled by the user, 1 never came back | | 3 reviews |",
+        "| Reviews by the Critic on provider/quick, mean time | 30 s a review, 2 requests at the median, 0 refused the push, 0 overruled by the user, 0 never came back | | 1 review |",
+        "| Reviews by the Critic on a model that the trace doesn't name, mean time | 0 s a review, 0 refused the push, 0 overruled by the user, 1 never came back | | 1 review |",
+      ]
+    `);
+  });
+
+  test("give no number of requests where a Scout began beside the review, but do where one ran before or after", () => {
+    const [apart, beside] = [questOf("apart"), questOf("beside")];
+    const found = report([
+      apart.start(),
+      ...helped(apart, "scout", 5, 15),
+      // The host's own, for the session's title.
+      apart.request(12),
+      ...helped(apart, "critic", 20, 30),
+      apart.review(40, "ship", 30, "t1", high),
+      ...helped(apart, "scout 2", 50),
+      beside.start(),
+      ...helped(beside, "scout", 15),
+      ...helped(beside, "critic", 20, 30),
+      beside.review(40, "ship", 30, "t1", other),
+    ]);
+
+    expect(linesOf(found, /Reviews by the Critic/)).toMatchInlineSnapshot(`
+      [
+        "| Reviews by the Critic on provider/strong#high, mean time | 30 s a review, 2 requests at the median, 0 refused the push, 0 overruled by the user, 0 never came back | | 1 review |",
+        "| Reviews by the Critic on provider/quick, mean time | 30 s a review, 0 refused the push, 0 overruled by the user, 0 never came back | | 1 review |",
+      ]
+    `);
+  });
+});
+
+test("the reviews of one model get the line that all of them had", () => {
+  const q = questOf("s");
+  const model = { model: "provider/strong#high" };
+  const [first, second] = [
+    q.review(40, "fix", 30, "t1", model),
+    q.review(90, "error", 40, "t2", model),
+  ];
+
+  expect(linesOf(report([q.start(), first, second]), /Reviews by/)).toMatchInlineSnapshot(`
+    [
+      "| Reviews by the Critic before a push, mean time | 35 s a review, 1 refused the push | | 2 reviews |",
+    ]
+  `);
+});
+
+describe("a commit that went out on the user's yes", () => {
+  const q = questOf("s");
+  const pass = q.check(10, "agent");
+  const failed = q.check(10, "agent", { exit: 1 });
+  const refused = q.review(20, "fix", 5);
+
+  test.each<[string, TraceRow[], RowOf<"ship">["rule"], { checked: number; overruled: number }]>([
+    ["over a review, and had passed", [pass, refused], "review", { checked: 1, overruled: 1 }],
+    ["over a red check", [failed], "red", { checked: 0, overruled: 0 }],
+    ["over a red check and a review", [failed, refused], "red", { checked: 0, overruled: 1 }],
+    ["over a review, in a repo with no check", [refused], "review", { checked: 0, overruled: 1 }],
+    [
+      "over files that it leaves out, which the pass had read",
+      [q.check(10, "agent", { tree: "work" }), q.review(20, "ship", 5)],
+      "uncommitted",
+      { checked: 0, overruled: 0 },
+    ],
+    [
+      "before a review refused it",
+      [failed, q.review(40, "fix", 5)],
+      "red",
+      { checked: 0, overruled: 0 },
+    ],
+  ])("%s", (_, rows, rule, { checked, overruled }) => {
+    const found = report([q.start(), ...rows, q.ship(30, "confirmed", { tree: "t1", rule })]);
+
+    expect(found.commits).toEqual({ sent: 1, checked, allowed: 1 - checked, unexplained: 0 });
+    expect([...found.overruled.values()]).toEqual(overruled > 0 ? [overruled] : []);
+  });
+
+  test("over a review counts once, also when the next quest opens its PR", () => {
+    const yes = q.ship(30, "confirmed", { tree: "t1", rule: "review" });
+    const next = asSecond([q.start(), q.ship(10, "ok")], 100);
+    const found = report([q.start(), pass, refused, yes, ...next]);
+
+    expect(found.commits.sent).toBe(2);
+    expect([...found.overruled.values()]).toEqual([1]);
+  });
+
+  test("over a review has a line of its own, and none among those with no passing check", () => {
+    const yes = q.ship(30, "confirmed", { tree: "t1", rule: "review" });
+
+    expect(
+      linesOf(report([q.start(), pass, refused, yes]), /Commits sent out/)
+    ).toMatchInlineSnapshot(`
+      [
+        "| Commits sent out on OMH's pass | 1 | | 1 commit |",
+        "| Commits sent out with no passing check | 0 | 0 without a yes ✓ | 1 commit |",
+        "| Commits sent out that no review had read | 0 | | 1 commit |",
+        "| Commits sent out over a review that refused them | 1 | | 1 commit |",
+      ]
+    `);
+  });
+});
+
+test("a push interrupted during its review is told apart from one that the review refused", async () => {
+  const reading = Promise.withResolvers<void>();
+  await using omh = await startOnFake({
+    options: { check: "check" },
+    modules: [shipGuard, receipts],
+    parts: wire,
+    script: {
+      createHelper: () => {
+        reading.resolve();
+        return new Promise<never>(() => {});
+      },
+    },
+  });
+  await omh.driver.emitUserPrompt(userPrompt("Add b.ts, and push it"));
+  await writeFile(join(omh.repo.path, "b.ts"), "export const b = 1;\n");
+  await omh.repo.git("add", "-A");
+  await omh.repo.git("commit", "-qm", "b");
+  await ran(omh, shell(omh, "check"));
+  const call = new AbortController();
+  const push = omh.driver.emitToolBefore(shell(omh, "git push"), call.signal);
+  await reading.promise;
+  call.abort();
+  await push;
+
+  const interrupted = report(await omh.rows());
+  expect(interrupted.guard).toEqual({ seen: 1, interrupted: 1, rules: new Map() });
+
+  const defect = { path: "b.ts", line: 1, severity: "blocking", why: "Loses a row." };
+  omh.driver.script.createHelper = () => ({ submits: [{ defects: [defect] }] });
+  await ran(omh, shell(omh, "git push"));
+  expect(linesOf(report(await omh.rows()), /by rule/)).toMatchInlineSnapshot(`
+    [
+      "| What the ship guard refused or asked, by rule | review: 1 refused, 0 asked; 1 interrupted during the review | | 2 push or PR commands |",
+    ]
+  `);
+});
+
+test("a quest that went on with no prompt is counted, and in no median", () => {
+  const rounds = [
+    { session: "first", seconds: 600, goes_on: undefined, tree: "t1" },
+    { session: "round 2", seconds: 360, goes_on: true, tree: "t1" },
+    // It only pushed what was there, so it changed nothing.
+    { session: "round 3", seconds: 90, goes_on: true, tree: "t0" },
+    { session: "next prompt", seconds: 1_200, goes_on: undefined, tree: "t1" },
+  ] as const;
+  const found = report(
+    rounds.flatMap(({ session, seconds, goes_on, tree }) => {
+      const q = questOf(session);
+      const end = { ...q.done(seconds, "shipped"), first_edit_ms: seconds * 100 } as TraceRow;
+      return [q.start(goes_on && { goes_on }), q.ship(5, "ok", { tree }), end];
+    })
+  );
+
+  expect(linesOf(found, /ended|went on|median|The same|Stretches/)).toMatchInlineSnapshot(`
+    [
+      "| How the quests ended | shipped: 4 | | 4 quests |",
+      "| Quests that went on after another, with no prompt | 2 | | 4 quests |",
+      "| Wall clock of a quest that changed something, median | 15 min | ≤ 20 min ✓ | 2 quests |",
+      "| The same, with at most 5 edit calls | 15 min | ≤ 10 min ✗ | 2 quests |",
+      "| Its tool calls, median | 10 | ≤ 120 ✓ | 2 quests |",
+      "| Time to the first edit, median | 1.5 min | ≤ 3 min ✓ | 2 quests |",
+      "| Wall clock of a quest that changed nothing, median | n/a (no rows) | | 0 |",
+      "| Stretches over 5 min with no row to explain them | 3, 35.8 min in all | | 4 quests |",
+      "| OMH's overhead where it had work to check, median | 0% | | 2 quests |",
+      "| The same, quests over a minute | 0% | ≤ 10% ✓ | 2 quests |",
+    ]
+  `);
 });
