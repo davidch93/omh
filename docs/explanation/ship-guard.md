@@ -59,7 +59,7 @@ The first one that applies wins. `ship/verdict.ts` has the wording, and `rule` i
 | has no receipt                                                              | OMH runs the check. A failure is refused, and the same commit again is a question.   | `red`                |
 | is left with no result, since the run wasn't allowed or files kept changing | a question                                                                           | `no-receipt`         |
 
-**A review can change the verdict.** One that is due runs before a push goes out, and before a question. Its blocking defects then refuse the push, with the rule `review`, and the same commit pushed again is a question. A push that is refused for another reason gets no review yet, unless it was waiting for OMH's own run of the check.
+**A review can change the verdict.** One that is due runs before a push goes out, and before a question. Its blocking defects then refuse the push, with the rule `review`, and the same commit pushed again is a question. Minor ones refuse it only [where the user has set that](reviews.md#what-a-review-does), and the same commit then goes out. A push that is refused for another reason gets no review yet, unless it was waiting for OMH's own run of the check.
 
 ## Why it judges the commit at `HEAD`
 
@@ -88,7 +88,7 @@ These refusals come before every question. A yes there would be to a commit that
 ## Smaller rules
 
 - **A pushed commit goes out again unasked.** Most PRs are opened by a push and then `gh pr create`, each in its own call.
-- **Whatever OMH starts at a push also ends in a text**: a notice, or the refusal when the check failed or the review blocks. A notice of a pass says that OMH held the push. Otherwise a model takes a review that it read of as started for one still to come, and tells the user that the push didn't wait. No notice says that the push went out, since something else may still refuse it.
+- **Whatever OMH starts at a push also ends in a text**: a notice, or the refusal when the check failed or the review refuses. A notice of a pass says that OMH held the push. Otherwise a model takes a review that it read of as started for one still to come, and tells the user that the push didn't wait. No notice says that the push went out, since something else may still refuse it.
 - **A push piped into `tail` runs with `pipefail`**, or a failed push would end its quest as `shipped`.
 - **A push counts wherever it stands in a command**, as in `env -u A git push`. Any program can run another, and a list of those is never complete. So `echo git push` counts too, which is cheaper than a push missed.
 - **A guard that fails refuses.** The adapter catches a handler's error and lets the call run, so the guard turns its own into a refusal.

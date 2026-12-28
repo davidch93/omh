@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **The Critic now knows which defects you have let through in the session.** Before, when you said yes to a push that it had refused, the next task's push could be refused over the same defect. Each later review in the session now gets a list of them, and says which of the defects it finds are on it. OMH refuses no push over those, unless the change makes one worse, or was meant to fix it and doesn't.
 
+**A new option, `critic.minors`, has minor defects fixed before the push goes out.** It is for you if you nearly always ask for that after a review. With `{ "critic": { "minors": "fix" } }`, a push whose review finds only minor defects goes back to the agent once. It fixes what is worth fixing and within the task, tells you what it left, and pushes again. The Critic reads the fix too. OMH does this at most once for each prompt of yours, and [the Critic's page](https://github.com/davidch93/omh/blob/main/docs/reference/critic.md#have-minor-defects-fixed-first) has the rest. Without the option, nothing changes.
+
+**Set it only once this version runs, and take it out before you go back.** v0.5.0 and older don't load with an option that they don't know, and then nothing is checked.
+
 ## 0.5.0
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.4.0. To upgrade, run `opencode plugin update`. No option or default changed.
