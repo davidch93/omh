@@ -1,25 +1,32 @@
 import { describe, expect, test } from "bun:test";
 import { questState } from "../testing";
 import { type Defect, QUEST_LIMITS, QuestStateSchema, type Review } from "./quest";
-import { addReview, openRefusal, overrule } from "./reviews";
+import { addReview, firstSinceWord, openRefusal, overrule, reviewLeft } from "./reviews";
 
 describe("a review that refuses its commit", () => {
   const refused: Review = { tree: "t1", verdict: "fix", defects: [] };
   const passed: Review = { tree: "t1", verdict: "ship", defects: [] };
+  const sentBack: Review = { ...passed, sentBack: true };
   const toMain = { question: "To main?", answer: "Yes" };
   const held = { ask: "Push it", followUps: [toMain], tree: "t1", at: 5 };
 
-  test("makes the prompt held at `ready` a follow-up, with what followed it and the fresh rounds that a prompt gives", () => {
-    const s = questState({ node: "ready", followUps: ["Use tabs"], held, reopened: 3 });
+  test.each([
+    ["a blocking defect", refused],
+    ["minor ones alone", sentBack],
+  ])(
+    "over %s makes the prompt held at `ready` a follow-up, with what followed it and the fresh rounds that a prompt gives",
+    (_, review) => {
+      const s = questState({ node: "ready", followUps: ["Use tabs"], held, reopened: 3 });
 
-    const { held: _, ...rest } = s;
-    expect(addReview(s, refused)).toEqual({
-      ...rest,
-      followUps: ["Use tabs", "Push it", toMain],
-      reviews: [refused],
-      reopened: 0,
-    });
-  });
+      const { held: _held, ...rest } = s;
+      expect(addReview(s, review)).toEqual({
+        ...rest,
+        followUps: ["Use tabs", "Push it", toMain],
+        reviews: [review],
+        reopened: 0,
+      });
+    }
+  );
 
   test("leaves a prompt held at `done`, which asks for the next quest, as a pass does at `ready`", () => {
     const done = questState({ node: "done", held });
@@ -37,6 +44,28 @@ describe("a review that refuses its commit", () => {
     const settled = overrule(s, "t1");
     expect(settled.reviews).toEqual([passed, { ...refused, overruled: true }]);
     expect(openRefusal(settled)).toBeUndefined();
+  });
+});
+
+describe("a review over minor defects alone", () => {
+  const review: Review = { tree: "t1", verdict: "ship", defects: [], sentBack: true };
+
+  test("leaves the next commit its review, until its own commit goes out", () => {
+    const s = questState({ reviews: [review] });
+
+    expect(reviewLeft(s, 2)).toBe(true);
+    expect(reviewLeft(s, 1)).toBe(false);
+    expect(openRefusal({ ...s, shippedTree: "t0" })).toBe(review);
+    expect(reviewLeft({ ...s, shippedTree: "t1" }, 2)).toBe(false);
+  });
+
+  test("comes only as the first since the user's word, which a prompt held at `ready` is", () => {
+    const held = { ask: "Push it", followUps: [], tree: "t1", at: 5 };
+
+    expect(firstSinceWord(questState())).toBe(true);
+    expect(firstSinceWord(questState({ reopened: 1 }))).toBe(false);
+    expect(firstSinceWord(questState({ reopened: 1, node: "ready", held }))).toBe(true);
+    expect(firstSinceWord(questState({ reviews: [{ ...review, verdict: "error" }] }))).toBe(false);
   });
 });
 

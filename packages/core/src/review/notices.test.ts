@@ -112,6 +112,7 @@ test("a review that finds nothing says so, and that the push was held for it", (
   `);
 });
 
-test("a review with blocking defects alone posts nothing: the refusal says it all", () => {
+test("a review whose defects are all in the refusal posts nothing", () => {
   expect(reviewNotice(review("fix", [blocking]), undefined)).toBeUndefined();
+  expect(reviewNotice({ ...review("ship", [minor]), sentBack: true }, undefined)).toBeUndefined();
 });

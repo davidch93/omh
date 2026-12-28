@@ -109,6 +109,23 @@ describe("the Critic's review before a push", () => {
   const questions = (omh: Started) =>
     callsTo(omh, "ask").map((call) => (call.method === "ask" ? call.args[1].text : ""));
 
+  /** The Conductor stops, and the user sends `prompt`. */
+  const next = async (omh: Started, prompt: string) => {
+    await omh.driver.emitIdle(conductorIdle());
+    await omh.driver.emitUserPrompt(userPrompt(prompt));
+  };
+  /** Work on what the user sent, which an edit starts, up to its push, and what came of that. */
+  const work = async (omh: Started) => {
+    const edit = shell(omh, "", { tool: "edit", kind: "edit", paths: ["c0.ts"] });
+    await omh.driver.emitToolAfter(edit, { exitCode: null, output: "", ms: null });
+    await change(omh);
+    return push(omh);
+  };
+  const letOut = async (omh: Started) => {
+    expect(await push(omh)).toEqual(allowed);
+    await publish(omh, "feat");
+  };
+
   test("comes once, at the quest's first push, also of one line in one file", async () => {
     await using omh = await critical();
     await change(omh, 1);
@@ -728,6 +745,187 @@ describe("the Critic's review before a push", () => {
     });
   });
 
+  describe("with `critic.minors` at `fix`", () => {
+    const FIX = { critic: { minors: "fix" } };
+    const REST = "Leave the rest, and tell the user what and why.";
+    const AGAIN = "With nothing to fix, push the same commit again:";
+    const later = { ...minor, path: "c3.ts", why: "Repeats a default." } as const;
+    /** What the last review's brief says of the one before it. */
+    const lastReview = (omh: Started) =>
+      helpers(omh)
+        .at(-1)
+        ?.prompt.split("\n\n## ")
+        .find((section) => section.startsWith("The last review\n"));
+    /** A commit refused over a minor defect alone, with `script` from then on. */
+    async function sentBack(script: FakeScripts = found(), options: object = {}): Promise<Started> {
+      const omh = await changed(found(minor), {}, { ...FIX, ...options }, { parts: wire });
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+      Object.assign(omh.driver.script, script);
+      return omh;
+    }
+
+    test("minor defects alone refuse the first push, and the same commit pushed again goes out", async () => {
+      await using omh = await changed(found(minor), {}, FIX);
+
+      expect(await push(omh)).toMatchObject({
+        kind: "refused",
+        reason: expect.stringMatching(/- c1\.ts:9 Names the old flag\.\n\n.* it goes out\.$/),
+      });
+      const tree = await headOf(omh);
+      expect(held(notices(omh))).toEqual([reviewing(tree, CHECK), passed(tree)]);
+      expect(await push(omh)).toEqual(allowed);
+
+      expect(helpers(omh)).toHaveLength(1);
+      expect(callsTo(omh, "ask")).toEqual([]);
+      expect(await verdicts(omh)).toEqual(["refused", "ok"]);
+      expect(await rules(omh)).toEqual(["review", undefined]);
+      // What the Conductor left is settled, so later work gets no more than it does by default.
+      await change(omh);
+      expect(await push(omh)).toEqual(allowed);
+      expect(helpers(omh)).toHaveLength(1);
+    });
+
+    test("a new commit is reviewed against them, and goes out whatever minor defects it has", async () => {
+      await using omh = await sentBack(found(minor, later));
+      await change(omh);
+
+      expect(await push(omh)).toEqual(allowed);
+
+      expect(lastReview(omh)).toContain("\n- c1.ts:9 Names the old flag.\n");
+      const told = notices(omh).map((notice) => notice.text);
+      expect(told).toContainEqual(expect.stringMatching(/ Repeats a default\.\n\n.* fix none /));
+      await change(omh);
+      expect(await push(omh)).toEqual(allowed);
+      expect(helpers(omh)).toHaveLength(2);
+    });
+
+    test("a blocking defect in that commit refuses it, and nothing reviews the next one", async () => {
+      await using omh = await sentBack(found(blocking, minor));
+      await change(omh);
+
+      expect(await push(omh)).toMatchObject({
+        kind: "refused",
+        reason: expect.stringMatching(/- c0\.ts:4 Loses a row\.\n\n.* nothing reviewed it\.$/),
+      });
+      await change(omh);
+      expect(await push(omh)).toEqual(allowed);
+      expect(helpers(omh)).toHaveLength(2);
+    });
+
+    test("a first review that blocks, finds nothing or never comes back is as by default", async () => {
+      await using blocks = await changed(found(blocking, minor), {}, FIX);
+      expect(await push(blocks)).toMatchObject({
+        reason: expect.not.stringContaining("Names the old flag."),
+      });
+      Object.assign(blocks.driver.script, found(minor));
+      await change(blocks);
+      expect(await push(blocks)).toEqual(allowed);
+
+      await using clear = await changed(found(), {}, FIX);
+      expect(await push(clear)).toEqual(allowed);
+      await using failed = await changed({ createHelper: () => ({}) }, {}, FIX);
+      expect(await push(failed)).toEqual(allowed);
+    });
+
+    test("with one review a quest, the refusal says that nothing reviews the fix", async () => {
+      await using omh = await changed(found(minor), {}, { ...FIX, review: { maxPerQuest: 1 } });
+
+      expect(await push(omh)).toMatchObject({
+        reason: expect.stringContaining(
+          `${REST} OMH won't review the fix: tell the user that nothing reviewed it. ${AGAIN}`
+        ),
+      });
+      await change(omh);
+      expect(await push(omh)).toEqual(allowed);
+      expect(helpers(omh)).toHaveLength(1);
+    });
+
+    test("one refusal holds both a failed check and the minor defects", async () => {
+      const exec = () => ({ exitCode: 1, output: "1 fail\n" });
+      await using omh = await changed({ ...found(minor), exec }, {}, FIX);
+
+      expect(await push(omh)).toMatchObject({
+        reason: expect.stringMatching(/\n\| 1 fail\n.+c1\.ts:9 .+ within the task too\. /s),
+      });
+      expect(notices(omh)).toEqual([reviewing(await headOf(omh), CHECK)]);
+      expect(await push(omh)).toEqual(allowed);
+
+      expect(questions(omh)).toEqual([expect.stringMatching(/ 1 minor defect\. .* 1 fail\. /)]);
+      expect(await rules(omh)).toEqual(["red", "red"]);
+    });
+
+    test("they come before a question, which the refusal announces", async () => {
+      await using omh = await changed(found(minor), { "notes.md": "mine\n" }, FIX);
+
+      expect(await push(omh)).toMatchObject({
+        reason: expect.stringMatching(/ push the same commit again: OMH then asks the user\.$/),
+      });
+      expect(questions(omh)).toEqual([]);
+      expect(await push(omh)).toEqual(allowed);
+      expect(questions(omh)).toHaveLength(1);
+    });
+
+    test("they refuse no push that the user has just let go without a check", async () => {
+      const omh = await questing({
+        options: { flags: { critic: true }, ...FIX },
+        script: { ...found(minor), ask: () => ({ kind: "option", id: "push" }) },
+      });
+      await using _ = omh;
+
+      expect(await push(omh)).toEqual(allowed);
+      expect(questions(omh)).toHaveLength(1);
+      expect(notices(omh).at(-1)?.text).toContain("Names the old flag.");
+    });
+
+    test("after `push it` at `ready`, the fix stays in the quest, and no push is refused twice", async () => {
+      await using omh = await changed(found(minor), {}, FIX, { parts: wire });
+      await next(omh, "Looks good, push it");
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+
+      expect(await work(omh)).toEqual(allowed);
+
+      expect(lastReview(omh)).toContain("c1.ts:9");
+      const brief = helpers(omh)[1]?.prompt;
+      expect(brief).toContain("<ask>\nPush the branch\n</ask>");
+      expect(brief).toContain("<follow-up>\nLooks good, push it\n</follow-up>");
+      expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 1, outcome: "shipped" });
+      expect(helpers(omh)).toHaveLength(2);
+    });
+
+    test.each([
+      { left: "fixed", again: change },
+      { left: "left", again: async () => {} },
+    ])(
+      "with them $left, work that goes on after the push isn't refused, and the next prompt's is",
+      async ({ again }) => {
+        await using omh = await sentBack(found(minor));
+        await again(omh);
+        await letOut(omh);
+        await omh.driver.emitIdle(conductorIdle());
+
+        expect(await work(omh)).toEqual(allowed);
+        expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 2, reopened: 1 });
+        await publish(omh, "feat");
+        await next(omh, "Now a footer");
+
+        expect(await work(omh)).toMatchObject({ kind: "refused" });
+        expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 3, reopened: 0 });
+      }
+    );
+
+    test("a prompt at `ready` counts, also after work that went on without one", async () => {
+      await using omh = await changed(found(minor), {}, FIX, { parts: wire });
+      await omh.driver.emitIdle(conductorIdle());
+      await change(omh);
+      await ran(omh, shell(omh, "git log"));
+      await next(omh, "Push it");
+      expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 1, reopened: 1 });
+
+      expect(await push(omh)).toMatchObject({ kind: "refused" });
+      expect(await omh.ctx.runner.read("s1")).toMatchObject({ quest: 1, reopened: 0 });
+    });
+  });
+
   describe("is told of the defects that the user let through", () => {
     const TOLD = ["1. c0.ts:4 Loses a row."];
     /** The defects that the last review's brief lists as settled, or `undefined` with no such list. */
@@ -737,22 +935,6 @@ describe("the Critic's review before a push", () => {
         ?.prompt.split("\n\n## ")
         .find((section) => section.startsWith("Settled by the user\n"))
         ?.match(/^\d+\. .+$/gm);
-    /** The Conductor stops, and the user sends `prompt`. */
-    const next = async (omh: Started, prompt: string) => {
-      await omh.driver.emitIdle(conductorIdle());
-      await omh.driver.emitUserPrompt(userPrompt(prompt));
-    };
-    /** Work on what the user sent, which an edit starts, up to its push. */
-    const work = async (omh: Started) => {
-      const edit = shell(omh, "", { tool: "edit", kind: "edit", paths: ["c0.ts"] });
-      await omh.driver.emitToolAfter(edit, { exitCode: null, output: "", ms: null });
-      await change(omh);
-      await push(omh);
-    };
-    const letOut = async (omh: Started) => {
-      expect(await push(omh)).toEqual(allowed);
-      await publish(omh, "feat");
-    };
     /**
      * A commit at `ready` that is refused over a blocking defect, beside a minor one. No later review
      * finds any, and the user answers each question with `answer`.

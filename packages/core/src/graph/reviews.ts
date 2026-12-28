@@ -10,15 +10,31 @@ import { freshRounds, heldWords, latest } from "./said";
 export const reviewOn = ({ earlierReviews, reviews }: QuestState, tree: string) =>
   [...earlierReviews, ...reviews].findLast((review) => review.tree === tree);
 
-/** The quest's last review, when it refused its commit and the user hasn't overruled it. */
-export function openRefusal({ reviews }: QuestState): Review | undefined {
+/** It sends its push back to the Conductor: over a blocking defect, or once over minor ones alone. */
+export const refuses = ({ verdict, sentBack }: Review): boolean =>
+  verdict === "fix" || sentBack === true;
+
+/**
+ * The quest's last review, when it refused its commit and that commit hasn't gone out since. One with
+ * a blocking defect goes out on the user's yes, which overrules it even if the push then fails.
+ */
+export function openRefusal({ reviews, shippedTree }: QuestState): Review | undefined {
   const last = reviews.at(-1);
-  return last?.verdict === "fix" && !last.overruled ? last : undefined;
+  if (last === undefined || !refuses(last)) return undefined;
+  return last.overruled || last.tree === shippedTree ? undefined : last;
 }
 
 /** A push of the quest can still get a review: its first, or the one for the commit after a refusal (#17). */
 export const reviewLeft = (s: QuestState, maxPerQuest: number): boolean =>
   s.reviews.length < maxPerQuest && (s.reviews.length === 0 || openRefusal(s) !== undefined);
+
+/**
+ * The quest's next review is its first, and the user's word began this work or has come since. Work that
+ * goes on after a push without one is in a next quest (`goOn`). If that one's first review refused over
+ * minor defects too, one prompt's work could be refused again and again.
+ */
+export const firstSinceWord = (s: QuestState): boolean =>
+  s.reviews.length === 0 && (s.reopened === 0 || s.held !== undefined);
 
 /**
  * Stores a review. One that refuses a push at `ready` also tells what the prompt held there asks for:
@@ -29,7 +45,7 @@ export const reviewLeft = (s: QuestState, maxPerQuest: number): boolean =>
 export function addReview(s: QuestState, review: Review): QuestState {
   const { held, ...rest } = s;
   const reviews = [...s.reviews, review];
-  const refusedAtReady = review.verdict === "fix" && s.node === "ready";
+  const refusedAtReady = refuses(review) && s.node === "ready";
   if (!refusedAtReady || held === undefined) return { ...s, reviews };
   const followUps = latest([...s.followUps, ...heldWords(s)]);
   return freshRounds({ ...rest, reviews, followUps });

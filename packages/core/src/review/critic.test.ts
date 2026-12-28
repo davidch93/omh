@@ -37,7 +37,8 @@ async function reviewing(
   const [from, tree] = [await hash(), await hash()];
   const change = await changeBetween(omh.repo.path, from, tree);
   const { signal } = new AbortController();
-  return { omh, request: { state: questState({ startTree: from }), tree, change, signal } };
+  const state = questState({ startTree: from });
+  return { omh, request: { state, tree, change, fixMinors: false, signal } };
 }
 
 const helpers = (omh: Started) =>
@@ -111,6 +112,21 @@ test.each([
     tree: request.tree,
     from: request.state.startTree,
     model,
+  });
+});
+
+test.each([
+  ["minor defects alone refuse", [minor], { verdict: "ship", sentBack: true }],
+  ["a blocking one refuses as ever", [minor, blocking], { verdict: "fix" }],
+  ["nothing refuses with none", [], { verdict: "ship" }],
+] as const)("with the minor ones to be fixed first, %s", async (_, defects, came) => {
+  const { omh, request } = await reviewing(() => ({ submits: [{ defects }] }));
+  await using _omh = omh;
+
+  expect(await runCritic(omh.ctx, { ...request, fixMinors: true })).toEqual({
+    kind: "reviewed",
+    review: { tree: request.tree, defects: [...defects], ...came },
+    failure: undefined,
   });
 });
 

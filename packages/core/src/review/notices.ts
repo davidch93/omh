@@ -1,5 +1,5 @@
 // A review's defects in words, and its notice, which holds the minor ones. Pure. The refusal over the
-// blocking ones is the ship guard's (`ship/verdict.ts`).
+// blocking ones, or over minor ones that are to be fixed first, is the ship guard's (`ship/verdict.ts`).
 import { nameOf } from "@omh/assets";
 import type { Defect, Review } from "../graph/quest";
 import type { Notice } from "../host/types";
@@ -25,8 +25,8 @@ export function nothingBlocking(review: Review): string {
 
 /**
  * Posted while the push waits, so its text follows the rules of `ship/notices.ts`: it says that OMH
- * held the push, and never that it went out. Minor defects are always told here, also beside a refusal
- * (#118): the TUI folds a refusal away, and the user, who decides on them, sees this label.
+ * held the push, and never that it went out. Minor defects that the user decides on are always told
+ * here, also beside a refusal (#118): the TUI folds a refusal away, and the user sees this label.
  */
 export function reviewNotice(review: Review, failure: string | undefined): Notice | undefined {
   const commit = short(review.tree);
@@ -39,6 +39,8 @@ export function reviewNotice(review: Review, failure: string | undefined): Notic
         "push is judged without it. Tell the user it got no review.",
     };
   }
+  // The refusal says it all.
+  if (review.sentBack) return undefined;
   const minor = defectLines(review, "minor");
   const read = `${nameOf("critic", "user")} read ${commit}`;
   const told = `:\n${bullets(minor)}\n\n${leftToUser(minor.length)}`;
