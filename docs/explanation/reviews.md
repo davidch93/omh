@@ -48,6 +48,12 @@ The brief also says which parts of a task come after the push, such as a reply o
 ## What a review does
 
 - **Blocking defects refuse the push, once.** The Conductor hasn't seen them, so it gets a turn to fix them. The same commit pushed again is a question.
+- **That question holds what the user needs for a yes**: the first defects, and why the Conductor leaves them. The terminal folds the refusal away, which has them all.
+  - **The Conductor gives its reason on the push**, as a comment that the shell ignores: `git push  # leaves <path:line>: <why>`. Told to say it to the user first, a strong model pushes again without a word, and explains itself once the yes is given.
+  - **The refusal names the limit on its length.** Without it, a model writes up to twice as much, and the cut hides most of its reasons past the first.
+  - **With no reason, the question says so.** A second refusal would cost a round, and any words would pass it.
+  - **It is a claim, so it decides nothing.** Only the user reads it in the question. The verdict doesn't depend on it, and no review gets it.
+  - **The question fits a window of 80 by 24.** OpenCode's terminal doesn't scroll it, so in a longer one the answers are out of sight, while Enter still picks the first. What else it asks about, such as a failed check, leaves room for fewer defects.
 - **Minor defects hold no push by default.** They are the user's to decide on, so they come in a notice that tells the Conductor to report them and to fix none unasked. A refusal leaves them out, or the Conductor would fix those too, in a commit that nothing reviews. The notice's label gives their number, so the user knows of them even when the Conductor doesn't say so.
 - **With `critic.minors` at `fix`, the Conductor fixes them before the push goes out, at most once for each prompt.** It is for a user who has them fixed nearly every time. Without it, each such task takes two pushes and one more prompt. Asked for up front, the fix needs no prompt, but nothing reads it when the first push left from `build`.
   - **The notice still has them**, and only what it tells the Conductor to do changes. So the user sees their number here too, and an interrupt that drops the refusal loses none.
