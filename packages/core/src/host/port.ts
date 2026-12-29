@@ -118,7 +118,8 @@ export interface HostPort {
    *
    * Post one from an `onUserPrompt` handler with `withPrompt`: its label shows above the prompt, and the
    * agent reads the two in one request. Without it, the notice starts a run that doesn't wait for the
-   * prompt, and the agent can answer the notice alone.
+   * prompt, and the agent can answer the notice alone. With it, that still happens to a prompt that the
+   * user queues behind a run.
    */
   postNotice(session: SessionRef, notice: Notice): Promise<void>;
   ask(session: SessionRef, question: Question, options: { signal: AbortSignal }): Promise<Answer>;

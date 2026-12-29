@@ -72,7 +72,7 @@ export interface ProjectSetup {
   experimental?: Readonly<Record<string, boolean>>;
   /** OMH's options, for its own features in place of the probe. */
   features?: Readonly<Record<string, unknown>> | undefined;
-  /** The release that OMH's features take this one for, as one that they weren't tested on. */
+  /** With `features`: the release that OMH says it wasn't tested on, whichever one runs. */
   untested?: string;
   /** The config's `default_agent`. */
   defaultAgent?: string;

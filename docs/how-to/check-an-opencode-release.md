@@ -1,6 +1,6 @@
 # Check OMH against an OpenCode release
 
-This guide runs the host check: one command that loads the adapter into a real OpenCode and checks each [host behaviour that OMH relies on](../reference/host-facts.md). Run it after a change to `packages/opencode2`, and before you widen the range of releases the adapter accepts.
+This guide runs the host check: one command that loads the adapter into a real OpenCode and checks each [host behaviour that OMH relies on](../reference/host-facts.md). Run it after a change to `packages/opencode2`, and before you widen the range of releases that OMH is tested on.
 
 `bun run check` can't do this job. Its tests use stand-ins for OpenCode, so they prove the adapter against what was measured before, and not against the host as it is now. A change in a hook can still compile, above all in the experimental one for a stop. A payload that stops parsing is dropped, and a guard stops holding without a word.
 
@@ -70,7 +70,7 @@ Once every other check passes on a new release:
 
 1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. A release that lets subagents start subagents, or that gives scripts the shell or OpenCode's own API, can pass every check, and `tsc` too. For each change, ask what a Scout can do with it too. Look at the new `experimental` settings as well, since a project's config can turn one on.
 2. In `packages/opencode2/src/version.ts`, move `BELOW` past the release's minor.
-3. Set `engines.opencode` in `packages/opencode2/package.json` to the same range. A test keeps the two in step.
+3. Set `engines.opencode` in `packages/opencode2/package.json` to the same range. A test keeps the two in step. Name the release in the README and in [the tutorial](../tutorials/first-quest.md) too, which no test covers.
 4. Pin `@opencode/plugin` and `@opencode/client` in the same file to the release, and run `bun install`. `tsc` then reports any type the release changed.
 5. In `.github/workflows/host-check.yml`, add the last release of the minor before to the matrix, since `latest` has moved past it.
 6. Run `bun run check`, the host check on the oldest release still in the range, then [the smoke test](smoke-test.md) for what only a person can see in the TUI.
