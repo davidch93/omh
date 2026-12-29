@@ -1,7 +1,8 @@
 // `onToolBefore` and `onToolAfter` on the host's `execute.before` and `execute.after` (#5). A call
 // reaches both handlers in OMH's words, a `ToolRefusal` refuses it, and a shell call runs with the
 // longest timeout a handler asks, and with `pipefail` when one asks and the shell has it, on the line
-// a handler gives for it, if only one does.
+// a handler gives for it, if only one does. `onToolBefore` also gets a script's request to OpenCode's
+// own API, on `permission.evaluate`, since the host runs no tool for it.
 import { basename } from "node:path";
 import {
   type HostPort,
@@ -9,9 +10,11 @@ import {
   type ToolCall,
   type ToolChange,
   ToolChangeSchema,
+  ToolRefusal,
   ToolResultSchema,
 } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
+import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { ToolHooks } from "@opencode/plugin/promise/tool";
 import type { Log } from "../debug";
 import type { RefuseUnseen } from "../permissions/unseen";
@@ -20,13 +23,16 @@ import { remember } from "../remember";
 import { withHostSafety, withRefusals } from "../safety";
 import type { ShellEnvs } from "../shell-env";
 import {
+  API_PERMISSION,
   answeredIn,
   callId,
   DEFAULT_SHELL_TIMEOUT_MS,
+  inBackground,
   kindOf,
   type ShellArgs,
   shellArgs,
   type ToolOutcome,
+  toRequestCall,
   toToolCall,
   toToolResult,
 } from "../vocabulary";
@@ -66,12 +72,12 @@ export interface ToolHookDeps extends HookDeps {
 }
 
 export type ToolHooksPort = Pick<HostPort, "onToolBefore" | "onToolAfter"> & {
-  /** `execute.before`, held for a reason besides a handler: a helper, or an agent OMH names. */
+  /** What `onToolBefore` holds, held for a reason besides a handler: a helper, or an agent OMH names. */
   holdBefore(): Promise<Release>;
 };
 
 export function createToolHooks(
-  host: Pick<Plugin.Context, "tool">,
+  host: Pick<Plugin.Context, "tool" | "permission">,
   deps: ToolHookDeps
 ): ToolHooksPort {
   const { sessions, validate, log } = deps;
@@ -136,6 +142,33 @@ export function createToolHooks(
     return changes;
   };
 
+  /** Why a handler refuses a script's request, or `undefined`. */
+  const refusedRequest = async (check: PermissionEvaluation): Promise<string | undefined> => {
+    const { signal, end } = calls.start(check.sessionID);
+    try {
+      const facts = await sessions.facts(check.sessionID);
+      const agent = check.agent ?? (await sessions.agentOf(facts));
+      const call = toRequestCall(check, facts.ref, agent, validate);
+      if (call) await changesFor(call, signal);
+      return undefined;
+    } catch (error) {
+      if (error instanceof ToolRefusal) return error.message;
+      throw error;
+    } finally {
+      end();
+    }
+  };
+
+  /** The script reads the message as its request's error. */
+  const onRequest = (check: PermissionEvaluation) =>
+    withHostSafety(log, "permission.evaluate", async () => {
+      if (check.action !== API_PERMISSION || check.effect === "deny") return;
+      const message = await refusedRequest(check);
+      if (message === undefined) return;
+      check.effect = "deny";
+      check.message = message;
+    });
+
   const onAfter = (p: After) =>
     withHostSafety(log, "tool.after", async () => {
       const outcome: ToolOutcome =
@@ -158,7 +191,12 @@ export function createToolHooks(
 
   const before = createHandlers("onToolBefore", log, () =>
     both(calls.hold, () =>
-      both(deps.shellLines.hold, () => released(host.tool.hook("execute.before", onBefore)))
+      both(deps.shellLines.hold, () =>
+        both(
+          () => released(host.permission.hook("evaluate", onRequest)),
+          () => released(host.tool.hook("execute.before", onBefore))
+        )
+      )
     )
   );
   const after = createHandlers("onToolAfter", log, () =>
@@ -184,7 +222,7 @@ function changeShell(
     shell.log("error", { hook: "onToolBefore", error: `a shell change for ${p.tool}` });
     return false;
   }
-  if (args.background) return false;
+  if (inBackground(args)) return false;
   const longest = Math.max(0, ...changes.map((change) => change.timeoutMs ?? 0));
   const raise = longest > (args.timeout || DEFAULT_SHELL_TIMEOUT_MS);
   const [command, ...others] = new Set(changes.flatMap((change) => change.command ?? []));

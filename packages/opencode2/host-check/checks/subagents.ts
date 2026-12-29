@@ -9,7 +9,7 @@ import type { Reply } from "../model";
 import { PROBE, promptOf } from "../probe";
 import { checks, folder } from "../projects";
 import { AUTOMATION, adds, script, shell, start, startArgs } from "../replies";
-import { repliesIn, toolOutputs, withTools } from "../seen";
+import { isFrom, repliesIn, toolOutputs, withTools } from "../seen";
 import { ALLOW_ALL, type Env, git } from "../server";
 
 export const SUBAGENTS: readonly Check[] = [
@@ -155,6 +155,28 @@ export const SUBAGENTS: readonly Check[] = [
       const judged = trace(directory).filter((row) => row.kind === "ship");
       const verdicts = judged.map((row) => row.verdict).join(", ");
       expect(verdicts === "ok", `OMH judged the pushes ${verdicts}`);
+    },
+  },
+  {
+    // The host lists the server at each stop, and no report of it will come.
+    name: "onIdle: a stop checks what a subagent did beside the server that it leaves running",
+    run: async (env) => {
+      // Before it, the shell has no `persistent`, and a subagent's shell brings a second report.
+      if (!isFrom(env, [2, 7, 0])) return;
+      // Its prompt alone would match the check before too, whose subagent may still be at work.
+      const mine = "probe-as-server";
+      const { directory } = withRemote(env, "subagent-server");
+      await promptConductor(
+        env,
+        "check:subagent-server",
+        directory,
+        start(PROBE.projectAgent, mine),
+        { text: "waiting" },
+        { when: mine, ...shell(commits("green.txt")) },
+        { when: mine, ...shell("sleep 30", { persistent: true }) }
+      );
+      const ready = () => trace(directory).some((row) => row.to === "ready");
+      await until(async () => ready(), "no stop checked the subagent's work");
     },
   },
 ];

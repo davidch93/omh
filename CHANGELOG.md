@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## Unreleased
+
+**OMH now loads on OpenCode 2.7.** v0.6.0 and older don't, so there nothing is checked.
+
+OpenCode 2.7 gives agents new ways to work, and OMH holds them to what it promised before:
+
+- **The agent can't step out of OMH from a script.** From 2.7, a script can ask OpenCode itself to switch the session to another agent, prompt another session, or answer a question of OMH's. OMH refuses that to the Conductor and to the subagents that it starts, as it already refused OpenCode's tools for other sessions.
+- **A Scout still only reads.** From 2.7, it opens web pages with a script, which could also send. OMH refuses a request that sends, and a server that a Scout would leave running.
+- **A server that a subagent leaves running for you doesn't keep OMH from checking its work.**
+
 ## 0.6.0
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.5.0. To upgrade, run `opencode plugin update`. No default changed, and there is one new option, `critic.minors`.

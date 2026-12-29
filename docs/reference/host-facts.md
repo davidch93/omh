@@ -21,14 +21,15 @@ _Host check: `calls.ts`, `questions.ts`_
 
 ## Shell runs
 
-| The run                                    | Exit code in `execute.after`                   |
-| ------------------------------------------ | ---------------------------------------------- |
-| ends by itself                             | its own, with the output and `wallTimeSeconds` |
-| outlives its timeout, 2 minutes by default | none: it moves to the background               |
-| has `background: true`                     | none, at once                                  |
-| is ended by a signal or an interrupt       | none                                           |
+| The run                                      | Exit code in `execute.after`                   |
+| -------------------------------------------- | ---------------------------------------------- |
+| ends by itself                               | its own, with the output and `wallTimeSeconds` |
+| outlives its timeout, 2 minutes by default   | none: it moves to the background               |
+| has `background: true` or `persistent: true` | none, at once                                  |
+| is ended by a signal or an interrupt         | none                                           |
 
-- **OpenCode 2.6 moves any run to the background after 10 minutes**, however high its timeout is.
+- **From 2.6, OpenCode moves any run to the background after 10 minutes**, however high its timeout is.
+- **From 2.7.0, `persistent: true` leaves a server running for the user**, with no timeout. An older release passes over the argument, and runs the line in the foreground.
 - **The end of a run in the background reaches no hook.** It comes as a message in the session, which wakes the agent.
 - **A pipe reports its last command's exit code**, and nothing in the payload marks it. With `set -o pipefail` before the line, a failure anywhere in the pipe shows.
 - **The host runs the user's `SHELL` with `-c`**, not as a login shell. It replaces fish and nu with its own default.
@@ -53,10 +54,12 @@ _Host check: `own-run.ts`_
 
 - **Edits come from `edit` and `write`, or from `patch`** for a model that the host reads as GPT. A call to `bash` is repaired to `shell` before the hook runs. `vocabulary.ts` has the whole map.
 - **A Code Mode script (`execute`) can call tools.** From 2.6.0, that includes the plain ones, such as `shell`, `edit` and `subagent`. Each such call reaches both hooks under its own name.
-- **From 2.6.0, a script can start or prompt a session on any agent.** No permission check sees that call, nor `execute` itself. Only the tool hook does, so OMH judges them there.
+- **From 2.6.0, a script can start or prompt a session on any agent.** Up to 2.6, no permission check sees that call, nor `execute` itself. The tool hook always does, so OMH judges them there.
+- **From 2.7.0, a script can also ask OpenCode's own API**, as in `fetch("opencode:///api/session")`. That can start or prompt a session, switch its agent, answer a question that is open in it, or make an automation. It reaches no tool hook, only the check of the `opencode_api` permission, whose resource is the method and the path. So the adapter takes such a request to `onToolBefore` from there.
+- **From 2.7.0, there is no `webfetch` tool, and a script's `fetch` opens web pages.** So OpenCode lets `explore` run scripts. That `fetch` can also send, as with `POST`. The `webfetch` permission still holds it, but its resource is the address alone, and only the check's metadata names the method.
 - **An automation runs its shell command later with no hook.** Only the call that creates it is seen, so that is where OMH refuses it.
 
-_Host check: `scripts.ts`_
+_Host check: `scripts.ts`, `scouts.ts`_
 
 ## Stops
 
@@ -69,11 +72,12 @@ The hook is `experimental.idle`. It fires after each step that ends on a reply, 
 - **After an interrupt, the hook runs on**, and the next run's stop can overlap it.
 - **A throw fails the user's run.**
 - **`background` lists each job that still runs.** A shell comes with its command as the host runs it, but not its folder. A job of a Scout's is listed at its parent's stop too.
+- **A subagent that leaves a shell running** reports at once up to 2.6, and again when the shell ends. From 2.7.0, it reports only when the shell has ended, but doesn't wait for one with `persistent: true`. The list doesn't mark such a shell.
 - **A question in plain text stops like finished work.** The `question` tool holds the run open instead, so it is never pending at a stop.
 - **An empty reply** ends the run in a stop up to 2.6.4. From 2.6.5, the host sends the model a nudge instead, which fires no `prompt` hook.
 - **The goal plugin's own hook runs before OMH's**, so OMH reads its verdict on the same stop.
 
-_Host check: `stops.ts`, `moves.ts`_
+_Host check: `stops.ts`, `moves.ts`, `subagents.ts`_
 
 ## Notices
 

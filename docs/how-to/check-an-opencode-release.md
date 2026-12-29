@@ -66,7 +66,7 @@ The last check fails on any `invalid` or `error` line in the debug log, even whe
 
 Once the check passes on a new release:
 
-1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. A release that lets subagents start subagents, or that gives scripts the shell, can pass every check. For each change, ask what a Scout can do with it too. Look at the new `experimental` settings as well, since a project's config can turn one on.
+1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. A release that lets subagents start subagents, or that gives scripts the shell or OpenCode's own API, can pass every check, and `tsc` too. For each change, ask what a Scout can do with it too. Look at the new `experimental` settings as well, since a project's config can turn one on.
 2. In `packages/opencode2/src/version.ts`, move `BELOW` past the release's minor.
 3. Set `engines.opencode` in `packages/opencode2/package.json` to the same range. A test keeps the two in step.
 4. Pin `@opencode/plugin` and `@opencode/client` in the same file to the release, and run `bun install`. `tsc` then reports any type the release changed.

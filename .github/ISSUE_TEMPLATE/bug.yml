@@ -22,7 +22,7 @@ body:
     attributes:
       label: Versions and model
       description: "`opencode --version` gives OpenCode's version. `/plugins` in OpenCode shows the start of OMH's commit."
-      placeholder: OpenCode 2.6.7, OMH 3f2a1b9, macOS, and the model you work on
+      placeholder: OpenCode 2.7.0, OMH 3f2a1b9, macOS, and the model you work on
     validations:
       required: true
   - type: textarea

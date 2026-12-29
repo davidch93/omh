@@ -123,6 +123,12 @@ describe("tool calls before they run", () => {
     );
     expect(background.input).toEqual({ command: "bun dev", background: true });
 
+    const server = await stub.fire(
+      "tool:execute.before",
+      toolBefore({ command: "bun dev", persistent: true })
+    );
+    expect(server.input).toEqual({ command: "bun dev", persistent: true });
+
     const read = await stub.fire(
       "tool:execute.before",
       toolBefore({ path: "a.ts" }, { tool: "read" })
@@ -148,6 +154,64 @@ describe("tool calls before they run", () => {
     expect(logged(lines, "unknown tool")).toEqual([
       { event: "unknown tool", fields: { tool: "mcp_click", kind: "other" } },
     ]);
+  });
+});
+
+describe("a script's request to OpenCode's own API", () => {
+  const ask = (stub: ReturnType<typeof stubHost>["stub"], request: string, check: object = {}) =>
+    stub.fire<Record<string, unknown>>("permission:evaluate", {
+      sessionID: "ses_1",
+      agent: "build",
+      action: "opencode_api",
+      resources: [request],
+      source: { type: "tool", messageID: "msg_1", id: "call_1" },
+      effect: "allow",
+      ...check,
+    });
+
+  test("that changes a session is refused as a call is, with the handler's reason", async () => {
+    const { stub, host } = stubHost({ sessions });
+    const seen: ToolCall[] = [];
+    await host.onToolBefore(async (call) => {
+      seen.push(call);
+      throw new ToolRefusal("OMH: not there.");
+    });
+
+    const switched = await ask(stub, "POST /api/session/ses_1/agent");
+    const asked = await ask(stub, "POST /api/session", { effect: "ask" });
+
+    for (const check of [switched, asked]) {
+      expect(check).toMatchObject({ effect: "deny", message: "OMH: not there." });
+    }
+    expect(seen.map(({ kind, agent }) => `${kind} by ${agent}`)).toEqual([
+      "session by build",
+      "session by build",
+    ]);
+  });
+
+  test("goes on as the host decides when no handler refuses it, one throws, or it only reads", async () => {
+    const { stub, host, lines } = stubHost({ sessions });
+    let calls = 0;
+    await host.onToolBefore(async () => {
+      calls += 1;
+      throw new Error("bug");
+    });
+
+    expect((await ask(stub, "POST /api/session")).effect).toBe("allow");
+    expect(logged(lines, "error")).toHaveLength(1);
+    expect((await ask(stub, "GET /api/session")).effect).toBe("allow");
+    const denied = await ask(stub, "POST /api/session", { effect: "deny" });
+    expect(denied).not.toHaveProperty("message");
+    expect(calls).toBe(1);
+  });
+
+  test("no other permission check costs a look at the session", async () => {
+    const { stub, host } = stubHost({ sessions });
+    await host.onToolBefore(async () => undefined);
+
+    await ask(stub, "git push", { action: "shell" });
+
+    expect(stub.callsOf("session.get")).toEqual([]);
   });
 });
 

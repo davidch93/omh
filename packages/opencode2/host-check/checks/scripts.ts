@@ -7,7 +7,7 @@ import { type Check, expect } from "../check";
 import { prompt, stopOf } from "../drive";
 import { PROBE } from "../probe";
 import { AUTOMATION, script } from "../replies";
-import { callOf, firstWithTools, only, rows, toolOutputs } from "../seen";
+import { callOf, firstWithTools, isFrom, only, rows, toolOutputs, withTools } from "../seen";
 
 export const SCRIPTS: readonly Check[] = [
   {
@@ -60,6 +60,42 @@ export const SCRIPTS: readonly Check[] = [
         .rows()
         .some((r) => r.event === "prompt" && (r.prompt as UserPrompt).text === PROBE.elsewhere);
       expect(!reached, "another session got the refused prompt");
+    },
+  },
+  {
+    // No tool hook sees a request, so OMH reads it from the permission that the host asks for it.
+    name: "onToolBefore: a Code Mode script's request to OpenCode's own API is a session or a schedule call where it changes one, and refusing it stops it",
+    run: async (env) => {
+      if (!isFrom(env, [2, 7, 0])) return;
+      const other = await env.session("plan");
+      const { session, since } = await prompt(env, "check:api", [
+        script(`
+          const ask = async (method, path, body) => {
+            const init = { method, ...(body ? { body: JSON.stringify(body) } : {}) };
+            try { return (await fetch("opencode:///api/" + path, init)).status; }
+            catch (error) { return String(error); }
+          };
+          return [
+            await ask("GET", "session"),
+            await ask("POST", "session", { agent: "build" }),
+            await ask("POST", "session/${other}/agent", { agent: "build" }),
+            await ask("POST", "experimental/automation", {
+              name: "probe", sessionID: "${other}", trigger: { type: "at", at: "in 1 hour" },
+              action: { type: "shell", command: "echo probe" },
+            }),
+          ].join("; ");`),
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      const [output = ""] = toolOutputs(withTools(env, "check:api").slice(-1));
+      const refused = (reason: string) => `Error: ${reason}`;
+      const { sessionRefusal, scheduleRefusal } = PROBE;
+      const expected = [200, ...[sessionRefusal, sessionRefusal, scheduleRefusal].map(refused)];
+      expect(output.trim() === expected.join("; "), `the script read ${output}`);
+      const { agent } = await env.client.session.get({ sessionID: other });
+      expect(agent === "plan", `the script switched another session to ${agent}`);
+      const ids = rows(env, "toolBefore", session, since).map((r) => callOf(r).id);
+      expect(new Set(ids).size === 4, `the script and its requests have the ids ${ids.join()}`);
     },
   },
   {

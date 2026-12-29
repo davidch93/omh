@@ -6,7 +6,7 @@ What OMH can't see or doesn't do. [Security](../explanation/security.md#what-it-
 
 - **Only the Conductor.** Work by another agent, such as `build`, passes no check and no guard. In a git repo the Conductor is the default agent, unless `default_agent` in OpenCode's config names another. But `opencode --prompt` can start on `build`, in a new worktree above all: [load the folder first](../how-to/use-a-worktree.md#let-one-agent-lead-several-sessions).
 - **Only the Conductor pushes.** A subagent that it starts can edit and commit, but OMH refuses its push. Its commit goes out with the Conductor's push, checked and reviewed as one change. This goes by the agent that the main session runs at that moment: once you switch it to `build`, OMH refuses no push there.
-- **Neither the Conductor nor its subagents** can use OpenCode's own tools to schedule an automation, or to start or prompt another session, since that work can pass by every check and guard.
+- **Neither the Conductor nor its subagents** can use OpenCode's own tools to schedule an automation, or to start or prompt another session, since that work can pass by every check and guard. The same goes for a script's request to OpenCode's own API. There, OMH refuses all that changes a session, so also a new title.
 - **With `opencode` in a shell or a terminal, any agent can start or prompt another session.** OMH then goes by the agent which that session runs, and takes what is typed there for yours, [an answer to its question too](../how-to/use-a-worktree.md#let-one-agent-lead-several-sessions).
 - **The Conductor doesn't start `general`**, OpenCode's own subagent that edits. It can start any other. To keep one from it, add this to `agents.conductor.permissions`: `{ "action": "subagent", "resource": "my-agent", "effect": "deny" }`.
 - **Outside a git repo, OMH does nothing.**
@@ -44,7 +44,7 @@ With no `--agent`, it runs the default agent, so the Conductor. Name another one
 
 - **An agent of your own called `critic` becomes OMH's.** With the Critic on, OpenCode no longer lists yours, it can only read, and its prompt goes into each review. Rename it, or turn the Critic off.
 - **`explore` changes under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg`, `git log` and `gh issue view`, whatever your config allows. It takes no redirect, variable or `$(…)`, and no `find` over the whole disk or home directory. For a path outside your project it asks OpenCode's `external_directory` permission, as its `read` does. Where that rule says `ask` and you allow it once, a line that also changes folder can ask twice.
-- **Scouts can't use MCP tools**, though the Conductor can. The same goes for a tool that another plugin adds, unless the plugin registers it under a permission that a Scout has, such as `read`. Nor can they run a script (`execute`), unless `experimental.full_codemode` is on. There they may do only what they may outside one.
+- **Scouts can't use MCP tools**, though the Conductor can. The same goes for a tool that another plugin adds, unless the plugin registers it under a permission that a Scout has, such as `read`. Up to OpenCode 2.6, they run no script (`execute`) unless `experimental.full_codemode` is on. From 2.7, they do, since only a script opens a web page there. In one, they may do only what they may outside it, and send nothing to a web page.
 
 ## Where it is tested
 

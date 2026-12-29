@@ -1,4 +1,5 @@
 // What came of a session: the probe's rows, and the requests the stub model got.
+import { atLeast } from "../src/version";
 import type { Request } from "./model";
 import type { Row } from "./probe";
 import type { Env } from "./server";
@@ -17,6 +18,10 @@ export function only(
   if (found.length !== 1) throw new Error(`expected one ${event} row, found ${found.length}`);
   return found[0] as Row;
 }
+
+/** Whether the OpenCode under check is `release` or a later one. */
+export const isFrom = ({ version }: Pick<Env, "version">, release: readonly number[]) =>
+  atLeast(version.split(" ").at(-1) ?? "", release);
 
 export const callOf = (row: Row) =>
   row.call as { id: string; kind: string } & Record<string, unknown>;

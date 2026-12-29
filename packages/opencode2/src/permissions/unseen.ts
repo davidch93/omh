@@ -3,7 +3,7 @@
 import { ToolRefusal } from "@omh/core";
 import type { ToolHooks } from "@opencode/plugin/promise/tool";
 import type { Log } from "../debug";
-import type { ShellArgs } from "../vocabulary";
+import { inBackground, type ShellArgs } from "../vocabulary";
 import type { RefuseExit } from "./outside";
 import { closes, LINE_REFUSAL, type LineRefusal, lineRefusal, type Rule } from "./rules";
 import { commandsOf, namesIn } from "./shell-line";
@@ -32,7 +32,7 @@ interface UnseenDeps {
   rulesOn(session: string, agent: string): readonly Rule[];
   /**
    * Whether they give the shell as an allowlist. There the hook refuses what no permission sees:
-   * `background` (#8), what a line does besides its commands (#82), and a path outside the project
+   * the background (#8), what a line does besides its commands (#82), and a path outside the project
    * that the user's rules don't allow (#134).
    */
   allowlisted(session: string, agent: string): boolean;
@@ -60,11 +60,12 @@ export function createUnseenCheck({
   /** Why an allowlisted agent may not run its shell call, or `undefined`. */
   const refusedLine = async (
     { sessionID, agent }: Call,
-    { command, background, workdir }: ShellArgs,
+    args: ShellArgs,
     rules: readonly Rule[],
     signal: AbortSignal
   ): Promise<LineRefusal | undefined> => {
-    if (background) return { message: BACKGROUND_REFUSAL, commands: namesIn(command) };
+    const { command, workdir } = args;
+    if (inBackground(args)) return { message: BACKGROUND_REFUSAL, commands: namesIn(command) };
     const commands = commandsOf(command);
     if (!commands) return { message: LINE_REFUSAL, commands: namesIn(command) };
     return (

@@ -28,7 +28,8 @@ import type {
  * | Method            | OpenCode 2 primitive                                                      |
  * | ----------------- | ------------------------------------------------------------------------- |
  * | `onUserPrompt`    | the `prompt` hook, plus the session's agent, read at that moment (#6)     |
- * | `onToolBefore`    | tool `execute.before`, awaited: a throw refuses, an input edit runs (#5)  |
+ * | `onToolBefore`    | tool `execute.before`, awaited: a throw refuses, an input edit runs (#5), |
+ * |                   | and `permission.evaluate` for a script's request to the host's own API    |
  * | `onToolAfter`     | tool `execute.after`: a shell result carries its exit code and time (#5)  |
  * | `onIdle`          | `experimental.idle`, awaited without a timeout, + the agent (#6, #8)      |
  * | `onRunEnd`        | `session.execution.succeeded`, `.failed` and `.interrupted` (#163)        |
@@ -61,6 +62,9 @@ export interface HostPort {
    * own, and `pipefail` when any handler asked and the host's shell has it, with the `command` one
    * returned. Two that return different ones are a bug: the call then runs as typed, without
    * `pipefail`. A call the agent sent to the background stays there, unchanged.
+   *
+   * A script's request to the host's own API comes here too where it changes a session or an
+   * automation, as the `session` or `schedule` call it amounts to. It has no result to report.
    */
   onToolBefore(
     fn: (call: ToolCall, signal: AbortSignal) => Promise<ToolChange | undefined>

@@ -278,6 +278,21 @@ describe("rules over the project's", () => {
     }
   });
 
+  test("a script of an agent that only reads opens a web page, and sends nothing to one", async () => {
+    const { evaluate } = await evaluating();
+    const web = { action: "webfetch", resources: ["https://example.com/"] };
+    const by = (method: string) => ({ ...web, metadata: { method, url: "https://example.com/" } });
+
+    expect((await evaluate(by("POST"))).message).toMatchInlineSnapshot(
+      `"OMH: the explore agent only reads the web, so its script may send no POST request."`
+    );
+    expect((await evaluate(by("DELETE"))).effect).toBe("deny");
+    for (const read of [web, by("GET"), by("HEAD")]) {
+      expect((await evaluate(read)).effect).toBe("allow");
+    }
+    expect((await evaluate({ ...by("POST"), agent: "build" })).effect).toBe("allow");
+  });
+
   test("a check already denied, or for an agent OMH does not name, is left alone", async () => {
     const { evaluate } = await evaluating();
     const denied = await evaluate({ action: "shell", resources: ["git log"], effect: "deny" });
@@ -306,10 +321,11 @@ describe("rules over the project's", () => {
     const run = (agent: string, input: Record<string, unknown>, sessionID = "ses_1") =>
       stub.fire("tool:execute.before", toolBefore(input, { agent, sessionID }));
     const background = { command: "git log", background: true };
+    const server = { command: "git log", persistent: true };
     const exported = { command: "export PAGER=evil; git log" };
-    await expect(run(AGENT.explore, background)).rejects.toThrow(
-      new ToolRefusal(BACKGROUND_REFUSAL)
-    );
+    for (const left of [background, server]) {
+      await expect(run(AGENT.explore, left)).rejects.toThrow(new ToolRefusal(BACKGROUND_REFUSAL));
+    }
     await expect(run(AGENT.explore, exported)).rejects.toThrow(
       new ToolRefusal("OMH: the explore agent may not run export PAGER=evil.")
     );

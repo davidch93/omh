@@ -2,7 +2,7 @@
 
 In this tutorial you install OMH, ask for one small change, and watch its push wait for a check and a review. A quest is what OMH calls one task, from your prompt to the push. It takes about ten minutes, in a project that you throw away at the end.
 
-You need git, and OpenCode 2.5 or 2.6, from 2.5.1 on, with a model signed in.
+You need git, and OpenCode 2.5, 2.6 or 2.7, from 2.5.1 on, with a model signed in.
 
 ## 1. Make a practice project
 

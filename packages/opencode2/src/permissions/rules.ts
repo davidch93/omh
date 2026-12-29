@@ -1,5 +1,6 @@
 // OMH's `Permissions` as OpenCode's permission rules, and the host's own match (#8).
 import type { HelperPermissions, Permissions } from "@omh/core";
+import { z } from "zod";
 import { SUBMIT_TOOL } from "../vocabulary";
 import { nameOf, type PlainCommand } from "./shell-line";
 
@@ -116,6 +117,24 @@ export function refusal(
 function refusalText(agent: string, action: string, denied: readonly string[]): string {
   const what = action === SHELL ? "run" : action === SUBAGENT ? "start" : `use ${action} on`;
   return `OMH: the ${agent} agent may not ${what} ${denied.join(", ")}.`;
+}
+
+/** What an agent that only reads is told when its script sends to a web address. */
+export const sendRefusal = (agent: string, method: string) =>
+  `OMH: the ${agent} agent only reads the web, so its script may send no ${method} request.`;
+
+/** What the host puts beside the address, for a script's `fetch` alone. */
+const FetchSchema = z.object({ method: z.string() });
+
+/**
+ * Why an agent that only reads may not make a web request, or `undefined`. Its permission is the one
+ * for opening a page, and its rules see the address alone, but a script's `fetch` can also send.
+ */
+export function fetchRefusal(agent: string, action: string, metadata: unknown): string | undefined {
+  if (action !== "webfetch") return undefined;
+  const { data } = FetchSchema.safeParse(metadata);
+  if (!data || data.method === "GET" || data.method === "HEAD") return undefined;
+  return sendRefusal(agent, data.method);
 }
 
 /** What an agent reads when its line is more than plain commands. */

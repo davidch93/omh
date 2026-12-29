@@ -83,9 +83,9 @@ OpenCode's permissions and OMH's code hold these, and never a prompt (invariants
 
 ### The Conductor
 
-**Anything that your account can, unasked**, until a rule of yours says otherwise. OMH takes away a push that neither passed nor has your yes, OpenCode's `general` subagent, automations, and OpenCode's tools for other sessions. It can still start one with `opencode` in its shell.
+**Anything that your account can, unasked**, until a rule of yours says otherwise. OMH takes away a push that neither passed nor has your yes, OpenCode's `general` subagent, automations, and OpenCode's tools for other sessions, with a script's requests to OpenCode's own API that change one. It can still start one with `opencode` in its shell.
 
-_Held by [`ship/guard.ts`](../../packages/core/src/ship/guard.ts) and [`conductor.ts`](../../packages/core/src/conductor.ts)_
+_Held by [`ship/guard.ts`](../../packages/core/src/ship/guard.ts) and [`conductor.ts`](../../packages/core/src/conductor.ts); host check, [`scripts.ts`](../../packages/opencode2/host-check/checks/scripts.ts)_
 
 ### The Critic
 
@@ -95,13 +95,13 @@ _Held by [`readonly.ts`](../../packages/core/src/readonly.ts) and [`rules.ts`](.
 
 ### A Scout, which is OpenCode's `explore`
 
-The same as the Critic, and it reads the web. It also reads outside the project where your `external_directory` rules allow. **With no such rule, that is any file you can read**, and nothing asks you.
+The same as the Critic, and it opens web pages, but its scripts send nothing to one. It also reads outside the project where your `external_directory` rules allow. **With no such rule, that is any file you can read**, and nothing asks you.
 
-_Held by [`scouts.ts`](../../packages/core/src/scouts.ts) and [`outside.ts`](../../packages/opencode2/src/permissions/outside.ts); host check, [`scouts.ts`](../../packages/opencode2/host-check/checks/scouts.ts)_
+_Held by [`scouts.ts`](../../packages/core/src/scouts.ts), [`rules.ts`](../../packages/opencode2/src/permissions/rules.ts) and [`outside.ts`](../../packages/opencode2/src/permissions/outside.ts); host check, [`scouts.ts`](../../packages/opencode2/host-check/checks/scouts.ts)_
 
 ### Your own subagents
 
-What your rules for them allow. While the session runs the Conductor, one that it started can't push, or use OpenCode's tools to make an automation or reach another session.
+What your rules for them allow. While the session runs the Conductor, one that it started can't push, or use OpenCode's tools or API to make an automation or reach another session.
 
 _Held by [`ship/guard.ts`](../../packages/core/src/ship/guard.ts) and [`conductor.ts`](../../packages/core/src/conductor.ts); host check, [`subagents.ts`](../../packages/opencode2/host-check/checks/subagents.ts)_
 
