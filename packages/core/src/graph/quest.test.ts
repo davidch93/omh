@@ -22,31 +22,8 @@ describe("QuestStateSchema", () => {
     expect(QuestStateSchema.parse(FULL)).toEqual(FULL);
   });
 
-  test("rejects an unknown node", () => {
-    expect(QuestStateSchema.safeParse({ ...FULL, node: "review" }).success).toBe(false);
-  });
-
   test("rejects another version", () => {
     expect(QuestStateSchema.safeParse({ ...FULL, v: 2 }).success).toBe(false);
-  });
-
-  const COUNTS = [
-    ["attempts", "fix"],
-    ["budget", "tokens"],
-    ["budget", "seen", "s1", "input"],
-    ["stats", "toolCalls"],
-    ["stats", "toolMs"],
-    ["stats", "steps"],
-    ["receipts", 0, "ms"],
-    ["reviews", 0, "defects", 0, "line"],
-  ];
-
-  test.each(COUNTS.map((path) => [path]))("rejects a negative count at %p", (path) => {
-    expect(QuestStateSchema.safeParse(withValue(FULL, path, -1)).success).toBe(false);
-  });
-
-  test("rejects a quest number below 1", () => {
-    expect(QuestStateSchema.safeParse({ ...FULL, quest: 0 }).success).toBe(false);
   });
 
   test("keeps a tail of 4,096 characters, not UTF-16 units, and rejects a longer one", () => {

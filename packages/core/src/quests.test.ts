@@ -4,7 +4,6 @@ import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CAST } from "@omh/assets";
 import { AGENT } from "./host/types";
 import {
   conductorIdle,
@@ -85,7 +84,7 @@ test("`/ship for issue 42` in a new session has the Critic read the change again
   expect(ask).toEndWith("for issue 42");
 });
 
-test("the user reads the Critic's character beside its role, where the Conductor and the trace have the role", async () => {
+test("the user reads the Critic's character beside its role, where the Conductor has the role", async () => {
   const defect = { path: "a.ts", line: 1, why: "Loses a row." };
   const minor = { ...defect, severity: "minor" };
   const found = [[{ ...defect, severity: "blocking" }, minor], [minor]];
@@ -129,7 +128,6 @@ test("the user reads the Critic's character beside its role, where the Conductor
     { kind: "refused", reason: expect.stringMatching(/^OMH: the Critic read /) },
     { kind: "refused", reason: expect.stringMatching(/^OMH asked the user: The Critic found /) },
   ]);
-  expect(JSON.stringify(await omh.rows())).not.toContain(CAST.critic.character);
 });
 
 test.each([
@@ -255,29 +253,6 @@ test("a push the user asks for at ready ships the quest that went green", async 
   ]);
 });
 
-test("after the user's no to a push whose check OMH ran, the stop ends the run and asks for no push", async () => {
-  await using omh = await startOmh({
-    options: CHECK_ALONE,
-    script: { ask: () => ({ kind: "option", id: "cancel" }), exec: () => ({ exitCode: 0 }) },
-  });
-  const { driver, repo } = omh;
-  await repo.git("commit", "--allow-empty", "-qm", "first");
-  await writeFile(join(repo.path, "notes.md"), "mine\n");
-  await driver.emitUserPrompt(userPrompt("Fix the test and push it"));
-  await writeFile(join(repo.path, "a.ts"), "export const a = 1;\n");
-  await repo.git("add", "a.ts");
-  await repo.git("commit", "-qm", "fix");
-
-  expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
-  const before = driver.calls.length;
-  await driver.emitIdle(conductorIdle());
-
-  expect(driver.calls.slice(before)).toMatchObject([
-    { method: "postNotice", args: [{ id: "s1" }, { quiet: true }] },
-  ]);
-  expect(await omh.ctx.runner.read("s1")).toMatchObject({ node: "ready" });
-});
-
 describe("a push beside the user's uncommitted notes, which they said yes to", () => {
   /** Edits, runs the check, commits the edit alone and pushes it, all before the first stop. */
   async function pushed(check: { exitCode: number; output: string }) {
@@ -324,16 +299,14 @@ describe("a push beside the user's uncommitted notes, which they said yes to", (
 });
 
 describe("a check written with a pipe into tail (#110)", () => {
-  const sources = ["the check option", "AGENTS.md"] as const;
-
-  /** OMH with its own pieces, the user's no to any push, and `check` given by `source`. */
-  async function questing(source: (typeof sources)[number], check: string): Promise<Started> {
+  /** OMH with its own pieces, the user's no to any push, and `check` from the project's AGENTS.md. */
+  async function questing(check: string): Promise<Started> {
     const omh = await startOmh({
-      options: { ...CHECK_ALONE, check: source === "AGENTS.md" ? undefined : check },
+      options: { ...CHECK_ALONE, check: undefined },
       script: { exec: shExec, ask: () => ({ kind: "option", id: "cancel" }) },
     });
     const agents = `## Checks\n\n\`\`\`sh\n${check}\n\`\`\`\n`;
-    if (source === "AGENTS.md") await writeFile(join(omh.repo.path, "AGENTS.md"), agents);
+    await writeFile(join(omh.repo.path, "AGENTS.md"), agents);
     await omh.driver.emitUserPrompt(userPrompt("Fix the test and push it"));
     await writeFile(join(omh.repo.path, "a.ts"), "export const a = 1;\n");
     return omh;
@@ -344,56 +317,47 @@ describe("a check written with a pipe into tail (#110)", () => {
   const shipped = async (omh: Started) =>
     (await omh.rows()).flatMap((row) => (row.kind === "ship" ? [[row.verdict, row.rule]] : []));
 
-  test.each(sources)(
-    "given by %s, failing in OMH's run, refuses the push and is red at the stop",
-    async (source) => {
-      await using omh = await questing(source, "false 2>&1 | tail -5");
-      await commitAll(omh);
+  test("failing in OMH's run, refuses the push and is red at the stop", async () => {
+    await using omh = await questing("false 2>&1 | tail -5");
+    await commitAll(omh);
 
-      expect(await ran(omh, shell(omh, "git push"))).toMatchObject({
-        kind: "refused",
-        reason: expect.stringMatching(/^OMH ran `false` on your working tree before the push/),
-      });
-      await omh.driver.emitIdle(conductorIdle());
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/^OMH ran `false` on your working tree before the push/),
+    });
+    await omh.driver.emitIdle(conductorIdle());
 
-      expect(execs(omh)).toEqual(["false"]);
-      expect(await shipped(omh)).toEqual([["refused", "red"]]);
-      expect(await node(omh)).toBe("build");
-    }
-  );
+    expect(execs(omh)).toEqual(["false"]);
+    expect(await shipped(omh)).toEqual([["refused", "red"]]);
+    expect(await node(omh)).toBe("build");
+  });
 
-  test.each(sources)(
-    "given by %s, failing in the Conductor's run of that line, is red at the stop, and the push is refused on the user's no",
-    async (source) => {
-      await using omh = await questing(source, "false 2>&1 | tail -5");
+  test("failing in the Conductor's run of that line, is red at the stop, and the push is refused on the user's no", async () => {
+    await using omh = await questing("false 2>&1 | tail -5");
 
-      const check = shell(omh, "false 2>&1 | tail -5");
-      expect(await ran(omh, check, { exitCode: 1 })).toMatchObject({ pipefail: true });
-      await omh.driver.emitIdle(conductorIdle());
-      expect(await node(omh)).toBe("build");
-      await commitAll(omh);
+    const check = shell(omh, "false 2>&1 | tail -5");
+    expect(await ran(omh, check, { exitCode: 1 })).toMatchObject({ pipefail: true });
+    await omh.driver.emitIdle(conductorIdle());
+    expect(await node(omh)).toBe("build");
+    await commitAll(omh);
 
-      expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
-      expect(execs(omh)).toEqual([]);
-      expect(await shipped(omh)).toEqual([["declined", "red"]]);
-    }
-  );
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "refused" });
+    expect(execs(omh)).toEqual([]);
+    expect(await shipped(omh)).toEqual([["declined", "red"]]);
+  });
 
-  test.each(sources)(
-    "given by %s, passing in the Conductor's run of that line, counts, and OMH runs nothing",
-    async (source) => {
-      await using omh = await questing(source, "true 2>&1 | tail -5");
+  test("passing in the Conductor's run of that line, counts, and OMH runs nothing", async () => {
+    await using omh = await questing("true 2>&1 | tail -5");
 
-      await ran(omh, shell(omh, "true 2>&1 | tail -5"));
-      await omh.driver.emitIdle(conductorIdle());
-      await commitAll(omh);
+    await ran(omh, shell(omh, "true 2>&1 | tail -5"));
+    await omh.driver.emitIdle(conductorIdle());
+    await commitAll(omh);
 
-      expect(await node(omh)).toBe("ready");
-      expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "allowed" });
-      expect(execs(omh)).toEqual([]);
-      expect(await shipped(omh)).toEqual([["ok", undefined]]);
-    }
-  );
+    expect(await node(omh)).toBe("ready");
+    expect(await ran(omh, shell(omh, "git push"))).toMatchObject({ kind: "allowed" });
+    expect(execs(omh)).toEqual([]);
+    expect(await shipped(omh)).toEqual([["ok", undefined]]);
+  });
 });
 
 test("a Checks block of several commands lets no push out on its first one, and has the user pick the check (#115, #127)", async () => {

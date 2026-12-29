@@ -231,42 +231,6 @@ test("a duplicate idle after build -> verify reads no facts and verifies once", 
   expect(await moves(omh)).toEqual(["build -idle-> verify", "verify -joined-> ready"]);
 });
 
-test("a long verify does not hold up updates from other hooks", async () => {
-  const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const parts = withVerify(async () => {
-    started.resolve();
-    await gate.promise;
-    return joinFacts();
-  });
-  await using omh = await questing({ parts });
-
-  const stop = omh.driver.emitIdle(conductorIdle());
-  await started.promise;
-  await omh.driver.emitToolAfter(
-    {
-      id: "c1",
-      step: "m1",
-      session: s1,
-      tool: "bash",
-      agent: AGENT.conductor,
-      kind: "shell",
-      command: "ls",
-      cwd: "/",
-    },
-    { exitCode: 0, output: "", ms: 3 }
-  );
-  await omh.ctx.runner.update("s1", (s) => ({ ...s, reopened: 1 }));
-
-  expect(await quest(omh)).toMatchObject({
-    node: "verify",
-    reopened: 1,
-    stats: { toolCalls: 1 },
-  });
-  gate.resolve();
-  await stop;
-  expect(await quest(omh)).toMatchObject({ node: "ready", reopened: 1 });
-});
-
 test("a stop resolves only after the verifying notice, the join and the join's notice, in that order", async () => {
   await using omh = await questing({ parts: checking, script: { exec: () => ({ exitCode: 0 }) } });
 

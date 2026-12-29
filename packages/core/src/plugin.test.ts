@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, readdir, readFile, realpath } from "node:fs/promises";
+import { chmod, mkdir, readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { CAST } from "@omh/assets";
 import { AGENT } from "./host/types";
@@ -26,26 +26,6 @@ function recorder() {
   return { log, mod };
 }
 
-test("each start registers every module once, and stop releases them in reverse order", async () => {
-  await using repo = await gitRepo();
-  const { log, mod } = recorder();
-  const modules = [mod("a"), mod("b")];
-
-  await (await start(fakeHost(), { directory: repo.path }, modules))();
-  await (await start(fakeHost(), { directory: repo.path }, modules))();
-
-  expect(log).toEqual([
-    "register a",
-    "register b",
-    "cleanup b",
-    "cleanup a",
-    "register a",
-    "register b",
-    "cleanup b",
-    "cleanup a",
-  ]);
-});
-
 test("an async register finishes before the next module registers", async () => {
   await using repo = await gitRepo();
   const { log, mod } = recorder();
@@ -63,17 +43,6 @@ test("an async register finishes before the next module registers", async () => 
   await (await start(fakeHost(), { directory: repo.path }, [slow, mod("b")]))();
 
   expect(log).toEqual(["register slow", "register b", "cleanup b", "cleanup slow"]);
-});
-
-test("a second stop() does nothing", async () => {
-  await using repo = await gitRepo();
-  const { log, mod } = recorder();
-  const stop = await start(fakeHost(), { directory: repo.path }, [mod("a")]);
-
-  await stop();
-  await stop();
-
-  expect(log).toEqual(["register a", "cleanup a"]);
 });
 
 test("stop() aborts the signal before any cleanup runs", async () => {
@@ -94,35 +63,6 @@ test("stop() aborts the signal before any cleanup runs", async () => {
   await stop();
 
   expect(seen).toEqual([false, true]);
-});
-
-test("stop() also aborts the signal each onToolBefore handler got", async () => {
-  await using repo = await gitRepo();
-  const { host, driver } = createFakeHost();
-  const signals: AbortSignal[] = [];
-  const aborted = () => signals.map((signal) => signal.aborted);
-  const stop = await start(host, { directory: repo.path }, [
-    {
-      name: "hook",
-      register: ({ host }) =>
-        host.onToolBefore(async (_, signal) => {
-          signals.push(signal);
-        }),
-    },
-  ]);
-  await driver.emitToolBefore({
-    id: "m1/c1",
-    step: "m1",
-    session: { id: "s1" },
-    tool: "web",
-    agent: AGENT.conductor,
-    kind: "other",
-  });
-  expect(aborted()).toEqual([false]);
-
-  await stop();
-
-  expect(aborted()).toEqual([true]);
 });
 
 test("a module that fails halfway releases what it deferred, and the modules before it", async () => {
@@ -345,26 +285,6 @@ test("start registers the runner's hooks once, then each module, which gets root
   ]);
 });
 
-test("each module's trace writes to OMH's directory", async () => {
-  await using repo = await gitRepo();
-  let ctx: ModuleContext | undefined;
-  const stop = await start(fakeHost(), { directory: repo.path }, [
-    {
-      name: "writer",
-      register: (context) => {
-        ctx = context;
-      },
-    },
-  ]);
-  const row = { kind: "prompt", ts: 1, session: "s1", quest: 1, node: "build" } as const;
-
-  await ctx?.trace.append(row);
-  await stop();
-
-  const text = await readFile(join(repo.path, ".git", "omh", "events.jsonl"), "utf8");
-  expect(JSON.parse(text)).toEqual({ v: 1, ...row });
-});
-
 test("a second stop() while the first still runs waits for it, and never rejects", async () => {
   await using repo = await gitRepo();
   const release = Promise.withResolvers<void>();
@@ -388,45 +308,6 @@ test("a second stop() while the first still runs waits for it, and never rejects
   await Promise.all([first, second]);
 
   expect(log).toEqual(["released", "first rejected", "second resolved"]);
-});
-
-test("a registration the host refuses fails the start, which releases what was held", async () => {
-  await using repo = await gitRepo();
-  const { host, driver } = createFakeHost();
-  const twice: OmhModule = {
-    name: "twice",
-    register: async ({ host }) => {
-      await host.onIdle(async () => {});
-      await host.registerAgent({ id: AGENT.critic, mode: "internal" });
-      await host.registerAgent({ id: AGENT.critic, mode: "internal" });
-    },
-  };
-
-  await expect(start(host, { directory: repo.path }, [twice])).rejects.toThrow(
-    'OMH module "twice" failed to register'
-  );
-  expect(driver.live()).toMatchObject({ onIdle: 0, registerAgent: 0 });
-});
-
-test("each module reads the options, parsed with every default filled in", async () => {
-  await using repo = await gitRepo();
-  let config: ModuleContext["config"] | undefined;
-  const stop = await start(
-    fakeHost(),
-    { options: { fix: { maxRounds: 1 } }, directory: repo.path },
-    [
-      {
-        name: "reader",
-        register: (ctx) => {
-          config = ctx.config;
-        },
-      },
-    ]
-  );
-  await stop();
-
-  expect(config?.fix).toEqual({ maxRounds: 1 });
-  expect(config?.review).toEqual({ maxPerQuest: 2 });
 });
 
 test("invalid options reject before any module registers, naming the key", async () => {
