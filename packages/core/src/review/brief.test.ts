@@ -41,10 +41,6 @@ test("the message starts with the prompt, its shell filled, and the checklist fo
   expect(text).not.toContain("{{");
 });
 
-test("the Critic's prompt stays under 80 lines", () => {
-  expect(PROMPTS.critic.trimEnd().split("\n").length).toBeLessThan(80);
-});
-
 test("a regenerated lockfile shows in the diffstat only, beside the diff of the fix", async () => {
   const lock = (version: number) => `{ "version": ${version} }\n`;
   const { text } = await briefOf(

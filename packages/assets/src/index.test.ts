@@ -22,6 +22,10 @@ test("the Conductor's prompt stays within 60 lines, and says MUST, NEVER, ALWAYS
   expect(absolutes.length).toBeLessThanOrEqual(2);
 });
 
+test("the Critic's prompt stays under 80 lines", () => {
+  expect(PROMPTS.critic.trimEnd().split("\n").length).toBeLessThan(80);
+});
+
 test("each file in prompts/commands is the prompt of the command it is named for", async () => {
   const dir = new URL("../prompts/commands/", import.meta.url).pathname;
   const files = await Array.fromAsync(new Bun.Glob("*.md").scan(dir), async (file) => [

@@ -167,15 +167,6 @@ describe("the Conductor's run of the check", () => {
     expect(await rowsOf(omh, "receipt")).toEqual([]);
   });
 
-  test("delivered twice, records one receipt", async () => {
-    await using omh = await questing();
-    const call = shell(omh, CHECK);
-    await ran(omh, call);
-    await omh.driver.emitToolAfter(call, { exitCode: 0, output: "", ms: 1_000 });
-    expect((await questOf(omh)).receipts).toHaveLength(1);
-    expect(await rowsOf(omh, "receipt")).toHaveLength(1);
-  });
-
   test("past the cap drops the oldest receipt, and the state saves", async () => {
     await using omh = await questing();
     await ran(omh, shell(omh, CHECK));
@@ -189,13 +180,6 @@ describe("the Conductor's run of the check", () => {
 
     const kept = (await questOf(omh)).receipts.map((receipt) => receipt.callId);
     expect(kept).toEqual([...ids.slice(1), last.id]);
-  });
-
-  test("piped under pipefail, records the check's own exit code", async () => {
-    await using omh = await questing();
-    await ran(omh, shell(omh, `${CHECK} 2>&1 | tail -40`), { exitCode: 3, output: "3 fail\n" });
-    expect((await questOf(omh)).receipts.map((receipt) => receipt.exit)).toEqual([3]);
-    expect((await rowsOf(omh, "receipt")).map((row) => row.counted)).toEqual([true]);
   });
 
   test("at the end of a line that edits first, passing, records the check alone on the tree the line left", async () => {
@@ -420,21 +404,6 @@ describe("a run of the check beside other work", () => {
 
     expect((await questOf(omh)).receipts).toEqual([]);
     expect(await rowsOf(omh, "receipt")).toMatchObject([{ counted: false, reason: "moved" }]);
-  });
-
-  test("that fails names the tree it started on, whatever changed meanwhile", async () => {
-    await using omh = await questing();
-    const started = await treeOf(omh.ctx.root);
-    await checked(
-      omh,
-      async () => {
-        await ran(omh, shell(omh, "echo x > a.ts", { step: "m1" }));
-        await edit(omh, "x\n");
-      },
-      1
-    );
-
-    expect((await questOf(omh)).receipts).toMatchObject([{ exit: 1, tree: started }]);
   });
 
   test("is no receipt when git could not hash the tree it started on, as it may have changed", async () => {

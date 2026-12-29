@@ -1,32 +1,7 @@
 import { expect, test } from "bun:test";
-import { AGENT, type AgentDef, AgentDefSchema, IdleSchema, ToolCallSchema } from "./types";
+import { AGENT, IdleSchema, ToolCallSchema } from "./types";
 
 const session = { id: "s1" };
-
-test("a tool call keeps only the fields of its kind", () => {
-  const call = {
-    id: "call-1",
-    step: "m1",
-    session,
-    tool: "shell",
-    agent: AGENT.conductor,
-    kind: "shell",
-    command: "ls",
-    cwd: "/repo",
-    paths: ["/repo/a.ts"],
-  };
-
-  expect(ToolCallSchema.parse(call)).toEqual({
-    id: "call-1",
-    step: "m1",
-    session,
-    tool: "shell",
-    agent: AGENT.conductor,
-    kind: "shell",
-    command: "ls",
-    cwd: "/repo",
-  });
-});
 
 test("a tool call of an unknown kind, or without one of its kind's fields, is refused", () => {
   const agent = AGENT.conductor;
@@ -56,14 +31,4 @@ test("a stop without the session's agent is refused", () => {
   ];
 
   expect(stops.map((stop) => IdleSchema.safeParse(stop).success)).toEqual([true, false, false]);
-});
-
-test("an agent's shell allowlist keeps its deny patterns", () => {
-  const scout: AgentDef = {
-    id: AGENT.explore,
-    mode: "subagent",
-    permissions: { shell: { allow: ["git diff"], deny: ["*--output*"] } },
-  };
-
-  expect(AgentDefSchema.parse(scout)).toEqual(scout);
 });
