@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { movesHead, shipIn } from "./line";
+import { movesHead, reasonIn, shipIn } from "./line";
 
 describe("shipIn", () => {
   test.each([
@@ -165,4 +165,47 @@ test.each([
   ["git log --grep commit", false],
 ])("in %j, a command can move HEAD: %j", (line, moves) => {
   expect(movesHead(line)).toBe(moves);
+});
+
+describe("reasonIn", () => {
+  const push = "git push origin x";
+
+  test.each([
+    [`${push}  # leaves a.ts:4: on purpose`, "a.ts:4: on purpose"],
+    [`${push} # Leaves: a.ts:4: on purpose`, "a.ts:4: on purpose"],
+    [`${push} 2>&1 | tail -20  # leaves a.ts:4: on purpose`, "a.ts:4: on purpose"],
+    [`# leaves a.ts:4: on purpose\n${push}`, "a.ts:4: on purpose"],
+    [`${push} \\\n  # leaves a.ts:4: on purpose`, "a.ts:4: on purpose"],
+    [`${push}  # leaves a.ts:4: old\n# leaves b.ts:7: not ours`, "a.ts:4: old; b.ts:7: not ours"],
+    [
+      `gh pr create --body "$(cat <<'EOF'\n# leaves it\nEOF\n)"  # leaves a.ts:4: old`,
+      "a.ts:4: old",
+    ],
+    [
+      `${push}  # leaves a.ts:4: the user's "cap" (see $(date)) \`x\``,
+      'a.ts:4: the user\'s "cap" (see $(date)) `x`',
+    ],
+    [
+      `${push}  # leaves a.ts:4: use git push --all; git commit && git push origin y`,
+      "a.ts:4: use git push --all; git commit && git push origin y",
+    ],
+  ])("reads %j, and the push is the same as without it", (line, reason) => {
+    expect(reasonIn(line)).toBe(reason);
+    const { intoTail: _, ...ship } = shipIn(line, "/repo") ?? {};
+    const { intoTail: __, ...bare } =
+      shipIn(line.startsWith("gh") ? "gh pr create" : push, "/repo") ?? {};
+    expect(ship).toEqual(bare);
+  });
+
+  test.each([
+    push,
+    `${push}  # leaves`,
+    `${push}  # nothing leaves here`,
+    `${push} # leavesit`,
+    `${push} x#leaves a.ts:4: old`,
+    `gh pr create --body "# leaves a.ts:4: old"`,
+    `gh pr create --body-file - <<'EOF'\n# leaves a.ts:4: old\nEOF`,
+  ])("finds none in %j", (line) => {
+    expect(reasonIn(line)).toBeUndefined();
+  });
 });

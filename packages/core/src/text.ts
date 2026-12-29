@@ -26,6 +26,13 @@ export function clip(text: string, max: number): string {
 /** `text` on one line of at most `max` characters, the last an ellipsis when it is cut. */
 export const cut = (text: string, max: number): string => clip(oneLine(text), max);
 
+/**
+ * `text` with each path or name of over 50 characters cut to its end, which has the file and the line.
+ * Paths of 80 and more are common in some languages, and would fill a line that is cut itself.
+ */
+export const shortPaths = (text: string): string =>
+  text.replace(/[\w./@:+-]{51,}/g, (path) => `…${path.slice(-49).replace(/^[^/]*(?=\/)/, "")}`);
+
 /** What is said of a pass of the check that counts for nothing, since `files` changed beside it (#163). */
 export const changedMeanwhile = (files: readonly string[]): string =>
   `${cut(files.join(", "), FILES_CHARS) || "the files"} changed while it ran`;

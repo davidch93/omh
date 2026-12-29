@@ -15,7 +15,7 @@ import type { ModuleContext, OmhModule } from "../runtime/module";
 import type { EntryOf } from "../trace/rows";
 import { createHeadMoves, type HeadMoves } from "./head-moves";
 import { type Attempt, createJudge, type Judge } from "./judge";
-import { movesHead, shipIn } from "./line";
+import { movesHead, reasonIn, shipIn } from "./line";
 import { CANCEL, PUSH, questionFor, type ShipVerdict } from "./verdict";
 
 const SUBAGENT_REFUSAL =
@@ -120,7 +120,7 @@ async function decide(
   const { session, command } = attempt;
   const { state, verdict, push } = await judge(attempt, signal);
   const tree = push?.headTree;
-  const { refusal, ...ruling } = await settle(verdict, (question) =>
+  const { refusal, ...ruling } = await settle(verdict, reasonIn(command), (question) =>
     ctx.host.ask({ id: session }, question, { signal })
   );
   if (tree !== undefined && ruling.verdict === "confirmed") {
@@ -151,16 +151,16 @@ interface Ruling extends Pick<EntryOf<"ship">, "verdict" | "reason"> {
 
 /**
  * Asks the user if the verdict says so and nobody has yet. Only `Push` lets it run: the Conductor reads
- * any text.
+ * any text. `reason` is the Conductor's, to leave what the Critic found.
  */
 async function settle(
   verdict: ShipVerdict,
+  reason: string | undefined,
   asks: (question: Question) => Promise<Answer>
 ): Promise<Ruling> {
   if (verdict.kind === "ok") return { verdict: "ok" };
   if (verdict.kind === "refuse") {
-    const { reason } = verdict;
-    return { verdict: "refused", reason, refusal: reason };
+    return { verdict: "refused", reason: verdict.reason, refusal: verdict.reason };
   }
   const question = questionFor(verdict, "model");
   const answer =
@@ -168,7 +168,7 @@ async function settle(
       ? verdict.answer
       : await asks({
           title: "a push needs your answer",
-          text: questionFor(verdict, "user"),
+          text: questionFor(verdict, "user", reason),
           options: [PUSH, CANCEL],
         });
   if (answer.kind === "option" && answer.id === PUSH.id) {

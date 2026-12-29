@@ -424,7 +424,14 @@ test("the user reads the Critic's character beside its role, where the Conductor
     [
       "OMH ▸ running bun run check while Professor Snape (Critic) reads <tree> before the push",
       "OMH ✗ Professor Snape (Critic) read <tree> and found 1 blocking defect and 1 minor defect",
-      "Professor Snape (Critic) found 1 blocking defect in the commit you're pushing (tree \`<tree>\`): a.ts:1 Loses a row. Push anyway?",
+      
+    "Professor Snape (Critic) found 1 blocking defect in this commit:
+    - a.ts:1 Loses a row.
+
+    Headmaster Dumbledore (Conductor) gave no reason to leave it.
+
+    Push anyway?"
+    ,
       "OMH ▸ running bun run check while Professor Snape (Critic) reads <tree> before the push",
       "OMH ✓ Professor Snape (Critic) read <tree> and found nothing that blocks it, and 1 minor defect",
     ]

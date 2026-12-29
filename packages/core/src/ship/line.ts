@@ -1,7 +1,7 @@
-// Finding the push or PR command in a shell line, where it runs and what it sends. The ship guard
-// (#19) judges it.
+// Finding the push or PR command in a shell line, where it runs and what it sends, and the reason that
+// the Conductor put beside it. The ship guard (#19) judges it.
 import { resolve } from "node:path";
-import { endsInTail, splitCommands, subshellsOf, wordsOf } from "../shell-line";
+import { commentsOf, endsInTail, splitCommands, subshellsOf, wordsOf } from "../shell-line";
 
 /** The commands that ship, by their first words. `ship.patterns` adds more. */
 const SHIPS = ["git push", "gh pr create", "glab mr create"] as const;
@@ -107,6 +107,17 @@ export function shipIn(
 /** Whether a command in `line` can move `HEAD`. */
 export const movesHead = (line: string): boolean =>
   splitCommands(line).some((command) => runsOf(wordsOf(command), "").some(isMove));
+
+/**
+ * Why the Conductor leaves what the Critic found, from `# leaves …` in `line`, as a refusal asks for it
+ * (#213). For the user to read: nothing is judged by it.
+ */
+export function reasonIn(line: string): string | undefined {
+  const reasons = commentsOf(line).flatMap(
+    (comment) => /^#+\s*leaves\b[\s:]*(\S.*)/i.exec(comment)?.[1] ?? []
+  );
+  return reasons.length > 0 ? reasons.join("; ") : undefined;
+}
 
 interface Run {
   words: string[];

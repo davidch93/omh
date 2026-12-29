@@ -8,7 +8,16 @@ import { refuses, reviewOn } from "../graph/reviews";
 import type { Unsettled } from "../graph/types";
 import type { Answer } from "../host/types";
 import { bullets, defectLines, nothingBlocking } from "../review/notices";
-import { capital, changedMeanwhile, checkOutput, cut, lastLines, plural, short } from "../text";
+import {
+  capital,
+  changedMeanwhile,
+  checkOutput,
+  cut,
+  lastLines,
+  plural,
+  short,
+  shortPaths,
+} from "../text";
 import type { EntryOf } from "../trace/rows";
 import type { LeftOut } from "./left-out";
 import type { Sent } from "./line";
@@ -56,6 +65,19 @@ const ask = (rule: Rule | undefined, question: string): ShipVerdict => ({
 const EVIDENCE_CHARS = 200;
 /** A defect has at most 400 characters of its own after its path. */
 const DEFECT_CHARS = 500;
+
+/**
+ * OpenCode's terminal doesn't scroll a question: in one that is too long the answers are out of sight,
+ * while Enter still picks `Push`. In a window of 80 by 24, this many rows are left for the blocking
+ * defects and what is asked after them.
+ */
+const QUESTION_ROWS = 7;
+/** What such a row holds for sure, since it breaks between words. */
+const ROW_CHARS = 60;
+/** The fewest that say what a defect is. */
+const DEFECT_ROWS = 2;
+/** Three rows, with the words before it. Told of the limit, a model fits a reason for each defect in. */
+const REASON_CHARS = 160;
 
 /** For a push from a directory whose commit git cannot read. */
 export const unreadable = (dir: string, reason: string): ShipVerdict =>
@@ -107,18 +129,30 @@ export const unreviewed: ShipVerdict = refuse(
  * refused for another reason says both at once. The same commit pushed again is a question. After the
  * last review it says that nothing will read the fix, while the Conductor can still weigh that. The
  * notice at that push (`unreviewedPush`) comes too late for it.
+ *
+ * It asks for the reason to leave a defect on the push itself, where `reasonIn` finds it (#213): told
+ * to say it first, a strong model pushed again without a word. Beside another refusal it doesn't, since
+ * a new commit comes first there, and a failed check is no question unless the user has said to push.
  */
 export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipVerdict {
   if (!refuses(review)) return verdict;
   const unread = last ? " OMH won't review the fix: tell the user that nothing reviewed it." : "";
   if (review.verdict !== "fix") return overMinors(verdict, review, unread);
   const blocking = defectLines(review, "blocking");
-  const reason =
+  const found =
     `OMH: the Critic read ${commitOf(review.tree)} and found ` +
-    `${plural(blocking.length, "blocking defect")}:\n${bullets(blocking)}\n\n` +
-    `Fix ${blocking.length === 1 ? "it" : "them"}, or tell the user why not, then push again.${unread}`;
-  if (verdict.kind !== "refuse") return refuse("review", reason);
-  return { ...verdict, reason: `${verdict.reason}\n\n${reason}` };
+    `${plural(blocking.length, "blocking defect")}:\n${bullets(blocking)}\n\n`;
+  const [them, one] = blocking.length === 1 ? ["it", "it"] : ["them", "a defect"];
+  if (verdict.kind === "refuse") {
+    const reason = `${found}Fix ${them}, or tell the user why not, then push again.${unread}`;
+    return { ...verdict, reason: `${verdict.reason}\n\n${reason}` };
+  }
+  return refuse(
+    "review",
+    `${found}Fix ${them}, then push again.${unread} To leave ${one}, push the same commit again with ` +
+      `your reason on the line. OMH shows the user its first ${REASON_CHARS} characters as it asks ` +
+      "them: `git push  # leaves <path:line>: <why>`."
+  );
 }
 
 /**
@@ -207,14 +241,44 @@ function withReview(verdict: ShipVerdict, review: Review): ShipVerdict {
 
 /**
  * The question in `reader`'s words: the user's for the form, a model's for the refusal after their no.
- * The trace keeps the model's, so its rows don't change with the cast.
+ * The trace keeps the model's, so its rows don't change with the cast. `reason` is the Conductor's, to
+ * leave the blocking defects, and only the user reads it there.
  */
 export function questionFor(
   verdict: Extract<ShipVerdict, { question: string }>,
-  reader: Reader
+  reader: Reader,
+  reason?: string
 ): string {
+  const { question } = verdict;
   const review = verdict.kind === "ask" ? verdict.review : undefined;
-  return review ? `${outcomeOf(review, reader)} ${verdict.question}` : verdict.question;
+  if (review === undefined) return question;
+  if (reader === "user" && review.verdict === "fix") return overDefects(review, question, reason);
+  return `${outcomeOf(review, reader)} ${question}`;
+}
+
+/**
+ * What the user needs for a yes over blocking defects: the first ones, a line each, and why the
+ * Conductor leaves them. The terminal folds the refusal away, which has them all, and the Conductor
+ * often pushes again with no word to the user (#213).
+ */
+function overDefects(review: Review, question: string, reason: string | undefined): string {
+  const blocking = defectLines(review, "blocking").map(shortPaths);
+  const rows = Math.max(DEFECT_ROWS, QUESTION_ROWS - Math.ceil(question.length / ROW_CHARS));
+  const first = blocking.slice(0, Math.floor(rows / DEFECT_ROWS));
+  const chars = Math.floor(rows / first.length) * ROW_CHARS;
+  const listed = first.map((line) => cut(line, chars));
+  // A bullet too: the web app reads Markdown, where a plain line would join the last defect's.
+  if (blocking.length > first.length) listed.push(`and ${blocking.length - first.length} more`);
+  const conductor = capital(nameOf("conductor", "user"));
+  const them = blocking.length === 1 ? "it" : "them";
+  return [
+    `${capital(nameOf("critic", "user"))} found ${plural(blocking.length, "blocking defect")} in ` +
+      `this commit:\n${bullets(listed)}`,
+    reason === undefined
+      ? `${conductor} gave no reason to leave ${them}.`
+      : `${conductor} leaves ${them}: ${cut(shortPaths(reason), REASON_CHARS)}`,
+    question,
+  ].join("\n\n");
 }
 
 function outcomeOf(review: Review, reader: Reader): string {

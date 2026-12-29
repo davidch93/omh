@@ -260,7 +260,7 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringMatching(/- c0\.ts:4 Loses a row\.\n\n.*, then push again\.$/),
+      reason: expect.stringMatching(/- c0\.ts:4 Loses a row\.\n\nFix it, then push again\. /),
     });
     expect(held(notices(omh))).toMatchObject([
       {},
@@ -270,13 +270,34 @@ describe("the Critic's review before a push", () => {
     expect(callsTo(omh, "ask")).toEqual([]);
     expect(await push(omh)).toEqual(allowed);
 
-    expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push anyway\?$/)]);
+    expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .*Push anyway\?$/s)]);
     expect(helpers(omh)).toHaveLength(1);
     expect(notices(omh)).toHaveLength(3);
     expect(await rowsOf(omh, "ship")).toMatchObject([
       { verdict: "refused", rule: "review", reason: expect.stringContaining("c0.ts:4") },
       { verdict: "confirmed", rule: "review" },
     ]);
+  });
+
+  test("that refused a commit has the user asked with the Conductor's reason, which only they read", async () => {
+    const no = { ask: () => ({ kind: "option", id: "cancel" }) as const };
+    await using omh = await changed({ ...found(blocking, missed), ...no });
+    const command = 'git push  # leaves c0.ts:4: it\'s "empty" (see $(date)); git push --all';
+    await push(omh);
+
+    const refused = [await ran(omh, shell(omh, command)), await push(omh)];
+
+    expect(questions(omh)).toEqual([
+      expect.stringMatching(
+        /- c0\.ts:4 Loses a row\.\n- c2\.ts:7 Loses it too\.\n\n.+ leaves them: c0\.ts:4: it's "empty" \(see \$\(date\)\); git push --all\n\nPush anyway\?$/
+      ),
+      expect.stringContaining(" gave no reason to leave them."),
+    ]);
+    // Nothing that the Conductor reads or the trace keeps of the question depends on the reason.
+    expect(refused[0]).toEqual(refused[1]);
+    const [, first, second] = await rowsOf(omh, "ship");
+    expect(first).toMatchObject({ command, reason: second?.reason, rule: "review" });
+    expect(first?.reason).toMatch(/^The Critic found 2 .+ \(and 1 more\)\. Push anyway\?$/);
   });
 
   test("comes again for the commit after a refusal, beside the check, and lets it out", async () => {
@@ -374,7 +395,7 @@ describe("the Critic's review before a push", () => {
 
     expect(await push(omh)).toMatchObject({
       kind: "refused",
-      reason: expect.stringMatching(/- c2\.ts:7 Loses it too\.\n\n.* nothing reviewed it\.$/),
+      reason: expect.stringMatching(/- c2\.ts:7 Loses it too\.\n\n.* nothing reviewed it\. /),
     });
     await change(omh);
     expect(await push(omh)).toEqual(allowed);
@@ -395,8 +416,8 @@ describe("the Critic's review before a push", () => {
     await push(omh);
 
     expect(questions(omh)).toEqual([
-      expect.stringMatching(/c2\.ts:7 .* Push anyway\?$/),
-      expect.stringMatching(/c0\.ts:4 .* Push anyway\?$/),
+      expect.stringMatching(/c2\.ts:7 .*Push anyway\?$/s),
+      expect.stringMatching(/c0\.ts:4 .*Push anyway\?$/s),
     ]);
     expect(helpers(omh)).toHaveLength(2);
     // The user's no settles nothing, so the next commit is reviewed.
@@ -543,7 +564,7 @@ describe("the Critic's review before a push", () => {
     expect(notices(omh)).not.toContainEqual(uncheckedPush({ kind: "refused", check: CHECK }));
     expect(await push(omh)).toEqual(allowed);
 
-    expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push unverified\?$/)]);
+    expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push unverified\?$/s)]);
     expect(notices(omh)).toContainEqual(uncheckedPush({ kind: "refused", check: CHECK }));
     expect(helpers(omh)).toHaveLength(1);
     expect(await rules(omh)).toEqual(["review", "no-receipt"]);
@@ -562,7 +583,7 @@ describe("the Critic's review before a push", () => {
     expect(notices(omh)).toEqual([reviewing(await headOf(omh), CHECK)]);
     expect(await push(omh)).toEqual(allowed);
 
-    expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* 1 fail\. Push anyway\?$/)]);
+    expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* 1 fail\. Push anyway\?$/s)]);
     expect(await rules(omh)).toEqual(["red", "red"]);
   });
 
@@ -615,7 +636,7 @@ describe("the Critic's review before a push", () => {
     expect(callsTo(blocked, "ask")).toEqual([]);
     expect(await push(blocked)).toEqual(allowed);
     expect(helpers(blocked)).toHaveLength(1);
-    expect(questions(blocked)).toEqual([expect.stringMatching(/c0\.ts:4 .+\?$/)]);
+    expect(questions(blocked)).toEqual([expect.stringMatching(/c0\.ts:4 .+\?$/s)]);
     expect(await rules(blocked)).toEqual(["review", rule]);
   });
 
@@ -711,7 +732,7 @@ describe("the Critic's review before a push", () => {
 
       expect(await push(omh)).toEqual(allowed);
 
-      expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push anyway\?$/)]);
+      expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .*Push anyway\?$/s)]);
       expect(unreviewed(omh)).toEqual([]);
     });
 
@@ -815,7 +836,7 @@ describe("the Critic's review before a push", () => {
       expect(await push(omh)).toEqual(allowed);
 
       expect(helpers(omh)).toHaveLength(1);
-      const question = expect.stringMatching(/c0\.ts:4 .+\?$/);
+      const question = expect.stringMatching(/c0\.ts:4 .+\?$/s);
       expect(questions(omh)).toEqual([question, question]);
     });
 
@@ -926,7 +947,7 @@ describe("the Critic's review before a push", () => {
 
       expect(await push(omh)).toMatchObject({
         kind: "refused",
-        reason: expect.stringMatching(/- c0\.ts:4 Loses a row\.\n\n.* nothing reviewed it\.$/),
+        reason: expect.stringMatching(/- c0\.ts:4 Loses a row\.\n\n.* nothing reviewed it\. /),
       });
       await change(omh);
       expect(await push(omh)).toEqual(allowed);
