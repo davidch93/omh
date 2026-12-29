@@ -5,18 +5,18 @@ import { resourcesOf } from "../../src/exec";
 import { type Check, expect } from "../check";
 import {
   inactive,
+  openForm,
   openRequest,
   prompt,
   promptConductor,
   stopOf,
   until,
-  untilInInbox,
   untilRead,
 } from "../drive";
-import { checks, TOUCH, TOUCHED } from "../projects";
+import { checks, TOUCH, TOUCHED, UNNAMED } from "../projects";
 import { adds, shell } from "../replies";
 import { callOf, only, outputOf, rows, toolOutputs, withTools } from "../seen";
-import { ALLOW_ALL, type Env, type ProjectSetup, type Rule } from "../server";
+import { ALLOW_ALL, type Env, type Rule } from "../server";
 
 /** A project whose shell rules say `effect` of a `touch`, and `rest` of any other line. */
 const touches = (effect: Rule["effect"], rest: Rule["effect"] = "allow"): Rule[] => [
@@ -24,9 +24,6 @@ const touches = (effect: Rule["effect"], rest: Rule["effect"] = "allow"): Rule[]
   { action: "shell", resource: "*", effect: rest },
   { action: "shell", resource: "touch *", effect },
 ];
-
-/** As `checks` gives, but with nothing that names a check. */
-const UNNAMED: ProjectSetup = { features: { flags: { critic: false } } };
 
 export const OWN_RUN: readonly Check[] = [
   {
@@ -206,23 +203,6 @@ export const OWN_RUN: readonly Check[] = [
     },
   },
   {
-    name: "onIdle, postNotice: in a project with no check, `opencode run` that adds a file exits 0, and OMH's notice adds no request (#127)",
-    run: async (env) => {
-      const directory = env.projectUnder("unnamed-run", ALLOW_ALL, UNNAMED);
-      const marker = "check:unnamed-run";
-      env.model.script({ when: marker, ...adds("by-run") }, { when: marker, text: "done" });
-      const since = Date.now();
-      const run = await env.runCli(marker, 10_000, { directory });
-      expect(run.exitCode === 0, `it exited ${run.exitCode} and printed ${run.stderr}`);
-      expect(existsSync(join(directory, "by-run.txt")), "the agent added no file");
-      const session = String((await env.waitFor((r) => r.event === "evaluate", since)).session);
-      await untilInInbox(env, session, "no check yet");
-      await inactive(env, session);
-      const requests = withTools(env, marker).length;
-      expect(requests === 2, `the run took ${requests} requests`);
-    },
-  },
-  {
     name: "ask, exec: at a push in a project with no check, the command the user types is kept, and runs once they allow it (#127)",
     run: async (env) => {
       const directory = env.projectUnder("unnamed-push", touches("ask"), UNNAMED);
@@ -304,9 +284,6 @@ const shown = (value: string | undefined) =>
 
 /** What OMH's own features ask in the session, and the id of the form, once there is one. */
 async function openQuestion(env: Env, session: string): Promise<{ id: string; asked: string }> {
-  const open = () => env.client.session.form.list({ sessionID: session });
-  await until(async () => (await open()).length > 0, "OMH asked nothing");
-  const [form] = await open();
-  if (!form) throw new Error("the question closed by itself");
-  return { id: form.id, asked: form.fields[0].description ?? "" };
+  const { id, fields } = await openForm(env, session);
+  return { id, asked: fields[0].description ?? "" };
 }

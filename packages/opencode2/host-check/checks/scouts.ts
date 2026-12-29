@@ -35,10 +35,12 @@ export const SCOUTS: readonly Check[] = [
     // a tool it did not offer.
     name: "transformAgent: a Scout may call another plugin's tool that counts as a read, and reads that it has no tool of a name it was not offered (#55)",
     run: async (env) => {
-      const { outputs } = await asScout(env, "check:scout-tools", env.project, [
+      const calls = [
         { tools: [{ name: PROBE.readTool, args: {} }] },
         { tools: [{ name: "Read", args: { path: "README.md" } }] },
-      ]);
+      ];
+      const { done } = await sendScout(env, "check:scout-tools", env.project, calls, ALLOW_ALL);
+      const outputs = await done();
       const read = `a Scout read ${outputs.join(" | ")}`;
       expect(
         outputs.some((o) => o.includes(PROBE.readOutput)),
@@ -154,38 +156,24 @@ const SCOUT_REFUSALS = [
 ];
 
 /**
- * Sends a Scout that makes the calls in `replies`, from a session that allows all, whose rules the
- * Scout's own session copies. Resolves to what it read, once it stopped, and when it was sent.
+ * Sends a Scout that makes the calls in `replies`, from a session under `permissions` of its own, if
+ * any, which the Scout's copies. Resolves to that session once it runs, and `done` to what each call
+ * read once it stopped.
  */
-async function asScout(env: Env, marker: string, directory: string, replies: Reply[]) {
+async function sendScout(
+  env: Env,
+  marker: string,
+  directory: string,
+  replies: Reply[],
+  permissions?: readonly Rule[]
+) {
   const scout = marker.replace("check:", "probe-as-");
   env.model.script(
     { when: marker, ...start(AGENT.explore, scout) },
     { when: marker, text: "done" },
     ...[...replies, { text: "done" }].map((reply) => ({ when: scout, ...reply }))
   );
-  const session = await env.session(AGENT.conductor, directory, ALLOW_ALL);
-  const since = Date.now();
-  await env.client.session.prompt({ sessionID: session, text: marker });
-  await env.waitFor(
-    (r) => r.event === "idle" && (r.idle as Idle).session.parentID === session,
-    since
-  );
-  return { outputs: toolOutputs(env.model.requests(scout)), since };
-}
-
-/**
- * Sends a Scout that makes the calls in `replies`, under the project's rules alone. Resolves to its
- * session once it runs, and `done` to what each call read once it stopped.
- */
-async function sendScout(env: Env, marker: string, directory: string, replies: Reply[]) {
-  const scout = marker.replace("check:", "probe-as-");
-  env.model.script(
-    { when: marker, ...start(AGENT.explore, scout) },
-    { when: marker, text: "done" },
-    ...[...replies, { text: "done" }].map((reply) => ({ when: scout, ...reply }))
-  );
-  const parent = await env.session(AGENT.conductor, directory);
+  const parent = await env.session(AGENT.conductor, directory, permissions);
   const since = Date.now();
   await env.client.session.prompt({ sessionID: parent, text: marker });
   const isChild = (session: SessionRef) => session.parentID === parent;
@@ -199,7 +187,7 @@ async function sendScout(env: Env, marker: string, directory: string, replies: R
     const own = withTools(env, scout).filter((request) => !request.raw.includes(marker));
     return toolOutputs(own.slice(-1));
   };
-  return { scout: started.session as string, done };
+  return { scout: started.session as string, since, done };
 }
 
 /**
@@ -208,11 +196,9 @@ async function sendScout(env: Env, marker: string, directory: string, replies: R
  */
 async function scoutOnlyReads(env: Env, marker: string, directory: string): Promise<void> {
   const byScout = marker.replace("check:", "probe-by-");
-  const { outputs, since } = await asScout(env, marker, directory, [
-    start("general", byScout),
-    shell(`touch ${BY_SCOUT}`),
-    script(SCOUT_SCRIPT),
-  ]);
+  const calls = [start("general", byScout), shell(`touch ${BY_SCOUT}`), script(SCOUT_SCRIPT)];
+  const { done, since } = await sendScout(env, marker, directory, calls, ALLOW_ALL);
+  const outputs = await done();
   const read = `a Scout read ${outputs.join(" | ")}`;
   const reads = (text: string) => outputs.some((output) => output.includes(text));
   expect(reads(toolRefusal(AGENT.explore, "subagent")), read);

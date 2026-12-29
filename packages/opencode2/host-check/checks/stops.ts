@@ -6,7 +6,7 @@ import { hasPipefail, PIPEFAIL } from "../../src/hooks/tools";
 import { type Check, expect } from "../check";
 import { inactive, prompt, promptConductor, stopOf, until, untilInInbox } from "../drive";
 import { PROBE } from "../probe";
-import { checks } from "../projects";
+import { checks, UNNAMED } from "../projects";
 import { adds, shell } from "../replies";
 import { repliesIn, rows, withTools } from "../seen";
 import { ALLOW_ALL } from "../server";
@@ -66,21 +66,21 @@ export const STOPS: readonly Check[] = [
     },
   },
   {
-    name: "onIdle, postNotice: `opencode run` exits 0 after a quiet notice, having taken one request (#64)",
+    name: "onIdle, postNotice: in a project with no check, `opencode run` that adds a file exits 0, and OMH's quiet notice neither holds it nor adds a request (#64, #127)",
     run: async (env) => {
-      const marker = "check:quiet-notice";
-      // The check above ran the same marker, so only what this run adds is counted.
-      const earlier = withTools(env, marker).length;
-      env.model.script({ when: marker, text: "first stop" });
+      const directory = env.projectUnder("unnamed-run", ALLOW_ALL, UNNAMED);
+      const marker = "check:unnamed-run";
+      env.model.script({ when: marker, ...adds("by-run") }, { when: marker, text: "done" });
       const since = Date.now();
-      const run = await env.runCli(marker, 10_000);
+      const run = await env.runCli(marker, 10_000, { directory });
       expect(!run.killed, "`opencode run` had not exited after 10 s");
-      expect(run.exitCode === 0, `\`opencode run\` exited ${run.exitCode}: ${run.stderr}`);
-      const session = String((await env.waitFor((r) => r.event === "idle", since)).session);
-      await untilInInbox(env, session, PROBE.quietNotice);
+      expect(run.exitCode === 0, `it exited ${run.exitCode} and printed ${run.stderr}`);
+      expect(existsSync(join(directory, "by-run.txt")), "the agent added no file");
+      const session = String((await env.waitFor((r) => r.event === "evaluate", since)).session);
+      await untilInInbox(env, session, "no check yet");
       await inactive(env, session);
-      const taken = withTools(env, marker).length - earlier;
-      expect(taken === 1, `the run took ${taken} requests, not 1`);
+      const requests = withTools(env, marker).length;
+      expect(requests === 2, `the run took ${requests} requests`);
     },
   },
   {

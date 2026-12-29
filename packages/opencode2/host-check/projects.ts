@@ -29,3 +29,6 @@ export const TOUCH = `touch ${TOUCHED}`;
 export const checks = (check: string): ProjectSetup => ({
   features: { check, flags: { critic: false } },
 });
+
+/** As `checks` gives, but with nothing that names a check. */
+export const UNNAMED: ProjectSetup = { features: { flags: { critic: false } } };

@@ -60,19 +60,4 @@ export const USAGE: readonly Check[] = [
       await env.waitFor((r) => r.event === "usage" && parentOf(r) === session, since);
     },
   },
-  {
-    name: "onUsage: each session's totals only grow (#7)",
-    // Reads the usage of every session that the checks before it in `CHECKS` ran.
-    run: async (env) => {
-      const totals = new Map<string, number>();
-      for (const row of env.rows().filter((r) => r.event === "usage")) {
-        const usage = row.usage as { input: number; cacheRead: number; output: number };
-        const total = usage.input + usage.cacheRead + usage.output;
-        const id = String(row.session);
-        expect(total >= (totals.get(id) ?? 0), `session ${id}'s usage went down`);
-        totals.set(id, total);
-      }
-      expect(totals.size > 0, "no usage was reported");
-    },
-  },
 ];

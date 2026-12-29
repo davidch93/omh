@@ -30,7 +30,7 @@ const NOTHING_LOGGED: Check = {
 /**
  * One server runs them all, in this order. `HELPERS` holds every check that starts a helper, and comes
  * first: OMH in a project that a later check opens hears of every session, and would log an error for
- * a helper's that is already gone. `USAGE` reads the totals of every session before it.
+ * a helper's that is already gone.
  */
 export const CHECKS: readonly Check[] = [
   ...HELPERS,
