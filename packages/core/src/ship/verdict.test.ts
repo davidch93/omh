@@ -263,7 +263,7 @@ describe("the Critic's review before a push", () => {
     `);
   });
 
-  test("that blocks is told after another refusal, which needs a new commit first", () => {
+  test("that blocks is told after a refusal over files, and asks for the reason there too", () => {
     const fix = review("fix", defect("blocking", "src/a.ts"));
     const refused = {
       kind: "refuse",
@@ -280,7 +280,7 @@ describe("the Critic's review before a push", () => {
       OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
       - src/a.ts:3 Counts a failed batch as read.
 
-      Fix it, or tell the user why not, then push again."
+      Fix it, then push again. To leave it, push the same commit again with your reason on the line. OMH shows the user its first 160 characters as it asks them: \`git push  # leaves <path:line>: <why>\`."
       ,
         "rule": "uncommitted",
       }

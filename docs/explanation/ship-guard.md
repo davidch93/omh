@@ -78,7 +78,7 @@ These refusals come before every question. A yes there would be to a commit that
 - **The Conductor has not seen the failure.** It can often fix it, so a failed run comes back with the end of its output, and a blocking defect with its reason.
 - **A second refusal would protect nothing.** The user can push from their own terminal. Refusing for good would only teach them to push outside OMH.
 - **Over a failed check, the refusal says that the same commit pushed again is a question** only for a user who has already said to push. Said to every Conductor, it would turn each red push into a question, and users say yes to nearly every one. A blocking defect in the same refusal is news to the user, so the refusal then leaves that out.
-- **Over blocking defects alone, it says so to every Conductor**, since that is where it asks for [the reason to leave them](reviews.md#what-a-review-does), which the user reads in the question.
+- **Over blocking defects, it says so to every Conductor**, unless the check failed too. That is where it asks for [the reason to leave them](reviews.md#what-a-review-does), which the user reads in the question.
 
 ## Why it holds some pushes that passed nothing
 
