@@ -13,7 +13,7 @@ import { createReviewOnce, type ReviewOnce, type ReviewRequest } from "../review
 import type { ModuleContext } from "../runtime/module";
 import type { Ship } from "./line";
 import { createNameCheck } from "./name-check";
-import { checkPassed, reviewing, runningCheck, uncheckedPush } from "./notices";
+import { checkPassed, reviewing, runningCheck, uncheckedPush, unreviewedPush } from "./notices";
 import { placeOf, readPush } from "./push";
 import {
   afterReview,
@@ -98,11 +98,13 @@ export function createJudge(ctx: ModuleContext): Judge {
   };
 }
 
-/** Looks at the push, and runs what its verdict waits for. */
+/** Looks at the push, runs what its verdict waits for, and says so when nothing reviewed it. */
 async function settled(parts: JudgeParts, attempt: Asked, signal: AbortSignal): Promise<Seen> {
   const first = await look(parts, attempt, signal);
   const wait = await waitFor(parts.ctx, first, signal);
-  return wait ? hold(parts, attempt, first, wait, signal) : first;
+  const seen = wait ? await hold(parts, attempt, first, wait, signal) : first;
+  await sayUnreviewed(parts.ctx, attempt.session, seen, signal);
+  return seen;
 }
 
 /**
@@ -129,28 +131,43 @@ async function waitFor(
 }
 
 /**
- * A quest gets a review at its first push from the root that would publish a change (#20), whatever
- * its size (#119) and whoever made it, also before the quest (#176). It gets another for the commit
- * that follows a refusal, which nobody else reads (#17), unless the user has overruled it. One
- * that an earlier quest of the session had read, and that never went out, is not read again.
+ * A quest gets a review of the first `unreviewedCommit` that it pushes (#20). It gets another for the
+ * commit that follows a refusal, which nobody else reads (#17), unless the user has overruled it.
  *
  * Minor defects don't refuse a push that the user has just let go `once`: the next would ask them again.
  */
 async function reviewFor(
-  { config, root }: ModuleContext,
+  ctx: ModuleContext,
   state: QuestState,
-  { headTree: tree, inRoot, once }: Push,
+  push: Push,
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
+  const { critic, review } = ctx.config;
+  if (!reviewLeft(state, review.maxPerQuest)) return undefined;
+  const commit = await unreviewedCommit(ctx, state, push, signal);
+  if (commit === undefined) return undefined;
+  const fixMinors = critic.minors === "fix" && !push.once && firstSinceWord(state);
+  return { state, ...commit, fixMinors, signal };
+}
+
+/**
+ * The commit, when it is one for the Critic that it hasn't read: pushed from the root, and with a
+ * change to publish, whatever its size (#119) and whoever made it, also before the quest (#176). One
+ * that an earlier quest of the session had read, and that never went out, is not read again.
+ */
+async function unreviewedCommit(
+  { config, root }: ModuleContext,
+  state: QuestState,
+  { headTree: tree, inRoot }: Push,
+  signal: AbortSignal
+): Promise<Pick<ReviewRequest, "tree" | "change"> | undefined> {
   if (!config.flags.critic || !inRoot) return undefined;
-  if (!reviewLeft(state, config.review.maxPerQuest)) return undefined;
   if (tree === undefined || tree === state.shippedTree) return undefined;
   if (reviewOn(state, tree)) return undefined;
   const change = await unpublished(root, tree, { signal });
   // When git cannot show the change, there may be one. Its review fails too, and says why.
   if (change.kind === "ok" && change.stat.files.length === 0) return undefined;
-  const fixMinors = config.critic.minors === "fix" && !once && firstSinceWord(state);
-  return { state, tree, change, fixMinors, signal };
+  return { tree, change };
 }
 
 /**
@@ -225,6 +242,23 @@ async function sayUnchecked(
 ): Promise<void> {
   const asks = verdict.kind === "ask" && verdict.rule === "no-receipt";
   if (asks) await say(ctx, session, uncheckedPush(unsettled), signal);
+}
+
+/**
+ * Says that nothing reviewed a commit that may go out, in a quest that has had a review (#210): the
+ * Conductor would else take it for reviewed too. A review that was due has run by now, so the quest
+ * has none left. One with none at all, by `review.maxPerQuest` at 0, has nothing to mix up.
+ */
+async function sayUnreviewed(
+  ctx: ModuleContext,
+  session: string,
+  { state, verdict, push }: Seen,
+  signal: AbortSignal
+): Promise<void> {
+  if (verdict.kind === "refuse" || verdict.kind === "unnamed") return;
+  if (state === undefined || push === undefined || state.reviews.length === 0) return;
+  const commit = await unreviewedCommit(ctx, state, push, signal);
+  if (commit) await say(ctx, session, unreviewedPush(commit.tree), signal);
 }
 
 /**

@@ -10,6 +10,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **Set it only once this version runs, and take it out before you go back.** v0.5.0 and older don't load with an option that they don't know, and then nothing is checked.
 
+**OMH now says so when nothing reviewed a commit that the agent pushes.** A task gets a limited number of reviews, so a later commit in it can go out without one. Before, OMH often said nothing then, and the agent could tell you that the review had found nothing. You now see a line such as `OMH ! nothing reviewed 3f2a1b9`, before the question if OMH asks you about the push, and the agent is told to tell you. Which commits get a review hasn't changed.
+
 ## 0.5.0
 
 For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.4.0. To upgrade, run `opencode plugin update`. No option or default changed.

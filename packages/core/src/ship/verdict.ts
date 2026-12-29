@@ -104,8 +104,9 @@ export const unreviewed: ShipVerdict = refuse(
  * `verdict`, once the review that held the push is back. Its blocking defects refuse the push, since
  * the Conductor has seen none of them and gets a turn to fix them. It names no minor one, or the
  * Conductor fixes those too (#118): the review's notice has them, and says what to do with them. A push
- * refused for another reason says both at once. The same commit pushed again is a question. The next one
- * goes out unread after the last review, and the user has no other sign of that.
+ * refused for another reason says both at once. The same commit pushed again is a question. After the
+ * last review it says that nothing will read the fix, while the Conductor can still weigh that. The
+ * notice at that push (`unreviewedPush`) comes too late for it.
  */
 export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipVerdict {
   if (!refuses(review)) return verdict;

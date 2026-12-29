@@ -1,5 +1,6 @@
-// What OMH posts while it holds a push: what the push waits for, and that OMH's run of the check passed
-// or settled nothing. Pure. The review's end is told by `review/notices.ts`.
+// What OMH posts while it holds a push: what the push waits for, that OMH's run of the check passed or
+// settled nothing, and that nothing reviewed the commit. Pure. The review's end is told by
+// `review/notices.ts`.
 //
 // The Conductor reads each of them with the push's own result, so the texts say what a push that ran
 // proves, and that OMH held it: without that, a small model took it for one that hadn't waited (#135).
@@ -70,3 +71,14 @@ export function uncheckedPush(unsettled: Unsettled): Notice {
   const passed = `${name} passed, but ${changedMeanwhile(unsettled.files)}`;
   return { label: `OMH ! ${passed}`, text: `${passed}, ${so}` };
 }
+
+/**
+ * Posted for a commit with `tree` that may go out once the quest has no review left for it. It says
+ * nothing of the quest's earlier reviews, since one that never came back read nothing.
+ */
+export const unreviewedPush = (tree: string): Notice => ({
+  label: `OMH ! nothing reviewed ${short(tree)}`,
+  text:
+    "OMH: nothing reviewed the commit you're pushing, and this task gets no other review. Tell the " +
+    "user that nothing reviewed it.",
+});
