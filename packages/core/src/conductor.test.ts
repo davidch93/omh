@@ -55,7 +55,7 @@ test("an automation call by the Conductor is refused, with a reason it can act o
   expect(outcome).toMatchInlineSnapshot(`
     {
       "kind": "refused",
-      "reason": "OMH: the Conductor may not use automations, because an automation runs its command later, where OMH cannot check it. Run the command now, or tell the user what to schedule.",
+      "reason": "OMH: the Conductor may not use automations or change a project's setup script, because both run a command later, where OMH cannot check it. Run the command now, or tell the user what to set up.",
     }
   `);
 });
@@ -85,7 +85,7 @@ describe("a subagent", () => {
     expect(await driver.emitToolBefore(call("schedule", "mine", below))).toMatchInlineSnapshot(`
       {
         "kind": "refused",
-        "reason": "OMH: a subagent may not use automations, because an automation runs its command later, where OMH cannot check it. Run the command now, or say in your report what to schedule.",
+        "reason": "OMH: a subagent may not use automations or change a project's setup script, because both run a command later, where OMH cannot check it. Run the command now, or say in your report what to set up.",
       }
     `);
     expect(await driver.emitToolBefore(call("session", "mine", below))).toMatchInlineSnapshot(`

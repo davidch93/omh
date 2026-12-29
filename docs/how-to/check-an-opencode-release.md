@@ -58,6 +58,8 @@ The command exits 1 and keeps the run's directory, whose path it prints last:
 
 **When OMH's map lacks a tool**, the release offers one that OMH doesn't know. Read what it does, then name it in `packages/opencode2/src/vocabulary.ts`. A tool that gets work done where no gate looks, such as in another session or at a later time, needs a kind that `packages/core/src/conductor.ts` refuses.
 
+**When a script can also ask for something**, the release lets one make a request that OMH doesn't know. If it can get work done where no gate looks, gate it in `requestKind` in `vocabulary.ts`. If not, add it to `LET_THROUGH` in `host-check/checks/scripts.ts`.
+
 **When OMH's own run differs from the shell tool's**, the release builds [a command's environment](../reference/host-facts.md#a-shell-commands-environment) in another way. If only the check without a session environment fails, the release sets another variable on every command: add it to `packages/opencode2/src/shell-env.ts` for the releases that set it. If the check with one fails, the shell tool now sets a variable after the `shell` `create.before` hook, or the hook's input changed: read what the release's shell tool does before you change `shell-env.ts`. Either way a check then exits and prints the same in both runs.
 
 The last check fails on any `invalid` or `error` line in the debug log, even when every other check passed: a payload that no check reads can still drift. It passes over one, the `error` line of the command `probe-fails`, which a check makes fail on purpose.

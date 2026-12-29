@@ -7,6 +7,7 @@ import {
   modelName,
   modelRef,
   patchPaths,
+  requestKind,
   type ToolSite,
   toRequestCall,
   toToolCall,
@@ -241,23 +242,15 @@ test("from 2.7.0 a subagent's shell brings no report of its own, since the subag
 });
 
 describe("a script's request to OpenCode's own API", () => {
-  const read = (request: string, check: object = {}) =>
-    toRequestCall(
-      {
-        sessionID: "ses_1",
-        action: "opencode_api",
-        resources: [request],
-        source: { type: "tool", messageID: "msg_1", id: "call_1" },
-        effect: "allow",
-        ...check,
-      } as unknown as Parameters<typeof toRequestCall>[0],
-      session,
-      "build",
-      validate
-    );
-
   test("is the call that the tool for it would make, under an id of its own", () => {
-    expect(read("POST /api/session")).toEqual({
+    const check = {
+      sessionID: "ses_1",
+      action: "opencode_api",
+      resources: ["POST /api/session"],
+      source: { type: "tool", messageID: "msg_1", id: "call_1" },
+      effect: "allow",
+    } as unknown as Parameters<typeof toRequestCall>[0];
+    expect(toRequestCall(check, { kind: "session", session, agent: "build" }, validate)).toEqual({
       id: "msg_1/call_1/POST /api/session",
       step: "msg_1",
       session,
@@ -276,15 +269,18 @@ describe("a script's request to OpenCode's own API", () => {
     ["POST /api/experimental/session/ses_1/new-in-a-patch", "session"],
     ["POST /api/experimental/automation", "schedule"],
     ["POST /api/experimental/automation/aut_1/run", "schedule"],
+    ["PATCH /api/project/prj_1", "schedule"],
     ["GET /api/session", undefined],
     ["GET /api/experimental/automation", undefined],
+    ["GET /api/project", undefined],
     ["POST /api/worktree", undefined],
     ["POST /api/experimental/generate/image", undefined],
   ])("%s is a call of kind %p", (request, kind) => {
-    expect(read(request)?.kind).toBe(kind as "session");
+    const read = requestKind({ action: "opencode_api", resources: [request] });
+    expect(read).toBe(kind as "session");
   });
 
   test("is the only permission check that is a call", () => {
-    expect(read("POST /api/session", { action: "shell" })).toBeUndefined();
+    expect(requestKind({ action: "shell", resources: ["POST /api/session"] })).toBeUndefined();
   });
 });

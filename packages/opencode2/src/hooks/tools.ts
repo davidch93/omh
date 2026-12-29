@@ -10,6 +10,7 @@ import {
   type ToolCall,
   type ToolChange,
   ToolChangeSchema,
+  type ToolKind,
   ToolRefusal,
   ToolResultSchema,
 } from "@omh/core";
@@ -23,12 +24,12 @@ import { remember } from "../remember";
 import { withHostSafety, withRefusals } from "../safety";
 import type { ShellEnvs } from "../shell-env";
 import {
-  API_PERMISSION,
   answeredIn,
   callId,
   DEFAULT_SHELL_TIMEOUT_MS,
   inBackground,
   kindOf,
+  requestKind,
   type ShellArgs,
   shellArgs,
   type ToolOutcome,
@@ -142,13 +143,16 @@ export function createToolHooks(
     return changes;
   };
 
-  /** Why a handler refuses a script's request, or `undefined`. */
-  const refusedRequest = async (check: PermissionEvaluation): Promise<string | undefined> => {
+  /** Why a handler refuses a script's request of `kind`, or `undefined`. */
+  const refusedRequest = async (
+    check: PermissionEvaluation,
+    kind: ToolKind
+  ): Promise<string | undefined> => {
     const { signal, end } = calls.start(check.sessionID);
     try {
       const facts = await sessions.facts(check.sessionID);
       const agent = check.agent ?? (await sessions.agentOf(facts));
-      const call = toRequestCall(check, facts.ref, agent, validate);
+      const call = toRequestCall(check, { kind, session: facts.ref, agent }, validate);
       if (call) await changesFor(call, signal);
       return undefined;
     } catch (error) {
@@ -162,8 +166,9 @@ export function createToolHooks(
   /** The script reads the message as its request's error. */
   const onRequest = (check: PermissionEvaluation) =>
     withHostSafety(log, "permission.evaluate", async () => {
-      if (check.action !== API_PERMISSION || check.effect === "deny") return;
-      const message = await refusedRequest(check);
+      const kind = requestKind(check);
+      if (kind === undefined || check.effect === "deny") return;
+      const message = await refusedRequest(check, kind);
       if (message === undefined) return;
       check.effect = "deny";
       check.message = message;

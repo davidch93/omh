@@ -63,8 +63,8 @@ export interface HostPort {
    * returned. Two that return different ones are a bug: the call then runs as typed, without
    * `pipefail`. A call the agent sent to the background stays there, unchanged.
    *
-   * A script's request to the host's own API comes here too where it changes a session or an
-   * automation, as the `session` or `schedule` call it amounts to. It has no result to report.
+   * A script's request to the host's own API comes here too where it changes a session, an automation
+   * or a project, as the `session` or `schedule` call it amounts to. It has no result to report.
    */
   onToolBefore(
     fn: (call: ToolCall, signal: AbortSignal) => Promise<ToolChange | undefined>
