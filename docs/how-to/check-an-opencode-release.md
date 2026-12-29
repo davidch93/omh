@@ -8,7 +8,7 @@ You need Bun, this repo with `bun install` run, and the OpenCode binary to check
 
 ## When CI fails
 
-CI runs the check too (`.github/workflows/host-check.yml`), on the oldest release OMH supports and on npm's `latest`: on each PR that changes `packages/opencode2`, and every day.
+CI runs the check too (`.github/workflows/host-check.yml`), on the oldest release OMH supports, the last one of each minor after it, and npm's `latest`: on each PR that changes `packages/opencode2`, and every day.
 
 **A daily run that fails on `latest` means that new users can't use OMH, or that a guard doesn't hold for them**, so it comes before other work. Its files are gone with the runner, so run the check on that release yourself, then [read the failure](#2-read-a-failure). The runner is Linux, and some failures show only there: if the check passes on your Mac, run it in a container, as step 1 shows.
 
@@ -72,7 +72,8 @@ Once the check passes on a new release:
 2. In `packages/opencode2/src/version.ts`, move `BELOW` past the release's minor.
 3. Set `engines.opencode` in `packages/opencode2/package.json` to the same range. A test keeps the two in step.
 4. Pin `@opencode/plugin` and `@opencode/client` in the same file to the release, and run `bun install`. `tsc` then reports any type the release changed.
-5. Run `bun run check`, the host check on the oldest release still in the range, then [the smoke test](smoke-test.md) for what only a person can see in the TUI.
+5. In `.github/workflows/host-check.yml`, add the last release of the minor before to the matrix, since `latest` has moved past it.
+6. Run `bun run check`, the host check on the oldest release still in the range, then [the smoke test](smoke-test.md) for what only a person can see in the TUI.
 
 ## Add a check
 
