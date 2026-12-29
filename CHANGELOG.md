@@ -2,9 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
-## Unreleased
+## 0.6.1
 
-**OMH now loads on OpenCode 2.7.** v0.6.0 and older don't, so there nothing is checked.
+For OpenCode 2.5.1 and later 2.5 releases, for 2.6, and now for 2.7. To upgrade, run `opencode plugin update`, also where v0.6.0 failed to load. No option or default changed.
+
+**OMH now loads on OpenCode 2.7.** v0.6.0 and older don't, so there nothing is checked. To go back to v0.6.0, you need no new session, but you do need OpenCode 2.6 or 2.5.
 
 OpenCode 2.7 gives agents new ways to work, and OMH holds them to what it promised before:
 
