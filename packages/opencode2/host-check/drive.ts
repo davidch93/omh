@@ -47,13 +47,18 @@ export const untilInInbox = (env: Env, session: string, text: string) =>
   );
 
 /** The permission request that waits for the user in the session, once there is one. */
-export async function openRequest(env: Env, session: string) {
-  const open = () => env.client.permission.list({ sessionID: session });
-  await until(async () => (await open()).length > 0, "no permission request opened");
-  const [request] = await open();
-  if (!request) throw new Error("the permission request closed by itself");
-  return request;
-}
+export const openRequest = (env: Env, session: string) =>
+  found(
+    async () => (await env.client.permission.list({ sessionID: session }))[0],
+    "no permission request opened"
+  );
+
+/** The form that waits for the user in the session, once there is one. */
+export const openForm = (env: Env, session: string) =>
+  found(
+    async () => (await env.client.session.form.list({ sessionID: session }))[0],
+    "no question opened a form"
+  );
 
 /**
  * The report of the session's latest request, which can follow the stop. The stub counts 10 prompt
@@ -74,9 +79,15 @@ export const inactive = (env: Env, session: string) =>
 
 /** Asks the host until `met`, or throws `failure`. */
 export async function until(met: () => Promise<boolean>, failure: string): Promise<void> {
+  await found(async () => (await met()) || undefined, failure);
+}
+
+/** Asks the host until `get` gives something, or throws `failure`. */
+export async function found<T>(get: () => Promise<T | undefined>, failure: string): Promise<T> {
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
-    if (await met()) return;
+    const got = await get();
+    if (got !== undefined) return got;
     await Bun.sleep(100);
   }
   throw new Error(failure);

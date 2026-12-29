@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type Check, expect } from "../check";
-import { inactive, prompt, stopOf, until } from "../drive";
+import { inactive, openForm, prompt, stopOf, until } from "../drive";
 import { PROBE, type Row } from "../probe";
 import { asks, shell } from "../replies";
 import { callOf, only, rows } from "../seen";
@@ -13,7 +13,7 @@ export const QUESTIONS: readonly Check[] = [
     name: "ask, hasOpenQuestion: a question as a form, answered by the user (#6)",
     run: async (env) => {
       const { session, since } = await prompt(env, "check:ask", [{ text: "stop" }]);
-      const formID = await openForm(env, session, since);
+      const formID = await askedForm(env, session, since);
       await env.client.session.form.reply({
         sessionID: session,
         formID,
@@ -38,10 +38,9 @@ export const QUESTIONS: readonly Check[] = [
       await using tui = env.openTui({ session });
       // Opening a session reads its forms, so a question asked before then would show by itself.
       await until(async () => tui.drew(PROBE.tuiReply), "the TUI did not open the session");
-      env.model.script({ text: "stop" });
       const asked = Date.now();
       await env.client.session.prompt({ sessionID: session, text: "check:ask" });
-      const formID = await openForm(env, session, asked);
+      const formID = await askedForm(env, session, asked);
       await until(
         async () => tui.drew(PROBE.question),
         "the question is open, and the TUI does not show it: the user would wait for nothing"
@@ -74,7 +73,7 @@ export const QUESTIONS: readonly Check[] = [
         shell(`touch probe-asked.txt # ${PROBE.askMarker}`),
         { text: "done" },
       ]);
-      const formID = await openForm(env, session, since);
+      const formID = await askedForm(env, session, since);
       expect(!existsSync(file), "the command ran before the answer");
       await env.client.session.form.reply({
         sessionID: session,
@@ -92,7 +91,7 @@ export const QUESTIONS: readonly Check[] = [
         shell(`touch probe-dropped.txt # ${PROBE.askMarker}`),
         { text: "done" },
       ]);
-      await openForm(env, session, since);
+      await askedForm(env, session, since);
       await env.client.session.interrupt({ sessionID: session });
       const answered = await env.waitFor(
         (r) => r.event === "answered" && r.session === session,
@@ -150,19 +149,15 @@ const DONE = { text: "done" };
 
 /** The form that the agent's question opened in the session, and the key of its one field. */
 async function agentForm(env: Env, session: string): Promise<{ formID: string; key: string }> {
-  const list = () => env.client.session.form.list({ sessionID: session });
-  await until(async () => (await list()).length > 0, "the agent's question opened no form");
-  const [form] = await list();
-  const key = form && "fields" in form ? form.fields[0]?.key : undefined;
-  if (!form || key === undefined) throw new Error("the agent's question has no field to answer");
+  const form = await openForm(env, session);
+  const key = "fields" in form ? form.fields[0]?.key : undefined;
+  if (key === undefined) throw new Error("the agent's question has no field to answer");
   return { formID: form.id, key };
 }
 
 /** The id of the form OMH's question opened in the session, once the probe sees it open. */
-async function openForm(env: Env, session: string, since: number): Promise<string> {
+async function askedForm(env: Env, session: string, since: number): Promise<string> {
   const asking = await env.waitFor((r) => r.event === "asking" && r.session === session, since);
   expect(asking.open === true, "hasOpenQuestion was false while OMH asked");
-  const [form] = await env.client.session.form.list({ sessionID: session });
-  if (!form) throw new Error("no form is open in the session");
-  return form.id;
+  return (await openForm(env, session)).id;
 }

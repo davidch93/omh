@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { commitPackage } from "../../scripts/pack";
 import { decide } from "../../src/permissions/rules";
 import { type Check, expect } from "../check";
-import { until } from "../drive";
+import { found, until } from "../drive";
 import { folder } from "../projects";
 import { ALLOW_ALL, type Env, git, initRepo, type Rule } from "../server";
 
@@ -86,14 +86,11 @@ export const SETUP: readonly Check[] = [
 ];
 
 /** The one package plugin of the project in `directory`, once OpenCode has installed it. */
-async function installed(env: Env, directory: string) {
-  const deadline = Date.now() + 20_000;
-  while (Date.now() < deadline) {
+const installed = (env: Env, directory: string) =>
+  found(async () => {
     const { data } = await env.client.plugin.list({ location: { directory } });
-    for (const { id, source, state } of data) {
-      if (source.type === "package") return { id, source, state };
-    }
-    await Bun.sleep(100);
-  }
-  throw new Error("OpenCode lists no package plugin");
-}
+    const [plugin] = data.flatMap(({ id, source, state }) =>
+      source.type === "package" ? [{ id, source, state }] : []
+    );
+    return plugin;
+  }, "OpenCode lists no package plugin");
