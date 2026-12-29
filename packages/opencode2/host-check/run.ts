@@ -1,8 +1,9 @@
 // `bun run host-check [path/to/opencode]`: runs every check against a private OpenCode server and
 // prints one line per check. It exits 1 if any fails, and then keeps the run's directory to read.
 import { rmSync } from "node:fs";
-import { hostRefusal, SUPPORTED_HOSTS } from "../src/version";
+import { SUPPORTED_HOSTS, supportOf } from "../src/version";
 import { CHECKS } from "./checks";
+import { releaseOf } from "./seen";
 import { type Env, startEnv } from "./server";
 
 const opencode = Bun.argv[2] ?? "opencode";
@@ -21,9 +22,12 @@ process.once("SIGINT", () => {
 });
 
 console.log(`${env.version}; the adapter supports ${SUPPORTED_HOSTS}.`);
-const release = env.rows().find((row) => row.event === "setup")?.version;
-if (hostRefusal(String(release))) {
+const { kind } = supportOf(releaseOf(env));
+if (kind === "refused") {
   console.log("Outside that range OMH would refuse to load; the checks run anyway.");
+}
+if (kind === "untested") {
+  console.log("OMH loads on this newer release, and tells the user that it is untested there.");
 }
 
 let failed = 0;

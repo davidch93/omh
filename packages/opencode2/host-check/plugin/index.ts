@@ -50,12 +50,13 @@ const OptionsSchema = z.object({
   out: z.string(),
   debug: z.string(),
   features: z.looseObject({}).optional(),
+  untested: z.string().optional(),
 });
 
 export default {
   id: "omh-host-check",
   setup: async (context: Plugin.Context) => {
-    const { out, debug, features } = OptionsSchema.parse(context.options);
+    const { out, debug, features, untested } = OptionsSchema.parse(context.options);
     const { directory } = context.location;
     const write: Write = (row) =>
       appendFileSync(out, `${JSON.stringify({ ...row, instance: directory, t: Date.now() })}\n`);
@@ -66,7 +67,7 @@ export default {
     const host = createOpenCodeHost(context, { log, shell, aiAgent, home: homedir() });
     if (features) {
       await writeEvaluations(context, write);
-      const stop = await start(host, { directory, options: features });
+      const stop = await start(host, { directory, options: features, untested });
       // The host runs the hooks in the order they came, so this one follows OMH's.
       await context.session.hook("prompt", async ({ prompt }) => {
         if (prompt.text.includes(PROBE.slowMarker)) await Bun.sleep(PROBE.slowMs);

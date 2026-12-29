@@ -2,6 +2,8 @@
 // that run, `resume: false` or not, so a quiet notice waits here until the run has ended (#60), and a
 // second more: an ending `opencode run` waits for all the inbox holds, which `resume: false` never
 // empties. One posted right then keeps it waiting: up to 2.6.6 for good (#64), from 2.6.7 for 2 s.
+// One posted with a prompt has `resume: false` too: the prompt that follows it into the inbox starts the
+// run, however long another plugin's hook holds that prompt (#221).
 import type { HostPort, Notice, Release } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { METADATA } from "../metadata";
@@ -53,7 +55,7 @@ export function createNotices(
     postNotice: async ({ id }, notice) => {
       waiting.delete(id);
       if (notice.quiet) waiting.set(id, { notice });
-      else await post(id, notice);
+      else await post(id, notice, notice.withPrompt ? { resume: false } : {});
     },
   };
 }

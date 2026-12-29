@@ -4,19 +4,20 @@ import { start } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { openDebugLog, silent } from "./debug";
 import { createOpenCodeHost } from "./host";
-import { hostRefusal } from "./version";
+import { supportOf } from "./version";
 
 /**
  * The plugin OpenCode 2 loads. The host calls `setup` once per project location, and again on
  * every reload, after running the cleanup the previous `setup` returned. `@opencode/plugin` is
  * imported for its types only: the host provides it, and refuses a plugin-local copy. On a release
- * outside the supported range `setup` throws, so OpenCode lists OMH as failed with the reason.
+ * that OMH refuses, `setup` throws, so OpenCode lists OMH as failed with the reason.
  */
 export default {
   id: "omh",
   setup: async (context: Plugin.Context) => {
-    const refusal = hostRefusal(context.app.version);
-    if (refusal) throw new Error(refusal);
+    const release = context.app.version;
+    const support = supportOf(release);
+    if (support.kind === "refused") throw new Error(support.reason);
     // One host process serves every location, so its working directory is not this one's.
     const directory = context.location.directory;
     const log = process.env.OMH_DEBUG === "1" ? await openDebugLog(directory) : silent;
@@ -24,6 +25,7 @@ export default {
     // and the `AI_AGENT` it passes on to a command, which OMH's own run of the check passes on too.
     const { SHELL: shell, AI_AGENT: aiAgent } = process.env;
     const host = createOpenCodeHost(context, { log, shell, aiAgent, home: homedir() });
-    return start(host, { options: context.options, directory });
+    const untested = support.kind === "untested" ? release : undefined;
+    return start(host, { options: context.options, directory, untested });
   },
 } satisfies Plugin.Plugin;

@@ -40,6 +40,8 @@ What OMH can't see or doesn't do. [Security](../explanation/security.md#what-it-
 
 With no `--agent`, it runs the default agent, so the Conductor. Name another one for a script that is to run without OMH's checks.
 
+**A script doesn't hear that OMH is untested on its OpenCode**: `opencode run` prints no notice of OMH's. To be sure, keep OpenCode at [a release that OMH is tested on](#where-it-is-tested).
+
 ## Agents that OMH changes
 
 - **An agent of your own called `critic` becomes OMH's.** With the Critic on, OpenCode no longer lists yours, it can only read, and its prompt goes into each review. Rename it, or turn the Critic off.
@@ -47,5 +49,7 @@ With no `--agent`, it runs the default agent, so the Conductor. Name another one
 - **Scouts can't use MCP tools**, though the Conductor can. The same goes for a tool that another plugin adds, unless the plugin registers it under a permission that a Scout has, such as `read`. Up to OpenCode 2.6, they run no script (`execute`) unless `experimental.full_codemode` is on. From 2.7, they do, since only a script opens a web page there. In one, they may do only what they may outside it, and send nothing to a web page.
 
 ## Where it is tested
+
+**On an OpenCode release newer than those OMH was tested on, a push may go out unchecked.** The release may have changed a hook that a guard needs, or given agents a new way to push. OMH loads there all the same, since without it nothing is checked, and says so once in each session, at your first prompt to the Conductor. It can say so again after OpenCode restarts or loads its config again, or when the session moves to another folder. On another major version, or on a build with no release number, OMH doesn't load. [The README](../../README.md#when-omh-isnt-running) names the releases that it is tested on.
 
 OMH is tested in OpenCode's terminal UI. On OpenCode 2.5.1, the web app doesn't show a question from OMH, so a push that needs your answer waits until you stop the run. On 2.6 it does. The desktop app is untested.

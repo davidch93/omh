@@ -1,25 +1,33 @@
 import { expect, test } from "bun:test";
 import manifest from "../package.json";
-import { atLeast, hostRefusal, SUPPORTED_HOSTS } from "./version";
+import { atLeast, SUPPORTED_HOSTS, supportOf } from "./version";
 
 test.each([
-  ["2.5.1", true],
-  ["v2.5.1", true],
-  ["2.5.12", true],
-  ["2.5.1-beta.1", false],
-  ["2.5.0", false],
-  ["2.6.0-beta.1", true],
-  ["2.6.0", true],
-  ["2.6.3", true],
-  ["2.7.0", true],
-  ["2.8.0-beta.1", false],
-  ["2.8.0", false],
-  ["3.0.0", false],
-  ["0.0.0-dev", false],
-  ["dev", false],
-  ["", false],
-])("OpenCode %j loads OMH: %p", (version, loads) => {
-  expect(hostRefusal(version) === undefined).toBe(loads);
+  ["2.5.1", "tested"],
+  ["v2.5.1", "tested"],
+  ["2.5.12", "tested"],
+  ["2.6.0-beta.1", "tested"],
+  ["2.6.0", "tested"],
+  ["2.6.3", "tested"],
+  ["2.7.0", "tested"],
+  ["2.7.99", "tested"],
+  ["2.8.0-beta.1", "untested"],
+  ["2.8.0", "untested"],
+  ["v2.8.0", "untested"],
+  ["2.10.3", "untested"],
+  ["2.5.1-beta.1", "refused"],
+  ["2.5.0", "refused"],
+  ["1.99.0", "refused"],
+  ["3.0.0-beta.1", "refused"],
+  ["3.0.0", "refused"],
+  ["3.8.0", "refused"],
+  ["0.0.0-dev", "refused"],
+  ["0.0.0-dev-1631", "refused"],
+  ["dev", "refused"],
+  ["2.8", "refused"],
+  ["", "refused"],
+])("OpenCode %j is %s", (version, kind) => {
+  expect(supportOf(version).kind as string).toBe(kind);
 });
 
 test.each([
@@ -34,12 +42,15 @@ test.each([
   expect(atLeast(version, [2, 6, 4])).toBe(later);
 });
 
-test("the package states the range the adapter enforces", () => {
+test("the package states the range that OMH is tested on", () => {
   expect(manifest.engines.opencode).toBe(SUPPORTED_HOSTS);
 });
 
 test("the refusal's wording", () => {
-  expect(hostRefusal("2.8.0")).toMatchInlineSnapshot(
-    `"OMH did not load: it supports OpenCode >=2.5.1 <2.8.0, and this is OpenCode 2.8.0. Sessions run without OMH."`
-  );
+  expect(supportOf("3.0.0")).toMatchInlineSnapshot(`
+    {
+      "kind": "refused",
+      "reason": "OMH did not load: it supports OpenCode >=2.5.1 <2.8.0, and this is OpenCode 3.0.0. Sessions run without OMH.",
+    }
+  `);
 });

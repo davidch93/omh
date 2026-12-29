@@ -2,7 +2,7 @@ name: host-check
 
 # The host check on a real OpenCode: the oldest release OMH supports, the last of each minor after it,
 # and npm's `latest`, which is what a new user installs. A new release reaches users the day it is out,
-# so the daily run is what tells us that OMH refuses to load on it, or that a guard no longer holds there.
+# so the daily run is what tells us that OMH wasn't tested on it, or that a guard no longer holds there.
 on:
   schedule:
     - cron: "37 1 * * *"

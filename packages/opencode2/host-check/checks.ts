@@ -7,6 +7,7 @@ import { HELPERS } from "./checks/helpers";
 import { MOVES } from "./checks/moves";
 import { OWN_RUN } from "./checks/own-run";
 import { QUESTIONS } from "./checks/questions";
+import { RELEASE } from "./checks/release";
 import { SCOUTS } from "./checks/scouts";
 import { SCRIPTS } from "./checks/scripts";
 import { SETUP } from "./checks/setup";
@@ -46,5 +47,6 @@ export const CHECKS: readonly Check[] = [
   ...MOVES,
   ...OWN_RUN,
   ...SETUP,
+  ...RELEASE,
   NOTHING_LOGGED,
 ];

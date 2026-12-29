@@ -25,6 +25,7 @@ import { scouts } from "./scouts";
 import { shipGuard } from "./ship/guard";
 import { slashCommands } from "./slash-commands";
 import { createTrace } from "./trace/file";
+import { untestedRelease } from "./untested";
 import { createVerify } from "./verify/effect";
 import { createFacts } from "./verify/facts";
 import { createEscalation, createNotices } from "./verify/notices";
@@ -40,6 +41,8 @@ export interface StartInput {
    * its working directory is not it.
    */
   directory: string;
+  /** The host's release, when it is newer than those that OMH was tested on: each session is told. */
+  untested?: string | undefined;
   /** Epoch ms, `Date.now` when left out. */
   now?: () => number;
 }
@@ -78,7 +81,7 @@ export function wire(ctx: FeatureContext): RunnerParts {
  */
 export async function start(
   host: HostPort,
-  { options, directory, now = Date.now }: StartInput,
+  { options, directory, untested, now = Date.now }: StartInput,
   modules: readonly OmhModule[] = MODULES,
   parts: (ctx: FeatureContext) => RunnerParts = wire
 ): Promise<Stop> {
@@ -123,7 +126,8 @@ export async function start(
   };
 
   const hooks: OmhModule = { name: "runner", register: () => registerHooks({ ...ctx, runner }) };
-  for (const mod of [hooks, ...modules]) {
+  const untestedToo = untested === undefined ? [] : [untestedRelease(untested)];
+  for (const mod of [hooks, ...modules, ...untestedToo]) {
     try {
       await mod.register(ctx);
     } catch (cause) {

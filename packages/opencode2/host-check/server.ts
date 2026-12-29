@@ -51,10 +51,10 @@ export interface Env {
    */
   buildRules(home: string, directory: string, vars: Record<string, string>): Promise<Rule[]>;
   /**
-   * Opens OpenCode's TUI in a terminal of its own, until it is disposed of: on `session` in the
-   * project, or on a new one in `directory`.
+   * Opens OpenCode's TUI in a terminal of its own, until it is disposed of: in the project or in
+   * `directory`, on `session` or on a new one.
    */
-  openTui(on: { session: string } | { directory: string }): Tui;
+  openTui(on: { session?: string; directory?: string }): Tui;
   /** Resolves to the first row since `since` that `match` accepts, or throws after `timeoutMs`. */
   waitFor(match: (row: Row) => boolean, since: number, timeoutMs?: number): Promise<Row>;
   stop(): Promise<void>;
@@ -72,6 +72,8 @@ export interface ProjectSetup {
   experimental?: Readonly<Record<string, boolean>>;
   /** OMH's options, for its own features in place of the probe. */
   features?: Readonly<Record<string, unknown>> | undefined;
+  /** The release that OMH's features take this one for, as one that they weren't tested on. */
+  untested?: string;
   /** The config's `default_agent`. */
   defaultAgent?: string;
   /** The config has a subagent of the project's own, `PROBE.projectAgent`. */
@@ -244,9 +246,8 @@ export async function startEnv(opencode: string): Promise<Env> {
       const agents = AgentsSchema.parse(await new Response(listed.stdout).json());
       return agents.find(({ id }) => id === "build")?.permissions ?? [];
     };
-    const openTui: Env["openTui"] = (on) => {
-      const [directory, session] =
-        "session" in on ? [project, ["--session", on.session]] : [on.directory, []];
+    const openTui: Env["openTui"] = ({ session, directory = project }) => {
+      const on = session ? ["--session", session] : [];
       const decoder = new TextDecoder();
       let drawn = "";
       const terminal = new Bun.Terminal({
@@ -256,7 +257,7 @@ export async function startEnv(opencode: string): Promise<Env> {
           drawn += decoder.decode(chunk, { stream: true });
         },
       });
-      const tui = Bun.spawn([opencode, "--server", url, ...session], {
+      const tui = Bun.spawn([opencode, "--server", url, ...on], {
         cwd: directory,
         env: { ...isolated, PWD: directory, OPENCODE_PASSWORD: PASSWORD, TERM: "xterm-256color" },
         terminal,
@@ -301,7 +302,14 @@ function initProject(
   modelUrl: string,
   probe: { out: string; debug: string },
   permissions: readonly Rule[],
-  { experimental = {}, features, defaultAgent, ownAgent, git: repo = true }: ProjectSetup = {}
+  {
+    experimental = {},
+    features,
+    untested,
+    defaultAgent,
+    ownAgent,
+    git: repo = true,
+  }: ProjectSetup = {}
 ) {
   const limits = { capabilities: { tools: true }, limit: { context: 200_000, output: 32_000 } };
   const variants = [{ id: PROBE.level, body: { effort: PROBE.level } }];
@@ -321,7 +329,7 @@ function initProject(
     },
     permissions,
     experimental,
-    plugins: [{ package: `file://${PLUGIN}`, options: { ...probe, features } }],
+    plugins: [{ package: `file://${PLUGIN}`, options: { ...probe, features, untested } }],
   };
   writeFileSync(join(project, "opencode.json"), JSON.stringify(config, null, 2));
   writeFileSync(join(project, "README.md"), "host check project\n");
