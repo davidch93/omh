@@ -14,7 +14,10 @@ const TARGETS = {
   firstEditMs: 3 * 60_000,
 } as const;
 
-/** A quest with at most this many edit calls is a small one. */
+/**
+ * A quest with 1 to this many edit calls is a small one. With none, a quest that changed something was
+ * edited where the trace doesn't see it, such as through the shell, so nothing tells its size.
+ */
 const SMALL_EDITS = 5;
 /** The overhead has its target on longer quests: in a shorter one, a second check weighs too much. */
 const LONG_MS = 60_000;
@@ -71,7 +74,7 @@ function questLines({ quests, faults }: Report): Line[] {
   const unchanged = tasks.filter((quest) => !quest.changed);
   // One round after each prompt and several after one prompt call for something else.
   const later = quests.filter((quest) => quest.round > 1).length;
-  const small = changed.filter((quest) => quest.editCalls <= SMALL_EDITS);
+  const small = changed.filter(({ editCalls }) => editCalls > 0 && editCalls <= SMALL_EDITS);
   const wallOf = (quest: Finished) => quest.wallMs;
   // Where OMH had nothing to check it cost nothing, and those quests would hide what it cost in the
   // others. With no time of its own, such as one that only waited, a quest has no share to give.
@@ -99,7 +102,7 @@ function questLines({ quests, faults }: Report): Line[] {
       format: duration,
       most: TARGETS.wallMs,
     }),
-    medianLine(`The same, with at most ${SMALL_EDITS} edit calls`, small.map(wallOf), {
+    medianLine(`The same, with 1 to ${SMALL_EDITS} edit calls`, small.map(wallOf), {
       format: duration,
       most: TARGETS.smallWallMs,
     }),
