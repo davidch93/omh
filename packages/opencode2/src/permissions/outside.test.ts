@@ -214,13 +214,17 @@ test("what the agent reads names the words that lead out", () => {
 });
 
 describe("a Scout's shell call", () => {
-  /** A Scout in the project, under what the user's rules say of `external_directory`. */
-  async function scout(rule: "allow" | "ask" | "deny") {
+  /**
+   * A Scout in the project, or in `folder` of it, under what the user's rules say of
+   * `external_directory`.
+   */
+  async function scout(rule: "allow" | "ask" | "deny", folder = "") {
     const repo = await beside();
-    const { directory, home } = repo.where;
+    const { root, home } = repo.where;
+    const directory = join(root, folder);
     const agents = [hostAgent(AGENT.explore, { mode: "subagent" }), hostAgent("build")];
     const sessions = [stubSession("ses_1", { location: { directory } })];
-    const { stub, host, lines } = stubHost({ directory, agents, sessions }, { home });
+    const { stub, host, lines } = stubHost({ directory, root, agents, sessions }, { home });
     await host.transformAgent(AGENT.explore, (agent) => ({ ...agent, permissions: READ_ONLY }));
     stub.agents();
     stub.permission = rule;
@@ -265,6 +269,14 @@ describe("a Scout's shell call", () => {
     expect(await run.call("cat README.md")).toBe("ran");
     expect(await run.call("cat ../README.md", { workdir: "src" })).toBe("ran");
     expect(await run.call(leaves, {}, "build")).toBe("ran");
+
+    expect(run.asked()).toEqual([]);
+  });
+
+  test("in a session opened on a folder of the project may read the rest of it", async () => {
+    await using run = await scout("deny", "src");
+
+    expect(await run.call("cat ../README.md")).toBe("ran");
 
     expect(run.asked()).toEqual([]);
   });
