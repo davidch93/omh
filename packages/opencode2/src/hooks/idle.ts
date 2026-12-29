@@ -16,7 +16,7 @@ export function createIdleHook(
 ): Pick<HostPort, "onIdle"> {
   const stops = createInFlight(listen);
   const onIdle = (p: SessionIdle) =>
-    withHostSafety(log, "idle", undefined, async () => {
+    withHostSafety(log, "idle", async () => {
       // Within a run, one session's stops come one at a time, so a stop that finds an older hook
       // still running proves the user interrupted that run, even before the event says so (#6).
       stops.abort(p.sessionID);

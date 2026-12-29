@@ -96,7 +96,7 @@ export function createToolHooks(
   };
 
   const onBefore = (p: Before) =>
-    withRefusals(log, "tool.before", undefined, async () => {
+    withRefusals(log, "tool.before", async () => {
       log("tool.before", { session: p.sessionID, tool: p.tool, call: callId(p.messageID, p.id) });
       const args = shellArgs(p);
       // Started first, so an interrupt reaches a permission request, and the handlers in any case.
@@ -114,7 +114,7 @@ export function createToolHooks(
 
   /** A handler's refusal refuses the call. Any other throw is logged, and the call runs as it is. */
   const applyHandlers = (p: Before, args: ShellArgs | undefined, signal: AbortSignal) =>
-    withRefusals(log, "tool.before", undefined, async () => {
+    withRefusals(log, "tool.before", async () => {
       const call = await readCall(p);
       if (!call) return;
       const changes = await changesFor(call, signal);
@@ -127,7 +127,7 @@ export function createToolHooks(
     const changes: ToolChange[] = [];
     for (const fn of before.list()) {
       // A `ToolRefusal` refuses the call; any other throw is logged, and changes nothing.
-      const change = await withRefusals(log, "onToolBefore", undefined, async () => {
+      const change = await withRefusals(log, "onToolBefore", async () => {
         const asked = await fn(call, signal);
         return asked && validate("tool change", ToolChangeSchema, asked);
       });
@@ -137,7 +137,7 @@ export function createToolHooks(
   };
 
   const onAfter = (p: After) =>
-    withHostSafety(log, "tool.after", undefined, async () => {
+    withHostSafety(log, "tool.after", async () => {
       const outcome: ToolOutcome =
         p.status === "completed"
           ? { status: p.status, result: p.result }

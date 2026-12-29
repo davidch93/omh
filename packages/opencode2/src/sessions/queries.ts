@@ -34,11 +34,10 @@ export function createQueries(
     hasOpenQuestion: async (session) =>
       (await host.session.form.list({ sessionID: session.id })).length > 0,
     activeGoal: (session) =>
-      withHostSafety(log, "activeGoal", undefined, async () => {
+      withHostSafety(log, "activeGoal", async () => {
         const goal = GoalSchema.parse(await host.rpc(GOAL_RPC).get({ sessionID: session.id }));
         return goal?.status === "active" ? { text: goal.objective } : undefined;
       }),
-    topAgent: (session) =>
-      withHostSafety(log, "topAgent", undefined, () => sessions.topAgent(session)),
+    topAgent: (session) => withHostSafety(log, "topAgent", () => sessions.topAgent(session)),
   };
 }
