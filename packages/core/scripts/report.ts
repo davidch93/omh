@@ -1,6 +1,7 @@
 // `bun run omh:report [--since <yyyy-mm-dd>] [<directory>…]`: prints the metrics report over the
-// `events.jsonl` in each directory, read as one set. With none given, it reads the trace of the repo
-// it runs in. A trace it can't read stops it: a report that left one out would look complete.
+// `events.jsonl` in each directory, one report for them all. With none given, it reads the trace of
+// the repo it runs in. A trace it can't read stops it: a report that left one out would look complete.
+import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -35,8 +36,11 @@ async function ownDir(): Promise<string> {
   return own.kind === "ok" ? own.dir : fail(`No repo to read a trace from: ${own.reason}`, USAGE);
 }
 
+/** Its real path, so that a trace given under two names is read once. A missing one keeps its name. */
+const realDir = (dir: string) => realpath(dir).catch(() => resolve(dir));
+
 const { day, given } = argsOf(process.argv.slice(2));
-const dirs = given.length > 0 ? new Set(given.map((dir) => resolve(dir))) : [await ownDir()];
+const dirs = new Set(given.length > 0 ? await Promise.all(given.map(realDir)) : [await ownDir()]);
 
 const rows: TraceRow[] = [];
 const unread: string[] = [];

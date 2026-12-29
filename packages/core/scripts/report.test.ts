@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { appendFile, mkdir } from "node:fs/promises";
+import { appendFile, mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { run } from "../src/proc";
 import { gitRepo, tempDir } from "../src/testing";
@@ -30,7 +30,7 @@ test("omh:report prints one report over the traces of every directory, and names
   await using dir = await tempDir();
   const first = await traceIn(join(dir.path, "a"), "ses_a", 1_000);
   const second = await traceIn(join(dir.path, "b"), "ses_b", 1_000);
-  const printed = await omhReport(first, second, first);
+  const printed = await omhReport(first, second);
 
   expect(printed.stderr).toBe("");
   expect(printed.exitCode).toBe(0);
@@ -40,16 +40,17 @@ test("omh:report prints one report over the traces of every directory, and names
   expect(printed.stdout).not.toMatch(/secret|ses_|omh-|can't read/);
 });
 
-test("a session that worked in two repos has a quest 1 in each, and a directory given twice is read once", async () => {
+test("a session that worked in two repos has a quest 1 in each, and a trace given twice is read once", async () => {
   await using dir = await tempDir();
   const first = await traceIn(join(dir.path, "a"), "ses_a", 1_000);
   await traceIn(first, "ses_b", 1_000);
   const second = await traceIn(join(dir.path, "b"), "ses_a", 2_000);
-  const printed = await omhReport(first, second, first);
+  const link = join(dir.path, "link");
+  await symlink(first, link);
+  const printed = await omhReport(first, second, first, link);
 
   expect(printed.stdout).toMatch(/\| How the quests ended +\| unfinished: 3 +\| +\| 3 quests /);
   expect(printed.stdout).toContain("| red: 3 refused, 0 asked ");
-  expect(printed.stdout).not.toMatch(/ses_|omh-/);
 });
 
 test("--since takes a day, from the user's midnight on", async () => {
