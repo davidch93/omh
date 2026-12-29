@@ -164,10 +164,7 @@ function prepare<T>(
 
 /** The first result wins: a submit, the run's end, the timeout or the signal. */
 function settleOnce<T>(options: HelperOptions<T>) {
-  let resolve = (_: HelperResult<T>) => {};
-  const settled = new Promise<HelperResult<T>>((r) => {
-    resolve = r;
-  });
+  const { promise: settled, resolve } = Promise.withResolvers<HelperResult<T>>();
   const settle = (result: HelperResult<T> | undefined) => result && resolve(result);
   const onAbort = () => settle({ kind: "aborted" });
   const ms = Math.min(options.timeoutMs, MAX_TIMER_MS);

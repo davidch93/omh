@@ -1,5 +1,5 @@
 // `ask` on OpenCode: a form in the session, answered by the user or closed (#5, #6).
-import type { Answer, Question, SessionRef } from "@omh/core";
+import type { Answer, HostPort, Question } from "@omh/core";
 import type { Plugin } from "@opencode/plugin";
 import { z } from "zod";
 import { METADATA } from "../metadata";
@@ -14,24 +14,15 @@ const DISMISSED: Answer = { kind: "dismissed" };
 
 const FormAnswerSchema = z.record(z.string(), z.unknown());
 
-export type Ask = (
-  session: SessionRef,
-  question: Question,
-  options: { signal: AbortSignal }
-) => Promise<Answer>;
-
 /**
  * Resolves on the form's `form.replied` or `form.cancelled`. When `signal` aborts first, the form is
  * cancelled: the host leaves an abandoned form pending, which would keep `hasOpenQuestion` true.
  */
-export function createAsk(forms: Forms, listen: Listen): Ask {
+export function createAsk(forms: Forms, listen: Listen): HostPort["ask"] {
   return async (session, question, { signal }) => {
     if (signal.aborted) return DISMISSED;
     let formID: string | undefined;
-    let settle = (_: Answer) => {};
-    const settled = new Promise<Answer>((resolve) => {
-      settle = resolve;
-    });
+    const { promise: settled, resolve: settle } = Promise.withResolvers<Answer>();
     // Listening before the form exists, so its answer cannot pass unseen.
     const release = await listen((event) => {
       if (event.data.sessionID !== session.id || !("id" in event.data)) return;
