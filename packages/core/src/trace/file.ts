@@ -25,12 +25,6 @@ export interface TraceFailed {
   reason: string;
 }
 
-/** A quest's number counts within its session, so `quest` needs `session`. */
-export type TraceFilter = {
-  /** Epoch ms: rows written at or after it. */
-  since?: number;
-} & ({ session?: string; quest?: never } | { session: string; quest: number });
-
 export interface Trace {
   /**
    * Writes `entry` as one line, creating the directory if need be. Text past a cap is cut, never
@@ -44,14 +38,12 @@ export interface Trace {
    */
   append(entry: TraceEntry): Promise<{ kind: "ok" } | TraceFailed>;
   /**
-   * The rows that match, in file order, read a chunk at a time. `skipped` counts each line that is
-   * no row, whatever the filter. A last line with no newline is still being written, or a crash cut
-   * it short: it is neither a row nor skipped. The next append lands on that line, and its row
-   * still counts. A missing file has no rows.
+   * The rows, in file order, read a chunk at a time. `skipped` counts each line that is no row. A
+   * last line with no newline is still being written, or a crash cut it short: it is neither a row
+   * nor skipped. The next append lands on that line, and its row still counts. A missing file has
+   * no rows.
    */
-  read(
-    filter?: TraceFilter
-  ): Promise<{ kind: "ok"; rows: TraceRow[]; skipped: number } | TraceFailed>;
+  read(): Promise<{ kind: "ok"; rows: TraceRow[]; skipped: number } | TraceFailed>;
 }
 
 export function createTrace(dir: string): Trace {
@@ -78,14 +70,14 @@ export function createTrace(dir: string): Trace {
         return { kind: "failed", reason: messageOf(failure) };
       }
     },
-    read: async (filter = {}) => {
+    read: async () => {
       const rows: TraceRow[] = [];
       let skipped = 0;
       try {
         for await (const line of linesOf(file)) {
           const { row, torn } = parseLine(line);
           if (torn) skipped++;
-          if (row !== undefined && matches(row, filter)) rows.push(row);
+          if (row !== undefined) rows.push(row);
         }
       } catch (failure) {
         return { kind: "failed", reason: messageOf(failure) };
@@ -177,8 +169,3 @@ function parseRow(line: string): TraceRow | undefined {
     return undefined;
   }
 }
-
-const matches = (row: TraceRow, { session, quest, since }: TraceFilter) =>
-  (session === undefined || row.session === session) &&
-  (quest === undefined || row.quest === quest) &&
-  (since === undefined || row.ts >= since);

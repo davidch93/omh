@@ -359,52 +359,23 @@ test("two processes appending 1,000 rows each at once give 2,000 whole lines", a
   expect(quests("b")).toEqual(all);
 });
 
-test("read keeps the rows of a session, a quest or a time, in file order", async () => {
+test("read skips each line that is no row, and counts it", async () => {
   await using dir = await tempDir();
-  const trace = createTrace(dir.path);
-  const prompt = (session: string, quest: number, ts: number): TraceEntry => ({
-    kind: "prompt",
-    ts,
-    session,
-    quest,
-    node: "build",
-  });
-  const entries = [
-    prompt("s1", 1, 10),
-    prompt("s2", 1, 20),
-    prompt("s1", 2, 30),
-    prompt("s1", 1, 40),
-  ];
-  for (const entry of entries) await trace.append(entry);
-  const times = async (filter: Parameters<typeof trace.read>[0]) => {
-    const read = await trace.read(filter);
-    return read.kind === "ok" ? read.rows.map((row) => row.ts) : [];
-  };
-
-  expect(await times({})).toEqual([10, 20, 30, 40]);
-  expect(await times({ session: "s1" })).toEqual([10, 30, 40]);
-  expect(await times({ session: "s1", quest: 1 })).toEqual([10, 40]);
-  expect(await times({ since: 30 })).toEqual([30, 40]);
-  expect(await times({ session: "s1", quest: 1, since: 11 })).toEqual([40]);
-});
-
-test("read skips each line that is no row and counts it, whatever the filter", async () => {
-  await using dir = await tempDir();
-  const row = (session: string) => JSON.stringify({ ...RECEIPT, session });
+  const row = JSON.stringify(RECEIPT);
   const lines = [
-    row("s1"),
+    row,
     "not json",
-    row("s1").slice(0, 40),
+    row.slice(0, 40),
     JSON.stringify({ ...RECEIPT, v: 2 }),
     JSON.stringify({ ...RECEIPT, kind: "note" }),
     "",
-    row("s2"),
+    row,
   ];
   await writeFile(fileOf(dir.path), `${lines.join("\n")}\n`);
 
-  const read = await createTrace(dir.path).read({ session: "s1" });
+  const read = await createTrace(dir.path).read();
 
-  expect(read).toEqual({ kind: "ok", rows: [RECEIPT], skipped: 5 });
+  expect(read).toEqual({ kind: "ok", rows: [RECEIPT, RECEIPT], skipped: 5 });
 });
 
 test("a last line with no newline is still being written: neither a row nor skipped", async () => {
@@ -425,7 +396,6 @@ test("a row appended after a write a crash cut short still reads back, and the c
   await trace.append(ship);
 
   expect(await trace.read()).toEqual({ kind: "ok", rows: [RECEIPT, ship], skipped: 1 });
-  expect(await trace.read({ session: "s2" })).toEqual({ kind: "ok", rows: [], skipped: 1 });
 });
 
 test("rows read back whole across chunks, a character split between two included", async () => {
