@@ -275,7 +275,7 @@ function overDefects(review: Review, question: string, reason: string | undefine
     `${capital(nameOf("critic", "user"))} found ${plural(blocking.length, "blocking defect")} in ` +
       `this commit:\n${bullets(listed)}`,
     reason === undefined
-      ? `${conductor} gave no reason to leave ${them}.`
+      ? `${conductor} gave no reason with this push.`
       : `${conductor} leaves ${them}: ${cut(shortPaths(reason), REASON_CHARS)}`,
     question,
   ].join("\n\n");

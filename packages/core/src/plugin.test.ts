@@ -428,7 +428,7 @@ test("the user reads the Critic's character beside its role, where the Conductor
     "Professor Snape (Critic) found 1 blocking defect in this commit:
     - a.ts:1 Loses a row.
 
-    Headmaster Dumbledore (Conductor) gave no reason to leave it.
+    Headmaster Dumbledore (Conductor) gave no reason with this push.
 
     Push anyway?"
     ,
