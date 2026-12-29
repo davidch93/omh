@@ -318,7 +318,6 @@ describe("a push that nothing has run the check for", () => {
 
 describe("a push beside files that were uncommitted before the quest", () => {
   const yes = answers({ kind: "option", id: "push" });
-  const _no = answers({ kind: "option", id: "cancel" });
   const question = (files: string) =>
     `The check passed with changes that this commit leaves out and that were there before this quest: ${files}. Push anyway?`;
 
