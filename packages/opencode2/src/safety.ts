@@ -4,21 +4,20 @@ import { z } from "zod";
 import type { Log } from "./debug";
 
 /**
- * `fn`'s result, or `fallback` once `fn` throws, with the error logged: an exception inside OMH never
+ * `fn`'s result, or `undefined` once `fn` throws, with the error logged: an exception inside OMH never
  * reaches the host (rule 7). A throw from the idle hook would fail the user's run, and one from the
  * context hook the request.
  */
 export async function withHostSafety<T>(
   log: Log,
   hook: string,
-  fallback: T,
   fn: () => Promise<T> | T
-): Promise<T> {
+): Promise<T | undefined> {
   try {
     return await fn();
   } catch (error) {
     log("error", { hook, error: describe(error) });
-    return fallback;
+    return undefined;
   }
 }
 
@@ -26,15 +25,14 @@ export async function withHostSafety<T>(
 export async function withRefusals<T>(
   log: Log,
   hook: string,
-  fallback: T,
   fn: () => Promise<T>
-): Promise<T> {
+): Promise<T | undefined> {
   try {
     return await fn();
   } catch (error) {
     if (error instanceof ToolRefusal) throw error;
     log("error", { hook, error: describe(error) });
-    return fallback;
+    return undefined;
   }
 }
 

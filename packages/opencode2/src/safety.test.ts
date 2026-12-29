@@ -4,12 +4,12 @@ import { z } from "zod";
 import { createValidator, withHostSafety, withRefusals } from "./safety";
 import { recorder } from "./testing";
 
-test("a throw is logged and becomes the fallback", async () => {
+test("a throw is logged, and gives nothing", async () => {
   const { lines, log } = recorder();
-  const result = await withHostSafety(log, "idle", "fallback", () => {
+  const result = await withHostSafety(log, "idle", () => {
     throw new Error("boom");
   });
-  expect(result).toBe("fallback");
+  expect(result).toBeUndefined();
   expect(lines).toHaveLength(1);
   expect(lines[0]?.event).toBe("error");
   expect(lines[0]?.fields?.hook).toBe("idle");
@@ -20,14 +20,14 @@ test("execute.before passes a ToolRefusal on, and only that", async () => {
   const { lines, log } = recorder();
   const refusal = new ToolRefusal("no");
   await expect(
-    withRefusals(log, "tool.before", undefined, async () => {
+    withRefusals(log, "tool.before", async () => {
       throw refusal;
     })
   ).rejects.toBe(refusal);
-  const fallback = await withRefusals(log, "tool.before", "fallback", async () => {
+  const result = await withRefusals(log, "tool.before", async () => {
     throw new Error("bug");
   });
-  expect(fallback).toBe("fallback");
+  expect(result).toBeUndefined();
   expect(lines.map((line) => line.event)).toEqual(["error"]);
 });
 

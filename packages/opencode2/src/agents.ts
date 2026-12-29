@@ -117,7 +117,7 @@ export function createAgents(
   const holdRules = shared(() =>
     released(
       host.permission.hook("evaluate", (check) =>
-        withHostSafety(log, "permission.evaluate", undefined, () => evaluate(check))
+        withHostSafety(log, "permission.evaluate", () => evaluate(check))
       )
     )
   );

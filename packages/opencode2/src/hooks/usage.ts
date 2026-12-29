@@ -28,7 +28,7 @@ export function createUsageHook({
     listen((event) => {
       if (event.type === "session.moved") sessions.moved(event.data.sessionID);
       if (event.type !== "session.usage.updated") return;
-      reported = reported.then(() => withHostSafety(log, "usage", undefined, () => onUsage(event)));
+      reported = reported.then(() => withHostSafety(log, "usage", () => onUsage(event)));
     })
   );
   return { onUsage: handlers.add };

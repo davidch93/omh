@@ -34,7 +34,7 @@ export function createHandlers<K extends Hook>(
   const handlers = fanOut<Handler<K>>(open);
   return Object.assign(handlers, {
     each: async (call: (fn: Handler<K>) => unknown) => {
-      for (const fn of handlers.list()) await withHostSafety(log, hook, undefined, () => call(fn));
+      for (const fn of handlers.list()) await withHostSafety(log, hook, () => call(fn));
     },
   });
 }

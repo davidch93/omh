@@ -13,7 +13,7 @@ export function createPromptHook(
   { sessions, validate, log, arrivals }: HookDeps & { arrivals: Arrivals }
 ): Pick<HostPort, "onUserPrompt"> {
   const onPrompt = (p: SessionPrompt) =>
-    withHostSafety(log, "prompt", undefined, async () => {
+    withHostSafety(log, "prompt", async () => {
       log("prompt", { session: p.sessionID, message: p.messageID });
       if (handlers.size === 0) return;
       const facts = await sessions.facts(p.sessionID);

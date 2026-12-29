@@ -69,7 +69,7 @@ async function pump(
     try {
       for await (const event of ctx.event.subscribe({ types: TYPES, signal })) {
         for (const listener of listeners.list()) {
-          void withHostSafety(log, event.type, undefined, () => listener(event as HostEvent));
+          void withHostSafety(log, event.type, () => listener(event as HostEvent));
         }
       }
     } catch (error) {

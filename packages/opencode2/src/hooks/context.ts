@@ -24,7 +24,7 @@ export function createContextHook(
   { log, submitFor }: ContextHookDeps
 ): () => Promise<Release> {
   const offerSubmit = (p: Request) =>
-    withHostSafety(log, "context", undefined, () => {
+    withHostSafety(log, "context", () => {
       log("context", { session: p.sessionID, messages: p.messages.length });
       // A project's rules may allow `submit` everywhere, so the request decides where it exists.
       const submit = submitFor(p.sessionID);
