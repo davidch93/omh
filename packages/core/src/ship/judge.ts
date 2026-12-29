@@ -151,9 +151,10 @@ async function reviewFor(
 }
 
 /**
- * The commit, when it is one for the Critic that it hasn't read: pushed from the root, and with a
- * change to publish, whatever its size (#119) and whoever made it, also before the quest (#176). One
- * that an earlier quest of the session had read, and that never went out, is not read again.
+ * The pushed commit, if it is the Critic's to read and no review has been of it. It is one to read when
+ * it comes from the root and has a change to publish, whatever its size (#119) and whoever made it, also
+ * before the quest (#176). A review in an earlier quest of the session counts, if the commit never went
+ * out, and so does one of this quest that never came back, which has its own notice.
  */
 async function unreviewedCommit(
   { config, root }: ModuleContext,
