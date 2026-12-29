@@ -87,9 +87,14 @@ export const COMMANDS: readonly Check[] = [
       await listing(env, directory, ["ship", "fix-pr"]);
       const file = join(directory, "opencode.json");
       const config = readFileSync(file, "utf8");
-      writeFileSync(file, JSON.stringify({ ...JSON.parse(config), plugins: [] }));
+      // The host can miss an edit made right after it loaded the folder, so it is told to read it.
+      const configure = async (text: string) => {
+        writeFileSync(file, text);
+        await env.client.location.reload();
+      };
+      await configure(JSON.stringify({ ...JSON.parse(config), plugins: [] }));
       await listing(env, directory, []);
-      writeFileSync(file, config);
+      await configure(config);
       await listing(env, directory, ["ship", "fix-pr"]);
     },
   },
