@@ -50,6 +50,7 @@ const LAYERS = [
       "scouts",
       "readonly",
       "budget",
+      "untested",
       "report",
     ],
   },

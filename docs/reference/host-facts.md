@@ -86,9 +86,10 @@ OMH posts one with `session.synthetic`.
 
 - **The user sees only its `description`**, as one line and at once. The model reads only its `text`, as a user message. With no `description`, the user sees nothing.
 - **Posted during a stop, it continues the run**, also with `resume: false`. Posted after the run, it starts a new one. With `resume: false`, it then waits for the next prompt.
+- **Posted from the `prompt` hook, it comes before that prompt**, and starts a run at once. When another plugin's hook holds the prompt up, the model answers the notice alone. With `resume: false`, both reach the model in one request, and the user sees the notice above the prompt.
 - **`opencode run` waits for the session's inbox to empty.** A notice posted right as the run ends keeps it waiting: for good up to 2.6.6, and for 2 seconds from 2.6.7. So the adapter posts a quiet notice one second after the end.
 
-_Host check: `stops.ts`, `calls.ts`_
+_Host check: `stops.ts`, `calls.ts`, `release.ts`_
 
 ## Questions
 

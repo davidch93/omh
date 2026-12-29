@@ -229,6 +229,8 @@ export const NoticeSchema = z.object({
   text: z.string().min(1),
   /** Nothing for the agent to act on, so the run ends instead of continuing (`postNotice`). */
   quiet: z.boolean().optional(),
+  /** Posted from an `onUserPrompt` handler, and read with that prompt (`postNotice`). */
+  withPrompt: z.boolean().optional(),
 });
 export type Notice = z.infer<typeof NoticeSchema>;
 

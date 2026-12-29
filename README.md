@@ -130,9 +130,9 @@ That is one check: any other that your `AGENTS.md` asks for is up to the agent. 
 
 - **To keep another default agent**, set `default_agent` in OpenCode's config, as in `"default_agent": "build"`. OMH gates no other agent, so pick the Conductor when you want its checks. The next time you open OpenCode, a new session runs your default again.
 - **After `opencode --prompt "…"`**: the session can be on `build` though OMH is there. [Load the folder first](docs/how-to/use-a-worktree.md#let-one-agent-lead-several-sessions).
-- **In a script**, name the agent: `opencode run --agent conductor "…"` stops with an error when OMH is missing. With no `--agent`, `build` then does the work and nothing says so.
+- **In a script**, name the agent: `opencode run --agent conductor "…"` stops with an error when OMH is missing. With no `--agent`, `build` then does the work and nothing says so. `opencode run` prints no notice of OMH's, so it doesn't say when OMH is untested on your OpenCode either.
 - **Outside a git repo**: OMH does nothing there, and no error says so. After `git init`, run `opencode service restart`, then open OpenCode again.
-- **After an OpenCode update**: this version loads on OpenCode 2.5, 2.6 and 2.7 only, so 2.8 will need a new one first. Leave OpenCode's `update` setting at `notify`, its default: on `auto`, it installs any new release by itself. `brew upgrade` does so too, unless you run `brew pin opencode-v2`.
+- **After an OpenCode update**: this version is tested on OpenCode 2.5, 2.6 and 2.7. On a later 2.x, it loads and still checks, but it may miss a push. Each session then starts with `OMH ! not tested on OpenCode 2.8.0`, or whichever release you have, until you [upgrade](#upgrade) to an OMH that is tested there. It doesn't load on OpenCode 3. Leave OpenCode's `update` setting at `notify`, its default: on `auto`, it installs any new release by itself. `brew upgrade` does so too, unless you run `brew pin opencode-v2`.
 
 ## Docs
 

@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## Unreleased
+
+**OMH now loads on an OpenCode 2 release newer than those it was tested on, and tells you so.** Before, it refused, and each new minor of OpenCode left you with no checks until you had a new OMH. Now the check, the review and the held push go on there, and each session starts with a line such as `OMH ! not tested on OpenCode 2.8.0, so a push may go out unchecked`.
+
+- **Take that line at its word.** The new release may have changed something that OMH needs to see a push. Upgrade with `opencode plugin update` once there is an OMH that is tested there, and the line goes.
+- **A script doesn't show it.** `opencode run --agent conductor` stopped with an error on such a release. It now runs with OMH, and prints nothing about it.
+- **On OpenCode 3, or a build with no release number, OMH still doesn't load.**
+
 ## 0.6.1
 
 For OpenCode 2.5.1 and later 2.5 releases, for 2.6, and now for 2.7. To upgrade, run `opencode plugin update`, also where v0.6.0 failed to load. No option or default changed.

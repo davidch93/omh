@@ -10,7 +10,7 @@ You need Bun, this repo with `bun install` run, and the OpenCode binary to check
 
 CI runs the check too (`.github/workflows/host-check.yml`), on the oldest release OMH supports, the last one of each minor after it, and npm's `latest`: on each PR that changes `packages/opencode2`, and every day.
 
-**A daily run that fails on `latest` means that new users can't use OMH, or that a guard doesn't hold for them**, so it comes before other work. Its files are gone with the runner, so run the check on that release yourself, then [read the failure](#2-read-a-failure). The runner is Linux, and some failures show only there: if the check passes on your Mac, run it in a container, as step 1 shows.
+**A daily run that fails on `latest` means that new users can't use OMH, or that a guard doesn't hold for them**, so it comes before other work. If only the check that OMH was tested on the release fails, a new minor is out: OMH loads there, and tells its users that it is untested until you [widen the range](#3-widen-the-supported-range) and release. The files of a run are gone with the runner, so run the check on that release yourself, then [read the failure](#2-read-a-failure). The runner is Linux, and some failures show only there: if the check passes on your Mac, run it in a container, as step 1 shows.
 
 GitHub stops a daily run after 60 days with no activity in the repo.
 
@@ -37,9 +37,9 @@ git archive HEAD | docker run --rm -i -e SHELL=/bin/bash "oven/bun:$(bun --versi
   bun run host-check'
 ```
 
-To see what is coming, install `@opencode/cli@dev` in a temporary folder and pass its path. The plugin entry's check always fails there, since a dev build has no release number in the range. A dev build also turns on features that a release ships switched off, such as full Code Mode, so a failure there may never reach a release. To tell, run the check again on a script that sets `OPENCODE_FLAGS` to each such feature with a `-` before it, as in `-full_codemode`, and then runs the dev build.
+To see what is coming, install `@opencode/cli@dev` in a temporary folder and pass its path. The checks of the plugin entry and of the tested range always fail there, since a dev build has no release number. A dev build also turns on features that a release ships switched off, such as full Code Mode, so a failure there may never reach a release. To tell, run the check again on a script that sets `OPENCODE_FLAGS` to each such feature with a `-` before it, as in `-full_codemode`, and then runs the dev build.
 
-It takes about a minute and prints one line per check, then a line saying all of them passed. A release outside the range in `packages/opencode2/src/version.ts` gets one more line: OMH would refuse to load on it, but the checks run anyway, so you can tell whether the range may widen.
+It takes about a minute and prints one line per check, then a line saying all of them passed. A release outside the range in `packages/opencode2/src/version.ts` gets one more line: OMH loads there untested, or refuses to load. The checks run anyway, so you can tell whether the range may widen: the one that OMH was tested on the release fails until you widen it.
 
 ## 2. Read a failure
 
@@ -66,7 +66,7 @@ The last check fails on any `invalid` or `error` line in the debug log, even whe
 
 ## 3. Widen the supported range
 
-Once the check passes on a new release:
+Once every other check passes on a new release:
 
 1. Read its release notes for what no check can see: a changed default, or a limit that the host kept and OMH leaned on. A release that lets subagents start subagents, or that gives scripts the shell or OpenCode's own API, can pass every check, and `tsc` too. For each change, ask what a Scout can do with it too. Look at the new `experimental` settings as well, since a project's config can turn one on.
 2. In `packages/opencode2/src/version.ts`, move `BELOW` past the release's minor.

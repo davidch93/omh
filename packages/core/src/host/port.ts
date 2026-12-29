@@ -115,6 +115,10 @@ export interface HostPort {
    * it once the run has ended, so its label shows then, and the agent reads its text with the
    * user's next prompt. Resolves before that. The session's next notice replaces one still waiting,
    * which would show an older result under a newer one.
+   *
+   * Post one from an `onUserPrompt` handler with `withPrompt`: its label shows above the prompt, and the
+   * agent reads the two in one request. Without it, the notice starts a run that doesn't wait for the
+   * prompt, and the agent can answer the notice alone.
    */
   postNotice(session: SessionRef, notice: Notice): Promise<void>;
   ask(session: SessionRef, question: Question, options: { signal: AbortSignal }): Promise<Answer>;

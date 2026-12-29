@@ -19,6 +19,10 @@ export function only(
   return found[0] as Row;
 }
 
+/** The release that the OpenCode under check tells its plugins, by which OMH goes. */
+export const releaseOf = (env: Pick<Env, "rows">): string =>
+  String(env.rows().find((row) => row.event === "setup")?.version);
+
 /** Whether the OpenCode under check is `release` or a later one. */
 export const isFrom = ({ version }: Pick<Env, "version">, release: readonly number[]) =>
   atLeast(version.split(" ").at(-1) ?? "", release);

@@ -44,6 +44,12 @@ test("a notice is posted at once: its label for the user, and its text for the a
   expect(posted()).toEqual([synthetic]);
 });
 
+test("one posted with a prompt goes out at once too, and starts no run, which would leave the prompt behind", async () => {
+  const { host, posted } = await listening();
+  await host.postNotice(session, { ...notice, withPrompt: true });
+  expect(posted()).toEqual([{ ...synthetic, resume: false }]);
+});
+
 describe("a quiet notice", () => {
   test.each([ended("succeeded"), ended("failed"), interruptedEvent("ses_1")])(
     "is posted once without waking its session, a second after the run ends: $type",
