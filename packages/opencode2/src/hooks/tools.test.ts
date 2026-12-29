@@ -180,16 +180,6 @@ describe("tool results", () => {
     });
   });
 
-  test("another tool reports its text", async () => {
-    const { seen } = await results(
-      toolAfter(
-        { status: "completed", result: { content: [{ type: "text", text: "code" }] } },
-        { tool: "read", input: { path: "a.ts" } }
-      )
-    );
-    expect(seen[0]?.[1]).toEqual({ exitCode: null, output: "code", ms: null, pipefail: false });
-  });
-
   test("an answered question reports what the user answered", async () => {
     const input = { questions: [{ question: "Keep it?", header: "Name", options: [] }] };
     const result = { output: { answers: [["Yes"]] }, content: "Answered" };

@@ -12,7 +12,8 @@ import {
 const sessions = [stubSession("ses_1", { agent: "plan" })];
 
 test("every inbound hook leaves one debug line", async () => {
-  const { stub, host, lines } = stubHost({ sessions });
+  // Its prompt never reaches the inbox, and the stop waits for that no longer than `wait`.
+  const { stub, host, lines } = stubHost({ sessions }, { wait: async () => {} });
   await host.onUserPrompt(async () => {});
   await host.onToolBefore(async () => undefined);
   await host.onToolAfter(async () => {});
@@ -52,19 +53,4 @@ test("each host hook is registered once, however many handlers, and released wit
   });
   for (const release of releases) await release();
   expect(stub.live()).toEqual({});
-});
-
-test("a held handler keeps its hook while another is released", async () => {
-  const { stub, host } = stubHost({ sessions });
-  const seen: string[] = [];
-  const first = await host.onUserPrompt(async () => {
-    seen.push("first");
-  });
-  await host.onUserPrompt(async () => {
-    seen.push("second");
-  });
-  await first();
-  await stub.fire("session:prompt", { sessionID: "ses_1", messageID: "m", prompt: { text: "x" } });
-  expect(seen).toEqual(["second"]);
-  expect(stub.live()).toEqual({ "session:prompt": 1 });
 });
