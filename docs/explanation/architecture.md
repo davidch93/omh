@@ -103,7 +103,7 @@ These hold for every change. [`AGENTS.md`](../../AGENTS.md) lists them as instru
 
 **Why:** a rule in a prompt holds most of the time, and code holds every time.
 
-The Conductor's limits are the host's own permissions and one hook, which refuses two kinds of call. It may not create an automation, because the host runs that command later with no tool hook. It may not start or prompt another session with the host's tools, because that session can run `build`, which no gate watches. `opencode` in its shell isn't refused: a user may want [one agent to lead several](../how-to/use-a-worktree.md#let-one-agent-lead-several-sessions), and OMH leads none itself. Tests hold the prompt's size and wording, and that OMH registers no tool for it.
+The Conductor's limits are the host's own permissions and one hook, which refuses two kinds of call. It may not create an automation or set a project's setup script, because the host runs that command later with no tool hook. It may not start or prompt another session with the host's tools, because that session can run `build`, which no gate watches. `opencode` in its shell isn't refused: a user may want [one agent to lead several](../how-to/use-a-worktree.md#let-one-agent-lead-several-sessions), and OMH leads none itself. Tests hold the prompt's size and wording, and that OMH registers no tool for it.
 
 ### 3. Routing happens only in the edge table
 

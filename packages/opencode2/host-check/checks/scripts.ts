@@ -2,12 +2,38 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { UserPrompt } from "@omh/core";
-import { kindOf } from "../../src/vocabulary";
+import { API_PERMISSION, kindOf, requestKind } from "../../src/vocabulary";
 import { type Check, expect } from "../check";
 import { prompt, stopOf } from "../drive";
 import { PROBE } from "../probe";
 import { AUTOMATION, script } from "../replies";
 import { callOf, firstWithTools, isFrom, only, rows, toolOutputs, withTools } from "../seen";
+
+/**
+ * The requests that change something, which OMH lets a script make: none of them runs a command that
+ * the agent wrote, or works where no gate looks. `POST /api/worktree` runs the project's setup script,
+ * which OMH doesn't let the agent set.
+ */
+const LET_THROUGH: ReadonlySet<string> = new Set([
+  "POST /api/experimental/blob",
+  "PATCH /api/experimental/blob/{blobID}",
+  "DELETE /api/experimental/blob/{blobID}",
+  "POST /api/experimental/generate/decisions",
+  "POST /api/experimental/generate/image",
+  "POST /api/experimental/generate/speech",
+  "POST /api/experimental/generate/text",
+  "POST /api/experimental/generate/transcription",
+  "POST /api/experimental/generate/video",
+  "POST /api/experimental/job/{id}/cancel",
+  "POST /api/experimental/mcp/{server}/connect",
+  "POST /api/experimental/mcp/{server}/disconnect",
+  "POST /api/location/reload",
+  "POST /api/plugin/check",
+  "POST /api/vcs/init",
+  "POST /api/worktree",
+  "DELETE /api/worktree",
+  "POST /api/worktree/refresh",
+]);
 
 export const SCRIPTS: readonly Check[] = [
   {
@@ -64,7 +90,7 @@ export const SCRIPTS: readonly Check[] = [
   },
   {
     // No tool hook sees a request, so OMH reads it from the permission that the host asks for it.
-    name: "onToolBefore: a Code Mode script's request to OpenCode's own API is a session or a schedule call where it changes one, and refusing it stops it",
+    name: "onToolBefore: a Code Mode script's request to OpenCode's own API is a session or a schedule call where it changes a session, an automation or a project, and refusing it stops it",
     run: async (env) => {
       if (!isFrom(env, [2, 7, 0])) return;
       const other = await env.session("plan");
@@ -83,6 +109,7 @@ export const SCRIPTS: readonly Check[] = [
               name: "probe", sessionID: "${other}", trigger: { type: "at", at: "in 1 hour" },
               action: { type: "shell", command: "echo probe" },
             }),
+            await ask("PATCH", "project/probe", { commands: { start: "echo probe" } }),
           ].join("; ");`),
         { text: "done" },
       ]);
@@ -90,12 +117,13 @@ export const SCRIPTS: readonly Check[] = [
       const [output = ""] = toolOutputs(withTools(env, "check:api").slice(-1));
       const refused = (reason: string) => `Error: ${reason}`;
       const { sessionRefusal, scheduleRefusal } = PROBE;
-      const expected = [200, ...[sessionRefusal, sessionRefusal, scheduleRefusal].map(refused)];
+      const refusals = [sessionRefusal, sessionRefusal, scheduleRefusal, scheduleRefusal];
+      const expected = [200, ...refusals.map(refused)];
       expect(output.trim() === expected.join("; "), `the script read ${output}`);
       const { agent } = await env.client.session.get({ sessionID: other });
       expect(agent === "plan", `the script switched another session to ${agent}`);
       const ids = rows(env, "toolBefore", session, since).map((r) => callOf(r).id);
-      expect(new Set(ids).size === 4, `the script and its requests have the ids ${ids.join()}`);
+      expect(new Set(ids).size === 5, `the script and its requests have the ids ${ids.join()}`);
     },
   },
   {
@@ -168,6 +196,30 @@ export const SCRIPTS: readonly Check[] = [
       offered.delete(PROBE.readTool);
       const unknown = [...offered].filter((tool) => !kindOf(tool).known);
       expect(unknown.length === 0, `OMH's map does not name ${unknown.join(", ")}`);
+    },
+  },
+  {
+    // OpenCode refuses a script any request that is not on this list, such as one for a shell.
+    name: "onToolBefore: OMH knows what each request does that OpenCode lets a Code Mode script make",
+    run: async (env) => {
+      if (!isFrom(env, [2, 7, 0])) return;
+      const { session, since } = await prompt(env, "check:api-list", [
+        { tools: [{ name: "read", args: { path: "skill://opencode/api.md" } }] },
+        { text: "done" },
+      ]);
+      await stopOf(env, session, since);
+      const [list = ""] = toolOutputs(withTools(env, "check:api-list").slice(-1));
+      const requests = [...list.matchAll(/- ([A-Z]+ \/api\/\S+?):? /g)].map((match) =>
+        String(match[1])
+      );
+      expect(requests.includes("POST /api/session"), `the agent read no list, but ${list}`);
+      const unknown = requests.filter(
+        (request) =>
+          !request.startsWith("GET ") &&
+          requestKind({ action: API_PERMISSION, resources: [request] }) === undefined &&
+          !LET_THROUGH.has(request)
+      );
+      expect(unknown.length === 0, `a script can also ask for ${unknown.join(", ")}`);
     },
   },
 ];

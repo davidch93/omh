@@ -87,14 +87,19 @@ export function kindOf(tool: string): { kind: ToolKind; known: boolean } {
 export const API_PERMISSION = "opencode_api";
 
 /**
- * What a request does that OMH gates, or `undefined`. It goes by any part of the path, so a route that
- * a patch release adds opens nothing. That takes in a session's own agent, and the answer to a question.
+ * What a script's request to OpenCode's own API does that OMH gates. `undefined` for any other request,
+ * and for any other permission check. It goes by any part of the path, so by a new route of these too.
+ * That takes in a session's own agent, the answer to a question, and a project's setup script, which
+ * runs when a script makes a worktree. The host check fails on a new route of any other kind.
  */
-function requestKind(request: string): "schedule" | "session" | undefined {
+export function requestKind({
+  action,
+  resources: [request = ""],
+}: Pick<PermissionEvaluation, "action" | "resources">): "schedule" | "session" | undefined {
   const [method, path = ""] = request.split(" ");
-  if (method === "GET") return undefined;
+  if (action !== API_PERMISSION || method === "GET") return undefined;
   const parts = path.split("/");
-  if (parts.includes("automation")) return "schedule";
+  if (parts.includes("automation") || parts.includes("project")) return "schedule";
   return parts.includes("session") ? "session" : undefined;
 }
 
@@ -173,23 +178,15 @@ export function toToolCall(
   return validate("tool call", ToolCallSchema, { ...base, kind });
 }
 
-/**
- * A script's request to OpenCode's own API, as the call that the tool for it would make. `undefined`
- * for any other permission check, and for a request that OMH doesn't gate.
- */
+/** A request that `requestKind` gates, as the call that the tool for it would make. */
 export function toRequestCall(
-  { action, resources, source }: PermissionEvaluation,
-  session: SessionRef,
-  agent: string,
+  { action, resources: [request], source }: PermissionEvaluation,
+  made: Pick<ToolCall, "kind" | "session" | "agent">,
   validate: Validate
 ): ToolCall | undefined {
-  if (action !== API_PERMISSION) return undefined;
-  const [request = ""] = resources;
-  const kind = requestKind(request);
-  if (kind === undefined) return undefined;
   // One script can make several, all under its own call's id.
   const id = source && `${callId(source.messageID, source.id)}/${request}`;
-  const call = { id, step: source?.messageID, session, tool: action, agent, kind };
+  const call = { ...made, id, step: source?.messageID, tool: action };
   return validate("api request", ToolCallSchema, call);
 }
 

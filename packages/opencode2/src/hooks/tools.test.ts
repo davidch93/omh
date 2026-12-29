@@ -205,10 +205,11 @@ describe("a script's request to OpenCode's own API", () => {
     expect(calls).toBe(1);
   });
 
-  test("no other permission check costs a look at the session", async () => {
+  test("that only reads costs no look at the session, nor does any other permission check", async () => {
     const { stub, host } = stubHost({ sessions });
     await host.onToolBefore(async () => undefined);
 
+    await ask(stub, "GET /api/session");
     await ask(stub, "git push", { action: "shell" });
 
     expect(stub.callsOf("session.get")).toEqual([]);

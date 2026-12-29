@@ -1,8 +1,8 @@
 // The Conductor: the user's primary agent, and the only one that ships. It runs on the user's model
 // with the host's tools and rules, and gets OMH's short prompt after the host's own. OMH adds no tool,
-// and takes away three things: the host's `general` subagent, by permission, and an automation or
-// another session, in a hook, since no gate sees the work done there (invariants 1 and 2). That hook
-// holds for its subagents too (#152).
+// and takes away three things: the host's `general` subagent, by permission, and a command set to run
+// later or another session, in a hook, since no gate sees the work done there (invariants 1 and 2).
+// That hook holds for its subagents too (#152).
 import { CAST, PROMPTS } from "@omh/assets";
 import { type HostPort, ToolRefusal } from "./host/port";
 import { AGENT, type SessionRef, type ToolKind } from "./host/types";
@@ -22,8 +22,8 @@ const SUBAGENT: Reader = { name: "a subagent", passOn: "say in your report" };
 /** The kinds of call that neither the Conductor nor a subagent of its may make, and why. */
 const REFUSALS: Partial<Record<ToolKind, (reader: Reader) => string>> = {
   schedule: ({ name, passOn }) =>
-    `OMH: ${name} may not use automations, because an automation runs its command later, where OMH ` +
-    `cannot check it. Run the command now, or ${passOn} what to schedule.`,
+    `OMH: ${name} may not use automations or change a project's setup script, because both run a ` +
+    `command later, where OMH cannot check it. Run the command now, or ${passOn} what to set up.`,
   session: ({ name, passOn }) =>
     `OMH: ${name} may not start or prompt another session, because OMH cannot check the work done ` +
     `there. Do the work in this session, or ${passOn} what to ask in the other one.`,
@@ -57,8 +57,8 @@ export const conductor: OmhModule = {
       // `general`: a model picks it by itself, to have others write in parallel.
       permissions: { subagents: { deny: [AGENT.general] } },
     });
-    // An automation's shell command reaches no tool hook when it runs, so a `git push` scheduled
-    // that way would pass the ship guard. Another session can run `build`, which no gate watches, and
+    // An automation's shell command reaches no tool hook when it runs, nor does a project's setup
+    // script, so a `git push` set up that way would pass the ship guard. Another session can run `build`, which no gate watches, and
     // so can this one once a script switches it. Not every release has a permission for these calls
     // that a rule could refuse (#5, #8). All come from a Code Mode script, and reach `onToolBefore`.
     await ctx.host.onToolBefore(async (call) => {
