@@ -396,7 +396,7 @@ describe("the Critic's review before a push", () => {
       - a:3 Counts a failed batch as read.
       - b:3 Counts a failed batch as read.
 
-      Headmaster Dumbledore (Conductor) gave no reason to leave them.
+      Headmaster Dumbledore (Conductor) gave no reason with this push.
 
       Push anyway?"
       ,
@@ -408,7 +408,7 @@ describe("the Critic's review before a push", () => {
       - a:3 Counts a failed batch as read.
       - b:3 Counts a failed batch as read.
 
-      Headmaster Dumbledore (Conductor) gave no reason to leave them.
+      Headmaster Dumbledore (Conductor) gave no reason with this push.
 
       The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?"
       ,
@@ -461,7 +461,7 @@ describe("the question to the user over blocking defects", () => {
       - src/retry.ts:22 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
       - src/retry.ts:33 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
 
-      Headmaster Dumbledore (Conductor) gave no reason to leave them.
+      Headmaster Dumbledore (Conductor) gave no reason with this push.
 
       Push anyway?"
     `);

@@ -291,7 +291,7 @@ describe("the Critic's review before a push", () => {
       expect.stringMatching(
         /- c0\.ts:4 Loses a row\.\n- c2\.ts:7 Loses it too\.\n\n.+ leaves them: c0\.ts:4: it's "empty" \(see \$\(date\)\); git push --all\n\nPush anyway\?$/
       ),
-      expect.stringContaining(" gave no reason to leave them."),
+      expect.stringContaining(" gave no reason with this push."),
     ]);
     // Nothing that the Conductor reads or the trace keeps of the question depends on the reason.
     expect(refused[0]).toEqual(refused[1]);
