@@ -53,10 +53,11 @@ export interface StartOptions extends Omit<StartInput, "directory"> {
 const ROLES = Object.keys(CAST) as Role[];
 
 /**
- * What OMH said so far that names an agent wrongly for its reader (#129): a model's text with a
- * character's name in it, and a label or a question with a role that has no character beside it.
+ * What OMH said so far that names an agent wrongly for its reader (#129): a model's text or a row of
+ * the `trace` with a character's name in it, and a label or a question with a role that has no
+ * character beside it.
  */
-function misnamed({ shown, read, agent }: FakeDriver): string[] {
+function misnamed({ shown, read, agent }: FakeDriver, trace: readonly string[]): string[] {
   const prompts = Object.values(AGENT).map(
     (id) => agent(id, { id, mode: "subagent" })?.prompt ?? ""
   );
@@ -64,7 +65,7 @@ function misnamed({ shown, read, agent }: FakeDriver): string[] {
   const isBare = (text: string) => (role: Role) =>
     text.replaceAll(nameOf(role, "user"), "").includes(CAST[role].role);
   return [
-    ...[...prompts, ...read].filter((text) => names.some((name) => text.includes(name))),
+    ...[...prompts, ...read, ...trace].filter((text) => names.some((name) => text.includes(name))),
     ...shown.filter((text) => ROLES.some(isBare(text))),
   ];
 }
@@ -99,7 +100,9 @@ export async function startOnFake(options: StartOptions = {}): Promise<Started> 
       },
       [Symbol.asyncDispose]: async () => {
         // Before the stop, which releases the agents.
-        const wrong = misnamed(driver);
+        const traced = await trace.read();
+        const rows = traced.kind === "ok" ? traced.rows.map((row) => JSON.stringify(row)) : [];
+        const wrong = misnamed(driver, rows);
         await stop().catch(() => undefined);
         await repo[Symbol.asyncDispose]();
         if (wrong.length > 0) {

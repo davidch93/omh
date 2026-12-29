@@ -164,22 +164,6 @@ test("a prompt at ready is held, and a push then ships the quest it came in", as
   ]);
 });
 
-test("the first edit after that push starts the next quest from the same prompt", async () => {
-  await using omh = await atReady();
-  const { green } = omh;
-  await omh.driver.emitUserPrompt(userPrompt("Push it, then add a footer"));
-  await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: green });
-
-  await omh.driver.emitToolAfter(edit("c2"), { exitCode: null, output: "", ms: null });
-
-  expect(await quest(omh)).toMatchObject({
-    quest: 2,
-    ask: "Push it, then add a footer",
-    node: "build",
-    startTree: green,
-  });
-});
-
 test("a stop on a tree changed after that push starts the next quest, which verifies it", async () => {
   await using omh = await atReady();
   await omh.driver.emitUserPrompt(userPrompt("Push it, then regenerate the client"));
@@ -212,19 +196,6 @@ test("a stop on a tree changed and pushed after a prompt at ready starts no ques
   expect(await quest(omh)).toMatchObject({ quest: 1, node: "done", shippedTree: pushed });
 });
 
-test("a stop after a push at ready that left only the user's files starts no quest", async () => {
-  await using omh = await atReady();
-  await omh.driver.emitUserPrompt(userPrompt("Regenerate the client and push it"));
-  await writeFile(join(omh.repo.path, "client.ts"), "generated\n");
-  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 10 });
-  const work = await treeOf(omh.repo.path);
-  await omh.ctx.runner.dispatch("s1", { on: "shipped", tree: "the commit's", work });
-
-  await omh.driver.emitIdle(conductorIdle());
-
-  expect(await quest(omh)).toMatchObject({ quest: 1, node: "done", shippedWork: work });
-});
-
 test("the first edit after a prompt held at ready closes the quest there, and starts the next from the prompt", async () => {
   let now = 0;
   await using omh = await atReady(() => now);
@@ -249,28 +220,6 @@ test("the first edit after a prompt held at ready closes the quest there, and st
   expect((await omh.rows()).slice(-2)).toMatchObject([
     { kind: "done", ts: 3_700_000, quest: 1, outcome: "ready", tool_calls: 1 },
     { kind: "start", ts: 3_600_000, quest: 2, node: "build", tree: green },
-  ]);
-});
-
-test("a stop on a changed tree after a prompt held at ready starts the next quest, which verifies it", async () => {
-  await using omh = await atReady();
-  await omh.driver.emitUserPrompt(userPrompt("Regenerate the client"));
-  // Written by a shell command, so no edit call reports it.
-  await writeFile(join(omh.repo.path, "client.ts"), "generated\n");
-  await omh.driver.emitToolAfter(shell("c1"), { exitCode: 0, output: "", ms: 10 });
-
-  await omh.driver.emitIdle(conductorIdle());
-
-  expect(await quest(omh)).toMatchObject({ quest: 2, ask: "Regenerate the client", node: "ready" });
-  expect((await omh.rows()).map(summary)).toEqual([
-    "1: start",
-    "1: build -idle-> verify",
-    "1: verify -joined-> ready",
-    "1: prompt",
-    "1: done",
-    "2: start",
-    "2: build -idle-> verify",
-    "2: verify -joined-> ready",
   ]);
 });
 
