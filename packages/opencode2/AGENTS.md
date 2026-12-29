@@ -27,6 +27,6 @@ Adds to the root `AGENTS.md`. This is the only package that imports an OpenCode 
 bun run host-check [path/to/opencode]
 ```
 
-CI repeats it on such a PR and every day, on the oldest release supported and on npm's `latest`.
+CI repeats it on such a PR and every day, on the oldest release supported, the last one of each minor after it, and npm's `latest`.
 
 **When OMH starts to rely on a host behaviour**, add the fact to Host facts, and a check to the file for it in `host-check/checks/`, named for the port methods it proves. [Check OMH against an OpenCode release](../../docs/how-to/check-an-opencode-release.md) says how to add one, read a failure and widen the supported range. What only a person can see in the TUI is in the [smoke test](../../docs/how-to/smoke-test.md).
