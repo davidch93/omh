@@ -118,7 +118,7 @@ test("the hand run's quests leave out the waits, and cost OMH's second run of th
     | How the quests ended                                 | shipped: 3     |                   | 3 quests              |
     | Quests that went on after another, with no prompt    | 0              |                   | 3 quests              |
     | Wall clock of a quest that changed something, median | 3.9 min        | ≤ 20 min ✓        | 3 quests              |
-    | The same, with at most 5 edit calls                  | 5 min          | ≤ 10 min ✓        | 2 quests              |
+    | The same, with 1 to 5 edit calls                     | 3.9 min        | ≤ 10 min ✓        | 1 quest               |
     | Its tool calls, median                               | 22             | ≤ 120 ✓           | 3 quests              |
     | Time to the first edit, median                       | 46 s           | ≤ 3 min ✓         | 2 quests              |
     | Wall clock of a quest that changed nothing, median   | n/a (no rows)  |                   | 0                     |
@@ -208,7 +208,7 @@ test("a short quest, a wait at ask, one left at ready, one given up and a red pu
     | How the quests ended                                 | shipped: 5; abandoned: 1; ready: 1; unfinished: 1 |                   | 8 quests              |
     | Quests that went on after another, with no prompt    | 0                                                 |                   | 8 quests              |
     | Wall clock of a quest that changed something, median | 2.8 min                                           | ≤ 20 min ✓        | 7 quests              |
-    | The same, with at most 5 edit calls                  | 2.8 min                                           | ≤ 10 min ✓        | 5 quests              |
+    | The same, with 1 to 5 edit calls                     | 2.3 min                                           | ≤ 10 min ✓        | 4 quests              |
     | Its tool calls, median                               | 10                                                | ≤ 120 ✓           | 7 quests              |
     | Time to the first edit, median                       | 46 s                                              | ≤ 3 min ✓         | 2 quests              |
     | Wall clock of a quest that changed nothing, median   | n/a (no rows)                                     |                   | 0                     |
@@ -427,6 +427,19 @@ const inTurn = (...quests: TraceRow[][]): TraceRow[] =>
     rows.map((row) => ({ ...row, quest: i + 1, ts: row.ts + i * 10_000_000 }))
   );
 
+test("a quest is small with 1 to 5 edit calls, and not with none: its edits went where the trace sees none", () => {
+  const quest = (edits: number, minutes: number) => {
+    const q = questOf(`${edits} edits`);
+    return [q.start(), q.green(minutes * 60, "t1", edits)];
+  };
+  const found = report([...quest(0, 40), ...quest(1, 2), ...quest(5, 4), ...quest(6, 60)]);
+
+  expect(linesOf(found, /that changed something|with 1 to 5/)).toEqual([
+    "| Wall clock of a quest that changed something, median | 22 min | ≤ 20 min ✗ | 4 quests |",
+    "| The same, with 1 to 5 edit calls | 3 min | ≤ 10 min ✓ | 2 quests |",
+  ]);
+});
+
 test("a session that only read meets no target of the work OMH checks", () => {
   const q = questOf("s");
   const first = reading("s", 120, [
@@ -441,7 +454,7 @@ test("a session that only read meets no target of the work OMH checks", () => {
     | How the quests ended                                 | no-change: 2                     |                 | 2 quests   |
     | Quests that went on after another, with no prompt    | 0                                |                 | 2 quests   |
     | Wall clock of a quest that changed something, median | n/a (no rows)                    | ≤ 20 min        | 0          |
-    | The same, with at most 5 edit calls                  | n/a (no rows)                    | ≤ 10 min        | 0          |
+    | The same, with 1 to 5 edit calls                     | n/a (no rows)                    | ≤ 10 min        | 0          |
     | Its tool calls, median                               | n/a (no rows)                    | ≤ 120           | 0          |
     | Time to the first edit, median                       | n/a (no rows)                    | ≤ 3 min         | 0          |
     | Wall clock of a quest that changed nothing, median   | 8.5 min                          |                 | 2 quests   |
@@ -990,7 +1003,7 @@ test("a quest that went on with no prompt is counted, and in no median", () => {
       "| How the quests ended | shipped: 4 | | 4 quests |",
       "| Quests that went on after another, with no prompt | 2, 1 in a second round or later | | 4 quests |",
       "| Wall clock of a quest that changed something, median | 15 min | ≤ 20 min ✓ | 2 quests |",
-      "| The same, with at most 5 edit calls | 15 min | ≤ 10 min ✗ | 2 quests |",
+      "| The same, with 1 to 5 edit calls | 15 min | ≤ 10 min ✗ | 2 quests |",
       "| Its tool calls, median | 10 | ≤ 120 ✓ | 2 quests |",
       "| Time to the first edit, median | 1.5 min | ≤ 3 min ✓ | 2 quests |",
       "| Wall clock of a quest that changed nothing, median | n/a (no rows) | | 0 |",
