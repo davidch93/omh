@@ -3,9 +3,19 @@ import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { receipts } from "../gate/receipts";
+import type { Defect } from "../graph/quest";
 import type { Answer } from "../host/types";
 import { shipGuard } from "../ship/guard";
-import { rowsOf, type Started, type StartOptions, startOnFake, userPrompt } from "../testing";
+import {
+  type FakeScripts,
+  ran,
+  rowsOf,
+  type Started,
+  type StartOptions,
+  shell,
+  startOnFake,
+  userPrompt,
+} from "../testing";
 
 export const CHECK = "bun run check";
 
@@ -38,6 +48,14 @@ export async function commit({ repo }: Pick<Started, "repo">, file: string): Pro
   await repo.git("add", "-A");
   await repo.git("commit", "-qm", file);
 }
+
+/** The Conductor's push of the branch, alone in its step. */
+export const push = (omh: Pick<Started, "driver" | "repo">) => ran(omh, shell(omh, "git push"));
+
+/** A Critic that finds `defects` in all it reads. */
+export const found = (...defects: Defect[]): FakeScripts => ({
+  createHelper: () => ({ submits: [{ defects }] }),
+});
 
 export const headOf = async (omh: Started) =>
   (await omh.repo.git("rev-parse", "HEAD^{tree}")).trim();
