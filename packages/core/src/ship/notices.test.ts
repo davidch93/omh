@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { NoticeSchema } from "../host/types";
-import { checkPassed, reviewing, runningCheck, uncheckedPush } from "./notices";
+import { checkPassed, reviewing, runningCheck, uncheckedPush, unreviewedPush } from "./notices";
 
 const CHECK = "bun run check";
 const TREE = "1a2b3c4d5e";
@@ -53,6 +53,15 @@ test("a check that passed while files changed beside it leaves the push to the u
     {
       "label": "OMH ! bun run check passed, but dev.log changed while it ran",
       "text": "bun run check passed, but dev.log changed while it ran, so no check speaks for this push. It runs only if the user says so.",
+    }
+  `);
+});
+
+test("a commit that nothing reviewed is told to the user, and to the Conductor, who is to pass it on", () => {
+  expect(unreviewedPush(TREE)).toMatchInlineSnapshot(`
+    {
+      "label": "OMH ! nothing reviewed 1a2b3c4",
+      "text": "OMH: nothing reviewed the commit you're pushing, and this task gets no other review. Tell the user that nothing reviewed it.",
     }
   `);
 });

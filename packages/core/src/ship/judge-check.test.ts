@@ -575,7 +575,7 @@ describe("a push in a project whose check nothing names", () => {
     }
   });
 
-  test("goes to its review, and later ones ask nothing, once the user says that it has none", async () => {
+  test("goes to its review, and later ones ask nothing but say that nothing reviewed them, once the user says that it has none", async () => {
     await using omh = await unnamed([picked("none")], { critic: true, script: finds() });
 
     expect(await push(omh)).toEqual(allowed);
@@ -590,7 +590,7 @@ describe("a push in a project whose check nothing names", () => {
     await commit(omh, "c.ts");
     expect(await push(omh)).toEqual(allowed);
 
-    expect(felt(omh).slice(before)).toEqual([]);
+    expect(felt(omh).slice(before)).toEqual(["OMH ! nothing reviewed <tree>"]);
     expect(await rowsOf(omh, "ship")).toMatchObject([
       { verdict: "ok", rule: "no-check" },
       { verdict: "ok", rule: "no-check" },
@@ -601,6 +601,20 @@ describe("a push in a project whose check nothing names", () => {
       allowed: 2,
       unexplained: 0,
     });
+  });
+
+  test("let go once after the quest's review, says that nothing reviewed it either", async () => {
+    await using omh = await unnamed([picked("push"), picked("push")], {
+      critic: true,
+      script: finds(),
+    });
+    expect(await push(omh)).toEqual(allowed);
+    const before = felt(omh).length;
+    await commit(omh, "c.ts");
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(felt(omh).slice(before)).toEqual([ASKS, "OMH ! nothing reviewed <tree>"]);
   });
 
   test("goes out once on the user's word, and the next one asks again", async () => {
