@@ -25,7 +25,15 @@ export interface Part {
   end: string;
 }
 
-export function partsOf(script: string): Part[] {
+export const partsOf = (script: string): Part[] =>
+  everyPart(script).filter(({ text }) => text !== "");
+
+/** The comments of `script`, each from its `#` on. A quoted `#` or one in a heredoc starts none. */
+export const commentsOf = (script: string): string[] =>
+  everyPart(script).flatMap(({ end }) => (end.startsWith("#") ? [end] : []));
+
+/** With the empty ones, such as what stands before a comment that has its line to itself. */
+function everyPart(script: string): Part[] {
   const line = script.replace(HEREDOC, "$1");
   const parts: Part[] = [];
   let start = 0;
@@ -44,9 +52,7 @@ export function partsOf(script: string): Part[] {
     i += Math.max(width, 1);
   }
   parts.push({ text: line.slice(start), end: "" });
-  return parts
-    .map(({ text, end }) => ({ text: text.replace(/\\\n/g, " ").trim(), end }))
-    .filter(({ text }) => text !== "");
+  return parts.map(({ text, end }) => ({ text: text.replace(/\\\n/g, " ").trim(), end }));
 }
 
 /**

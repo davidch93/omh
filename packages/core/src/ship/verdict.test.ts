@@ -195,7 +195,7 @@ describe("the Critic's review before a push", () => {
       "OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
       - src/a.ts:3 Counts a failed batch as read.
 
-      Fix it, or tell the user why not, then push again."
+      Fix it, then push again. To leave it, push the same commit again with your reason on the line. OMH shows the user its first 160 characters as it asks them: \`git push  # leaves <path:line>: <why>\`."
       ,
         "rule": "review",
       }
@@ -215,7 +215,7 @@ describe("the Critic's review before a push", () => {
       - src/a.ts:3 Counts a failed batch as read.
       - src/b.ts:3 Counts a failed batch as read.
 
-      Fix them, or tell the user why not, then push again."
+      Fix them, then push again. To leave a defect, push the same commit again with your reason on the line. OMH shows the user its first 160 characters as it asks them: \`git push  # leaves <path:line>: <why>\`."
     `);
     const minor = defect("minor", "README.md");
     expect(afterReview({ kind: "ok" }, back(review("fix", a, minor, b)))).toEqual(refusal);
@@ -229,8 +229,10 @@ describe("the Critic's review before a push", () => {
     ];
 
     for (const refusal of refusals) {
-      expect(refusal.kind === "refuse" && refusal.reason.split("\n").at(-1)).toBe(
-        "Fix it, or tell the user why not, then push again. OMH won't review the fix: tell the user that nothing reviewed it."
+      expect(refusal.kind === "refuse" && refusal.reason.split("\n").at(-1)).toEqual(
+        expect.stringContaining(
+          "then push again. OMH won't review the fix: tell the user that nothing reviewed it."
+        )
       );
     }
   });
@@ -261,19 +263,28 @@ describe("the Critic's review before a push", () => {
     `);
   });
 
-  test("that blocks is told after another refusal the push already had", () => {
+  test("that blocks is told after another refusal, which needs a new commit first", () => {
     const fix = review("fix", defect("blocking", "src/a.ts"));
     const refused = {
       kind: "refuse",
       rule: "uncommitted",
       reason: "OMH: leaves out a.md.",
     } as const;
-    const alone = afterReview({ kind: "ok" }, back(fix));
 
-    expect(afterReview(refused, back(fix))).toEqual({
-      ...refused,
-      reason: `${refused.reason}\n\n${alone.kind === "refuse" && alone.reason}`,
-    });
+    expect(afterReview(refused, back(fix))).toMatchInlineSnapshot(`
+      {
+        "kind": "refuse",
+        "reason": 
+      "OMH: leaves out a.md.
+
+      OMH: the Critic read the commit you're pushing (tree \`1a2b3c4\`) and found 1 blocking defect:
+      - src/a.ts:3 Counts a failed batch as read.
+
+      Fix it, or tell the user why not, then push again."
+      ,
+        "rule": "uncommitted",
+      }
+    `);
   });
 
   test("with minor defects to fix first refuses once, and says what the same commit then does", () => {
@@ -361,7 +372,7 @@ describe("the Critic's review before a push", () => {
     }
   });
 
-  test("that blocked this commit makes its next push a question, with the first defect", () => {
+  test("that blocked this commit makes its next push a question, with the defects for the user", () => {
     const fix = review(
       "fix",
       defect("minor", "a.md"),
@@ -380,11 +391,27 @@ describe("the Critic's review before a push", () => {
       [
         {
           "model": "The Critic found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). Push anyway?",
-          "user": "Professor Snape (Critic) found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). Push anyway?",
+          "user": 
+      "Professor Snape (Critic) found 2 blocking defects in this commit:
+      - a:3 Counts a failed batch as read.
+      - b:3 Counts a failed batch as read.
+
+      Headmaster Dumbledore (Conductor) gave no reason to leave them.
+
+      Push anyway?"
+      ,
         },
         {
           "model": "The Critic found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?",
-          "user": "Professor Snape (Critic) found 2 blocking defects in the commit you're pushing (tree \`1a2b3c4\`): a:3 Counts a failed batch as read (and 1 more). The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?",
+          "user": 
+      "Professor Snape (Critic) found 2 blocking defects in this commit:
+      - a:3 Counts a failed batch as read.
+      - b:3 Counts a failed batch as read.
+
+      Headmaster Dumbledore (Conductor) gave no reason to leave them.
+
+      The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?"
+      ,
         },
       ]
     `);
@@ -394,6 +421,139 @@ describe("the Critic's review before a push", () => {
     expect(shipCheck(shipped, push())).toEqual({ kind: "ok" });
   });
 });
+
+describe("the question to the user over blocking defects", () => {
+  const LONG = "services/payments/src/main/java/com/acme/payments/retry/RetryPolicyFactory.java";
+  const WHY =
+    "A timeout is retried without a limit, so a dead server keeps the job running until the pool has " +
+    "no worker left, and every later job waits behind it for good. The caller sees no error either, " +
+    "since the loop catches it, and the log has a line for each try, which fills the disk of the host " +
+    "in a night. The old code gave up after three tries and told the caller which request had failed.";
+  const REASON =
+    "real defect, introduced by this commit (retries forever if the server stays down), left " +
+    "because the user asked for no more code changes and wants it out now";
+
+  /** The question as the user has it, for a commit with `count` blocking defects in `path`. */
+  function asked(count: number, reason?: string, held = receipt(HEAD, 0), path = "src/retry.ts") {
+    const defects = Array.from({ length: count }, (_, i): Defect => {
+      return { path, line: 11 * (i + 1), severity: "blocking", why: WHY };
+    });
+    const reviews: Review[] = [{ tree: HEAD, verdict: "fix", defects }];
+    const verdict = shipCheck(questState({ receipts: [held], reviews }), push());
+    return verdict.kind === "ask" ? questionFor(verdict, "user", reason) : verdict.kind;
+  }
+
+  test("lists up to three, says how many more there are, and why the Conductor leaves them", () => {
+    expect(asked(9, `src/retry.ts:11: ${REASON}`)).toMatchInlineSnapshot(`
+      "Professor Snape (Critic) found 9 blocking defects in this commit:
+      - src/retry.ts:11 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
+      - src/retry.ts:22 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
+      - src/retry.ts:33 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
+      - and 6 more
+
+      Headmaster Dumbledore (Conductor) leaves them: src/retry.ts:11: real defect, introduced by this commit (retries forever if the server stays down), left because the user asked for no more code changes and wa…
+
+      Push anyway?"
+    `);
+    expect(asked(3)).toMatchInlineSnapshot(`
+      "Professor Snape (Critic) found 3 blocking defects in this commit:
+      - src/retry.ts:11 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
+      - src/retry.ts:22 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
+      - src/retry.ts:33 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
+
+      Headmaster Dumbledore (Conductor) gave no reason to leave them.
+
+      Push anyway?"
+    `);
+  });
+
+  test("has more of each when there are fewer", () => {
+    expect([asked(2, "old"), asked(1, "old")]).toMatchInlineSnapshot(`
+      [
+        
+      "Professor Snape (Critic) found 2 blocking defects in this commit:
+      - src/retry.ts:11 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no worker left, and every later job waits behind it for good. The c…
+      - src/retry.ts:22 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no worker left, and every later job waits behind it for good. The c…
+
+      Headmaster Dumbledore (Conductor) leaves them: old
+
+      Push anyway?"
+      ,
+        
+      "Professor Snape (Critic) found 1 blocking defect in this commit:
+      - src/retry.ts:11 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no worker left, and every later job waits behind it for good. The caller sees no error either, since the loop catches it, and the log has a line for each try, which fills the disk of the host in a night. The old code gave up after three tries and …
+
+      Headmaster Dumbledore (Conductor) leaves it: old
+
+      Push anyway?"
+      ,
+      ]
+    `);
+  });
+
+  test("lists fewer beside a failed check, by how much that has to say", () => {
+    const failed = (tail: string) => asked(9, "old", receipt(HEAD, 1, tail));
+    expect([failed("2 fail"), failed("error ".repeat(50))]).toMatchInlineSnapshot(`
+      [
+        
+      "Professor Snape (Critic) found 9 blocking defects in this commit:
+      - src/retry.ts:11 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
+      - src/retry.ts:22 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
+      - and 7 more
+
+      Headmaster Dumbledore (Conductor) leaves them: old
+
+      The check fails on the commit you're pushing (tree \`1a2b3c4\`): 2 fail. Push anyway?"
+      ,
+        
+      "Professor Snape (Critic) found 9 blocking defects in this commit:
+      - src/retry.ts:11 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no work…
+      - and 8 more
+
+      Headmaster Dumbledore (Conductor) leaves them: old
+
+      The check fails on the commit you're pushing (tree \`1a2b3c4\`): error error error error error error error error error error error error error error error error error error error error error error error error error error error error error error error error error e…. Push anyway?"
+      ,
+      ]
+    `);
+  });
+
+  test("keeps the end of a long path, in the reason too", () => {
+    const passed = receipt(HEAD, 0);
+    expect(asked(1, `${LONG}:11: ${REASON}`, passed, LONG)).toMatchInlineSnapshot(`
+      "Professor Snape (Critic) found 1 blocking defect in this commit:
+      - …/acme/payments/retry/RetryPolicyFactory.java:11 A timeout is retried without a limit, so a dead server keeps the job running until the pool has no worker left, and every later job waits behind it for good. The caller sees no error either, since the loop catches it, and the log has a line for each try, which fills the disk of the host in a night. The old co…
+
+      Headmaster Dumbledore (Conductor) leaves it: …/acme/payments/retry/RetryPolicyFactory.java:11: real defect, introduced by this commit (retries forever if the server stays down), left because the user aske…
+
+      Push anyway?"
+    `);
+  });
+
+  test("leaves its answers in sight in a window of 80 by 24", () => {
+    // Of its 24 rows the form takes 10, and can lose 2 before an answer goes: a blank one, the keys.
+    const rows = (text: string) => text.split("\n").reduce((sum, line) => sum + wrapped(line), 0);
+    for (const count of [1, 2, 3, 4, 15]) {
+      for (const path of ["a.ts", "packages/core/src/ship/verdict.ts", LONG]) {
+        const reason = `${path}:11: ${REASON}; ${path}:22: ${REASON}`;
+        const failed = ["2 fail", "error ".repeat(50)].map((tail) => receipt(HEAD, 1, tail));
+        for (const held of [receipt(HEAD, 0), ...failed]) {
+          expect(rows(asked(count, reason, held, path))).toBeLessThanOrEqual(16);
+        }
+      }
+    }
+  });
+});
+
+/** The rows that `line` takes in the terminal's form, 72 columns wide, broken between words. */
+function wrapped(line: string): number {
+  let [rows, column] = [1, 0];
+  for (const word of line.split(" ")) {
+    if (column > 0 && column + 1 + word.length > 72) [rows, column] = [rows + 1, 0];
+    column += word.length + (column > 0 ? 1 : 0);
+  }
+  return rows;
+}
 
 describe("shipCheck", () => {
   test("a passing check on the commit's tree lets the push run, whatever else the tree saw", () => {

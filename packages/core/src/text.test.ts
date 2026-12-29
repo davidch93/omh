@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { capital, changedMeanwhile, checkOutput, clip, cut, lastLines, tagged } from "./text";
+import {
+  capital,
+  changedMeanwhile,
+  checkOutput,
+  clip,
+  cut,
+  lastLines,
+  shortPaths,
+  tagged,
+} from "./text";
 
 test("capital starts a sentence, and changes no other letter", () => {
   expect(capital("the Critic read it")).toBe("The Critic read it");
@@ -16,6 +25,16 @@ test("cut puts text on one line, and ends it with an ellipsis past the cap, betw
   expect(cut("  two\n  lines ", 9)).toBe("two lines");
   expect(cut("two lines", 8)).toBe("two lin…");
   expect(cut("🧪🧪🧪", 2)).toBe("🧪…");
+});
+
+test("shortPaths keeps the end of a long path, and every other word", () => {
+  const long = "services/payments/src/main/java/com/acme/payments/retry/RetryPolicy.java:118";
+  expect(shortPaths(`${long} Retries for ever, see ${long}.`)).toMatchInlineSnapshot(
+    `"…/com/acme/payments/retry/RetryPolicy.java:118 Retries for ever, see …/com/acme/payments/retry/RetryPolicy.java:118."`
+  );
+  expect(shortPaths("a".repeat(51))).toBe(`…${"a".repeat(49)}`);
+  const short = "packages/core/src/ship/verdict.test.ts:40";
+  expect(shortPaths(`${short} ${"字".repeat(60)}`)).toBe(`${short} ${"字".repeat(60)}`);
 });
 
 test("changedMeanwhile names the files on one short line, or none that git could not tell", () => {
