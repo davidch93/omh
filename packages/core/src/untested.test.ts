@@ -45,11 +45,3 @@ test("no other agent is told, nor a subagent, and a session that comes to the Co
   await prompting(omh, AGENT.conductor);
   expect(told(omh)).toEqual(["s1"]);
 });
-
-test("on a tested release nobody is told", async () => {
-  await using omh = await startOnFake();
-
-  await prompting(omh, AGENT.conductor);
-
-  expect(told(omh)).toEqual([]);
-});

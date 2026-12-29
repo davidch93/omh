@@ -36,24 +36,21 @@ test("setup starts OMH in the plugin's location, and its cleanup stops it", asyn
 
 test.each([
   ["2.7.0", []],
-  ["2.8.0", [expect.stringContaining("not tested on OpenCode 2.8.0")]],
-])(
-  "on OpenCode %s OMH loads, and with a session's first prompt it says %j",
-  async (version, says) => {
-    await using repo = await gitRepo();
-    const sessions = [stubSession("ses_1", { agent: "conductor" })];
-    const stub = createStub({ directory: repo.path, version, sessions });
-    const stop = await plugin.setup(stub.context);
-    await stub.fire("session:prompt", {
-      sessionID: "ses_1",
-      messageID: "msg_1",
-      prompt: { text: "add a file" },
-    });
-    const posted = stub.callsOf("session.synthetic") as { description: string }[];
-    expect(posted.map(({ description }) => description)).toEqual(says);
-    await stop();
-  }
-);
+  ["2.99.0", ["OMH ! not tested on OpenCode 2.99.0"]],
+])("on OpenCode %s OMH loads, and the first prompt brings %j", async (version, says) => {
+  await using repo = await gitRepo();
+  const sessions = [stubSession("ses_1", { agent: "conductor" })];
+  const stub = createStub({ directory: repo.path, version, sessions });
+  const stop = await plugin.setup(stub.context);
+  await stub.fire("session:prompt", {
+    sessionID: "ses_1",
+    messageID: "msg_1",
+    prompt: { text: "add a file" },
+  });
+  const posted = stub.callsOf("session.synthetic") as { description: string }[];
+  expect(posted.map(({ description }) => description.split(",")[0])).toEqual(says);
+  await stop();
+});
 
 test("outside a git repo setup registers nothing and resolves", async () => {
   await using dir = await tempDir();
