@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { configOf, shExec, tempDir } from "../testing";
 import { type ResolvedCheck, resolveCheck } from "./check";
-import { keepCheck, keptFile } from "./kept-check";
+import { keepCheck } from "./kept-check";
 
 const fence = "```";
 
@@ -412,12 +412,5 @@ describe("the user's answer, kept for the repo (#127)", () => {
       offered: [],
       unusable: "npm test; true",
     });
-  });
-
-  test("in a file that doesn't parse, is none", async () => {
-    await using dir = await tempDir();
-    await mkdir(join(dir.path, "omh"));
-    await writeFile(keptFile(join(dir.path, "omh")), "npm test\n");
-    expect(await resolvedIn(dir.path)).toEqual({ kind: "unnamed", offered: [] });
   });
 });

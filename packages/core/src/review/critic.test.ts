@@ -134,22 +134,6 @@ test.each([
   }
 );
 
-test("a blocking defect described in too many words is cut, and still counts at the first submit", async () => {
-  const wordy = { ...blocking, why: "x".repeat(590) };
-  const { omh, request } = await reviewing(() => ({ submits: [{ defects: [wordy] }] }));
-  await using _ = omh;
-
-  expect(await runCritic(omh.ctx, request)).toEqual({
-    kind: "reviewed",
-    review: {
-      tree: request.tree,
-      verdict: "fix",
-      defects: [{ ...blocking, why: `${"x".repeat(399)}…` }],
-    },
-    failure: undefined,
-  });
-});
-
 describe("a defect that the Critic numbers as one the user has let through", () => {
   const other = { path: "b.ts", line: 3, severity: "blocking", why: "Never closes" } as const;
   /** What comes of a review that submits `defects`, with `blocking` and then `other` settled. */

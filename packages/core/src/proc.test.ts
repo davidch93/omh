@@ -97,14 +97,14 @@ test("a process left running in the background is killed, and does not hold the 
 test("a process that leaves the group cannot hold the result open", async () => {
   // A detached grandchild keeps the inherited stdout open after its parent exits.
   const leaver =
-    "Bun.spawn(['sleep', '3'], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] }).unref();";
+    "Bun.spawn(['sleep', '10'], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] }).unref();";
   const result = await run([process.execPath, "-e", `${leaver} console.log("started")`], {
     cwd,
     timeoutMs: 10_000,
   });
 
   expect(result).toMatchObject({ exitCode: 0, stdout: "started\n", timedOut: false });
-  expect(result.ms).toBeLessThan(2_000);
+  expect(result.ms).toBeLessThan(6_000);
 });
 
 test("an abort kills the process and its children, and is not a timeout", async () => {

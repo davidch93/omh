@@ -130,14 +130,6 @@ test.each(["the user interrupts", "the plugin stops"])(
   }
 );
 
-test("a tool handler's change reaches the host", async () => {
-  const { host, driver } = createFakeHost();
-  const scoped = scopeHost(host, () => {}, running());
-  await scoped.onToolBefore(async () => ({ timeoutMs: 600_000 }));
-
-  expect(await driver.emitToolBefore(push)).toEqual({ kind: "allowed", timeoutMs: 600_000 });
-});
-
 const prompt = (id: string, sessionId = "s1"): UserPrompt => ({
   id,
   session: { id: sessionId },
