@@ -98,6 +98,7 @@ _Host check: `questions.ts`_
 ## Prompts and agents
 
 - **The `prompt` hook names no agent.** `session.get` gives the one that the client chose. A session where nobody chose has none, and runs the host's default, which `agent.list` puts first.
+- **`opencode --prompt` can start on `build`, whatever the default is**, on every release that OMH supports. In a folder that the server hasn't loaded since it started, the TUI creates the session before the plugins have registered their agents ([OpenCode's issue](https://github.com/anomalyco/opencode/issues/63192)). `opencode run` and `opencode debug agents` wait for the plugins. No host check covers this, since the race can go either way.
 - **An agent is known by its id.** The TUI's prompt box and picker show the id, and its search finds no display name. The user sees a display name only on the line where a subagent's report lands.
 - **The host puts the display name in front of an agent's text instructions.** A model would then take the persona for its role, so the adapter writes that frame itself, with the id.
 - **`hidden` on a subagent only takes it off the list**: another agent can still start it by name. A hidden primary agent can't be started as a subagent, which is how OMH registers the Critic.

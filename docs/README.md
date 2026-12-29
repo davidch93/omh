@@ -11,7 +11,7 @@
 | --------------------------------------------------- | -------------------------------------------------- |
 | try it for the first time                           | [Your first quest](tutorials/first-quest.md)       |
 | tell OMH which command checks your project          | [Set the check](how-to/set-the-check.md)           |
-| work in a second folder of the repo                 | [Work in a git worktree](how-to/use-a-worktree.md) |
+| work in a second folder, or lead several sessions   | [Work in a git worktree](how-to/use-a-worktree.md) |
 | look up an option or a model setting                | [Configuration](reference/configuration.md)        |
 | know what the check may look like, and when it runs | [The check](reference/check.md)                    |
 | know what the Critic reads, or pick its model       | [The Critic](reference/critic.md)                  |

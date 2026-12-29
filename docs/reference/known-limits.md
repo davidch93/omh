@@ -4,9 +4,10 @@ What OMH can't see or doesn't do. [Security](../explanation/security.md#what-it-
 
 ## Who is gated
 
-- **Only the Conductor.** Work by another agent, such as `build`, passes no check and no guard. In a git repo the Conductor is the default agent, unless `default_agent` in OpenCode's config names another.
+- **Only the Conductor.** Work by another agent, such as `build`, passes no check and no guard. In a git repo the Conductor is the default agent, unless `default_agent` in OpenCode's config names another. But `opencode --prompt` can start on `build`, in a new worktree above all: [load the folder first](../how-to/use-a-worktree.md#let-one-agent-lead-several-sessions).
 - **Only the Conductor pushes.** A subagent that it starts can edit and commit, but OMH refuses its push. Its commit goes out with the Conductor's push, checked and reviewed as one change. This goes by the agent that the main session runs at that moment: once you switch it to `build`, OMH refuses no push there.
-- **Neither the Conductor nor its subagents** can schedule an automation, or start or prompt another session. No check or guard sees what is done there.
+- **Neither the Conductor nor its subagents** can use OpenCode's own tools to schedule an automation, or to start or prompt another session, since that work can pass by every check and guard.
+- **With `opencode` in a shell or a terminal, any agent can start or prompt another session.** OMH then goes by the agent which that session runs, and takes what is typed there for yours, [an answer to its question too](../how-to/use-a-worktree.md#let-one-agent-lead-several-sessions).
 - **The Conductor doesn't start `general`**, OpenCode's own subagent that edits. It can start any other. To keep one from it, add this to `agents.conductor.permissions`: `{ "action": "subagent", "resource": "my-agent", "effect": "deny" }`.
 - **Outside a git repo, OMH does nothing.**
 
