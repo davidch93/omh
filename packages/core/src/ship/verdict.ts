@@ -131,28 +131,27 @@ export const unreviewed: ShipVerdict = refuse(
  * notice at that push (`unreviewedPush`) comes too late for it.
  *
  * It asks for the reason to leave a defect on the push itself, where `reasonIn` finds it (#213): told
- * to say it first, a strong model pushed again without a word. Beside another refusal it doesn't, since
- * a new commit comes first there, and a failed check is no question unless the user has said to push.
+ * to say it first, a strong model pushed again without a word. So does a refusal over the files that
+ * the commit leaves out, since the same commit is a question there too. Beside any other it doesn't: a
+ * new commit comes first, and a failed check is no question unless the user has said to push.
  */
 export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipVerdict {
   if (!refuses(review)) return verdict;
   const unread = last ? " OMH won't review the fix: tell the user that nothing reviewed it." : "";
   if (review.verdict !== "fix") return overMinors(verdict, review, unread);
   const blocking = defectLines(review, "blocking");
-  const found =
-    `OMH: the Critic read ${commitOf(review.tree)} and found ` +
-    `${plural(blocking.length, "blocking defect")}:\n${bullets(blocking)}\n\n`;
   const [them, one] = blocking.length === 1 ? ["it", "it"] : ["them", "a defect"];
-  if (verdict.kind === "refuse") {
-    const reason = `${found}Fix ${them}, or tell the user why not, then push again.${unread}`;
-    return { ...verdict, reason: `${verdict.reason}\n\n${reason}` };
-  }
-  return refuse(
-    "review",
-    `${found}Fix ${them}, then push again.${unread} To leave ${one}, push the same commit again with ` +
-      `your reason on the line. OMH shows the user its first ${REASON_CHARS} characters as it asks ` +
-      "them: `git push  # leaves <path:line>: <why>`."
-  );
+  const asksNext = verdict.kind !== "refuse" || verdict.rule === "uncommitted";
+  const next = asksNext
+    ? `Fix ${them}, then push again.${unread} To leave ${one}, push the same commit again with your ` +
+      `reason on the line. OMH shows the user its first ${REASON_CHARS} characters as it asks them: ` +
+      "`git push  # leaves <path:line>: <why>`."
+    : `Fix ${them}, or tell the user why not, then push again.${unread}`;
+  const reason =
+    `OMH: the Critic read ${commitOf(review.tree)} and found ` +
+    `${plural(blocking.length, "blocking defect")}:\n${bullets(blocking)}\n\n${next}`;
+  if (verdict.kind !== "refuse") return refuse("review", reason);
+  return { ...verdict, reason: `${verdict.reason}\n\n${reason}` };
 }
 
 /**
