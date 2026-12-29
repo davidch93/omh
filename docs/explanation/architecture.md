@@ -52,7 +52,7 @@ One stop of the Conductor shows the loop. The adapter turns OpenCode's hook into
 
 | Component        | What it does                                                                                                                                                  | Owner                                                    |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Conductor        | The user's main agent. OMH adds a short prompt after the host's, and takes away three things: the host's `general` subagent, automations, and other sessions. | `conductor.ts`, `packages/assets/prompts/conductor.md`   |
+| Conductor        | The user's main agent. OMH adds a short prompt after the host's, and takes away the host's `general` subagent, automations, and its tools for other sessions. | `conductor.ts`, `packages/assets/prompts/conductor.md`   |
 | Slash commands   | `/ship` and `/fix-pr`. Each sends a prompt that the user would otherwise type, so no gate treats its work in another way.                                     | `slash-commands.ts`, `packages/assets/prompts/commands/` |
 | Scouts           | OpenCode's `explore` subagent, made read-only, with one format for its report: a conclusion, evidence, gaps.                                                  | `scouts.ts`                                              |
 | Critic           | Reads what a push would publish, in a clean context, and answers through a schema-checked `submit`. Code derives the verdict.                                 | `review/`, `packages/assets/prompts/critic.md`           |
@@ -103,7 +103,7 @@ These hold for every change. [`AGENTS.md`](../../AGENTS.md) lists them as instru
 
 **Why:** a rule in a prompt holds most of the time, and code holds every time.
 
-The Conductor's limits are the host's own permissions and one hook, which refuses two kinds of call. It may not create an automation, because the host runs that command later with no tool hook. It may not start or prompt another session, because that session can run `build`, which no gate watches. Tests hold the prompt's size and wording, and that OMH registers no tool for it.
+The Conductor's limits are the host's own permissions and one hook, which refuses two kinds of call. It may not create an automation, because the host runs that command later with no tool hook. It may not start or prompt another session with the host's tools, because that session can run `build`, which no gate watches. `opencode` in its shell isn't refused: a user may want [one agent to lead several](../how-to/use-a-worktree.md#let-one-agent-lead-several-sessions), and OMH leads none itself. Tests hold the prompt's size and wording, and that OMH registers no tool for it.
 
 ### 3. Routing happens only in the edge table
 

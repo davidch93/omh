@@ -83,7 +83,7 @@ OpenCode's permissions and OMH's code hold these, and never a prompt (invariants
 
 ### The Conductor
 
-**Anything that your account can, unasked**, until a rule of yours says otherwise. OMH takes away a push that neither passed nor has your yes, OpenCode's `general` subagent, automations, and other sessions.
+**Anything that your account can, unasked**, until a rule of yours says otherwise. OMH takes away a push that neither passed nor has your yes, OpenCode's `general` subagent, automations, and OpenCode's tools for other sessions. It can still start one with `opencode` in its shell.
 
 _Held by [`ship/guard.ts`](../../packages/core/src/ship/guard.ts) and [`conductor.ts`](../../packages/core/src/conductor.ts)_
 
@@ -101,7 +101,7 @@ _Held by [`scouts.ts`](../../packages/core/src/scouts.ts) and [`outside.ts`](../
 
 ### Your own subagents
 
-What your rules for them allow. While the session runs the Conductor, one that it started can't push, make an automation or reach another session.
+What your rules for them allow. While the session runs the Conductor, one that it started can't push, or use OpenCode's tools to make an automation or reach another session.
 
 _Held by [`ship/guard.ts`](../../packages/core/src/ship/guard.ts) and [`conductor.ts`](../../packages/core/src/conductor.ts); host check, [`subagents.ts`](../../packages/opencode2/host-check/checks/subagents.ts)_
 
@@ -131,6 +131,7 @@ That is still no sandbox. Code that may be hostile belongs in a container, or on
 
 - **A push that the guard doesn't see.** It holds `git push`, `gh pr create`, `glab mr create` and what you add to [`ship.patterns`](../reference/configuration.md#options), so no `npm publish`, `gh pr merge` or deploy. And it reads the command, not what it starts: a push in a script or in `bash -c '…'` goes out unchecked. It is a guardrail for an agent that works with you, and no security boundary. [The known limits](../reference/known-limits.md) have more.
 - **Any other agent, and OMH not running.** Work by `build` passes no check. When OMH can't load, OpenCode goes on without it, and pushes go out unchecked: [how to tell](../../README.md#when-omh-isnt-running).
+- **An agent that types into another session's terminal.** It can answer OMH's questions there, such as "Push anyway?". OMH sees a key press, and can't tell whose it is. `opencode run` takes no answer from anyone, so have it start sessions that way: [let one agent lead several](../how-to/use-a-worktree.md#let-one-agent-lead-several-sessions).
 - **An agent that changes the check.** The Conductor can edit `AGENTS.md`, the script behind the check, or [your kept answer](../how-to/set-the-check.md#answer-omhs-question). The Critic sees the first two in the diff, but not the third.
 - **Instructions hidden in what an agent reads**, such as an issue, a web page or a dependency. OMH marks each line of a failing check's output, so that a model is less likely to follow one ([why](quest-graph.md#when-the-check-fails)), and marks nothing else. Your permission rules are the limit on what such an instruction can do.
 - **Other people's comments on a pull request, which [`/fix-pr`](../reference/commands.md#fix-pr) reads.** On a public repo, anyone can write one that asks the agent for a secret. The command tells the agent to refuse that, which is a request to the model. What holds is OpenCode's permissions, and OMH's guard at the push. The guard doesn't hold the replies that the agent posts, so only a permission rule of yours can.
