@@ -33,8 +33,6 @@ const other: ToolCall = {
   agent: AGENT.conductor,
   kind: "other",
 };
-const nothing = { reports: 0, shells: [] };
-const _stop = { session, agent: AGENT.conductor, cwd: "/repo", background: nothing };
 const notice = { label: "OMH ✓ check passed", text: "The check passed on this tree." };
 const question = {
   title: "the check still fails",

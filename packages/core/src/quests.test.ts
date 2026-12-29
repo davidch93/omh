@@ -136,9 +136,7 @@ test.each([
 ])(
   "OMH's own pieces take a quest from prompt to ready on the Conductor's own %j, with one quiet notice and no run",
   async (command) => {
-    await using omh = await startOmh({
-      options: { check: "bun run check" },
-    });
+    await using omh = await startOmh({ options: { check: "bun run check" } });
     const { driver, repo } = omh;
     const call = { session: { id: "s1" }, agent: AGENT.conductor };
     const paths = [join(repo.path, "a.ts")];
@@ -217,9 +215,7 @@ test("with no options, a quest whose fix rounds are spent asks the user, and wri
 });
 
 test("a push the user asks for at ready ships the quest that went green", async () => {
-  await using omh = await startOmh({
-    options: CHECK_ALONE,
-  });
+  await using omh = await startOmh({ options: CHECK_ALONE });
   const { driver, repo } = omh;
   const questNow = async () => {
     const state = await omh.ctx.runner.read("s1");
