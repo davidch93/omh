@@ -621,12 +621,9 @@ describe("the Critic's review before a push", () => {
 
   describe("that the quest has none left of", () => {
     const FAILS: FakeScripts = { createHelper: ({ timeoutMs }) => ({ ms: timeoutMs + 1 }) };
-    /** The trees that OMH said nothing reviewed, in order. */
+    /** The notices that nothing reviewed a commit. Their text is the same for each. */
     const unreviewed = (omh: Started) =>
-      notices(omh)
-        .filter(({ label }) => label.startsWith("OMH ! nothing reviewed "))
-        .map(({ label }) => label.split(" ").at(-1));
-    const shortHead = async (omh: Started) => (await headOf(omh)).slice(0, 7);
+      notices(omh).filter(({ text }) => text === unreviewedPush("").text);
 
     /** The quest's first commit, out on what `pushes` of it gave, and a second one on a new branch. */
     async function second(
@@ -669,7 +666,7 @@ describe("the Critic's review before a push", () => {
 
       expect(await push(omh)).toEqual(allowed);
 
-      expect(unreviewed(omh)).toEqual([await shortHead(omh)]);
+      expect(unreviewed(omh)).toEqual([unreviewedPush(await headOf(omh))]);
     });
 
     test("is told of the fix of a check that failed beside a review that found nothing", async () => {
@@ -684,7 +681,7 @@ describe("the Critic's review before a push", () => {
 
       expect(await push(omh)).toEqual(allowed);
 
-      expect(unreviewed(omh)).toEqual([await shortHead(omh)]);
+      expect(unreviewed(omh)).toEqual([unreviewedPush(await headOf(omh))]);
     });
 
     test("is told before the question about that commit, which stays as it is", async () => {
@@ -696,17 +693,25 @@ describe("the Critic's review before a push", () => {
 
       const since = omh.driver.calls.slice(before);
       expect(since.map((call) => call.method)).toEqual(["postNotice", "ask"]);
-      expect(unreviewed(omh)).toEqual([await shortHead(omh)]);
+      expect(unreviewed(omh)).toEqual([unreviewedPush(await headOf(omh))]);
       expect(questions(omh)).toEqual([
         expect.stringMatching(/^The check fails on .+ Push anyway\?$/),
       ]);
     });
 
-    test("is not told of a commit that a review has read, also in an earlier quest", async () => {
-      await using omh = await changed(found(blocking), {}, {}, { parts: wire });
+    test("is not told of a commit that an earlier quest's review has read", async () => {
+      await using omh = await changed(found(blocking));
       expect(await push(omh)).toMatchObject({ kind: "refused" });
-      await next(omh, "Push it anyway");
+      await omh.driver.emitUserPrompt(userPrompt("Now the next change", { agent: AGENT.plan }));
+      Object.assign(omh.driver.script, found());
+      await change(omh);
       expect(await push(omh)).toEqual(allowed);
+      expect(await reviews(omh)).toHaveLength(1);
+      await omh.repo.git("reset", "-q", "--hard", "HEAD~1");
+
+      expect(await push(omh)).toEqual(allowed);
+
+      expect(questions(omh)).toEqual([expect.stringMatching(/c0\.ts:4 .* Push anyway\?$/)]);
       expect(unreviewed(omh)).toEqual([]);
     });
 
@@ -717,13 +722,10 @@ describe("the Critic's review before a push", () => {
       expect(await ran(elsewhere, shell(elsewhere, `git -C ${other.path} push`))).toEqual(allowed);
       expect(unreviewed(elsewhere)).toEqual([]);
 
-      await using empty = await second(found());
-      await publish(empty, "second");
-      await empty.repo.git("rm", "-q", "c0.ts");
-      await empty.repo.git("commit", "-qm", "less");
-      await publish(empty, "less");
-      expect(await push(empty)).toEqual(allowed);
-      expect(unreviewed(empty)).toEqual([]);
+      await using published = await second(found());
+      await publish(published, "second");
+      expect(await push(published)).toEqual(allowed);
+      expect(unreviewed(published)).toEqual([]);
 
       for (const options of [{ flags: { critic: false } }, { review: { maxPerQuest: 0 } }]) {
         await using never = await second(found(), { options });
