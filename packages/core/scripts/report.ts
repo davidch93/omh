@@ -50,7 +50,8 @@ for (const dir of dirs) {
       `${dir}: no trace there that this version can read. Name the directory that holds it, <repo>/.git/omh.`
     );
   } else {
-    for (const row of read.rows) rows.push(row);
+    // Each repo numbers a session's quests from 1, so one that worked in two has a quest 1 in each.
+    for (const row of read.rows) rows.push({ ...row, session: `${dir}:${row.session}` });
     skipped += read.skipped;
   }
 }
