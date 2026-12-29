@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { keepCheck } from "../gate/kept-check";
 import type { Receipt } from "../graph/quest";
-import { MODULES, wire } from "../plugin";
+import { wire } from "../plugin";
 import {
   callsTo,
   conductorIdle,
@@ -15,6 +15,7 @@ import {
   type Started,
   shExec,
   shell,
+  startOmh,
   startOnFake,
   treeOf,
   userPrompt,
@@ -218,10 +219,8 @@ describe("a stop on a commit that a remote already has (#165)", () => {
     await git("switch", "-q", "main");
     await git("branch", "-qD", "feat");
 
-    const omh = await startOnFake({
+    const omh = await startOmh({
       repo,
-      modules: MODULES,
-      parts: wire,
       options: { check: CHECK, flags: { critic: false } },
       script: { exec: shExec },
     });

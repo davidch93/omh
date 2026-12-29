@@ -30,7 +30,7 @@ A change to `HostPort` (`host/port.ts`) also changes the fake and the adapter in
 ## Tests
 
 - `startOnFake()` from `@omh/core/testing` starts OMH on the fake host in a new repo. Assert on what came of it: `callsTo()` gives the calls of one port method, `rowsOf()` the trace's rows of one kind, and `questOf()` the quest.
-- **It starts no feature, on stub pieces**, unless you pass them: `modules: [yours]`, or `modules: MODULES, parts: wire` from `plugin.ts` for a test that crosses features.
+- **It starts no feature, on stub pieces**, unless you pass `modules: [yours]`. `startOmh()` starts them all, wired as a user gets them: a quest that crosses features goes in `quests.test.ts`, and a rule that one feature holds goes beside it.
 - **A prompt or a tool result whose `id` came before is dropped**, so build each with a helper of `testing/session.ts`, such as `userPrompt()` or `shell()`, which give a new one.
 - **An empty `SuppressedError`** hides two failures: the test's own assertion, and a wrong name, which is a character's in a text for a model, or a bare role in a label or a question. Look for the wrong name first.
 - Without OMH, `gitRepo()` and `tempDir()` give a real directory. Use that repo's `git()`, which sets an author and turns commit signing off.
