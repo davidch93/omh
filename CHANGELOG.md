@@ -2,17 +2,21 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
-## Unreleased
+## 0.6.0
+
+For OpenCode 2.5.1 and later 2.5 releases, and for 2.6, as v0.5.0. To upgrade, run `opencode plugin update`. No default changed, and there is one new option, `critic.minors`.
+
+**To go back to v0.5.0, take `critic.minors` out of your config first**, if you have set it. v0.5.0 and older don't load with an option that they don't know, and then nothing is checked. You need no new session: v0.5.0 reads what this version saves for one.
+
+**"Push anyway?" now shows what you would let out, and why the agent leaves it.** Before, when the agent pushed a commit that the Critic had refused, the question named one blocking defect and "(and 8 more)", and often the agent had told you nothing. The question now has a line for each of up to 3 defects, says how many more there are, and gives the agent's reason, or says that it gave none. OMH doesn't check that reason. When OMH asks hasn't changed.
+
+**OMH now says so when nothing reviewed a commit that the agent pushes.** A task gets a limited number of reviews, so a later commit in it can go out without one. Before, OMH often said nothing then, and the agent could tell you that the review had found nothing. You now see a line such as `OMH ! nothing reviewed 3f2a1b9`, before the question if OMH asks you about the push, and the agent is told to tell you. Which commits get a review hasn't changed.
 
 **The Critic now knows which defects you have let through in the session.** Before, when you said yes to a push that it had refused, the next task's push could be refused over the same defect. Each later review in the session now gets a list of them, and says which of the defects it finds are on it. OMH refuses no push over those, unless the change makes one worse, or was meant to fix it and doesn't.
 
 **A new option, `critic.minors`, has minor defects fixed before the push goes out.** It is for you if you nearly always ask for that after a review. With `{ "critic": { "minors": "fix" } }`, a push goes back to the agent once when its review finds minor defects, also when nothing blocks it. The agent fixes what is worth fixing and within the task, tells you what it left, and pushes again. The Critic reads the fix too. OMH does this at most once for each prompt of yours, and [the Critic's page](https://github.com/davidch93/omh/blob/main/docs/reference/critic.md#have-minor-defects-fixed-first) has the rest. Without the option, nothing changes.
 
-**Set it only once this version runs, and take it out before you go back.** v0.5.0 and older don't load with an option that they don't know, and then nothing is checked.
-
-**OMH now says so when nothing reviewed a commit that the agent pushes.** A task gets a limited number of reviews, so a later commit in it can go out without one. Before, OMH often said nothing then, and the agent could tell you that the review had found nothing. You now see a line such as `OMH ! nothing reviewed 3f2a1b9`, before the question if OMH asks you about the push, and the agent is told to tell you. Which commits get a review hasn't changed.
-
-**"Push anyway?" now shows what you would let out, and why the agent leaves it.** Before, when the agent pushed a commit that the Critic had refused, the question named one blocking defect and "(and 8 more)", and often the agent had told you nothing. The question now has a line for each of up to 3 defects, says how many more there are, and gives the agent's reason, or says that it gave none. OMH doesn't check that reason. When OMH asks hasn't changed.
+**Set it only once this version runs**, since an older one doesn't load with it.
 
 ## 0.5.0
 
