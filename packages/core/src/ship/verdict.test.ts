@@ -518,6 +518,17 @@ describe("the question to the user over blocking defects", () => {
     `);
   });
 
+  test("lists one defect at least, however long what it asks besides is", () => {
+    const defects = ["a.ts", "b.ts"].map((path): Defect => {
+      return { path, line: 1, severity: "blocking", why: "Loses a row." };
+    });
+    const review: Review = { tree: HEAD, verdict: "fix", defects };
+    const question = `${"error ".repeat(100)}Push anyway?`;
+    expect(questionFor({ kind: "ask", rule: "red", question, review }, "user")).toContain(
+      ":\n- a.ts:1 Loses a row.\n- and 1 more\n"
+    );
+  });
+
   test("keeps the end of a long path, in the reason too", () => {
     const passed = receipt(HEAD, 0);
     expect(asked(1, `${LONG}:11: ${REASON}`, passed, LONG)).toMatchInlineSnapshot(`
