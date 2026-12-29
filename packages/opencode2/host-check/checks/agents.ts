@@ -9,7 +9,7 @@ import type { Request } from "../model";
 import { PROBE } from "../probe";
 import { checks, TOUCH, TOUCHED } from "../projects";
 import { adds, shell } from "../replies";
-import { callOf, firstWithTools, rows, toolOutputs } from "../seen";
+import { callOf, firstWithTools, isFrom, rows, toolOutputs, withTools } from "../seen";
 import { ALLOW_ALL, type Env } from "../server";
 
 export const AGENTS: readonly Check[] = [
@@ -35,6 +35,7 @@ export const AGENTS: readonly Check[] = [
       const critic = agents.find((a) => a.id === AGENT.critic);
       expect(critic?.hidden === true, "the internal critic is not hidden");
 
+      const server = isFrom(env, [2, 7, 0]);
       const { session, since } = await prompt(
         env,
         "check:rules",
@@ -42,6 +43,8 @@ export const AGENTS: readonly Check[] = [
           shell("touch probe-written.txt"),
           shell("echo probe-allowed"),
           shell("echo probe-bg", { background: true }),
+          // Before 2.7.0 the shell doesn't know `persistent`, and runs the line as any other.
+          ...(server ? [shell("echo probe-server", { persistent: true })] : []),
           { text: "done" },
         ],
         AGENT.conductor
@@ -63,9 +66,10 @@ export const AGENTS: readonly Check[] = [
         (allowed?.result as { exitCode?: unknown })?.exitCode === 0,
         "the allowed command did not run"
       );
+      const left = toolOutputs(withTools(env, "check:rules").slice(-1)).slice(2);
       expect(
-        outputs.some((o) => o.includes(BACKGROUND_REFUSAL)),
-        "a background shell was not refused"
+        left.length === (server ? 2 : 1) && left.every((o) => o.includes(BACKGROUND_REFUSAL)),
+        `what the agent left in the background read ${left.join(" | ")}`
       );
     },
   },

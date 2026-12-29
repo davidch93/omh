@@ -6,7 +6,7 @@ import type { AgentEditor } from "@opencode/plugin/promise/agent";
 import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import type { Log } from "./debug";
 import { RULES_ONLY } from "./metadata";
-import { agentRules, type Rule, refusal } from "./permissions/rules";
+import { agentRules, fetchRefusal, type Rule, refusal } from "./permissions/rules";
 import { both, once, released, shared } from "./registrations";
 import { describe, withHostSafety } from "./safety";
 import type { Live } from "./sessions/helpers";
@@ -61,6 +61,8 @@ export function createAgents(
 
   const rulesOn = (session: string, agent: string) =>
     helperIn(session)?.rules ?? kept.get(agent) ?? [];
+  const onlyReads = (session: string, agent: string) =>
+    helperIn(session) !== undefined || allowlisted.has(agent);
 
   /**
    * Why the user's rules deny a helper's call, or `undefined`. Its session's rules beat theirs, their
@@ -83,9 +85,12 @@ export function createAgents(
    * them. A Scout's session copies its parent's rules, so one that allows all would free its shell.
    */
   const deniedBecause = async (check: PermissionEvaluation): Promise<string | undefined> => {
-    const { sessionID, agent, action, resources } = check;
+    const { sessionID, agent, action, resources, metadata } = check;
     const helper = helperIn(sessionID);
-    const own = agent ? refusal(agent, action, resources, rulesOn(sessionID, agent)) : undefined;
+    const own = agent
+      ? (refusal(agent, action, resources, rulesOn(sessionID, agent)) ??
+        (onlyReads(sessionID, agent) ? fetchRefusal(agent, action, metadata) : undefined))
+      : undefined;
     if (own !== undefined || !helper || action === SUBMIT_TOOL) return own;
     return deniedByUser(check, helper.parent);
   };
@@ -157,7 +162,7 @@ export function createAgents(
       return add(() => transforms.delete(entry));
     },
     rulesOn,
-    allowlisted: (session, agent) => helperIn(session) !== undefined || allowlisted.has(agent),
+    allowlisted: onlyReads,
     holdRules,
   };
 }

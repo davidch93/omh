@@ -10,8 +10,10 @@ import {
   type ToolResult,
   type UserPrompt,
 } from "@omh/core";
+import type { PermissionEvaluation } from "@opencode/plugin/promise/permission";
 import { z } from "zod";
 import type { Validate } from "./safety";
+import { atLeast } from "./version";
 
 /**
  * Every tool OpenCode offers in the releases OMH supports, and what it does (#5, #7). The host
@@ -27,6 +29,7 @@ const TOOLS: Readonly<Record<string, ToolKind>> = {
   read: "read",
   glob: "read",
   grep: "read",
+  // Up to 2.6: from 2.7.0 a script's `fetch` takes its place, which only its permission sees.
   webfetch: "read",
   websearch: "read",
   // It waits for the user, for as long as they take.
@@ -36,7 +39,7 @@ const TOOLS: Readonly<Record<string, ToolKind>> = {
   // A script reaches files only through the calls it makes: its runtime has no file system (#163).
   execute: "delegate",
   // The rest are Code Mode's, called from an `execute` script. Since 2.6.0 these two are on by
-  // default, ask no permission, and take any agent, so a session they reach can edit and push.
+  // default, and take any agent, so a session they reach can edit and push.
   opencode_session_create: "session",
   opencode_session_prompt: "session",
   opencode_session_interrupt: "other",
@@ -77,6 +80,24 @@ export function kindOf(tool: string): { kind: ToolKind; known: boolean } {
   return { kind: tool.startsWith(SESSION_PREFIX) ? "session" : "other", known: false };
 }
 
+/**
+ * The permission that a script's request to OpenCode's own API asks, from 2.7.0, with the request as
+ * its resource: `POST /api/session`. No tool hook sees one.
+ */
+export const API_PERMISSION = "opencode_api";
+
+/**
+ * What a request does that OMH gates, or `undefined`. It goes by any part of the path, so a route that
+ * a patch release adds opens nothing. That takes in a session's own agent, and the answer to a question.
+ */
+function requestKind(request: string): "schedule" | "session" | undefined {
+  const [method, path = ""] = request.split(" ");
+  if (method === "GET") return undefined;
+  const parts = path.split("/");
+  if (parts.includes("automation")) return "schedule";
+  return parts.includes("session") ? "session" : undefined;
+}
+
 /** The host's call id is the model provider's, which can repeat in a session; the pair is unique. */
 export function callId(messageID: string, id: string): string {
   return `${messageID}/${id}`;
@@ -111,6 +132,8 @@ const ShellArgsSchema = z.looseObject({
   workdir: z.string().optional(),
   timeout: z.number().optional(),
   background: z.boolean().optional(),
+  /** From 2.7.0: a server for the user, which goes to the background too, and which no report ends. */
+  persistent: z.boolean().optional(),
 });
 export type ShellArgs = z.infer<typeof ShellArgsSchema>;
 
@@ -150,12 +173,36 @@ export function toToolCall(
   return validate("tool call", ToolCallSchema, { ...base, kind });
 }
 
+/**
+ * A script's request to OpenCode's own API, as the call that the tool for it would make. `undefined`
+ * for any other permission check, and for a request that OMH doesn't gate.
+ */
+export function toRequestCall(
+  { action, resources, source }: PermissionEvaluation,
+  session: SessionRef,
+  agent: string,
+  validate: Validate
+): ToolCall | undefined {
+  if (action !== API_PERMISSION) return undefined;
+  const [request = ""] = resources;
+  const kind = requestKind(request);
+  if (kind === undefined) return undefined;
+  // One script can make several, all under its own call's id.
+  const id = source && `${callId(source.messageID, source.id)}/${request}`;
+  const call = { id, step: source?.messageID, session, tool: action, agent, kind };
+  return validate("api request", ToolCallSchema, call);
+}
+
 /** A shell call's arguments, or undefined for any other call. */
 export function shellArgs(site: Pick<ToolSite, "tool" | "input">): ShellArgs | undefined {
   if (kindOf(site.tool).kind !== "shell") return undefined;
   const parsed = ShellArgsSchema.safeParse(site.input);
   return parsed.success ? parsed.data : undefined;
 }
+
+/** Whether the shell call goes to the background at once, and so reports no exit code. */
+export const inBackground = ({ background, persistent }: ShellArgs): boolean =>
+  background === true || persistent === true;
 
 function editedPaths(site: ToolSite, validate: Validate): string[] | undefined {
   if (site.tool !== "patch") {
@@ -285,10 +332,22 @@ export interface Job {
 
 /**
  * A shell the stopped session owns may be a server that never ends, so it is only a shell. Every
- * other job brings the session a report: its Scouts and other subagents, and a job one of them left
- * running, since that Scout reports again once it ends (#6).
+ * other job brings the session a report: its Scouts and other subagents, and up to 2.6 a shell that
+ * one of them left running, since that Scout reports again once it ends (#6). From 2.7.0 a subagent
+ * holds its report until its shells have ended, but for a server that it leaves for the user. The list
+ * doesn't tell that one apart, so there no shell counts as a report. `version` is the host's.
  */
-export function backgroundOf(session: string, jobs: readonly Job[]): Idle["background"] {
-  const own = jobs.filter((job) => job.kind === "shell" && job.sessionID === session);
-  return { reports: jobs.length - own.length, shells: own.map(({ command }) => command ?? "") };
+export function backgroundOf(
+  session: string,
+  jobs: readonly Job[],
+  version: string
+): Idle["background"] {
+  const reportsOnce = atLeast(version, [2, 7, 0]);
+  const shells = jobs.filter(
+    ({ kind, sessionID }) => kind === "shell" && (reportsOnce || sessionID === session)
+  );
+  return {
+    reports: jobs.length - shells.length,
+    shells: shells.map(({ command }) => command ?? ""),
+  };
 }

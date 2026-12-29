@@ -40,7 +40,7 @@ OMH wants the exit code. It is code that stands between the agent and your remot
 opencode plugin add "github:davidch93/omh#stable"
 ```
 
-This adds OMH to your global OpenCode config. You need git and OpenCode 2.5 or 2.6, from 2.5.1 on: `opencode --version` says which you have. Homebrew's `opencode-v2` installs it as `opencode`, and npm's `@opencode/cli` as both `opencode` and `opencode2`.
+This adds OMH to your global OpenCode config. You need git and OpenCode 2.5, 2.6 or 2.7, from 2.5.1 on: `opencode --version` says which you have. Homebrew's `opencode-v2` installs it as `opencode`, and npm's `@opencode/cli` as both `opencode` and `opencode2`.
 
 Then open any git repo in OpenCode:
 
@@ -132,7 +132,7 @@ That is one check: any other that your `AGENTS.md` asks for is up to the agent. 
 - **After `opencode --prompt "…"`**: the session can be on `build` though OMH is there. [Load the folder first](docs/how-to/use-a-worktree.md#let-one-agent-lead-several-sessions).
 - **In a script**, name the agent: `opencode run --agent conductor "…"` stops with an error when OMH is missing. With no `--agent`, `build` then does the work and nothing says so.
 - **Outside a git repo**: OMH does nothing there, and no error says so. After `git init`, run `opencode service restart`, then open OpenCode again.
-- **After an OpenCode update**: this version loads on OpenCode 2.5 and 2.6 only, so 2.7 will need a new one first. Leave OpenCode's `update` setting at `notify`, its default: on `auto`, it installs any new release by itself. `brew upgrade` does so too, unless you run `brew pin opencode-v2`.
+- **After an OpenCode update**: this version loads on OpenCode 2.5, 2.6 and 2.7 only, so 2.8 will need a new one first. Leave OpenCode's `update` setting at `notify`, its default: on `auto`, it installs any new release by itself. `brew upgrade` does so too, unless you run `brew pin opencode-v2`.
 
 ## Docs
 

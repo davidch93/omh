@@ -78,12 +78,14 @@ export const IdleSchema = z.object({
   background: z.object({
     /**
      * Jobs whose end brings this session a report it has not read: its Scouts and other subagents, a
-     * job one of them left running (that Scout reports again), and its own jobs other than shells.
+     * job one of them left running, if that Scout then reports again, and its own jobs other than
+     * shells.
      */
     reports: Count,
     /**
-     * Shells this session left running, sent to the background by the agent, the user or their timeout:
-     * the line of each, as the host runs it. Their end wakes the session too, but a server's never comes.
+     * Shells this session left running, sent to the background by the agent, the user or their timeout,
+     * and a server that a subagent left: the line of each, as the host runs it. Their end wakes the
+     * session too, but a server's never comes.
      */
     shells: z.array(z.string()),
   }),

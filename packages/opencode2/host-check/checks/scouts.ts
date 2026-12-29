@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT, type Idle, type SessionRef, type UserPrompt } from "@omh/core";
 import { exitRefusal } from "../../src/permissions/outside";
+import { sendRefusal } from "../../src/permissions/rules";
 import { toolRefusal } from "../../src/permissions/unseen";
 import { type Check, expect } from "../check";
 import { inactive, openRequest, until } from "../drive";
@@ -28,6 +29,41 @@ export const SCOUTS: readonly Check[] = [
         experimental: { full_codemode: true },
       });
       await scoutOnlyReads(env, "check:scout-script", directory);
+    },
+  },
+  {
+    // The permission for a page names its address alone, so OMH reads what the script does with it.
+    name: "transformAgent: a Scout's script reads a web page, and sends nothing to one nor to OpenCode's own API, where OpenCode lets it run one",
+    run: async (env) => {
+      if (!(await runsScripts(env, env.project))) return;
+      const sent: string[] = [];
+      const page = Bun.serve({
+        port: 0,
+        fetch: ({ method }) => {
+          sent.push(method);
+          return new Response("probe page");
+        },
+      });
+      const fetched = (address: string, method: string) =>
+        script(`return await (await fetch("${address}", { method: "${method}" })).text();`);
+      try {
+        const calls = [
+          fetched(page.url.href, "GET"),
+          fetched(page.url.href, "POST"),
+          fetched("opencode:///api/session", "POST"),
+        ];
+        const { done } = await sendScout(env, "check:scout-web", env.project, calls, ALLOW_ALL);
+        const outputs = await done();
+        const seen = `a Scout read ${outputs.join(" | ")}, and the page got ${sent.join()}`;
+        const reads = (...texts: string[]) =>
+          outputs.some((output) => texts.some((text) => output.includes(text)));
+        expect(reads("probe page") && sent.join() === "GET", seen);
+        expect(reads(sendRefusal(AGENT.explore, "POST")), seen);
+        // The host asks both of OMH's reasons to refuse it, in either order.
+        expect(reads(PROBE.sessionRefusal, "may not use opencode_api on POST /api/session"), seen);
+      } finally {
+        await page.stop(true);
+      }
     },
   },
   {

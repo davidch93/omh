@@ -34,7 +34,8 @@ test("a reload leaves exactly one registration per hook", async () => {
     "session:experimental.idle": 1,
     "agent.transform": 1,
     "command.transform": 1,
-    "permission:evaluate": 1,
+    // For the agents' rules, and for a script's requests.
+    "permission:evaluate": 2,
     events: 1,
   };
   const setup = () =>

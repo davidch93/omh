@@ -11,7 +11,7 @@ import { createHandlers, type HookDeps } from "./handlers";
 import { createInFlight } from "./inflight";
 
 export function createIdleHook(
-  host: Pick<Plugin.Context, "session">,
+  host: Pick<Plugin.Context, "session" | "app">,
   { sessions, listen, validate, log, arrivals }: HookDeps & { arrivals: Arrivals }
 ): Pick<HostPort, "onIdle"> {
   const stops = createInFlight(listen);
@@ -26,7 +26,7 @@ export function createIdleHook(
         if (handlers.size === 0) return;
         const facts = await sessions.facts(p.sessionID);
         const agent = await sessions.agentOf(facts);
-        const background = backgroundOf(p.sessionID, p.background);
+        const background = backgroundOf(p.sessionID, p.background, host.app.version);
         const stop = { session: facts.ref, agent, cwd: facts.directory, background };
         const idle = validate("idle", IdleSchema, stop);
         if (idle) await handlers.each((fn) => fn(idle, signal));

@@ -58,9 +58,9 @@ export const conductor: OmhModule = {
       permissions: { subagents: { deny: [AGENT.general] } },
     });
     // An automation's shell command reaches no tool hook when it runs, so a `git push` scheduled
-    // that way would pass the ship guard. Another session can run `build`, which no gate watches.
-    // Neither call has a permission of its own for a rule to refuse (#5, #8). Both come from a Code
-    // Mode script, and do reach `onToolBefore`.
+    // that way would pass the ship guard. Another session can run `build`, which no gate watches, and
+    // so can this one once a script switches it. Not every release has a permission for these calls
+    // that a rule could refuse (#5, #8). All come from a Code Mode script, and reach `onToolBefore`.
     await ctx.host.onToolBefore(async (call) => {
       const refusal = REFUSALS[call.kind];
       if (refusal === undefined) return undefined;
