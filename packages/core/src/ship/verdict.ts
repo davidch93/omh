@@ -399,7 +399,7 @@ function withNoPass(
   if (run !== undefined) return askBeside(run, leftOut);
   const latest = state.receipts.findLast(({ at }) => at >= state.stats.startedAt);
   // A pass of OMH's on files that moved is newer than that.
-  if (unsettled?.kind !== "moved" && unfinished && told && latest !== undefined) {
+  if (unsettled?.kind !== "moved" && unfinished && latest !== undefined) {
     return askOutdated(latest, leftOut);
   }
   if (unsettled !== undefined) return askUnchecked(unsettled, tree, leftOut);
