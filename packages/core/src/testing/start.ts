@@ -2,7 +2,7 @@
 import { CAST, nameOf, type Role } from "@omh/assets";
 import { createFakeHost, type FakeDriver, type FakeExec, type FakeScripts } from "../host/fake";
 import { AGENT, type ExecOptions } from "../host/types";
-import { type StartInput, type Stop, start } from "../plugin";
+import { MODULES, type StartInput, type Stop, start, wire } from "../plugin";
 import { run } from "../proc";
 import type { FeatureContext, ModuleContext, OmhModule, RunnerParts } from "../runtime/module";
 import type { TraceRow } from "../trace/rows";
@@ -113,6 +113,10 @@ export async function startOnFake(options: StartOptions = {}): Promise<Started> 
     throw failure;
   }
 }
+
+/** As `startOnFake`, with OMH's own features and pieces: for a quest that crosses them. */
+export const startOmh = (options: StartOptions = {}): Promise<Started> =>
+  startOnFake({ modules: MODULES, parts: wire, ...options });
 
 /**
  * OMH's own run of the check, as the adapter makes it: the real `/bin/sh`, with no `pipefail` and

@@ -4,7 +4,6 @@ import { describe, expect, test } from "bun:test";
 import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AGENT } from "../host/types";
-import { MODULES, wire } from "../plugin";
 import {
   asked,
   callsTo,
@@ -16,7 +15,7 @@ import {
   rowsOf,
   shExec,
   shell,
-  startOnFake,
+  startOmh,
   treeOf,
   userPrompt,
 } from "../testing";
@@ -38,9 +37,7 @@ function told(row: TraceRow): string[] {
 
 /** A quest at `build` that has done nothing yet, in a repo whose one commit a remote has. */
 async function begun(script: FakeScripts = {}, options: object = {}) {
-  const omh = await startOnFake({
-    modules: MODULES,
-    parts: wire,
+  const omh = await startOmh({
     options: { check: CHECK, ...options },
     script: {
       exec: shExec,
