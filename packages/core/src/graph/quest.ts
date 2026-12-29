@@ -80,7 +80,10 @@ export const ReviewSchema = z.object({
   defects: z.array(DefectSchema).max(QUEST_LIMITS.defects),
   /** The user said yes to a push of the commit in spite of a `fix`, so its defects are settled. */
   overruled: z.literal(true).optional(),
-  /** It has minor defects, and the Conductor was told to fix them before the push (`critic.minors`). */
+  /**
+   * It has minor defects, and the Conductor was told to fix them before the push (`critic.minors`).
+   * Taken off once the commit has gone out with them (`leaveMinors`).
+   */
   fixMinors: z.literal(true).optional(),
 });
 export type Review = z.infer<typeof ReviewSchema>;
