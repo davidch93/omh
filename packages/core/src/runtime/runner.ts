@@ -128,7 +128,9 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
   ): Promise<Applied> {
     const { state: moved, effects: declared, edge } = step(saved, event, config);
     if (edge === undefined) return keep(saved, moved, signal);
-    const next = besideStep(moved, edge, now());
+    // `step` is pure, so the runner notes when the quest entered `ready`.
+    const next =
+      edge.to === "ready" ? { ...moved, stats: { ...moved.stats, readyAt: now() } } : moved;
     if (dropped(signal)) return { state: saved, settled: DONE };
     await save(next);
     await trace.append(transitionRow(next, edge, event, now()));
@@ -366,15 +368,4 @@ export function createRunner(options: RunnerOptions): RunnerHandle {
       }
     },
   };
-}
-
-/**
- * What the runner keeps beside `step`'s move: when the quest last entered `ready`, and a prompt held
- * there while it waits, and after a push: "push it, then fix the docs" asks for new work too.
- */
-function besideStep(state: QuestState, edge: Edge, at: number): QuestState {
-  if (edge.to === "ready") return { ...state, stats: { ...state.stats, readyAt: at } };
-  if (edge.on === "shipped") return state;
-  const { held, ...rest } = state;
-  return held === undefined ? state : rest;
 }
