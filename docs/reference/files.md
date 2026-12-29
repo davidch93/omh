@@ -61,7 +61,7 @@ The metrics report reads a trace and sets its quests against OMH's targets: thei
 bun run --silent omh:report --since 2026-01-31 <your project>/.git/omh
 ```
 
-- **The directory** is the one found at the top of this page. Name several to read their traces as one.
+- **The directory** is the one found at the top of this page. Name several to get one report over them all. A session that worked in two repos has quests of its own in each.
 - **`--since`** keeps the quests that started on that day or later. Without it, the report covers every quest in the trace.
 - **A quest that changed nothing**, such as a question, a review or a pull, has a time of its own. The targets for a quest's time, tool calls and overhead leave it out: OMH had nothing to check there, so it would only hide the others. One that only pushed counts in the overhead. Work that a quest pushed counts as a change wherever it was made, such as in another worktree.
 - **A quest that went on after another** began with no prompt from you, when the agent did more work [after a quest's end](../explanation/quest-graph.md#work-after-done). It is a round of the same task, so a line counts these quests and the medians leave them out. Rounds are counted from your last prompt, so `in a second round or later` shows that one prompt led to several, as when the agent was told to fix what each review lists. An older trace doesn't mark them: there the line says 0, and each counts as a task of its own.
