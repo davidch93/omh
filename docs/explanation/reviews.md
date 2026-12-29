@@ -15,7 +15,7 @@ The Critic reads what a push would publish, while the [ship guard](ship-guard.md
 
 **No later one does**, by default: `review.maxPerQuest` is the cap. Work that comes after the quest's end gets its own review, since [it goes on in a next quest](quest-graph.md#work-after-done).
 
-**A push that gets no review for that reason says so**, in a notice before it goes out or before the question. The user is to read such a commit themselves. With no word from OMH, the Conductor can take it for reviewed, like the one before it, and tell the user so.
+**Once a quest has no review left, the push of a new commit says so**, in a notice before it goes out or before the question. The user is to read such a commit themselves. With no word from OMH, the Conductor can take it for reviewed, like the one before it, and tell the user so.
 
 - **It doesn't say that an earlier commit was reviewed**, since a review that never came back read nothing.
 - **The last refusal says it too**, ahead of the fix. The Conductor then knows, as it writes the fix, that nothing will read it.
@@ -52,7 +52,7 @@ The brief also says which parts of a task come after the push, such as a reply o
 - **With `critic.minors` at `fix`, the Conductor fixes them before the push goes out, at most once for each prompt.** It is for a user who has them fixed nearly every time. Without it, each such task takes two pushes and one more prompt. Asked for up front, the fix needs no prompt, but nothing reads it when the first push left from `build`.
   - **The notice still has them**, and only what it tells the Conductor to do changes. So the user sees their number here too, and an interrupt that drops the refusal loses none.
   - **Beside a blocking defect they cost nothing more**, since a new commit and its review follow anyway. Beside a failed check they cost that review, which then reads the fix of the check too. Alone, they refuse the push.
-  - **The Conductor judges what is worth fixing**, since a defect can be older than the change or outside the task. So a commit refused over minor defects alone goes out when it is pushed again, with no question.
+  - **The Conductor judges what is worth fixing**, since a defect can be older than the change or outside the task. So a commit refused over minor defects alone goes out when it is pushed again, with no question. What the Conductor left is then settled, and brings no later commit a review.
   - **Only the first review since the user's word does it** (`firstSinceWord` in `graph/reviews.ts`). Work that goes on after a push is in a next quest, with a first review of its own. Without this rule, each of those would send the Conductor back once more.
   - **The next review is told what was found, and that some may have been left on purpose.** Else it lists them again, or even refuses the push over one. It isn't told to keep quiet about them, for the same reason as with [settled ones](#what-the-critic-reads).
   - **It is an option and no line for the project's `AGENTS.md`**, which is the team's. Code also holds the push on every model.
