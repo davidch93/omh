@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { questState } from "../testing";
 import { type Defect, QUEST_LIMITS, QuestStateSchema, type Review } from "./quest";
-import { addReview, firstSinceWord, openRefusal, overrule, reviewLeft } from "./reviews";
+import {
+  addReview,
+  firstSinceWord,
+  leaveMinors,
+  openRefusal,
+  overrule,
+  reviewLeft,
+} from "./reviews";
 
 describe("a review that refuses its commit", () => {
   const refused: Review = { tree: "t1", verdict: "fix", defects: [] };
@@ -55,8 +62,8 @@ describe("a review whose minor defects alone refuse the push", () => {
 
     expect(reviewLeft(s, 2)).toBe(true);
     expect(reviewLeft(s, 1)).toBe(false);
-    expect(openRefusal({ ...s, shippedTree: "t0" })).toBe(review);
-    expect(reviewLeft({ ...s, shippedTree: "t1" }, 2)).toBe(false);
+    expect(leaveMinors(s.reviews, "t0")).toEqual([review]);
+    expect(reviewLeft({ ...s, reviews: leaveMinors(s.reviews, "t1") }, 2)).toBe(false);
   });
 
   test("comes only as the first since the user's word, which a prompt held at `ready` is", () => {

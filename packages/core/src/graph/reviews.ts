@@ -15,14 +15,24 @@ export const refuses = ({ verdict, fixMinors }: Review): boolean =>
   verdict === "fix" || fixMinors === true;
 
 /**
- * The quest's last review, when it refused its commit and that commit hasn't gone out since. One with
- * a blocking defect goes out on the user's yes, which overrules it even if the push then fails.
+ * The quest's last review, when it refused its commit and nothing has settled that since. The user's yes
+ * settles one with a blocking defect, even if the push then fails, and `leaveMinors` one without.
  */
-export function openRefusal({ reviews, shippedTree }: QuestState): Review | undefined {
+export function openRefusal({ reviews }: QuestState): Review | undefined {
   const last = reviews.at(-1);
-  if (last === undefined || !refuses(last)) return undefined;
-  return last.overruled || last.tree === shippedTree ? undefined : last;
+  return last && refuses(last) && !last.overruled ? last : undefined;
 }
+
+/**
+ * For the commit with `tree`, which has gone out. The Conductor was to fix its minor defects first and
+ * left them, so they send no later push back and bring no other review.
+ */
+export const leaveMinors = (reviews: readonly Review[], tree: string): Review[] =>
+  reviews.map((review) => {
+    if (review.tree !== tree) return review;
+    const { fixMinors: _left, ...rest } = review;
+    return rest;
+  });
 
 /** A push of the quest can still get a review: its first, or the one for the commit after a refusal (#17). */
 export const reviewLeft = (s: QuestState, maxPerQuest: number): boolean =>
