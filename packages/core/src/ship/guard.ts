@@ -8,6 +8,7 @@
 import { createCalls } from "../calls";
 import { isUnderConductor } from "../conductor";
 import { messageOf } from "../errors";
+import { headTree, treeIn } from "../git";
 import { overrule } from "../graph/reviews";
 import { ToolRefusal } from "../host/port";
 import { AGENT, type Answer, type Question, type ToolCall } from "../host/types";
@@ -16,7 +17,15 @@ import type { EntryOf } from "../trace/rows";
 import { createHeadMoves, type HeadMoves } from "./head-moves";
 import { type Attempt, createJudge, type Judge } from "./judge";
 import { movesHead, reasonIn, shipIn } from "./line";
-import { CANCEL, PUSH, questionFor, type ShipVerdict } from "./verdict";
+import {
+  CANCEL,
+  movedSinceAsked,
+  PUSH,
+  questionFor,
+  type Refusal,
+  type ShipVerdict,
+  unreadable,
+} from "./verdict";
 
 const SUBAGENT_REFUSAL =
   "OMH: a subagent may not push, because OMH checks and reviews what the Conductor pushes. " +
@@ -120,9 +129,12 @@ async function decide(
   const { session, command } = attempt;
   const { state, verdict, push } = await judge(attempt, signal);
   const tree = push?.headTree;
-  const { refusal, ...ruling } = await settle(verdict, reasonIn(command), (question) =>
+  const settled = await settle(verdict, reasonIn(command), (question) =>
     ctx.host.ask({ id: session }, question, { signal })
   );
+  const late =
+    settled.verdict === "confirmed" ? await outdated(attempt.dir, tree, signal) : undefined;
+  const { refusal, ...ruling } = late ? refusedFor(late) : settled;
   if (tree !== undefined && ruling.verdict === "confirmed") {
     await ctx.runner.update(session, (s) => overrule(s, tree));
   }
@@ -137,11 +149,27 @@ async function decide(
       ...ruling,
     };
     if (tree !== undefined) row.tree = tree;
-    if (verdict.rule !== undefined) row.rule = verdict.rule;
+    // Not the question's, or the report would count one more refusal over a review or a red check.
+    const { rule } = late ?? verdict;
+    if (rule !== undefined) row.rule = rule;
     await ctx.trace.append(row);
   }
   const work = push?.leftOut?.quest.length === 0 ? push.workTree : undefined;
   return { refusal, tree, work, elsewhere: push?.inRoot === false };
+}
+
+/**
+ * Why the user's yes lets nothing out any more. It was for the commit with `tree`, and a question can
+ * stay open for long. `undefined` while `HEAD` still names that commit, or one reworded.
+ */
+async function outdated(
+  dir: string,
+  tree: string | undefined,
+  signal: AbortSignal
+): Promise<Refusal | undefined> {
+  const head = await headTree(dir, { signal });
+  if (head.kind === "failed") return unreadable(dir, head.reason);
+  return treeIn(head) === tree ? undefined : movedSinceAsked;
 }
 
 interface Ruling extends Pick<EntryOf<"ship">, "verdict" | "reason"> {
@@ -159,9 +187,7 @@ async function settle(
   asks: (question: Question) => Promise<Answer>
 ): Promise<Ruling> {
   if (verdict.kind === "ok") return { verdict: "ok" };
-  if (verdict.kind === "refuse") {
-    return { verdict: "refused", reason: verdict.reason, refusal: verdict.reason };
-  }
+  if (verdict.kind === "refuse") return refusedFor(verdict);
   const question = questionFor(verdict, "model");
   const answer =
     verdict.kind === "answered"
@@ -180,6 +206,12 @@ async function settle(
     refusal: `OMH asked the user: ${question}\n\n${saidOf(answer)} Settle it with them before you push again.`,
   };
 }
+
+const refusedFor = ({ reason }: Refusal): Ruling => ({
+  verdict: "refused",
+  reason,
+  refusal: reason,
+});
 
 function saidOf(answer: Answer): string {
   if (answer.kind === "dismissed") return "They gave no answer.";

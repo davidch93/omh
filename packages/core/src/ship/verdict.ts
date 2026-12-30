@@ -47,6 +47,8 @@ export type ShipVerdict =
   /** The user was asked before the review, so OMH doesn't ask again. */
   | { kind: "answered"; rule: Rule; question: string; answer: Answer };
 
+export type Refusal = Extract<ShipVerdict, { kind: "refuse" }>;
+
 /** The answers to a question about a push. Only this one lets it run. */
 export const PUSH = { id: "push", label: "Push" };
 export const CANCEL = { id: "cancel", label: "Don't push" };
@@ -55,7 +57,7 @@ export const WHICH_CHECK =
   "Which command checks this project? OMH runs it at the repo's root before each push, and keeps " +
   "your answer for this repo. Type it, or pick one.";
 
-const refuse = (rule: Rule, reason: string): ShipVerdict => ({ kind: "refuse", rule, reason });
+const refuse = (rule: Rule, reason: string): Refusal => ({ kind: "refuse", rule, reason });
 const ask = (rule: Rule | undefined, question: string): ShipVerdict => ({
   kind: "ask",
   rule,
@@ -80,7 +82,7 @@ const DEFECT_ROWS = 2;
 const REASON_CHARS = 160;
 
 /** For a push from a directory whose commit git cannot read. */
-export const unreadable = (dir: string, reason: string): ShipVerdict =>
+export const unreadable = (dir: string, reason: string): Refusal =>
   refuse(
     "unreadable",
     `OMH: git could not read the commit you're pushing in \`${dir}\`: ` +
@@ -198,6 +200,16 @@ const commitFirst = refuse(
   "commit-first",
   "OMH judges the commit you push before your command runs. Commit first, then push in a " +
     "separate command once that one has finished."
+);
+
+/**
+ * For a push that the user let out, when another commit has landed since they were asked (#225). It
+ * doesn't ask about that one at once: a second question right after a yes reads like the first.
+ */
+export const movedSinceAsked = refuse(
+  "commit-first",
+  "OMH: `HEAD` has moved since the user was asked about this push, and their yes was for the " +
+    "commit before. Push again: OMH then judges the new one."
 );
 
 /** A receipt, a review and the user's yes are for the checked-out commit alone. */

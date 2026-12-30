@@ -10,6 +10,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **A script doesn't show it.** `opencode run --agent conductor` stopped with an error on such a release. It now runs with OMH, and prints nothing about it.
 - **On OpenCode 3, or a build with no release number, OMH still doesn't load.**
 
+**Your yes to "Push anyway?" now lets out only the commit that OMH asked you about.** Before, a commit that landed while the question was open, such as a fix of your own, went out with that yes, though nothing had checked or reviewed it. OMH now refuses that push and tells the agent to push again, and then judges the new commit as it does any other.
+
 ## 0.6.1
 
 For OpenCode 2.5.1 and later 2.5 releases, for 2.6, and now for 2.7. To upgrade, run `opencode plugin update`, also where v0.6.0 failed to load. No option or default changed.

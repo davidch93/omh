@@ -21,6 +21,7 @@ import {
   treeOf,
   userPrompt,
 } from "../testing";
+import { blocking, change, changed, helpers, PASSES } from "../testing/review";
 import {
   allowed,
   answers,
@@ -725,6 +726,82 @@ describe("a push the guard asks about", () => {
     expect(await outcome).toMatchObject({ kind: "refused" });
     expect(await openQuestion(omh)).toBe(false);
     expect(await verdicts(omh)).toEqual(["refused"]);
+  });
+});
+
+describe("the user's yes to a push", () => {
+  const YES = { kind: "option", id: "push" } as const;
+  /** A change that OMH has refused once, so that pushed again it is a question. */
+  async function refusedOnce(exec: NonNullable<FakeScripts["exec"]>): Promise<Started> {
+    const omh = await changed({ ...found(blocking), exec });
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
+    return omh;
+  }
+  /** Another commit of the Conductor's, sent in the same step as the push that waits. */
+  const commitBeside = async (omh: Started, step: string) => {
+    const commits = shell(omh, "git commit -qam x", { step });
+    expect(await omh.driver.emitToolBefore(commits)).toEqual(allowed);
+    await change(omh);
+    await omh.driver.emitToolAfter(commits, { exitCode: 0, output: "", ms: 80 });
+  };
+
+  test.each([
+    { of: "the user's, over a review", rule: "review", exec: () => PASSES, land: change },
+    {
+      of: "the user's, over a failed check",
+      rule: "red",
+      exec: () => ({ exitCode: 1, output: "1 fail\n" }),
+      land: change,
+    },
+    {
+      of: "the Conductor's, sent right after the push",
+      rule: "review",
+      exec: () => PASSES,
+      land: commitBeside,
+    },
+  ])("lets out no commit that landed since they were asked: $of", async ({ rule, exec, land }) => {
+    await using omh = await refusedOnce(exec);
+    const about = await headOf(omh);
+    omh.driver.script.ask = async () => {
+      await land(omh, "m1");
+      return YES;
+    };
+
+    expect(await ran(omh, shell(omh, "git push", { step: "m1" }))).toMatchInlineSnapshot(`
+      {
+        "kind": "refused",
+        "reason": "OMH: \`HEAD\` has moved since the user was asked about this push, and their yes was for the commit before. Push again: OMH then judges the new one.",
+      }
+    `);
+    expect(await rowsOf(omh, "ship")).toMatchObject([
+      { verdict: "refused", rule },
+      { verdict: "refused", rule: "commit-first", tree: about },
+    ]);
+    expect((await questOf(omh)).shippedTree).toBeUndefined();
+
+    // Their yes settled nothing, so the new commit is checked, and read as the one after a refusal.
+    Object.assign(omh.driver.script, { exec: () => PASSES, ...found() });
+    const runs = callsTo(omh, "exec").length;
+    expect(await push(omh)).toEqual(allowed);
+    expect(callsTo(omh, "exec")).toHaveLength(runs + 1);
+    expect(helpers(omh)).toHaveLength(2);
+    expect(callsTo(omh, "ask")).toHaveLength(1);
+    const tree = await headOf(omh);
+    expect((await rowsOf(omh, "ship")).at(-1)).toMatchObject({ verdict: "ok", tree });
+  });
+
+  test("lets nothing out, and says why, when git can no longer read the commit", async () => {
+    await using omh = await refusedOnce(() => PASSES);
+    omh.driver.script.ask = async () => {
+      await writeFile(join(omh.repo.path, ".git", "HEAD"), "damaged\n");
+      return YES;
+    };
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining("git could not read the commit you're pushing in"),
+    });
+    expect(await rules(omh)).toEqual(["review", "unreadable"]);
   });
 });
 
