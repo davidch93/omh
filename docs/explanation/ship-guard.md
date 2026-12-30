@@ -73,6 +73,8 @@ A receipt, a review and the user's yes all speak for one commit, the one that is
 
 These refusals come before every question. A yes there would be to a commit that nobody could read.
 
+**It reads `HEAD` again after each wait**, since a commit can land meanwhile: the Conductor's, sent right after the push, or the user's own fix. After OMH's run of the check, a review, or the user's answer on which command is the check, it judges the commit that is there now. After a yes to "Push anyway?" it refuses the push if `HEAD` has moved, with the rule `commit-first`, and the next push is judged on the new commit. It doesn't ask about that one at once: a second question right after a yes reads like the first.
+
 ## Why it refuses once, and then asks
 
 - **The Conductor has not seen the failure.** It can often fix it, so a failed run comes back with the end of its output, and a blocking defect with its reason.

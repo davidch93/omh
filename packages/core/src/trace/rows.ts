@@ -148,15 +148,17 @@ const ShipRowSchema = rowOf("ship", {
   command: Text,
   /**
    * The tree of the commit that was checked out as the guard looked, not of another that a refused
-   * push named. Absent when git could not read it, which refuses the push, and before the first commit.
+   * push named, nor of one that landed while the user was asked. Absent when git could not read it,
+   * which refuses the push, and before the first commit.
    */
   tree: Text.optional(),
   /** `confirmed` and `declined` are the user's answer when the guard asked. */
   verdict: z.enum(["ok", "refused", "confirmed", "declined"]),
   /**
    * The guard's rule that refused or asked, for a reader to count. `elsewhere` is a worktree or repo
-   * that the session isn't in, `other-commit` a push that sends more than the checked-out commit,
-   * `review` the Critic's blocking defects, `minors` its minor ones alone, to be fixed first
+   * that the session isn't in, `commit-first` a push beside a command that moves `HEAD`, or one that
+   * the user let out once `HEAD` had moved, `other-commit` a push that sends more than the checked-out
+   * commit, `review` the Critic's blocking defects, `minors` its minor ones alone, to be fixed first
    * (`critic.minors`), and `unreadable` a commit git could not read, or a name of one. On `ok` there is
    * one only where the user said that the project has no check: `no-check`.
    */
