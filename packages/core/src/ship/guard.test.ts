@@ -729,7 +729,7 @@ describe("a push the guard asks about", () => {
   });
 });
 
-describe("the user's yes to a push", () => {
+describe("the user's answer about a push", () => {
   const YES = { kind: "option", id: "push" } as const;
   /** A change that OMH has refused once, so that pushed again it is a question. */
   async function refusedOnce(exec: NonNullable<FakeScripts["exec"]>): Promise<Started> {
@@ -759,7 +759,7 @@ describe("the user's yes to a push", () => {
       exec: () => PASSES,
       land: commitBeside,
     },
-  ])("lets out no commit that landed since they were asked: $of", async ({ rule, exec, land }) => {
+  ])("as a yes lets out no commit that landed since: $of", async ({ rule, exec, land }) => {
     await using omh = await refusedOnce(exec);
     const about = await headOf(omh);
     omh.driver.script.ask = async () => {
@@ -790,7 +790,7 @@ describe("the user's yes to a push", () => {
     expect((await rowsOf(omh, "ship")).at(-1)).toMatchObject({ verdict: "ok", tree });
   });
 
-  test("lets nothing out, and says why, when git can no longer read the commit", async () => {
+  test("as a yes lets nothing out, and says why, when git can no longer read the commit", async () => {
     await using omh = await refusedOnce(() => PASSES);
     omh.driver.script.ask = async () => {
       await writeFile(join(omh.repo.path, ".git", "HEAD"), "damaged\n");
@@ -802,6 +802,20 @@ describe("the user's yes to a push", () => {
       reason: expect.stringContaining("git could not read the commit you're pushing in"),
     });
     expect(await rules(omh)).toEqual(["review", "unreadable"]);
+  });
+
+  test("as a no is what the Conductor reads, also when a commit has landed since", async () => {
+    await using omh = await refusedOnce(() => PASSES);
+    omh.driver.script.ask = async () => {
+      await change(omh);
+      return { kind: "option", id: "cancel" };
+    };
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining("They chose not to push."),
+    });
+    expect(await verdicts(omh)).toEqual(["refused", "declined"]);
   });
 });
 
