@@ -24,9 +24,10 @@ CI runs this, and the host check too when `packages/opencode2` changes. `bun run
 
 ## Skills
 
-A script answers in minutes what would else take one of your own. Read a skill before its first use, also when your harness doesn't list it:
+Two scripts answer in minutes what would else take one of your own. Read a skill before its first use, also when your harness doesn't list it:
 
 - [`probe-quest`](.agents/skills/probe-quest/SKILL.md): what OMH does at each event of a quest, and which orders of events a change treats otherwise than its base.
+- [`plant-breaks`](.agents/skills/plant-breaks/SKILL.md): what the tests of a change don't hold.
 
 ## Rules
 
