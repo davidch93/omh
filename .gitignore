@@ -1,7 +1,7 @@
 # Dependencies: the isolated linker gives each package its own node_modules.
 node_modules/
 
-# Agents: AGENTS.md is the only instructions file, and agent state stays local.
+# Agents: instructions are in AGENTS.md, skills in .agents/skills/, and agent state stays local.
 CLAUDE.md
 .claude/
 
