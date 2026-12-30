@@ -471,17 +471,18 @@ describe("no quest starts, and no check runs", () => {
 
 describe("what the user edits before their next prompt is none of its quest's work", () => {
   test.each([
-    ["a stop with no change", unchanged, []],
-    ["a read after that", unchanged, ["git log"]],
-    ["a read past the rounds", () => unchanged({}, { fix: { maxRounds: 0 } }), ["git log"]],
-    ["a push", pushed, []],
-    ["a push and its PR", pushed, ["gh pr create --fill"]],
-    ["a green", green, []],
-    ["a green and a read", green, ["git log"]],
-  ])("after %s, once the Conductor has stopped", async (_, rested, lines) => {
+    ["a stop with no change", unchanged, [], []],
+    ["a read after that", unchanged, ["git log"], []],
+    ["a read past the rounds", () => unchanged({}, { fix: { maxRounds: 0 } }), ["git log"], []],
+    ["a push", pushed, [], []],
+    ["a push and its PR", pushed, ["gh pr create --fill"], []],
+    ["a green", green, [], []],
+    ["a green and a read", green, ["git log"], []],
+    ["a green and a read, beside a dev server", green, ["git log"], ["npm run dev"]],
+  ])("after %s, once the Conductor has stopped", async (_, rested, lines, shells) => {
     await using omh = await rested();
     for (const line of lines) await omh.sh(line);
-    await omh.stop();
+    await omh.stop(shells);
     const before = omh.runs();
     await omh.write("red.ts");
     const theirs = await treeOf(omh.repo.path);
@@ -490,7 +491,7 @@ describe("what the user edits before their next prompt is none of its quest's wo
     const { startTree, held } = await questOf(omh);
     expect(held?.tree ?? startTree).toBe(theirs);
     await omh.sh("git log");
-    await omh.stop();
+    await omh.stop(shells);
     expect(omh.runs()).toBe(before);
   });
 });
