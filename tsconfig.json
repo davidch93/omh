@@ -18,5 +18,5 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true
   },
-  "include": ["packages/**/*.ts", "test/**/*.ts"]
+  "include": ["packages/**/*.ts", "test/**/*.ts", ".agents/**/*.ts"]
 }

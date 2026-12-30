@@ -22,6 +22,12 @@ CI runs this, and the host check too when `packages/opencode2` changes. `bun run
 | `opencode2` | the OpenCode 2 adapter, the plugin entry, the host check, and the package users get. |
 | `assets`    | what people and models see: the prompts and the cast.                                |
 
+## Skills
+
+A script answers in minutes what would else take one of your own. Read a skill before its first use, also when your harness doesn't list it:
+
+- [`probe-quest`](.agents/skills/probe-quest/SKILL.md): what OMH does at each event of a quest, and which orders of events a change treats otherwise than its base.
+
 ## Rules
 
 A test fails on a break of what is marked _(tested)_. Code, docs and issues cite rules and invariants by number: never renumber one.
@@ -68,5 +74,5 @@ What OMH does at runtime, in the user's project. [Architecture](docs/explanation
 - Each PR gets one `type:`, `priority:`, `area:` and `size:` label and the issue's milestone. Size counts changed lines outside tests: `S` to ~150, `M` to ~400, `L` above.
 - Commit subjects read `type(scope): what changed`, such as `fix(host): …` or `docs: …`.
 - No agent attribution in commits or PRs, also where your harness adds it by default: no co-author trailer, no "generated with" footer.
-- `AGENTS.md` files are the only agent instructions: this one and one per package. Never commit a `CLAUDE.md`.
+- `AGENTS.md` files are the only agent instructions, this one and one per package, and `.agents/skills/` holds the only skills. Never commit a `CLAUDE.md` or `.claude/`.
 - An `AGENTS.md` holds only what an agent would get wrong without it and can't see in the code: a trap, a decision or a command, and no map of the files. A change that makes one wrong fixes it in the same PR.
