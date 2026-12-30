@@ -345,6 +345,21 @@ describe("a push beside files that were uncommitted before the quest", () => {
     expect((await omh.ctx.runner.read("s1"))?.shippedTree).toBe(await headOf(omh));
   });
 
+  test("is asked about as failing on the working tree, not on the commit", async () => {
+    const exec = () => ({ exitCode: 1, output: "1 fail\n" });
+    await using omh = await questing({ script: { ...yes.script, exec } }, { "notes.md": "mine\n" });
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(callsTo(omh, "ask").map((call) => call.args[1].text)).toEqual([
+      "The check fails on your working tree: 1 fail. It has changes that this commit leaves out " +
+        "and that were there before this quest: notes.md. Push anyway?",
+    ]);
+    expect((await rowsOf(omh, "receipt")).map((row) => row.tree)).toEqual([
+      await treeOf(omh.repo.path),
+    ]);
+  });
+
   test("is asked about the second time, when the user edits their file during the quest", async () => {
     await using omh = await questing(yes, { "notes.md": "mine\n" });
     await writeFile(join(omh.repo.path, "notes.md"), "mine, with more\n");

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { Defect } from "../graph/quest";
 import { AGENT, type Notice, type ToolCall } from "../host/types";
 import { wire } from "../plugin";
 import { reviewNotice } from "../review/notices";
@@ -56,6 +57,21 @@ describe("the Critic's review before a push", () => {
     opening,
     ...ends.sort((a, b) => (a.label < b.label ? -1 : 1)),
   ];
+  /** A change to push. While the Critic reads it and finds `defects`, another commit lands. */
+  async function outrun(...defects: Defect[]): Promise<Started> {
+    const landed = Promise.withResolvers<void>();
+    const omh: Started = await changed({
+      // It ends after that, so its pass speaks for the new commit.
+      exec: () => landed.promise.then(() => PASSES),
+      createHelper: async () => {
+        await change(omh);
+        landed.resolve();
+        return { submits: [{ defects }] };
+      },
+    });
+    return omh;
+  }
+
   test("comes once, at the quest's first push, also of one line in one file", async () => {
     await using omh = await critical();
     await change(omh);
@@ -313,6 +329,22 @@ describe("the Critic's review before a push", () => {
     expect(await verdicts(omh)).toEqual(["refused", "refused", "ok"]);
   });
 
+  test.each([2, 3])(
+    "says that nothing reads the fix at the last of %i refusals alone",
+    async (max) => {
+      await using omh = await critical(found(blocking), {}, { review: { maxPerQuest: max } });
+      const said: boolean[] = [];
+      for (let i = 1; i <= max; i++) {
+        await change(omh);
+        const outcome = await push(omh);
+        said.push(outcome.kind === "refused" && /OMH won't review the fix/.test(outcome.reason));
+      }
+
+      expect(helpers(omh)).toHaveLength(max);
+      expect(said).toEqual([...Array(max - 1).fill(false), true]);
+    }
+  );
+
   test("never comes twice for one commit: each refused one, pushed again, is a question", async () => {
     const script = { ...found(missed), ask: () => ({ kind: "option", id: "cancel" }) as const };
     await using omh = await fixed(script, { review: { maxPerQuest: 3 } });
@@ -429,6 +461,19 @@ describe("the Critic's review before a push", () => {
     await using never = await changed(found(blocking), {}, { review: { maxPerQuest: 0 } });
     expect(await push(never)).toEqual(allowed);
     expect(helpers(never)).toEqual([]);
+  });
+
+  test("with a blocking defect refuses the push also when another commit lands as the Critic reads", async () => {
+    await using omh = await outrun(blocking);
+    const read = await headOf(omh);
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining("c0.ts:4 Loses a row."),
+    });
+
+    expect(await reviews(omh)).toMatchObject([{ tree: read, verdict: "fix" }]);
+    expect(await headOf(omh)).not.toBe(read);
   });
 
   test("with minor defects lets the push out, and posts them before it runs", async () => {
@@ -594,6 +639,15 @@ describe("the Critic's review before a push", () => {
 
       expect(await push(omh)).toEqual(allowed);
 
+      expect(unreviewed(omh)).toEqual([unreviewedPush(await headOf(omh))]);
+    });
+
+    test("is told of a commit that lands as the Critic reads the one before", async () => {
+      await using omh = await outrun();
+
+      expect(await push(omh)).toEqual(allowed);
+
+      expect(helpers(omh)).toHaveLength(1);
       expect(unreviewed(omh)).toEqual([unreviewedPush(await headOf(omh))]);
     });
 
