@@ -52,6 +52,10 @@ export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Pr
   const again =
     answer.kind === "submitted" ? answer.value.defects.length - review.defects.length : 0;
   const failure = failureOf(answer, ctx.config.critic.timeoutMs);
+  const read =
+    change.kind === "ok"
+      ? { from: change.from, lines: change.stat.totalAdded + change.stat.totalDeleted }
+      : {};
   const ts = ctx.now();
   await ctx.trace.append({
     kind: "review",
@@ -65,7 +69,7 @@ export async function runCritic(ctx: FeatureContext, request: ReviewRequest): Pr
     ...(again > 0 ? { settled: again } : {}),
     ms: Math.max(0, ts - startedAt),
     tree,
-    ...(change.kind === "ok" ? { from: change.from } : {}),
+    ...read,
     ...(answer.model === undefined ? {} : { model: answer.model }),
     ...(failure === undefined ? {} : { detail: failure }),
   });
