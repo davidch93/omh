@@ -215,16 +215,16 @@ const wentOut = ({ verdict }: RowOf<"ship">) => verdict === "ok" || verdict === 
 const helpersIn = (rows: readonly TraceRow[]) =>
   new Set(only(rows, "request").flatMap((r) => r.helper ?? [])).size;
 
-const repeatsIn = ({ rows }: Quest) =>
-  only(rows, "receipt").filter((run, i, all) => repeats(run, all.slice(0, i)));
-
 function repeatedIn(quests: readonly Quest[]): Report["repeated"] {
+  const repeated: RowOf<"receipt">[] = [];
   let waitedMs = 0;
-  for (const quest of quests) {
-    const reviews = only(quest.rows, "review").map(spanOf);
-    waitedMs += covered([...repeatsIn(quest).map(spanOf), ...reviews]) - covered(reviews);
+  for (const { rows } of quests) {
+    const runs = only(rows, "receipt").filter((run, i, all) => repeats(run, all.slice(0, i)));
+    const reviews = only(rows, "review").map(spanOf);
+    waitedMs += covered([...runs.map(spanOf), ...reviews]) - covered(reviews);
+    repeated.push(...runs);
   }
-  return { ...runsOf(quests.flatMap(repeatsIn)), waitedMs };
+  return { ...runsOf(repeated), waitedMs };
 }
 
 function requestsIn({ rows }: Quest): RequestSize[] {

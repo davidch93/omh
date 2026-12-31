@@ -83,9 +83,9 @@ function questOf(session: string) {
     fault: (seconds: number, node: RowOf<"fault">["node"]): TraceRow => {
       return { kind: "fault", ...at(seconds), node, during: "verify", reason: "it threw" };
     },
-    done: (seconds: number, outcome: RowOf<"done">["outcome"], edits = 1): TraceRow => {
+    done: (seconds: number, outcome: RowOf<"done">["outcome"]): TraceRow => {
       const end = { outcome, wall_ms: seconds * 1_000 } as const;
-      return { kind: "done", ...at(seconds), ...end, ...totals(edits) };
+      return { kind: "done", ...at(seconds), ...end, ...totals(1) };
     },
   };
 }
@@ -173,7 +173,7 @@ function fiveQuests(): TraceRow[] {
     open.start(),
     open.check(290, "agent"),
     open.stop(300, "t1"),
-    open.green(300, "t1", 9),
+    open.green(300, "t1"),
     // Given up at `build`, after a red.
     left.start(),
     left.request(5, { input: 150_000 }),
@@ -413,8 +413,8 @@ test.each([
 /** A quest that ended at `seconds` on the tree it started on. */
 function reading(session: string, seconds: number, rows: TraceRow[] = []): TraceRow[] {
   const q = questOf(session);
-  const stop = q.move(seconds, { from: "build", on: "idle", to: "done", tree: "t0" }, 0);
-  return [q.start(), ...rows, stop, q.done(seconds, "no-change", 0)];
+  const stop = q.move(seconds, { from: "build", on: "idle", to: "done", tree: "t0" });
+  return [q.start(), ...rows, stop, q.done(seconds, "no-change")];
 }
 
 /** `rows` as the session's second quest, `seconds` later. */
@@ -507,10 +507,10 @@ test("quests that only read don't dilute what OMH cost the others", () => {
 
 test("a quest that ended on what others had pushed changed nothing, also after a push of its first tree (#165)", () => {
   const q = questOf("s");
-  const stop = q.move(100, { from: "build", on: "idle", to: "done", tree: "t1" }, 0);
-  const pulled = report([q.start(), stop, q.done(100, "no-change", 0)]);
+  const stop = q.move(100, { from: "build", on: "idle", to: "done", tree: "t1" });
+  const pulled = report([q.start(), stop, q.done(100, "no-change")]);
   const push = q.ship(20, "ok", { tree: "t0" });
-  const pushed = report([q.start(), push, stop, q.done(100, "shipped", 0)]);
+  const pushed = report([q.start(), push, stop, q.done(100, "shipped")]);
 
   expect(pulled.quests).toMatchObject([{ changed: false, guarded: false }]);
   expect(pushed.quests).toMatchObject([{ changed: false, guarded: true }]);
@@ -662,12 +662,13 @@ test("a push refused over its files costs nothing: the Conductor left them out",
 test("a check by OMH is repeated when the Conductor ran it on that tree first, in the same quest", () => {
   const [q, other] = [questOf("s"), questOf("other")];
   const agents = [q.start(), q.check(20, "agent", { counted: false }), q.check(25, "agent")];
-  const first = [other.start(), other.check(60, "omh"), q.check(30, "omh", { tree: "t2" })];
+  const before = q.check(10, "omh");
+  const first = [before, other.start(), other.check(60, "omh"), q.check(30, "omh", { tree: "t2" })];
 
   const none = report([...agents, ...first]);
   expect(none.repeated).toEqual({ count: 0, ms: 0, waitedMs: 0 });
   expect(linesOf(none, /repeated/)).toEqual([
-    "| Check runs by OMH that repeated the Conductor's | 0 | 0 s waited for ✓ | 2 runs |",
+    "| Check runs by OMH that repeated the Conductor's | 0 | 0 s waited for ✓ | 3 runs |",
   ]);
   const found = report([...agents, ...first, q.check(40, "omh"), q.check(60, "omh", { exit: 1 })]);
   expect(found.repeated).toEqual({ count: 2, ms: 20_000, waitedMs: 20_000 });
