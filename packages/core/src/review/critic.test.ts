@@ -111,7 +111,7 @@ test.each([
     ms: 500,
     tree: request.tree,
     from: request.state.startTree,
-    // Its one line is another one.
+    // One added, one deleted: its only line changed.
     lines: 2,
     model,
   });
