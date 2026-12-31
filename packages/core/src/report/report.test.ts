@@ -674,29 +674,26 @@ test("a check by OMH is repeated when the Conductor ran it on that tree first, i
 });
 
 describe("a check by OMH that repeated the Conductor's", () => {
-  /** Its run takes 20 s and ends at `end`. */
-  const repeatedBeside = (end: number, ...reviews: TraceRow[]) => {
-    const q = questOf("s");
-    const run = [q.start(), q.check(50, "agent"), q.check(end, "omh", { took: 20 })];
-    return linesOf(report([...run, ...reviews, q.done(200, "shipped")]), /repeated/);
-  };
   const [own, other] = [questOf("s"), questOf("other")];
+  /** From 60 to 100 s. */
+  const review = own.review(100, "ship", 40);
 
-  test.each<[string, string[], string]>([
-    ["inside a longer review", repeatedBeside(90, own.review(100, "ship", 40)), "0 s"],
-    ["that outlasts its review by 5 s", repeatedBeside(105, own.review(100, "ship", 40)), "5 s"],
-    ["with no review beside it", repeatedBeside(90, own.review(150, "ship", 40)), "20 s"],
-    [
-      "beside another quest's review",
-      repeatedBeside(90, other.start(), other.review(100, "ship", 40)),
-      "20 s",
-    ],
-  ])("is held against its target for what someone waited: %s", (_, lines, waited) => {
-    const verdict = waited === "0 s" ? "✓" : "✗";
-    expect(lines).toEqual([
-      `| Check runs by OMH that repeated the Conductor's | 1, 20 s in all, ${waited} waited for | 0 s waited for ${verdict} | 1 run |`,
-    ]);
-  });
+  test.each<[string, number, TraceRow[], string, string]>([
+    ["inside a longer review", 90, [review], "0 s", "✓"],
+    ["0.25 s past its review", 100.25, [review], "0 s", "✓"],
+    ["5 s past its review", 105, [review], "5 s", "✗"],
+    ["before its review", 50, [review], "20 s", "✗"],
+    ["beside another quest's", 90, [other.start(), other.review(100, "ship", 40)], "20 s", "✗"],
+  ])(
+    "is held against its target for what someone waited: %s",
+    (_, end, reviews, waited, verdict) => {
+      const runs = [own.check(20, "agent"), own.check(end, "omh", { took: 20 })];
+
+      expect(linesOf(report([own.start(), ...runs, ...reviews]), /repeated/)).toEqual([
+        `| Check runs by OMH that repeated the Conductor's | 1, 20 s in all, ${waited} waited for | 0 s waited for ${verdict} | 1 run |`,
+      ]);
+    }
+  );
 
   test("adds its wait to that of the others", () => {
     const { repeated } = report([

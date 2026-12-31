@@ -153,7 +153,7 @@ function checkLines({ stops, checks, repeated }: Report): Line[] {
     of: "run",
     value: `${duration(ms / count)} a run`,
   });
-  const waited = `${duration(repeated.waitedMs)} waited for`;
+  const waited = duration(repeated.waitedMs);
   return [
     {
       metric: "Stops where OMH found the check red",
@@ -167,8 +167,9 @@ function checkLines({ stops, checks, repeated }: Report): Line[] {
       metric: "Check runs by OMH that repeated the Conductor's",
       n: checks.omh.count,
       of: "run",
-      value: repeated.count === 0 ? "0" : `${totalOf(repeated)}, ${waited}`,
-      target: { text: "0 s waited for", met: repeated.waitedMs === 0 },
+      value: repeated.count === 0 ? "0" : `${totalOf(repeated)}, ${waited} waited for`,
+      // As printed: a run may outlast its review by milliseconds, and `0 s` can't miss a target of 0 s.
+      target: { text: "0 s waited for", met: waited === duration(0) },
     },
   ];
 }
