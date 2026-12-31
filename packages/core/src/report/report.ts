@@ -34,7 +34,11 @@ export interface QuestFigures {
   /** Each stretch of `wallMs` over `SILENT_MS` with no row to say what took the time. */
   silentMs: number[];
   toolCalls: number;
-  editCalls: number;
+  /**
+   * The changed lines that its last review read: after a fix, that is the whole change again. Absent
+   * with no review, when git failed, and in an older trace.
+   */
+  lines?: number;
   /** Absent when no edit tool ran: an edit made through the shell leaves none. */
   firstEditMs?: number;
 }
@@ -72,8 +76,11 @@ export interface Report {
   stops: { verified: number; red: number };
   /** Every run of the check, whether it gave a receipt or not. */
   checks: Record<RowOf<"receipt">["by"], Runs>;
-  /** OMH's runs that repeated one of the Conductor's (`repeats`). */
-  repeated: Runs;
+  /**
+   * OMH's runs that repeated one of the Conductor's (`repeats`). `waitedMs`: the part of them that no
+   * review of their quest covers. A push waits for its review anyway, so only that part cost time.
+   */
+  repeated: Runs & { waitedMs: number };
   /**
    * One per quest and tree that a push or a PR sent out. `checked`: on OMH's pass, also when the user
    * had to say yes over a review. `allowed`: with no pass, on the user's yes or their word that the
@@ -119,7 +126,7 @@ export function report(rows: readonly TraceRow[], { since = 0 }: { since?: numbe
       agent: runsOf(receipts.filter((r) => r.by === "agent")),
       omh: runsOf(receipts.filter((r) => r.by === "omh")),
     },
-    repeated: runsOf(quests.flatMap(repeatsIn)),
+    repeated: repeatedIn(quests),
     commits: commitsIn(quests, passed),
     unread: unreadIn(quests, readsIn(rows)),
     overruled: overruledIn(quests, blocked),
@@ -185,8 +192,9 @@ function figuresOf({ start, round, rows }: Quest, passed: HadBy): QuestFigures {
     overheadMs: covered([...costsIn(rows, passed), ...waits]) - covered(waits),
     silentMs: [],
     toolCalls: totals?.tool_calls ?? 0,
-    editCalls: totals?.edit_calls ?? 0,
   };
+  const lines = only(rows, "review").at(-1)?.lines;
+  if (lines !== undefined) figures.lines = lines;
   const end = done ? start.ts + done.wall_ms : last?.to === "ready" ? last.ts : undefined;
   if (end !== undefined) {
     // A quest closed at `ready` ended there, so what it waited for later isn't in its time.
@@ -209,6 +217,15 @@ const helpersIn = (rows: readonly TraceRow[]) =>
 
 const repeatsIn = ({ rows }: Quest) =>
   only(rows, "receipt").filter((run, i, all) => repeats(run, all.slice(0, i)));
+
+function repeatedIn(quests: readonly Quest[]): Report["repeated"] {
+  let waitedMs = 0;
+  for (const quest of quests) {
+    const reviews = only(quest.rows, "review").map(spanOf);
+    waitedMs += covered([...repeatsIn(quest).map(spanOf), ...reviews]) - covered(reviews);
+  }
+  return { ...runsOf(quests.flatMap(repeatsIn)), waitedMs };
+}
 
 function requestsIn({ rows }: Quest): RequestSize[] {
   const own = only(rows, "request").filter((r) => r.helper === undefined);

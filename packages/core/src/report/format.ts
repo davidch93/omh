@@ -15,10 +15,10 @@ const TARGETS = {
 } as const;
 
 /**
- * A quest with 1 to this many edit calls is a small one. With none, a quest that changed something was
- * edited where the trace doesn't see it, such as through the shell, so nothing tells its size.
+ * A quest whose last review read at most this many changed lines is a small one. Its edit calls don't
+ * tell: a model can write a file of any length in one, or through the shell in none.
  */
-const SMALL_EDITS = 5;
+const SMALL_LINES = 150;
 /** The overhead has its target on longer quests: in a shorter one, a second check weighs too much. */
 const LONG_MS = 60_000;
 
@@ -74,7 +74,7 @@ function questLines({ quests, faults }: Report): Line[] {
   const unchanged = tasks.filter((quest) => !quest.changed);
   // One round after each prompt and several after one prompt call for something else.
   const later = quests.filter((quest) => quest.round > 1).length;
-  const small = changed.filter(({ editCalls }) => editCalls > 0 && editCalls <= SMALL_EDITS);
+  const small = changed.filter(({ lines }) => lines !== undefined && lines <= SMALL_LINES);
   const wallOf = (quest: Finished) => quest.wallMs;
   // Where OMH had nothing to check it cost nothing, and those quests would hide what it cost in the
   // others. With no time of its own, such as one that only waited, a quest has no share to give.
@@ -102,7 +102,7 @@ function questLines({ quests, faults }: Report): Line[] {
       format: duration,
       most: TARGETS.wallMs,
     }),
-    medianLine(`The same, with 1 to ${SMALL_EDITS} edit calls`, small.map(wallOf), {
+    medianLine(`The same, with at most ${SMALL_LINES} changed lines`, small.map(wallOf), {
       format: duration,
       most: TARGETS.smallWallMs,
     }),
@@ -153,6 +153,7 @@ function checkLines({ stops, checks, repeated }: Report): Line[] {
     of: "run",
     value: `${duration(ms / count)} a run`,
   });
+  const waited = `${duration(repeated.waitedMs)} waited for`;
   return [
     {
       metric: "Stops where OMH found the check red",
@@ -166,8 +167,8 @@ function checkLines({ stops, checks, repeated }: Report): Line[] {
       metric: "Check runs by OMH that repeated the Conductor's",
       n: checks.omh.count,
       of: "run",
-      value: totalOf(repeated),
-      target: { text: "0", met: repeated.count === 0 },
+      value: repeated.count === 0 ? "0" : `${totalOf(repeated)}, ${waited}`,
+      target: { text: "0 s waited for", met: repeated.waitedMs === 0 },
     },
   ];
 }

@@ -111,6 +111,8 @@ test.each([
     ms: 500,
     tree: request.tree,
     from: request.state.startTree,
+    // Its one line is another one.
+    lines: 2,
     model,
   });
 });
@@ -215,6 +217,7 @@ test("a change git cannot read gives the verdict error, with no helper", async (
   expect(helpers(omh)).toEqual([]);
   const [row] = await omh.rows();
   expect(row).not.toHaveProperty("from");
+  expect(row).not.toHaveProperty("lines");
   expect(row).not.toHaveProperty("model");
 });
 
