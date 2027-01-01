@@ -20,7 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 **The Critic now reads every commit that it hasn't read, up to 3 in a task.** Before, a task got another review only after a refusal, and 2 at most. So a second branch, a fix for CI, or what came after your yes to "Push anyway?" went out with no review.
 
 - **`review.maxPerQuest` is now `3` by default.** Set it to `2` or `1` for fewer: each review spends tokens of the model it runs on. With `1`, minor defects are only reported, since nothing would read their fix.
-- **At the very most, one prompt gets 12 reviews.** What the agent goes on with by itself after a push counts as a new task, up to `fix.maxRounds` times for each prompt of yours.
+- **A prompt that starts a task leads to at most 12 reviews.** What the agent goes on with by itself after a push counts as a new task, up to `fix.maxRounds` times for each prompt of yours. A prompt that first pushes the task before it, as in "push it, then fix the docs", can add up to 3, and **Keep fixing** starts that count afresh.
 
 ## 0.6.1
 

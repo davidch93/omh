@@ -29,6 +29,7 @@ _Host check: `calls.ts`, `questions.ts`_
 | is ended by a signal or an interrupt         | none                                           |
 
 - **From 2.6, OpenCode moves any run to the background after 10 minutes**, however high its timeout is.
+- **In a Code Mode script, a command past its timeout is ended**, and never moves to the background.
 - **From 2.7.0, `persistent: true` leaves a server running for the user**, with no timeout. An older release passes over the argument, and runs the line in the foreground.
 - **The end of a run in the background reaches no hook.** It comes as a message in the session, which wakes the agent.
 - **A pipe reports its last command's exit code**, and nothing in the payload marks it. With `set -o pipefail` before the line, a failure anywhere in the pipe shows.
@@ -54,28 +55,28 @@ _Host check: `own-run.ts`_
 
 - **Edits come from `edit` and `write`, or from `patch`** for a model that the host reads as GPT. A call to `bash` is repaired to `shell` before the hook runs. `vocabulary.ts` has the whole map.
 - **A Code Mode script (`execute`) can call tools.** From 2.6.0, that includes the plain ones, such as `shell`, `edit` and `subagent`. Each such call reaches both hooks under its own name.
-- **From 2.6.0, a script can start or prompt a session on any agent.** Up to 2.6, no permission check sees that call, nor `execute` itself. The tool hook always does, so OMH judges them there.
+- **From 2.6.0, by default, a script can start or prompt a session on any agent.** Up to 2.6, no permission check sees that call, nor `execute` itself. The tool hook always does, so OMH judges them there.
 - **From 2.7.0, a script can also ask OpenCode's own API**, as in `fetch("opencode:///api/session")`. That can start or prompt a session, switch its agent, answer a question that is open in it, make an automation, or set a project's setup script, which OpenCode runs in each new worktree with no hook. It reaches no tool hook, only the check of the `opencode_api` permission, whose resource is the method and the path. So the adapter takes such a request to `onToolBefore` from there.
-- **A script can make only the requests that `skill://opencode/api.md` lists.** None of them runs a shell, opens a terminal or changes the config, and OMH leans on that.
-- **From 2.7.0, there is no `webfetch` tool, and a script's `fetch` opens web pages.** So OpenCode lets `explore` run scripts. That `fetch` can also send, as with `POST`. The `webfetch` permission still holds it, but its resource is the address alone, and only the check's metadata names the method.
+- **A script can make only the requests that `skill://opencode/api.md` lists.** None of them takes a shell command, opens a terminal or changes the config, and OMH leans on that. Two can run what is already set up: a new worktree runs the project's setup script, and a slash command the shell lines in its template. OMH refuses the second, as a change to a session.
+- **From 2.7.0, there is no `webfetch` tool, and a script's `fetch` opens web pages.** So OpenCode lets `explore` run scripts by default. That `fetch` can also send, as with `POST`. The `webfetch` permission still holds it, but its resource is the address alone, and only the check's metadata names the method.
 - **An automation runs its shell command later with no hook.** Only the call that creates it is seen, so that is where OMH refuses it.
 
 _Host check: `scripts.ts`, `scouts.ts`_
 
 ## Stops
 
-The hook is `experimental.idle`. It fires after each step that ends on a reply, before the run completes.
+The hook is `experimental.idle`. It fires after each step that ends on a reply, before the run completes, unless a prompt already waits in the inbox: the run then goes on with that.
 
 - **The hook gets only the session's id and `background`.** `session.get` gives the agent and the parent, since a Scout's session has stops too.
 - **No stop follows an interrupt or a failed run.**
 - **The host waits for the hook, with no time limit.** Whatever arrives meanwhile is delivered once it returns, and continues the same run. Within a run, a session has one stop at a time.
-- **A prompt sent during a stop reaches the `prompt` hook at once**, but the inbox only after every plugin's hook has returned. `session.inbox.enqueued` tells when, with the prompt's `messageID` as its `inboxID`. A client can choose that id and send the prompt again under it, and the hook then fires again. A stop that ends in between goes on without the prompt if a notice was posted, so the adapter holds the stop until then.
+- **A prompt sent during a stop reaches the `prompt` hook at once**, but the inbox only after every plugin's hook has returned. `session.inbox.enqueued` tells when, with the prompt's `messageID` as its `inboxID`. A client can choose that id and send the prompt again under it, and the hook then fires again. A stop that ends in between goes on without the prompt if a notice was posted, so the adapter holds the stop until then, for 2 seconds at most.
 - **After an interrupt, the hook runs on**, and the next run's stop can overlap it.
 - **A throw fails the user's run.**
 - **`background` lists each job that still runs.** A shell comes with its command as the host runs it, but not its folder. A job of a Scout's is listed at its parent's stop too.
 - **A subagent that leaves a shell running** reports at once up to 2.6, and again when the shell ends. From 2.7.0, it reports only when the shell has ended, but doesn't wait for one with `persistent: true`. The list doesn't mark such a shell.
 - **A question in plain text stops like finished work.** The `question` tool holds the run open instead, so it is never pending at a stop.
-- **An empty reply** ends the run in a stop up to 2.6.4. From 2.6.5, the host sends the model a nudge instead, which fires no `prompt` hook.
+- **An empty reply** ends the run in a stop up to 2.6.4. From 2.6.5, the host sends the model a nudge instead, which fires no `prompt` hook. After two nudges it fails the run, with no stop.
 - **The goal plugin's own hook runs before OMH's**, so OMH reads its verdict on the same stop.
 
 _Host check: `stops.ts`, `moves.ts`, `subagents.ts`_
@@ -95,7 +96,7 @@ _Host check: `stops.ts`, `calls.ts`, `release.ts`_
 
 OMH asks with `session.form.create`.
 
-- **The TUI drops a plugin's form in a session that is already open**, because the event has no location. So the package has a TUI part (`tui.ts`), which has it read the forms again.
+- **Up to 2.6.7, the TUI drops a plugin's form in a session that is already open**, because the event has no location. So the package has a TUI part (`tui.ts`), which has it read the forms again.
 - **`opencode run` closes OMH's form and exits 1.** An agent's own question comes back there with no answer, and the run goes on.
 - **An agent's question** gives the hook its options and the user's answer. One that the user dismisses ends the run, and no hook hears of it.
 
@@ -113,11 +114,19 @@ _Host check: `questions.ts`_
 
 _Host check: `agents.ts`, `subagents.ts`_
 
+## Slash commands
+
+- **A project's own command runs in place of a plugin's** with the same name.
+- **A reload lists each command once**, and once the plugin stops, none of its commands is left.
+- **A command that throws** shows its message to the user who sent it, and the session goes on.
+
+_Host check: `slash-commands.ts`_
+
 ## Permissions
 
-- **Rules come from the agent, then the project, then the session, and the last match wins.** So a project's rule beats an agent's, and a Scout's session copies its parent's. OMH applies its own rules again in the `permission.evaluate` hook.
+- **Rules come from the agent, then the config, then the session, and the last match wins.** "The agent" is what OpenCode or a plugin sets on it. In the config, `agents.<id>` comes after the top level. So a project's rule beats an agent's, and a Scout's session copies its parent's. OMH applies its own rules again in the `permission.evaluate` hook.
 - **The host checks each command of a line on its own**, so a chain or a subshell can't hide one. But a redirect and a flag stay inside their command: `cat a > b` matches `cat *`.
-- **It passes over an `export` in the line**, which can make the next, allowed command run any program. It reads a command as typed, so `find -ex''ec` gets past a deny of `-exec`. It doesn't ask about a path outside the project that a shell command names.
+- **It passes over an `export` in the line**, which can make the next, allowed command run any program. It reads a command as typed, so `find -ex''ec` gets past a deny of `-exec`. It doesn't ask about a path outside the project that a shell command names, except the folder of a `cd` and the call's `workdir`.
 - **No permission tells a background run apart.** Only the tool hook sees that argument.
 - **A tool that every rule denies isn't offered to the model.**
 
@@ -146,6 +155,6 @@ _Host check: `usage.ts`_
 - **A session can move to another folder**, and its hooks then reach the plugin's instance there. Events are the server's, so each instance gets those of every session and has to filter them.
 - **A plugin spec is an npm name, a git spec or a directory.** A path to a file is dropped with only a warning in the log.
 - **OpenCode builds nothing when it installs a git spec.** A package with `workspaces`, or with a build or install script, can fail to install.
-- **A repo's own config wins over the user's**, unless `OPENCODE_DISABLE_PROJECT_CONFIG` is set.
+- **A repo's own config wins over the user's**, unless `OPENCODE_DISABLE_PROJECT_CONFIG` is set. Only its `policies` don't: there the user's global config wins. No host check covers that, since OMH sets no policy.
 
 _Host check: `setup.ts`, `moves.ts`_

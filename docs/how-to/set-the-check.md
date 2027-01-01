@@ -12,9 +12,9 @@ The check is the command that OMH runs before a push, such as `npm test`. This g
 
 ## Answer OMH's question
 
-Where nothing names a check, the first push has OMH ask: **Which command checks this project?** In OpenCode's web app you type the answer in the chat box, so what you send while the question is open is your answer.
+Where nothing names a check, the first push has OMH ask: **Which command checks this project?** In OpenCode's web app, [from 2.6 on](../reference/known-limits.md#where-it-is-tested), you type the answer in the chat box, so what you send while the question is open is your answer.
 
-- **Type the command.** OMH runs it before this push, and at each stop and push from then on, always at the repo's root. For a package's own check, type `cd packages/app && npm test`. When `AGENTS.md` gives several commands, OMH offers up to three of them to pick from.
+- **Type the command.** OMH runs it before this push, and from then on at each push, and each stop after files changed, when no run counts yet. It always runs at the repo's root. For a package's own check, type `cd packages/app && npm test`. When `AGENTS.md` gives several commands, OMH offers up to three of them to pick from.
 - **Push this once without a check**: the commit goes out, unless the Critic's review blocks it. The next push asks again. A bare Enter in the TUI picks this one.
 - **No check in this project**: this push and later ones go out on [the Critic's review](../reference/critic.md) alone, and OMH asks no more. A push from [a folder that the session isn't in](use-a-worktree.md) still needs your yes.
 - **Don't push**: nothing goes out, and the next push asks again.
@@ -47,7 +47,7 @@ The [`check` option](../reference/configuration.md#options) wins over `AGENTS.md
 - **In the global config** it applies to every repo, whatever its own check is.
 - **In a project's own config**, an entry for OMH replaces the global entry's options whole, so it has to repeat the others, such as `scout.model`. It must name the same version of OMH: with another one, the global entry loads and the project's is refused as a duplicate.
 
-For one repo whose `AGENTS.md` you can't edit, answer OMH's question instead.
+For one repo whose `AGENTS.md` names no single command, and that you can't edit, [answer OMH's question](#answer-omhs-question) instead. Where it does name one, OMH never asks, and only this option wins over it: set it in that repo's own config.
 
 ## Allow it where your rules restrict shell commands
 

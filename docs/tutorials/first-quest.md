@@ -77,7 +77,7 @@ The push hasn't gone out yet. These lines come first:
 ◈ OMH ✓ Professor Snape (Critic) read 26d2177 and found nothing that blocks it
 ```
 
-OMH ran your check itself, on exactly the files in that commit. Meanwhile the Critic, a second agent that can only read, looked for what a test can't catch. Both passed, so the push went out.
+OMH ran your check itself, on exactly the files in that commit. `26d2177` is the hash of those files, so yours differs, and `git log` shows another one. Meanwhile the Critic, a second agent that can only read, looked for what a test can't catch. Both passed, so the push went out.
 
 If your last line says `1 minor defect to fix first`, the push went back to the agent. It fixes what is worth it and pushes again, and the same lines come once more.
 
