@@ -155,20 +155,23 @@ describe("a push by the Conductor", () => {
     expect((await rowsOf(omh, "ship")).map((row) => row.tree)).toEqual([undefined, undefined]);
   });
 
-  test("when the working tree cannot be hashed runs on a passing commit, and is refused on another", async () => {
+  test("when the working tree cannot be hashed runs on a passing commit, and is refused once and then asked about on another", async () => {
     await using omh = await questing();
     await ran(omh, shell(omh, CHECK));
     await writeFile(join(omh.repo.path, ".git", "index"), "not an index");
     expect(await push(omh)).toEqual(allowed);
 
-    await using unchecked = await questing();
+    await using unchecked = await questing(answers({ kind: "option", id: "push" }));
     await writeFile(join(unchecked.repo.path, ".git", "index"), "not an index");
     expect(await push(unchecked)).toMatchObject({
       kind: "refused",
-      reason: expect.stringContaining("has no passing check. Run `bun run check` on it"),
+      reason: expect.stringMatching(/^OMH: git can't read your working tree, .+ index file /),
     });
-    expect(await rules(unchecked)).toEqual(["no-receipt"]);
     expect(unchecked.driver.calls).toEqual([]);
+    expect(await push(unchecked)).toEqual(allowed);
+    expect(steps(unchecked.driver)).toEqual(["ask"]);
+    expect(await rules(unchecked)).toEqual(["no-receipt", "no-receipt"]);
+    expect(await verdicts(unchecked)).toEqual(["refused", "confirmed"]);
   });
 
   test("before the first commit runs, and writes a row with no tree", async () => {
