@@ -2,17 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
-## Unreleased
+## 0.7.0
 
-**OMH now loads on an OpenCode 2 release newer than those it was tested on, and tells you so.** Before, it refused, and each new minor of OpenCode left you with no checks until you had a new OMH. Now the check, the review and the held push go on there, and each session starts with a line such as `OMH ! not tested on OpenCode 2.8.0, so a push may go out unchecked`.
+Tested on OpenCode 2.5.1 and later 2.5 releases, on 2.6 and on 2.7, as v0.6.1. It now loads on a newer 2.x release too, and says that it wasn't tested there. To upgrade, run `opencode plugin update`. One default changed, `review.maxPerQuest`, and one option is gone, `critic.minors`.
 
-- **Take that line at its word.** The new release may have changed something that OMH needs to see a push. Upgrade with `opencode plugin update` once there is an OMH that is tested there, and the line goes.
-- **A script doesn't show it.** `opencode run --agent conductor` stopped with an error on such a release. It now runs with OMH, and prints nothing about it.
-- **On OpenCode 3, or a build with no release number, OMH still doesn't load.**
-
-**Your yes to "Push anyway?" now lets out only the commit that OMH asked you about.** Before, a commit that landed while the question was open, such as a fix of your own, went out with that yes, though nothing had checked or reviewed it. OMH now refuses that push and tells the agent to push again, and then judges the new commit as it does any other.
-
-**A push that OMH can't check, because git can't read your files, is now yours to decide.** That happens when something in the project can't be added to git, such as a file that your account can't read, or a folder where `git init` ran and nothing is committed yet. Before, OMH refused each push and told the agent to run the check, which could never help. Now the refusal gives git's reason, so that the agent can fix it. If it can't and pushes the same commit again, OMH asks you.
+**To go back to v0.6.1, you need no new session and no change to your config.** It reads what this version saves for a session.
 
 **Minor defects now go back to the agent once before the push goes out, with no option to set.** Before, they were only reported unless you had set `critic.minors` to `fix`, so having them fixed took one more prompt from you and a second push. Now the agent fixes what is worth fixing and within the task, tells you what it left, and pushes again. OMH does this at most once for each prompt of yours.
 
@@ -23,6 +17,16 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 - **`review.maxPerQuest` is now `3` by default.** Set it to `2` or `1` for fewer: each review spends tokens of the model it runs on. With `1`, minor defects are only reported, since nothing would read their fix.
 - **A prompt that starts a task leads to at most 12 reviews.** What the agent goes on with by itself after a push counts as a new task, up to `fix.maxRounds` times for each prompt of yours. A prompt that first pushes the task before it, as in "push it, then fix the docs", can add up to 3, and **Keep fixing** starts that count afresh.
+
+**OMH now loads on an OpenCode 2 release newer than those it was tested on, and tells you so.** Before, it refused, and each new minor of OpenCode left you with no checks until you had a new OMH. Now the check, the review and the held push go on there, and each session starts with a line such as `OMH ! not tested on OpenCode 2.8.0, so a push may go out unchecked`.
+
+- **Take that line at its word.** The new release may have changed something that OMH needs to see a push. Upgrade with `opencode plugin update` once there is an OMH that is tested there, and the line goes.
+- **A script doesn't show it.** `opencode run --agent conductor` stopped with an error on such a release. It now runs with OMH, and prints nothing about it.
+- **On OpenCode 3, or a build with no release number, OMH still doesn't load.**
+
+**Your yes to "Push anyway?" now lets out only the commit that OMH asked you about.** Before, a commit that landed while the question was open, such as a fix of your own, went out with that yes, though nothing had checked or reviewed it. OMH now refuses that push and tells the agent to push again, and then judges the new commit as it does any other.
+
+**A push that OMH can't check, because git can't read your files, is now yours to decide.** That happens when something in the project can't be added to git, such as a file that your account can't read, or a folder where `git init` ran and nothing is committed yet. Before, OMH refused each push and told the agent to run the check, which could never help. Now the refusal gives git's reason, so that the agent can fix it. If it can't and pushes the same commit again, OMH asks you.
 
 ## 0.6.1
 
