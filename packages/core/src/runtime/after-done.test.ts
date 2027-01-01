@@ -363,6 +363,40 @@ test("told to fix what each review lists, the Conductor ends after `fix.maxRound
   expect(refused).toEqual(["1 pushed: refused", "3 pushed: refused"]);
 });
 
+test.each([
+  ["fixed", true],
+  ["left as they were", false],
+])(
+  "a prompt beside the Conductor's own run of the check, after a push with its minor defects %s, gets a quest and reviews of its own",
+  async (_, fixed) => {
+    const minor = { path: "b.ts", line: 1, severity: "minor", why: "Names the old flag." };
+    const finds: FakeScripts = { createHelper: () => ({ submits: [{ defects: [minor] }] }) };
+    const nothing: FakeScripts = { createHelper: () => ({ submits: [{ defects: [] }] }) };
+    await using omh = await begun(finds);
+    const work = async () => {
+      await omh.work("b.ts");
+      await omh.commit();
+    };
+    await work();
+    expect(await omh.push()).toMatchObject({ kind: "refused" });
+    Object.assign(omh.driver.script, nothing);
+    if (fixed) await work();
+    expect(await omh.push()).toEqual({ kind: "allowed" });
+    await work();
+    await omh.stop([CHECK]);
+
+    await omh.say("Add another");
+    Object.assign(omh.driver.script, finds);
+    const edit = shell(omh, "", { tool: "edit", kind: "edit", paths: ["b.ts"] });
+    await omh.driver.emitToolAfter(edit, EDITED);
+    await work();
+
+    expect(await omh.push()).toMatchObject({ kind: "refused" });
+    expect(await questOf(omh)).toMatchObject({ quest: 2, ask: "Add another" });
+    expect((await questOf(omh)).reviews).toHaveLength(1);
+  }
+);
+
 test("what the Conductor does past those rounds is checked once the user is back", async () => {
   await using omh = await unchanged({}, { fix: { maxRounds: 0 } });
   await omh.work("red.ts");

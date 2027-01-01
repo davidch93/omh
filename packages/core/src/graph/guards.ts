@@ -1,7 +1,7 @@
 // The predicates the edge guards are built from. Pure: each reads only its arguments.
 import type { Config } from "../config";
 import { passing, type QuestState } from "./quest";
-import { reviewLeft } from "./reviews";
+import { fixing, reviewLeft } from "./reviews";
 import type { Join, StopFacts } from "./types";
 
 /** Work that no check speaks for counts too: the ship guard stands between it and a push (#19). */
@@ -18,15 +18,18 @@ export const pending = (stop: Pick<StopFacts, "asking" | "goalActive" | "backgro
 /**
  * The Conductor's own run of the check goes on in the background, and OMH's would be a second one beside
  * it. Its end brings another stop (#164). No stop waits when the tree has its pass, since OMH would run
- * nothing, or once the quest has no review left: held at `build`, it would take in the next prompt,
- * whose work would then go out unread.
+ * nothing, or once the quest has had its review, unless the fix of a refusal is due another. Held at
+ * `build`, the quest would take in the next prompt, whose work would then get only the reviews that are
+ * left here, and not have its minor defects sent back.
  */
 export const awaitsRun = (
   s: QuestState,
   { checking, needsCheck }: Pick<StopFacts, "checking" | "needsCheck">,
   { review }: Pick<Config, "review">
 ): boolean =>
-  checking && needsCheck && (s.reviews.length === 0 || reviewLeft(s, review.maxPerQuest));
+  checking &&
+  needsCheck &&
+  (s.reviews.length === 0 || (fixing(s) && reviewLeft(s, review.maxPerQuest)));
 
 /** Work may go on once more with no word from the user, from `ready` or after `done`. */
 export const roundLeft = (s: QuestState, { fix }: Pick<Config, "fix">): boolean =>

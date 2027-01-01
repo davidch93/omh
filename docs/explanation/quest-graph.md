@@ -99,7 +99,7 @@ The host reports every stop, also one that isn't the end of the work. So `build`
 - **a question or a form is open**
 - **a report is still to come**, from a Scout or another job. Otherwise the check could run before the Conductor has read what its Scouts found.
 - **a `/goal` is active**, since its next round would edit after the quest ended
-- **the Conductor's own run of the check is in the background.** A second run beside it would work on the same files, and either can then fail for no reason of its own. OMH knows the run by its command line, which the host lists at each stop. There is no wait on a tree that has its pass or was just pushed, nor once the quest has no review left.
+- **the Conductor's own run of the check is in the background.** A second run beside it would work on the same files, and either can then fail for no reason of its own. OMH knows the run by its command line, which the host lists at each stop. There is no wait on a tree that has its pass or was just pushed, nor once the quest has had its review, unless the fix of a refusal is due another. A quest that waits takes in your next prompt, and after a push that one is to get a quest and reviews of its own.
 
 Any other shell left running holds nothing, because a dev server never ends.
 

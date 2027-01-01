@@ -24,6 +24,13 @@ export function openRefusal({ reviews }: QuestState): Review | undefined {
   return last && refuses(last) && !last.overruled ? last : undefined;
 }
 
+/**
+ * The Conductor is on the fix of what the quest's last review refused. The refused commit, or its fix
+ * after a review that never came back, hasn't gone out.
+ */
+export const fixing = (s: QuestState): boolean =>
+  openRefusal(s) !== undefined && s.reviews.at(-1)?.tree !== s.shippedTree;
+
 /** A push of the quest can still get a review, whatever came of those before (#229). */
 export const reviewLeft = (s: QuestState, maxPerQuest: number): boolean =>
   s.reviews.length < maxPerQuest;
