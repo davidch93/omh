@@ -29,6 +29,8 @@ export interface Push extends PushFacts {
   once: boolean;
   /** In this quest, the guard has already refused this commit over the files it leaves out. */
   told: boolean;
+  /** The same, over a work tree that git could not hash. */
+  toldUnhashed: boolean;
   /** OMH's run of the check, made for this push, when it gave no receipt. */
   unsettled: Unsettled | undefined;
 }
@@ -65,6 +67,8 @@ const ask = (rule: Rule | undefined, question: string): ShipVerdict => ({
 });
 
 const EVIDENCE_CHARS = 200;
+/** git names the file that it can't add in the last lines of its error, after any warnings. */
+const GIT_ERROR_LINES = 3;
 /** A defect has at most 400 characters of its own after its path. */
 const DEFECT_CHARS = 500;
 
@@ -382,12 +386,15 @@ const saidOnce: ShipVerdict = {
  * check written one. So a commit is refused over its files once, and pushed again it is a question.
  * A file that keeps changing, such as a dev server's log, outdates every run. The question then goes
  * by the quest's latest, since one more would be outdated too.
+ *
+ * While git can't hash the work tree, no run counts, whoever makes it, and nothing says what the commit
+ * leaves out.
  */
 function withNoPass(
   state: QuestState,
   tree: string,
   check: string,
-  { workTree, leftOut, told, unsettled }: Push
+  { workTree, unhashed, leftOut, told, toldUnhashed, unsettled }: Push
 ): ShipVerdict {
   const receipt = receiptOn(state, tree);
   const run = workTree === undefined ? undefined : receiptOn(state, workTree);
@@ -414,10 +421,33 @@ function withNoPass(
     return askOutdated(latest, leftOut);
   }
   if (unsettled !== undefined) return askUnchecked(unsettled, tree, leftOut);
+  if (unhashed !== undefined) return withNoWorkTree(tree, unhashed, toldUnhashed);
   return refuse(
     "no-receipt",
     `OMH: ${commitOf(tree)} has no passing check. Run \`${check}\` on it, then push in a ` +
       "separate command."
+  );
+}
+
+/**
+ * What git can't add may be the Conductor's, such as a folder where it ran `git init`, or the user's. So
+ * the commit is refused over it once, and pushed again it is a question (#232).
+ */
+function withNoWorkTree(tree: string, reason: string, told: boolean): ShipVerdict {
+  const error = cut(lastLines(reason, GIT_ERROR_LINES), EVIDENCE_CHARS);
+  if (told) {
+    return ask(
+      "no-receipt",
+      `Git can't read your working tree, so OMH has no result for ${commitOf(tree)}: ${error}. ` +
+        "Push unverified?"
+    );
+  }
+  return refuse(
+    "no-receipt",
+    `OMH: git can't read your working tree, so no run of the check counts for ${commitOf(tree)}: ` +
+      `${error}. Fix that, but delete only files you made, then push in a separate command. An ` +
+      "untracked file that is not part of this change can go in `.git/info/exclude`. If you can't " +
+      "fix it, push the same commit again: OMH then asks the user."
   );
 }
 

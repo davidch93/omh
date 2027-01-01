@@ -12,6 +12,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **Your yes to "Push anyway?" now lets out only the commit that OMH asked you about.** Before, a commit that landed while the question was open, such as a fix of your own, went out with that yes, though nothing had checked or reviewed it. OMH now refuses that push and tells the agent to push again, and then judges the new commit as it does any other.
 
+**A push that OMH can't check, because git can't read your files, is now yours to decide.** That happens when something in the project can't be added to git, such as a file that your account can't read, or a folder where `git init` ran and nothing is committed yet. Before, OMH refused each push and told the agent to run the check, which could never help. Now the refusal gives git's reason, so that the agent can fix it. If it can't and pushes the same commit again, OMH asks you.
+
 **Minor defects now go back to the agent once before the push goes out, with no option to set.** Before, they were only reported unless you had set `critic.minors` to `fix`, so having them fixed took one more prompt from you and a second push. Now the agent fixes what is worth fixing and within the task, tells you what it left, and pushes again. OMH does this at most once for each prompt of yours.
 
 - **Expect it at most tasks' first push.** It takes as long as the fix and a second review do, often a few minutes.

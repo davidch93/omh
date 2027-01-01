@@ -37,7 +37,7 @@ The thick line is a push that goes well, and coral means that OMH holds the push
 
 ## The order of the rules
 
-The first one that applies wins (`ship/verdict.ts`), and `rule` is the name in the trace. "Refused once" goes by the commit for `uncommitted` and `red`, and by the quest for `elsewhere`.
+The first one that applies wins (`ship/verdict.ts`), and `rule` is the name in the trace. "Refused once" goes by the quest for `elsewhere`, and by the commit for every other.
 
 | The push                                                                    | Verdict                                                                              | `rule`               |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------- |
@@ -54,6 +54,7 @@ The first one that applies wins (`ship/verdict.ts`), and `rule` is the name in t
 | comes from another repo                                                     | a question                                                                           | `elsewhere`          |
 | is in a project with no check, by the user's word                           | goes out, after the review                                                           | `no-check`           |
 | is in a project whose check nothing names                                   | OMH asks for the command                                                             | `no-check`           |
+| comes while git can't hash the work tree                                    | refused once with git's reason, then a question                                      | `no-receipt`         |
 | leaves out files that changed in the quest                                  | refused once. Then a question if the check has run in the quest, else OMH runs it    | `uncommitted`, `red` |
 | leaves out only files from before the quest                                 | OMH runs the check. A pass is a question, a failure is refused as below              | `uncommitted`, `red` |
 | has no receipt                                                              | OMH runs the check. A failure is refused, and the same commit again is a question.   | `red`                |
@@ -101,6 +102,7 @@ It can be the Conductor's, sent right after the push, or the user's own fix. So 
 
 - **Another worktree.** OMH works in the folder that the session is in: only runs there give receipts, and only those files are the Critic's to read. The Conductor can move the session, so the first refusal names the folder and the move.
 - **Files that were there before the quest.** A run of the check reads the work tree, so while the commit leaves part of it out, no run speaks for that commit. The quest's own files, such as a forgotten `git add`, are the Conductor's to commit. The user's `notes.md` is not, so the user is asked.
+- **A work tree that git can't hash**, such as one with a file that the account can't read. No run of the check counts then, so the refusal gives git's reason in place of asking for a run. What is in the way may be the Conductor's to take away or the user's own, so it comes once, and then the user is asked. OMH doesn't leave the file out of the hash, since the check may have read it.
 - **Files that changed in the quest but aren't the Conductor's**, such as notes that the user edits meanwhile. The guard can't tell, so it refuses a commit over its files once, and then asks.
 
 ## Smaller rules

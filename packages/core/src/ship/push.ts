@@ -17,6 +17,8 @@ export interface PushFacts extends Omit<Ship, "intoTail" | "sends"> {
   headTree: string | undefined;
   /** `undefined` when git could not hash it. */
   workTree: string | undefined;
+  /** Why git could not hash it, in the user's locale. */
+  unhashed: string | undefined;
   /** What the commit lacks of the work tree. `undefined` when they match, or git could not compare them. */
   leftOut: LeftOut | undefined;
   /** The work tree the session is in, the only one whose check runs give receipts. */
@@ -50,6 +52,7 @@ export async function readPush(
     check,
     headTree,
     workTree,
+    unhashed: work.kind === "failed" ? work.reason : undefined,
     leftOut: await readLeftOut(ship.dir, trees, { signal }),
     root: ctx.root,
     ...place,

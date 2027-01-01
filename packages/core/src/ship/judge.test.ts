@@ -618,6 +618,29 @@ describe("the Critic's review before a push", () => {
     expect(await rules(omh)).toEqual(["review", "no-receipt"]);
   });
 
+  test("comes before the question about a work tree that git can't hash, and not before the refusal", async () => {
+    await using omh = await changed(found(blocking));
+    await omh.repo.git("init", "-q", "demo");
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/^OMH: git can't read your working tree, .+'demo\/'/),
+    });
+    expect(helpers(omh)).toEqual([]);
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringMatching(/^OMH: the Critic read .*c0\.ts:4/s),
+    });
+    expect(questions(omh)).toEqual([]);
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(questions(omh)).toEqual([
+      expect.stringMatching(/c0\.ts:4 .*Git can't read your working tree, .+ Push unverified\?$/s),
+    ]);
+    expect(helpers(omh)).toHaveLength(1);
+    expect(await rules(omh)).toEqual(["no-receipt", "review", "no-receipt"]);
+  });
+
   test("and a check that fails too give one refusal that holds both", async () => {
     await using omh = await changed({
       ...found(blocking),

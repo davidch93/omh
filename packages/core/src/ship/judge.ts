@@ -65,6 +65,11 @@ interface JudgeParts {
    * memory, so after a reload or a move it may be refused once more.
    */
   told: Map<string, string>;
+  /**
+   * The same, over a work tree that git could not hash. Apart from `told`, or the Conductor would never
+   * hear of a file that the commit leaves out, once git can tell.
+   */
+  toldUnhashed: Map<string, string>;
 }
 
 export function createJudge(ctx: ModuleContext): Judge {
@@ -76,6 +81,7 @@ export function createJudge(ctx: ModuleContext): Judge {
     ),
     reviewOnce: createReviewOnce(ctx),
     told: new Map(),
+    toldUnhashed: new Map(),
   };
   const nameCheck = createNameCheck(ctx);
   return async (attempt, signal) => {
@@ -281,7 +287,7 @@ async function sayUnreviewed(
  * OMH's run of the check, made for this push, gave no receipt.
  */
 async function look(
-  { ctx, told }: JudgeParts,
+  { ctx, told, toldUnhashed }: JudgeParts,
   attempt: Asked,
   signal: AbortSignal,
   unsettled?: Unsettled
@@ -293,11 +299,20 @@ async function look(
   const tree = treeIn(head);
   const commit = JSON.stringify([quest?.quest, tree]);
   const read = await readPush(ctx, attempt, quest?.startTree, tree, signal);
-  const push = { ...read, told: told.get(session) === commit, unsettled, once };
+  const push = {
+    ...read,
+    told: told.get(session) === commit,
+    toldUnhashed: toldUnhashed.get(session) === commit,
+    unsettled,
+    once,
+  };
   const state = quest && heldFor(quest, push.check);
   const verdict = shipCheck(state, push);
   if (verdict.kind === "refuse") {
     if (verdict.rule === "uncommitted") told.set(session, commit);
+    if (verdict.rule === "no-receipt" && push.unhashed !== undefined) {
+      toldUnhashed.set(session, commit);
+    }
     if (verdict.rule === "elsewhere") {
       await ctx.runner.update(session, (s) => ({ ...s, elsewhereRefused: true }));
     }

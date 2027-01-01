@@ -43,8 +43,10 @@ const push = (overrides: Partial<Push> = {}): Push => ({
   once: false,
   headTree: HEAD,
   workTree: HEAD,
+  unhashed: undefined,
   leftOut: undefined,
   told: false,
+  toldUnhashed: false,
   unsettled: undefined,
   root: "/repo",
   inRoot: true,
@@ -832,6 +834,50 @@ describe("shipCheck", () => {
         "rule": "no-receipt",
       }
     `);
+  });
+
+  describe("while git can't hash the work tree", () => {
+    const unhashed =
+      "error: 'demo/' does not have a commit checked out\n" +
+      "error: unable to index file 'demo/'\nfatal: adding files failed";
+    const failing = { workTree: undefined, unhashed };
+
+    test("refuses once with git's reason, in place of a run that can't count, and then asks", () => {
+      expect(judge([], failing)).toMatchInlineSnapshot(`
+        {
+          "kind": "refuse",
+          "reason": "OMH: git can't read your working tree, so no run of the check counts for the commit you're pushing (tree \`1a2b3c4\`): error: 'demo/' does not have a commit checked out error: unable to index file 'demo/' fatal: adding files failed. Fix that, but delete only files you made, then push in a separate command. An untracked file that is not part of this change can go in \`.git/info/exclude\`. If you can't fix it, push the same commit again: OMH then asks the user.",
+          "rule": "no-receipt",
+        }
+      `);
+      expect(judge([], { ...failing, toldUnhashed: true })).toMatchInlineSnapshot(`
+        {
+          "kind": "ask",
+          "question": "Git can't read your working tree, so OMH has no result for the commit you're pushing (tree \`1a2b3c4\`): error: 'demo/' does not have a commit checked out error: unable to index file 'demo/' fatal: adding files failed. Push unverified?",
+          "rule": "no-receipt",
+        }
+      `);
+      // Refused over its files before, the Conductor has not heard of this.
+      expect(judge([], { ...failing, told: true })).toEqual(judge([], failing));
+    });
+
+    test("goes by the commit's own result, when it has one", () => {
+      expect(judge([receipt(HEAD, 0)], failing)).toEqual({ kind: "ok" });
+      expect(judge([receipt(HEAD, 1, "2 fail")], failing)).toEqual(
+        judge([receipt(HEAD, 1, "2 fail")])
+      );
+    });
+
+    test("stays a question when the host did not allow OMH's run before git failed", () => {
+      const unsettled = REFUSED;
+      expect(judge([], { ...failing, unsettled })).toEqual(judge([], { unsettled }));
+    });
+
+    test("names the file that git can't add, however many warnings come first", () => {
+      const warning = "warning: in the working copy of 'a.txt', CRLF will be replaced by LF\n";
+      const warned = { ...failing, unhashed: warning.repeat(9) + unhashed };
+      expect(judge([], warned)).toEqual(judge([], failing));
+    });
   });
 
   test("from another repo, asks, since no run there would give a receipt", () => {

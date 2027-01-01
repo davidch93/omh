@@ -225,6 +225,54 @@ describe("a push that nothing has run the check for", () => {
     expect(steps(omh.driver)).toEqual(["exec", "ask"]);
   });
 
+  describe("while git can't hash the work tree", () => {
+    /** A repo with no commit in the work tree, which git can't add. */
+    async function nest({ repo }: Pick<Started, "repo">): Promise<void> {
+      await repo.git("init", "-q", "demo");
+      await write(repo.path, "demo/f.ts");
+    }
+    const unnest = ({ repo }: Started) => rm(join(repo.path, "demo"), { recursive: true });
+    const unhashed = {
+      kind: "refused",
+      reason: expect.stringMatching(/^OMH: git can't read your working tree, .+'demo\/'/),
+    } as const;
+    const forgotten = {
+      kind: "refused",
+      reason: expect.stringContaining("leaves out b.ts."),
+    } as const;
+
+    test("is refused once for each commit, with no run, and is judged as any other once git can", async () => {
+      await using omh = await unchecked(() => PASSES);
+      await nest(omh);
+      expect(await push(omh)).toEqual(unhashed);
+      await write(omh.repo.path, "c.ts");
+      await omh.repo.git("add", "c.ts");
+      await omh.repo.git("commit", "-qm", "c");
+      await write(omh.repo.path, "b.ts");
+      expect(await push(omh)).toEqual(unhashed);
+      expect(omh.driver.calls).toEqual([]);
+
+      await unnest(omh);
+      // The refusal before could not say that the commit leaves this out.
+      expect(await push(omh)).toEqual(forgotten);
+      await commit(omh, "b.ts");
+      expect(await push(omh)).toEqual(allowed);
+      expect(steps(omh.driver)).toEqual(["exec"]);
+    });
+
+    test("is refused once also when OMH's own run leaves it so each time, and then asks", async () => {
+      await using omh = await unchecked(() => nest(omh).then(() => PASSES));
+      await write(omh.repo.path, "b.ts");
+      expect(await push(omh)).toEqual(forgotten);
+      expect(await push(omh)).toEqual(unhashed);
+      await unnest(omh);
+      expect(await push(omh)).toEqual(allowed);
+
+      expect(steps(omh.driver)).toEqual(["exec", "exec", "ask"]);
+      expect(await rules(omh)).toEqual(["uncommitted", "no-receipt", "no-receipt"]);
+    });
+  });
+
   test("is refused when the host drops the call during the run, which records nothing", async () => {
     const running = Promise.withResolvers<void>();
     await using omh = await unchecked(() => {
