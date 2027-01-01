@@ -44,7 +44,7 @@ When a quest's first review finds minor defects, the push goes back to the Condu
 - **When it pushes a new commit**, the Critic reads that too, and it goes out unless a defect blocks it. Any minor ones are then yours to decide on: the Conductor is told to report them, and to fix none unless you ask.
 - **When it finds nothing to fix**, it pushes the same commit again, and that goes out. A blocking defect or a failed check beside them is still a question.
 - **OMH does this at most once for each prompt of yours**, at the quest's first review. It doesn't for work that the agent goes on with by itself, which could go round after round.
-- **The fix takes a second review**, which counts towards `review.maxPerQuest`. With that at `1`, nothing reviews the fix, and the Conductor is told to say so.
+- **The fix takes a second review**, which counts towards `review.maxPerQuest`. With that at `1`, nothing would review the fix, so the push isn't sent back: the Conductor only tells you about them.
 - **A push that you have just let go without a check isn't sent back over them**, since you would be asked twice.
 
 ## What it reads

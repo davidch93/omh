@@ -139,8 +139,8 @@ export const unreviewed: ShipVerdict = refuse(
  */
 export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipVerdict {
   if (!refuses(review)) return verdict;
+  if (review.verdict !== "fix") return overMinors(verdict, review);
   const unread = last ? " OMH won't review the fix: tell the user that nothing reviewed it." : "";
-  if (review.verdict !== "fix") return overMinors(verdict, review, unread);
   const blocking = defectLines(review, "blocking");
   const [them, one] = blocking.length === 1 ? ["it", "it"] : ["them", "a defect"];
   const asksNext = verdict.kind !== "refuse" || verdict.rule === "uncommitted";
@@ -159,18 +159,17 @@ export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipV
 /**
  * Minor defects to fix first refuse a push that nothing else does (#201). The Conductor may
  * find none worth it, so the same commit pushed again goes on to its own verdict, and this says which.
- * Beside another refusal the review's notice is enough, but for the word that nothing reads the fix.
+ * Beside another refusal the review's notice is enough. A review is always left for the fix (`reviewFor`
+ * in `judge.ts`).
  */
-function overMinors(verdict: ShipVerdict, review: Review, unread: string): ShipVerdict {
-  if (verdict.kind === "refuse") {
-    return unread ? { ...verdict, reason: `${verdict.reason}\n\n${unread.trimStart()}` } : verdict;
-  }
+function overMinors(verdict: ShipVerdict, review: Review): ShipVerdict {
+  if (verdict.kind === "refuse") return verdict;
   const again = verdict.kind === "ask" ? "OMH then asks the user" : "it goes out";
   return refuse(
     "minors",
     `OMH: the Critic read ${commitOf(review.tree)} and found ${nothingBlocking(review)}, which OMH's ` +
-      `message lists. Once you have fixed what is worth it, commit and push again.${unread} With ` +
-      `nothing to fix, push the same commit again: ${again}.`
+      "message lists. Once you have fixed what is worth it, commit and push again. With nothing to " +
+      `fix, push the same commit again: ${again}.`
   );
 }
 

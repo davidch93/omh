@@ -17,7 +17,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - **Expect it at most tasks' first push.** It takes as long as the fix and a second review do, often a few minutes.
 - **The option `critic.minors` is gone.** OMH ignores it at either value, so you can leave it in your config or take it out.
 
-**The Critic now reads every commit that it hasn't read, up to 3 in a task.** Before, a task got another review only after a refusal, and 2 at most. So a second branch, a fix for CI, or what came after your yes to "Push anyway?" went out with no review. `review.maxPerQuest` is now `3` by default. Set it to `2` or `1` for fewer: each review spends tokens of the model it runs on. With `1`, nothing reads the fix of a minor defect either.
+**The Critic now reads every commit that it hasn't read, up to 3 in a task.** Before, a task got another review only after a refusal, and 2 at most. So a second branch, a fix for CI, or what came after your yes to "Push anyway?" went out with no review. `review.maxPerQuest` is now `3` by default. Set it to `2` or `1` for fewer: each review spends tokens of the model it runs on. With `1`, minor defects are only reported, since nothing would read their fix. What the agent goes on with by itself after a push counts as a new task, up to `fix.maxRounds` times for each prompt of yours, so at the very most one prompt gets 12 reviews.
 
 ## 0.6.1
 
