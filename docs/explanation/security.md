@@ -115,7 +115,7 @@ What OpenCode and your rules allow. **OMH holds none of them.** OpenCode's own r
 
 **A repo's own OpenCode config wins over yours** (host check, [`setup.ts`](../../packages/opencode2/host-check/checks/setup.ts)). It is `opencode.json`, `opencode.jsonc` or a file in `.opencode/`, and it can:
 
-- lift your `permissions` rules, but not the ones that OMH sets on an agent (host check, [`agents.ts`](../../packages/opencode2/host-check/checks/agents.ts)), nor a deny under [`policies`](https://opencode.ai/docs/policies) in your global config
+- lift your `permissions` rules, but not the ones that OMH sets on an agent (host check, [`agents.ts`](../../packages/opencode2/host-check/checks/agents.ts)), nor a deny under `policies` in your global config, which [OpenCode puts first](https://opencode.ai/docs/policies#precedence)
 - load a plugin, which is code with your rights, or make another agent the default
 - [replace OMH's options](../how-to/set-the-check.md#set-the-option): the check, whether the Critic reads your change, and on which model
 

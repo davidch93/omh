@@ -1,4 +1,5 @@
-// The graph's reducer. Pure, so each edge has its own unit test and a quest replays from the trace.
+// The graph's reducer: a quest and an event in, the next state and its effects out. Pure, so each edge
+// has its own unit test.
 import type { Config } from "../config";
 import { EDGES } from "./edges";
 import { green } from "./guards";

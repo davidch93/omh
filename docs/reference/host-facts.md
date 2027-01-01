@@ -155,6 +155,6 @@ _Host check: `usage.ts`_
 - **A session can move to another folder**, and its hooks then reach the plugin's instance there. Events are the server's, so each instance gets those of every session and has to filter them.
 - **A plugin spec is an npm name, a git spec or a directory.** A path to a file is dropped with only a warning in the log.
 - **OpenCode builds nothing when it installs a git spec.** A package with `workspaces`, or with a build or install script, can fail to install.
-- **A repo's own config wins over the user's**, unless `OPENCODE_DISABLE_PROJECT_CONFIG` is set. Only its `policies` don't: there the user's global config wins. No host check covers that, since OMH sets no policy.
+- **A repo's own config wins over the user's**, unless `OPENCODE_DISABLE_PROJECT_CONFIG` is set. Only its `policies` don't: there the user's global config wins, as [OpenCode's docs](https://opencode.ai/docs/policies#precedence) promise. No host check covers that, since no code of OMH's relies on it.
 
 _Host check: `setup.ts`, `moves.ts`_

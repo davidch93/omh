@@ -31,8 +31,8 @@ export interface Trace {
    * refused: `detail` to `detailBytes`, then, while the line passes `rowBytes`, the `detail`, a
    * ship's or fault's `reason` and the `command`, in that order.
    *
-   * Never rejects, so no caller's control flow depends on the trace: a throw would let a push
-   * past the ship guard's refusal (rule 7) and skip the effects of a saved transition. A failed
+   * Never rejects, so no caller's control flow depends on the trace: a throw would skip the effects
+   * of a saved transition, and have the ship guard refuse a push that passed. A failed
    * write, a row still past `rowBytes`, and an entry that breaks the schema, a bug that its
    * writer's tests catch by reading the trace back, are each `failed`, and nothing is written.
    */
