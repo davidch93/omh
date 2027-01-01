@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { questState } from "../testing";
 import { type Defect, QUEST_LIMITS, QuestStateSchema, type Review } from "./quest";
-import { addReview, firstSinceWord, openRefusal, overrule, reviewLeft } from "./reviews";
+import { addReview, firstSinceWord, fixing, openRefusal, overrule, reviewLeft } from "./reviews";
 
 describe("a review that refuses its commit", () => {
   const refused: Review = { tree: "t1", verdict: "fix", defects: [] };
@@ -52,6 +52,19 @@ describe("a review that refuses its commit", () => {
     expect(openRefusal(questState({ reviews: [refused, lost] }))).toBe(refused);
     expect(openRefusal(questState({ reviews: [refused, { ...passed, tree: "t2" }] }))).toBe(
       undefined
+    );
+  });
+
+  test("has the Conductor on its fix until that goes out, or the commit as it was", () => {
+    const lost: Review = { tree: "t2", verdict: "error", defects: [] };
+    const on = (reviews: Review[], shippedTree?: string) =>
+      fixing(questState({ reviews, ...(shippedTree ? { shippedTree } : {}) }));
+
+    expect([on([refused]), on([toFix]), on([toFix], "t0"), on([refused, lost])]).toEqual(
+      Array(4).fill(true)
+    );
+    expect([on([toFix], "t1"), on([refused, lost], "t2"), on([passed]), on([])]).toEqual(
+      Array(4).fill(false)
     );
   });
 });

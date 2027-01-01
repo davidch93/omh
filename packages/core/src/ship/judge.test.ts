@@ -500,6 +500,41 @@ describe("the Critic's review before a push", () => {
     expect(await verdicts(omh)).toEqual(["ok"]);
   });
 
+  test("of a commit that lands between a push and its PR command comes before either goes out", async () => {
+    const [reading, landed] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const [passed, joined] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    await using omh = await changed({
+      // It ends after the second commit, so its pass speaks for that one.
+      exec: () => landed.promise.then(() => PASSES),
+      createHelper: async () => {
+        reading.resolve();
+        await joined.promise;
+        return { submits: [{ defects: [] }] };
+      },
+    });
+    const { host } = omh.ctx;
+    const post = host.postNotice.bind(host);
+    host.postNotice = async (session, notice) => {
+      await post(session, notice);
+      if (notice.label.startsWith("OMH ✓ ")) passed.resolve();
+      // The PR command waits for the Critic alone, which is still at the first commit.
+      if (notice.label.includes(" is reading ")) joined.resolve();
+    };
+    const first = await headOf(omh);
+
+    const pushing = push(omh);
+    await reading.promise;
+    await change(omh);
+    const second = await headOf(omh);
+    landed.resolve();
+    await passed.promise;
+    const opening = ran(omh, shell(omh, "gh pr create --fill"));
+
+    expect(await Promise.all([pushing, opening])).toEqual([allowed, allowed]);
+    expect((await reviews(omh))?.map(({ tree }) => tree)).toEqual([first, second]);
+    expect(notices(omh)).not.toContainEqual(unreviewedPush(second));
+  });
+
   test("of a commit that lands once the check has ended waits for a push of its own, as its check does", async () => {
     const ended = Promise.withResolvers<void>();
     const omh: Started = await changed({
@@ -885,6 +920,7 @@ describe("the Critic's review before a push", () => {
   test("is no review of the quest that a prompt started meanwhile", async () => {
     await using omh = await changed();
     omh.driver.script.createHelper = async () => {
+      Object.assign(omh.driver.script, found());
       await omh.driver.emitUserPrompt(userPrompt("Plan the next one", { agent: AGENT.plan }));
       return { submits: [{ defects: [] }] };
     };
@@ -893,6 +929,21 @@ describe("the Critic's review before a push", () => {
 
     expect((await omh.ctx.runner.read("s1"))?.quest).toBe(2);
     expect(await reviews(omh)).toEqual([]);
+  });
+
+  test("is the new quest's first for a commit that lands as that prompt comes", async () => {
+    await using omh = await outrun();
+    const { createHelper } = omh.driver.script;
+    omh.driver.script.createHelper = async (...args) => {
+      Object.assign(omh.driver.script, found());
+      await omh.driver.emitUserPrompt(userPrompt("Plan the next one", { agent: AGENT.plan }));
+      return (await createHelper?.(...args)) ?? {};
+    };
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect((await omh.ctx.runner.read("s1"))?.quest).toBe(2);
+    expect(await reviews(omh)).toMatchObject([{ tree: await headOf(omh) }]);
   });
 
   test("comes after every other refusal, and for no question about another worktree", async () => {

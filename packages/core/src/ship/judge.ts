@@ -99,17 +99,20 @@ export function createJudge(ctx: ModuleContext): Judge {
 }
 
 /**
- * Looks at the push, runs what its verdict waits for, and says so when nothing reviewed it. A commit that
- * lands as the Critic reads the one before is due a review of its own, which counts towards the cap.
+ * Looks at the push, runs what its verdict waits for, and says so when nothing reviewed it. The review
+ * may have been of another commit than the one to go out: `HEAD` has moved, or the push joined a review
+ * under way. So it looks again for what is due, and each review counts towards the cap.
  */
 async function settled(parts: JudgeParts, attempt: Asked, signal: AbortSignal): Promise<Seen> {
   let seen = await look(parts, attempt, signal);
   let wait = await waitFor(parts.ctx, seen, signal);
   while (wait) {
-    const before = seen.push?.headTree;
+    const [tree, quest] = [seen.push?.headTree, seen.state?.quest];
     seen = await hold(parts, attempt, seen, wait, signal);
-    const landed = seen.verdict.kind !== "refuse" && seen.push?.headTree !== before;
-    wait = landed ? await waitFor(parts.ctx, seen, signal) : undefined;
+    // A quest that a prompt started meanwhile doesn't know of the review that this commit just had.
+    const known = seen.state?.quest === quest || seen.push?.headTree !== tree;
+    wait =
+      seen.verdict.kind !== "refuse" && known ? await waitFor(parts.ctx, seen, signal) : undefined;
   }
   await sayUnreviewed(parts.ctx, attempt.session, seen, signal);
   return seen;
