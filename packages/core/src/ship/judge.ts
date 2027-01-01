@@ -210,7 +210,9 @@ async function hold(
     return { ...first, verdict: failedCheck(ran.receipt, ctx.dir, back) };
   }
   const unsettled = ran?.kind === "refused" || ran?.kind === "moved" ? ran : undefined;
-  const { verdict: read, ...rest } = await look(parts, attempt, signal, unsettled);
+  // What kept OMH's run from a receipt earlier in this push still holds, so the user is still asked.
+  const why = unsettled ?? first.push?.unsettled;
+  const { verdict: read, ...rest } = await look(parts, attempt, signal, why);
   if (read.kind === "unnamed") return { ...rest, verdict: read };
   const verdict = back ? afterReview(read, back) : read;
   if (unsettled) await sayUnchecked(ctx, session, unsettled, verdict, signal);
@@ -273,7 +275,7 @@ async function sayUnreviewed(
 
 /**
  * Reads what the push would send, and what is there beside it, and gives the verdict. `unsettled`: why
- * OMH's run of the check, just made for it, gave no receipt.
+ * OMH's run of the check, made for this push, gave no receipt.
  */
 async function look(
   { ctx, told }: JudgeParts,

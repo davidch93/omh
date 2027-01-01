@@ -3,7 +3,7 @@
 // push.
 import { CAST } from "@omh/assets";
 import type { Defect, QuestState, Review } from "../graph/quest";
-import { addReview } from "../graph/reviews";
+import { addReview, reviewOn } from "../graph/reviews";
 import { AGENT, type HelperResult } from "../host/types";
 import { CRITIC_PERMISSIONS, READ_ONLY } from "../readonly";
 import type { FeatureContext, ModuleContext, OmhModule } from "../runtime/module";
@@ -128,14 +128,17 @@ export type ReviewOnce = (request: ReviewRequest) => Promise<Reviewed>;
 
 /**
  * Runs a review of the quest, stores it and posts its notice. Two pushes at once, or a push and its
- * PR command, share one.
+ * PR command, share one, also when it has ended by the time that the second asks for it.
  */
 export function createReviewOnce(ctx: ModuleContext): ReviewOnce {
   const share = createShare<Reviewed>();
   return (request) => {
-    const { state, signal } = request;
+    const { state, tree, signal } = request;
     const { session, quest } = state;
     return share(JSON.stringify([session, quest]), signal, async () => {
+      const latest = await ctx.runner.read(session);
+      const ended = latest && reviewOn(latest, tree);
+      if (ended) return { kind: "reviewed", review: ended, failure: undefined };
       const reviewed = await runCritic(ctx, request);
       if (reviewed.kind === "aborted") return reviewed;
       const { review, failure } = reviewed;
