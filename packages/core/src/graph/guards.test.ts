@@ -57,11 +57,9 @@ describe("awaitsRun", () => {
 
   const cases: { name: string; reviews: Review[]; awaits: boolean }[] = [
     { name: "no review yet", reviews: [], awaits: true },
-    { name: "a refusal, whose fix is due a review", reviews: [refused], awaits: true },
-    { name: "a review that let the push out", reviews: [review("ship")], awaits: false },
-    { name: "a review that failed", reviews: [review("error")], awaits: false },
-    { name: "a refusal that the user overruled", reviews: [review("fix", true)], awaits: false },
-    { name: "as many as the quest gets", reviews: [refused, refused], awaits: false },
+    { name: "a refusal", reviews: [refused], awaits: true },
+    { name: "a review that let the push out", reviews: [review("ship")], awaits: true },
+    { name: "as many as the quest gets", reviews: [refused, refused, refused], awaits: false },
   ];
   test.each(cases)("after $name: $awaits", ({ reviews, awaits }) => {
     expect(awaitsRun(questState({ reviews }), stopFacts({ checking: true }), configOf())).toBe(

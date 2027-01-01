@@ -23,7 +23,6 @@ import type { TraceRow } from "../trace/rows";
 
 const CHECK = "test ! -e red.ts";
 const EDITED = { exitCode: null, output: "", ms: null };
-const minor = { path: "a.ts", line: 1, severity: "minor", why: "Names the old flag." } as const;
 
 /** What a row says of its quest, for the rows that tell where work went. */
 function told(row: TraceRow): string[] {
@@ -42,7 +41,7 @@ async function begun(script: FakeScripts = {}, options: object = {}) {
     script: {
       exec: shExec,
       ask: () => ({ kind: "option", id: "push" }),
-      createHelper: () => ({ submits: [{ defects: [minor] }] }),
+      createHelper: () => ({ submits: [{ defects: [] }] }),
       ...script,
     },
   });
@@ -333,7 +332,9 @@ test("the trace gives a quest that goes on with no prompt its round, and no othe
 });
 
 test("told to fix what each review lists, the Conductor ends after `fix.maxRounds` more quests, and a prompt gives them back", async () => {
-  await using omh = await begun({}, { fix: { maxRounds: 2 } });
+  const minor = { path: "a.ts", line: 1, severity: "minor", why: "Names the old flag." };
+  const lists = { createHelper: () => ({ submits: [{ defects: [minor] }] }) };
+  await using omh = await begun(lists, { fix: { maxRounds: 2 } });
   /** Works, stops, and pushes on OMH's notice. Resolves to whether that stop was verified. */
   const round = async () => {
     const before = omh.runs();
@@ -351,12 +352,15 @@ test("told to fix what each review lists, the Conductor ends after `fix.maxRound
   };
 
   expect(await rounds()).toBe(3);
-  expect(await questOf(omh)).toMatchObject({ quest: 3, node: "done", reopened: 2 });
+  expect(await questOf(omh)).toMatchObject({ quest: 2, node: "done", reopened: 2 });
   expect(await omh.push()).toEqual({ kind: "allowed" });
-  expect((await omh.story()).slice(-2)).toEqual(["3 ends: shipped", "3 pushed: ok"]);
+  expect((await omh.story()).slice(-2)).toEqual(["2 read", "2 pushed: ok"]);
 
   await omh.say("Go on");
   expect(await rounds()).toBe(3);
+  // The minor defects send one push back for each prompt, however often the work goes on.
+  const refused = (await omh.story()).filter((line) => line.endsWith("pushed: refused"));
+  expect(refused).toEqual(["1 pushed: refused", "3 pushed: refused"]);
 });
 
 test("what the Conductor does past those rounds is checked once the user is back", async () => {

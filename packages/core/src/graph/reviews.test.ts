@@ -1,14 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { questState } from "../testing";
 import { type Defect, QUEST_LIMITS, QuestStateSchema, type Review } from "./quest";
-import {
-  addReview,
-  firstSinceWord,
-  leaveMinors,
-  openRefusal,
-  overrule,
-  reviewLeft,
-} from "./reviews";
+import { addReview, firstSinceWord, openRefusal, overrule, reviewLeft } from "./reviews";
 
 describe("a review that refuses its commit", () => {
   const refused: Review = { tree: "t1", verdict: "fix", defects: [] };
@@ -52,19 +45,31 @@ describe("a review that refuses its commit", () => {
     expect(settled.reviews).toEqual([passed, { ...refused, overruled: true }]);
     expect(openRefusal(settled)).toBeUndefined();
   });
+
+  test("is open past a review of its fix that never came back, and not past one that did", () => {
+    const lost: Review = { tree: "t2", verdict: "error", defects: [] };
+
+    expect(openRefusal(questState({ reviews: [refused, lost] }))).toBe(refused);
+    expect(openRefusal(questState({ reviews: [refused, { ...passed, tree: "t2" }] }))).toBe(
+      undefined
+    );
+  });
+});
+
+test("a quest has a review left until it has had as many as it gets, whatever came of them", () => {
+  const reviews = (["ship", "fix", "error"] as const).map(
+    (verdict): Review => ({ tree: `t-${verdict}`, verdict, defects: [] })
+  );
+
+  expect(reviewLeft(questState(), 0)).toBe(false);
+  for (const review of [...reviews, { ...reviews[1], overruled: true } as Review]) {
+    expect(reviewLeft(questState({ reviews: [review] }), 2)).toBe(true);
+    expect(reviewLeft(questState({ reviews: [review] }), 1)).toBe(false);
+  }
 });
 
 describe("a review whose minor defects alone refuse the push", () => {
   const review: Review = { tree: "t1", verdict: "ship", defects: [], fixMinors: true };
-
-  test("leaves the next commit its review, until its own commit goes out", () => {
-    const s = questState({ reviews: [review] });
-
-    expect(reviewLeft(s, 2)).toBe(true);
-    expect(reviewLeft(s, 1)).toBe(false);
-    expect(leaveMinors(s.reviews, "t0")).toEqual([review]);
-    expect(reviewLeft({ ...s, reviews: leaveMinors(s.reviews, "t1") }, 2)).toBe(false);
-  });
 
   test("comes only as the first since the user's word, which a prompt held at `ready` is", () => {
     const held = { ask: "Push it", followUps: [], tree: "t1", at: 5 };

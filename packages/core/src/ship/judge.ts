@@ -98,11 +98,19 @@ export function createJudge(ctx: ModuleContext): Judge {
   };
 }
 
-/** Looks at the push, runs what its verdict waits for, and says so when nothing reviewed it. */
+/**
+ * Looks at the push, runs what its verdict waits for, and says so when nothing reviewed it. A commit that
+ * lands as the Critic reads the one before is due a review of its own, which counts towards the cap.
+ */
 async function settled(parts: JudgeParts, attempt: Asked, signal: AbortSignal): Promise<Seen> {
-  const first = await look(parts, attempt, signal);
-  const wait = await waitFor(parts.ctx, first, signal);
-  const seen = wait ? await hold(parts, attempt, first, wait, signal) : first;
+  let seen = await look(parts, attempt, signal);
+  let wait = await waitFor(parts.ctx, seen, signal);
+  while (wait) {
+    const before = seen.push?.headTree;
+    seen = await hold(parts, attempt, seen, wait, signal);
+    const landed = seen.verdict.kind !== "refuse" && seen.push?.headTree !== before;
+    wait = landed ? await waitFor(parts.ctx, seen, signal) : undefined;
+  }
   await sayUnreviewed(parts.ctx, attempt.session, seen, signal);
   return seen;
 }
@@ -131,8 +139,7 @@ async function waitFor(
 }
 
 /**
- * A quest gets a review of the first `unreviewedCommit` that it pushes (#20). It gets another for the
- * commit that follows a refusal, which nobody else reads (#17), unless the user has overruled it.
+ * A quest gets a review of each `unreviewedCommit` that it pushes, up to `review.maxPerQuest` (#229).
  *
  * Minor defects don't refuse a push that the user has just let go `once`: the next would ask them again.
  */
@@ -142,11 +149,10 @@ async function reviewFor(
   push: Push,
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
-  const { critic, review } = ctx.config;
-  if (!reviewLeft(state, review.maxPerQuest)) return undefined;
+  if (!reviewLeft(state, ctx.config.review.maxPerQuest)) return undefined;
   const commit = await unreviewedCommit(ctx, state, push, signal);
   if (commit === undefined) return undefined;
-  const fixMinors = critic.minors === "fix" && !push.once && firstSinceWord(state);
+  const fixMinors = !push.once && firstSinceWord(state);
   return { state, ...commit, fixMinors, signal };
 }
 

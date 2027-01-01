@@ -1,5 +1,5 @@
-// The review's defects past the refusal over them (`judge.ts`): the minor ones that `critic.minors`
-// sends back, and those that the user let through.
+// The review's defects past the refusal over them (`judge.ts`): the minor ones, which go back once before
+// the push goes out, and those that the user let through.
 import { describe, expect, test } from "bun:test";
 import { AGENT } from "../host/types";
 import { wire } from "../plugin";
@@ -31,8 +31,7 @@ import {
 import { allowed, commit, found, notices, push, questing, rules, verdicts } from "../testing/ship";
 
 describe("the Critic's review before a push", () => {
-  describe("with `critic.minors` at `fix`", () => {
-    const FIX = { critic: { minors: "fix" } };
+  describe("sends minor defects back once", () => {
     const TO_FIX =
       /- c1\.ts:9 Names the old flag\.\n\nBefore the push goes out, fix what is worth /;
     const told = (omh: Started) => notices(omh).map((notice) => notice.text);
@@ -45,20 +44,21 @@ describe("the Critic's review before a push", () => {
         .find((section) => section.startsWith("The last review\n"));
     /** A commit refused over a minor defect alone, with `script` from then on. */
     async function sentBack(script: FakeScripts = found(), options: object = {}): Promise<Started> {
-      const omh = await changed(found(minor), {}, { ...FIX, ...options }, { parts: wire });
+      const omh = await changed(found(minor), {}, options, { parts: wire });
       expect(await push(omh)).toMatchObject({ kind: "refused" });
       Object.assign(omh.driver.script, script);
       return omh;
     }
 
-    test("minor defects alone refuse the first push, and the same commit pushed again goes out", async () => {
-      await using omh = await changed(found(minor), {}, FIX);
+    test("so alone they refuse the first push, and the same commit pushed again goes out", async () => {
+      await using omh = await changed(found(minor));
 
       expect(await push(omh)).toMatchObject({
         kind: "refused",
         reason: expect.stringMatching(/ push the same commit again: it goes out\.$/),
       });
       expect(told(omh)).toContainEqual(expect.stringMatching(TO_FIX));
+      expect(notices(omh).some((notice) => notice.quiet)).toBe(false);
       const posted = notices(omh).length;
       expect(await push(omh)).toEqual(allowed);
 
@@ -67,12 +67,12 @@ describe("the Critic's review before a push", () => {
       expect(callsTo(omh, "ask")).toEqual([]);
       expect(await verdicts(omh)).toEqual(["refused", "ok"]);
       expect(await rules(omh)).toEqual(["minors", undefined]);
-      // What the Conductor left is settled, so later work gets no more than it does by default.
+      // Later commits are reviewed too, and no minor defect sends them back.
       for (const _ of ["the next commit", "the one after it"]) {
         await change(omh);
         expect(await push(omh)).toEqual(allowed);
       }
-      expect(helpers(omh)).toHaveLength(1);
+      expect(helpers(omh)).toHaveLength(3);
     });
 
     test("a new commit is reviewed against them, and goes out whatever minor defects it has", async () => {
@@ -85,13 +85,11 @@ describe("the Critic's review before a push", () => {
       expect(told(omh)).toContainEqual(
         expect.stringMatching(/ Repeats a default\.\n\n.* fix none /)
       );
-      await change(omh);
-      expect(await push(omh)).toEqual(allowed);
       expect(helpers(omh)).toHaveLength(2);
     });
 
-    test("a blocking defect in that commit refuses it, and nothing reviews the next one", async () => {
-      await using omh = await sentBack(found(blocking, minor));
+    test("and that counts as a review: after a blocking defect in the fix, the quest can have none left", async () => {
+      await using omh = await sentBack(found(blocking, minor), { review: { maxPerQuest: 2 } });
       await change(omh);
 
       expect(await push(omh)).toMatchObject({
@@ -104,7 +102,7 @@ describe("the Critic's review before a push", () => {
     });
 
     test("beside a blocking defect, they are fixed in the round that it takes anyway", async () => {
-      await using omh = await changed(found(blocking, minor), {}, FIX);
+      await using omh = await changed(found(blocking, minor));
 
       expect(await push(omh)).toMatchObject({
         kind: "refused",
@@ -120,15 +118,15 @@ describe("the Critic's review before a push", () => {
       expect(helpers(omh)).toHaveLength(2);
     });
 
-    test("a first review that finds nothing or never comes back is as by default", async () => {
-      await using clear = await changed(found(), {}, FIX);
+    test("a first review that finds nothing or never comes back refuses no push", async () => {
+      await using clear = await changed(found());
       expect(await push(clear)).toEqual(allowed);
-      await using failed = await changed({ createHelper: () => ({}) }, {}, FIX);
+      await using failed = await changed({ createHelper: () => ({}) });
       expect(await push(failed)).toEqual(allowed);
     });
 
     test("with one review a quest, the refusal says that nothing reviews the fix", async () => {
-      await using omh = await changed(found(minor), {}, { ...FIX, review: { maxPerQuest: 1 } });
+      await using omh = await changed(found(minor), {}, { review: { maxPerQuest: 1 } });
 
       expect(await push(omh)).toMatchObject({
         reason: expect.stringContaining(" tell the user that nothing reviewed it."),
@@ -140,7 +138,7 @@ describe("the Critic's review before a push", () => {
 
     test("beside a failed check, they come at once with it, and the fix of both is reviewed", async () => {
       const exec = () => ({ exitCode: 1, output: "1 fail\n" });
-      await using omh = await changed({ ...found(minor), exec }, {}, FIX);
+      await using omh = await changed({ ...found(minor), exec });
 
       expect(await push(omh)).toMatchObject({ reason: expect.stringContaining("\n| 1 fail\n") });
       expect(told(omh)).toContainEqual(expect.stringMatching(TO_FIX));
@@ -153,11 +151,7 @@ describe("the Critic's review before a push", () => {
     });
 
     test("they are told when the user interrupts the check that still runs beside the review", async () => {
-      await using omh = await changed(
-        { ...found(minor), exec: () => new Promise(() => {}) },
-        {},
-        FIX
-      );
+      await using omh = await changed({ ...found(minor), exec: () => new Promise(() => {}) });
       const call = new AbortController();
       const { host } = omh.ctx;
       const post = host.postNotice.bind(host);
@@ -176,7 +170,7 @@ describe("the Critic's review before a push", () => {
     });
 
     test("they come before a question, which the refusal announces", async () => {
-      await using omh = await changed(found(minor), { "notes.md": "mine\n" }, FIX);
+      await using omh = await changed(found(minor), { "notes.md": "mine\n" });
 
       expect(await push(omh)).toMatchObject({
         reason: expect.stringMatching(/ push the same commit again: OMH then asks the user\.$/),
@@ -188,7 +182,7 @@ describe("the Critic's review before a push", () => {
 
     test("they refuse no push that the user has just let go without a check", async () => {
       const omh = await questing({
-        options: { flags: { critic: true }, ...FIX },
+        options: { flags: { critic: true } },
         script: { ...found(minor), ask: () => ({ kind: "option", id: "push" }) },
       });
       await using _ = omh;
@@ -199,7 +193,7 @@ describe("the Critic's review before a push", () => {
     });
 
     test("after `push it` at `ready`, the fix stays in the quest, and no push is refused twice", async () => {
-      await using omh = await changed(found(minor), {}, FIX, { parts: wire });
+      await using omh = await changed(found(minor), {}, {}, { parts: wire });
       await next(omh, "Looks good, push it");
       expect(await push(omh)).toMatchObject({ kind: "refused" });
 
@@ -235,7 +229,7 @@ describe("the Critic's review before a push", () => {
     );
 
     test("a prompt at `ready` counts, also after work that went on without one", async () => {
-      await using omh = await changed(found(minor), {}, FIX, { parts: wire });
+      await using omh = await changed(found(minor), {}, {}, { parts: wire });
       await omh.driver.emitIdle(conductorIdle());
       await change(omh);
       await ran(omh, shell(omh, "git log"));
