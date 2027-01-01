@@ -13,6 +13,7 @@ import {
   changedMeanwhile,
   checkOutput,
   cut,
+  hashError,
   lastLines,
   plural,
   short,
@@ -67,8 +68,6 @@ const ask = (rule: Rule | undefined, question: string): ShipVerdict => ({
 });
 
 const EVIDENCE_CHARS = 200;
-/** git names the file that it can't add in the last lines of its error, after any warnings. */
-const GIT_ERROR_LINES = 3;
 /** A defect has at most 400 characters of its own after its path. */
 const DEFECT_CHARS = 500;
 
@@ -434,7 +433,7 @@ function withNoPass(
  * the commit is refused over it once, and pushed again it is a question (#232).
  */
 function withNoWorkTree(tree: string, reason: string, told: boolean): ShipVerdict {
-  const error = cut(lastLines(reason, GIT_ERROR_LINES), EVIDENCE_CHARS);
+  const error = hashError(reason, EVIDENCE_CHARS);
   if (told) {
     return ask(
       "no-receipt",

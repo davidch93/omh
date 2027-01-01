@@ -6,6 +6,9 @@ export const COMMAND_CHARS = 60;
 /** The most of the files' names that a label holds. */
 const FILES_CHARS = 100;
 
+/** git names the file that it can't add in the last lines of its error, after any warnings and hints. */
+const GIT_ERROR_LINES = 3;
+
 /** How much of a failing check's output the Conductor reads to fix it. */
 const FAILURE_LINES = 40;
 
@@ -44,6 +47,10 @@ export const plural = (count: number, noun: string): string =>
 /** The last `count` lines of a command's output, without the blank ones at its end. */
 export const lastLines = (output: string, count: number): string =>
   output.trimEnd().split("\n").slice(-count).join("\n");
+
+/** Why git could not hash the work tree, on one line of at most `max` characters. */
+export const hashError = (reason: string, max: number): string =>
+  cut(lastLines(reason, GIT_ERROR_LINES), max);
 
 /**
  * Tags, not a code fence: the text may hold backticks of its own. A closing tag in it is escaped and
