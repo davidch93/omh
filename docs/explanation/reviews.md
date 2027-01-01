@@ -68,7 +68,7 @@ The brief also says which parts of a task come after the push, such as a reply o
   - **Only while a review is left for the fix.** With `review.maxPerQuest` at 1, sending the push back would put a commit that nothing read in place of one that the Critic did, over a defect that doesn't block. So there they are only reported.
   - **The next review is told what was found, and that some may have been left on purpose.** Else it lists them again, or even refuses the push over one. It isn't told to keep quiet about them, for the same reason as with [settled ones](#what-the-critic-reads).
 - **The Critic is asked for only a few minor defects**, the worst first. Asked for every one, it lists many with no consequence, and the real ones drown. No code holds that limit, since cutting the list would hide a defect without a word.
-- **A review that fails or runs out of time holds nothing**, since a Critic that is down would otherwise stop every push. That commit isn't read again, but the quest's next one is. An interrupted review leaves no trace, so the next push gets it.
+- **A review that fails or runs out of time holds nothing**, since a Critic that is down would otherwise stop every push. In the same quest, that commit isn't read again, but the next one is. An interrupted review leaves no trace, so the next push gets it.
 
 ## How it runs
 
