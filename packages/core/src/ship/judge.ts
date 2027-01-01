@@ -145,6 +145,7 @@ async function waitFor(
  * A quest gets a review of each `unreviewedCommit` that it pushes, up to `review.maxPerQuest` (#229).
  *
  * Minor defects don't refuse a push that the user has just let go `once`: the next would ask them again.
+ * Nor do they when no review is left for their fix, which would go out unread in place of this commit.
  */
 async function reviewFor(
   ctx: ModuleContext,
@@ -152,10 +153,11 @@ async function reviewFor(
   push: Push,
   signal: AbortSignal
 ): Promise<ReviewRequest | undefined> {
-  if (!reviewLeft(state, ctx.config.review.maxPerQuest)) return undefined;
+  const { maxPerQuest } = ctx.config.review;
+  if (!reviewLeft(state, maxPerQuest)) return undefined;
   const commit = await unreviewedCommit(ctx, state, push, signal);
   if (commit === undefined) return undefined;
-  const fixMinors = !push.once && firstSinceWord(state);
+  const fixMinors = !push.once && firstSinceWord(state) && maxPerQuest > 1;
   return { state, ...commit, fixMinors, signal };
 }
 

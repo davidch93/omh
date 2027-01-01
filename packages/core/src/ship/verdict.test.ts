@@ -303,21 +303,10 @@ describe("the Critic's review before a push", () => {
       rule: "minors",
       reason: expect.stringMatching(/ push the same commit again: OMH then asks the user\.$/),
     });
-    expect(afterReview({ kind: "ok" }, back(toFix, true))).toMatchObject({
-      reason: expect.stringMatching(
-        / push again\. OMH won't review the fix: tell the user that nothing reviewed it\. With /
-      ),
-    });
     // The review's notice has them, whatever refuses the push.
     const failed = receipt(WORK, 1, "1 fail");
     const red = failedCheck(failed, DIR);
     expect(failedCheck(failed, DIR, back(toFix))).toEqual(red);
-    expect(failedCheck(failed, DIR, back(toFix, true))).toMatchObject({
-      rule: "red",
-      reason: expect.stringMatching(
-        /\n\nOMH won't review the fix: tell the user that nothing reviewed it\.$/
-      ),
-    });
     const blocks = review("fix", defect("blocking", "src/a.ts"), ...minors);
     expect(afterReview({ kind: "ok" }, back({ ...blocks, fixMinors: true }))).toEqual(
       afterReview({ kind: "ok" }, back(blocks))

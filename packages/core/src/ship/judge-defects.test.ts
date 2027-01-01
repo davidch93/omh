@@ -125,15 +125,21 @@ describe("the Critic's review before a push", () => {
       expect(await push(failed)).toEqual(allowed);
     });
 
-    test("with one review a quest, the refusal says that nothing reviews the fix", async () => {
-      await using omh = await changed(found(minor), {}, { review: { maxPerQuest: 1 } });
+    test("with one review a quest they are only reported, since nothing would read their fix", async () => {
+      const ONE = { review: { maxPerQuest: 1 } };
+      await using alone = await changed(found(minor), {}, ONE);
+      expect(await push(alone)).toEqual(allowed);
+      expect(told(alone)).toContainEqual(expect.stringMatching(/ don't fix it unless they ask\.$/));
+      expect(await rules(alone)).toEqual([undefined]);
 
-      expect(await push(omh)).toMatchObject({
-        reason: expect.stringContaining(" tell the user that nothing reviewed it."),
+      await using beside = await changed(found(blocking, minor), {}, ONE);
+      expect(await push(beside)).toMatchObject({
+        kind: "refused",
+        reason: expect.stringMatching(/- c0\.ts:4 Loses a row\.\n\n.* nothing reviewed it\. /),
       });
-      await change(omh);
-      expect(await push(omh)).toEqual(allowed);
-      expect(helpers(omh)).toHaveLength(1);
+      expect(told(beside)).toContainEqual(
+        expect.stringMatching(/ don't fix it unless they ask\.$/)
+      );
     });
 
     test("beside a failed check, they come at once with it, and the fix of both is reviewed", async () => {

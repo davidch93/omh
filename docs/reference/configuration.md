@@ -33,7 +33,7 @@ Every option may be left out. Most projects need none: see [the check](#the-chec
 | `flags.critic`       | `true`   | Has the Critic [review each change](critic.md) before it is pushed. With `false`, the check alone decides.                                                                                                    |
 | `critic.model`       | none     | The Critic's model, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                              |
 | `critic.timeoutMs`   | `900000` | How long a review may take, in milliseconds. Past it, the check alone decides the push.                                                                                                                       |
-| `review.maxPerQuest` | `3`      | The most reviews a quest gets, one for each commit that it pushes. After that, a commit goes out on the check alone.                                                                                          |
+| `review.maxPerQuest` | `3`      | The most reviews a quest gets, one for each commit it pushes. After that, a commit goes out on the check alone. Work that [goes on by itself](../explanation/quest-graph.md#work-after-done) is a next quest. |
 | `ship.patterns`      | `[]`     | More commands that ship, such as `npm publish`, held to the same rule as `git push`, `gh pr create` and `glab mr create`. A single word, such as `./deploy.sh`, counts only as a command's first.             |
 
 ## Models
