@@ -46,7 +46,7 @@ Then open any git repo in OpenCode:
 
 1. **The prompt box says Conductor.** That is OMH's agent, and you didn't have to pick it.
 2. **Give it a task**, then type `/ship`.
-3. **At the first push, OMH asks which command checks the project**, unless its `AGENTS.md` names one. Type the one that runs what your CI runs. OMH keeps your answer for that repo, and [runs that command](docs/reference/check.md) at each stop and push from then on.
+3. **At the first push, OMH asks which command checks the project**, unless its `AGENTS.md` names one. Type the one that runs what your CI runs. OMH keeps your answer for that repo, and from then on [runs that command](docs/reference/check.md) at each push, and when the agent stops with changes.
 
 Your projects need no setup. New to it? [Your first quest](docs/tutorials/first-quest.md) walks through all of this in a project that you throw away.
 

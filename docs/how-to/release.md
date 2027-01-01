@@ -22,7 +22,7 @@ bun run pack
 
 It installs the packages that `bun.lock` pins, commits the built package and prints the commit. No branch moves.
 
-The commit takes its author and date from its source, so the same source gives the same commit on any machine. That is how to check a release later: check out the tag's parent and run `bun run pack`, which prints the commit that the tag names.
+The commit takes its author and date from its source, so the same source and the same Bun give the same commit on any machine. That is how to check a release later: check out the tag's parent and run `bun run pack`, which prints the commit that the tag names.
 
 ## 3. Tag it
 

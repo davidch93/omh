@@ -7,7 +7,7 @@ flowchart TB
   prompt(["your prompt"]) ==> build
   build["<b>build</b><br/>the Conductor works"]
   verify["<b>verify</b><br/>did the check pass?"]
-  ready(["<b>ready</b><br/>the check passed"])
+  ready(["<b>ready</b><br/>the check didn't fail"])
   ask(["<b>ask</b><br/>OMH asks you"])
   done(["<b>done</b>"])
 
@@ -29,7 +29,7 @@ flowchart TB
   class ask held
 ```
 
-The thick line is the path of a task that goes well. Gold means that the check passed, and coral means that OMH waits for your decision. The drawing leaves out the short cuts, such as a quest that changes nothing. The [edge table](#edges) has every route, and where the two differ, the table is right.
+The thick line is the path of a task that goes well. Gold means that the check didn't fail, and coral means that OMH waits for your decision. The drawing leaves out the node `plan` and the short cuts, such as a quest that changes nothing. The [edge table](#edges) has every move from node to node, and where the two differ, the table is right.
 
 **The Critic is not in the graph.** The [ship guard](ship-guard.md) runs its reviews while it holds a push, so they add no node and no edge.
 
@@ -41,7 +41,7 @@ All routing lives in one table, `graph/edges.ts`, which the runtime, the tests a
 2. **`step(state, event, config)` picks the edge**: the first one whose edge guard passes. With no match, the quest stays where it is.
 3. **The runner saves the new state**, then runs the edge's effects (`runtime/effects.ts`). It is the only writer of state, and it queues each session's updates, so none overwrites another.
 
-Because `step` is pure, each edge has a unit test, and a quest can be replayed from its trace. Because each effect is declared on an edge, the table holds them all.
+Because `step` is pure, each edge has a unit test. Because each effect is declared on an edge, the table holds them all, and the trace can name the edge behind every move.
 
 ## Nodes
 
@@ -88,9 +88,23 @@ Within one node and event, the first edge whose guard passes wins.
 | `ask`    | `answered`    | the user chose to stop                                    | `done`   |                                   |
 | `ask`    | `answered`    |                                                           | `build`  |                                   |
 
-No edge leaves `build` on `idle` while [something is pending](#when-a-stop-counts). Each edge into `done` records how the quest ended: `shipped`, `no-change` or `abandoned`.
+No edge leaves `build` on `idle` while [something is pending](#when-a-stop-counts).
 
 **Green means that the check did not fail.** Work that no check speaks for counts as green too, and the ship guard stands between it and a push.
+
+### How a quest ends
+
+The trace has one of five outcomes for each quest that ended:
+
+| Outcome     | When                                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| `shipped`   | its push went out                                                                                           |
+| `no-change` | a stop found nothing changed                                                                                |
+| `abandoned` | the user chose **Stop here**                                                                                |
+| `ready`     | the next quest took its place while it was at `ready`                                                       |
+| `replanned` | a [prompt to the plan agent](#what-a-prompt-does) took its place while it was at `build`, `verify` or `ask` |
+
+The last two take no edge: the runner closes the quest as it starts the next one (`open` in `runtime/runner.ts`).
 
 ## When a stop counts
 
@@ -99,11 +113,20 @@ The host reports every stop, also one that isn't the end of the work. So `build`
 - **a question or a form is open**
 - **a report is still to come**, from a Scout or another job. Otherwise the check could run before the Conductor has read what its Scouts found.
 - **a `/goal` is active**, since its next round would edit after the quest ended
-- **the Conductor's own run of the check is in the background.** A second run beside it would work on the same files, and either can then fail for no reason of its own. OMH knows the run by its command line, which the host lists at each stop. There is no wait on a tree that has its pass or was just pushed, nor once the quest has had its review, unless the fix of a refusal is due another. A quest that waits takes in your next prompt, and after a push that one is to get a quest and reviews of its own.
+- **[the Conductor's own run of the check](#the-conductors-own-check-in-the-background) is in the background**
 
-Any other shell left running holds nothing, because a dev server never ends.
+Any other shell that the Conductor left running holds nothing, because a dev server never ends. One that a subagent left running does hold every stop until it ends, since the subagent's report is still to come. From OpenCode 2.7 on, a server that it leaves with `persistent: true` doesn't.
 
 **A question in plain text looks like finished work.** The Conductor's prompt asks it to use the question tool, which holds the turn open.
+
+### The Conductor's own check in the background
+
+**A stop waits for it**, since a second run beside it would work on the same files, and either can then fail for no reason of its own. OMH knows the run by its command line, which the host lists at each stop.
+
+**It doesn't wait** (`awaitsRun` in `graph/guards.ts`):
+
+- on a tree that has its pass or was just pushed, since OMH would run nothing
+- once the quest has had its review, unless the fix of a refusal is due another. A quest that waits takes in your next prompt, and after a push that one is to get a quest and reviews of its own.
 
 ### Stops that need no check
 
@@ -117,22 +140,12 @@ A commit that a remote has is verified all the same when the quest may have work
 
 **A pass from before the stop costs no model request.** A notice posted during a stop continues the run, so the Conductor would answer it. When the tree already has its pass, OMH posts no `verifying`, and the `green` is quiet: the user sees the line, and the Conductor reads the text with their next prompt. A project whose check nothing names goes the same way, and once the user has said that there is none, OMH says nothing.
 
-**The notice never tells the Conductor to push.** A model reads a notice as the user's message, and a push follows only the user's own request.
+**The notice leaves the push to the user's request.** A model reads a notice as the user's message. So its text says to push only if the user asked for it, and a quiet one asks for nothing.
 
 **A green must not loop.** A notice that continues the run brings another stop, and the tree can move by itself, as when a dev server writes a log. Two rules end that:
 
 - **Only the Conductor's work is judged again.** A stop after a green holds none when the Conductor ran no tool since [OMH last looked](#work-after-done) and no shell of its own ended.
-- **`ready → build` has a cap**: `fix.maxRounds` times with no word from the user. Quests that go on after `done` count towards it too.
-
-### Prompts at `ready`
-
-A prompt at `ready` can ask to ship the work, or for new work. Only what follows tells which, so OMH holds it:
-
-- **A push** ships the quest that it came in.
-- **An edit, or a stop on a changed tree,** closes the quest and starts the next one from the held prompt, as of when it came.
-- **A push that the Critic refuses** makes the prompt a follow-up. The fix stays in the quest that has the task, the defects and the count of its reviews.
-
-What the user says while a prompt is held goes where that prompt goes. The prompt stays held past the push, since one prompt can ask for both, as in "push it, then fix the docs". If `HEAD` has new work by the next push, that push starts the next quest first.
+- **`ready → build` has a cap**: `fix.maxRounds` times with no prompt from the user, and no "Keep fixing". Quests that go on after `done` count towards it too.
 
 ## When the check fails
 
@@ -141,11 +154,49 @@ A red sends the Conductor back with one notice, which carries the end of the out
 1. **Fix rounds**, at most `fix.maxRounds`. Each one needs progress: a failure that repeats ends the rounds early, since more of them would only spend time. OMH compares failures by the last lines of the output, with durations, hashes and numbers taken out.
 2. **The user.** They choose to stop, or to continue with fresh rounds.
 
-Every green resets the count, and so does a prompt from the user, since the caps are for a loop with no user in it. Without that, an old failure in the repo would stop their next task with a question.
+Every green resets the count, and so does a prompt from the user, since the caps are for a loop with no user in it. Without that, an old failure in the repo would stop their next task with a question. An answer to a question of the Conductor's resets nothing: the Conductor decides when to ask, so a question must not lift a cap.
 
 **The output is marked as output.** It stands in `<output>` tags with a mark on each line, followed by a sentence that says what it is. The Conductor reads a notice as the user's message, and a test's name or a dependency's error can hold a sentence for an agent. With nothing around it, a small model does what the output says.
 
-**OMH's own run gets the environment of the Conductor's latest command**, so a failure prints the same whichever of the two ran the check.
+**OMH's own run gets [the environment of the Conductor's latest command](../reference/check.md#its-environment)**, once there is one, so a failure prints the same whichever of the two ran the check.
+
+## What a prompt does
+
+It depends on where the quest is, and on the agent that the prompt goes to (`onPrompt` in `runtime/runner.ts`):
+
+| The quest is at    | A prompt to the Conductor                           | A prompt to the plan agent |
+| ------------------ | --------------------------------------------------- | -------------------------- |
+| `done`, or no node | starts a quest at `build`                           | starts a quest at `plan`   |
+| `plan`             | approves the plan, and is a follow-up               | is a follow-up             |
+| `build`            | is a follow-up                                      | starts a new quest         |
+| `verify`           | [ends the run](#during-a-check), then as at `build` | the same                   |
+| `ready`            | [is held](#a-prompt-at-ready-is-held)               | starts a new quest         |
+| `ask`              | answers "keep fixing", and is a follow-up           | starts a new quest         |
+
+**A follow-up** stays with the quest, so the Critic reads it beside the first prompt, and it gives fresh rounds. A prompt to any other agent, such as `build`, moves nothing.
+
+### A prompt at `ready` is held
+
+It can ask to ship the work, or for new work. Only what follows tells which:
+
+- **A push** ships the quest that it came in.
+- **An edit, or a stop on a changed tree,** closes the quest and starts the next one from the held prompt, as of when it came.
+- **A push that the Critic refuses** makes the prompt a follow-up. The fix stays in the quest that has the task, the defects and the count of its reviews. A push refused for any other reason leaves the prompt held.
+
+What the user says while a prompt is held goes where that prompt goes. The prompt stays held past the push, since one prompt can ask for both, as in "push it, then fix the docs". If `HEAD` has new work by the next push, that push starts the next quest first. But a prompt that comes after the push starts the next quest at once, without the held one.
+
+### During a check
+
+OMH does a stop's work inside the stop. The idle hook holds the run open while `verify` runs, and a status notice tells the user why they wait. The result's notice then continues the same run.
+
+**A prompt or an interrupt ends that work.** OMH drops the result and posts nothing, the quest goes back to `build`, and the next stop verifies the tree as it is then. So no work runs detached from a stop, and OMH never starts a run on its own.
+
+- **A prompt** would otherwise wait, since the host hands it over only once the stop's work is done. Most prompts ask for a change, so the result would be for a tree that is about to go.
+- **An interrupt** mostly means that the user has changed course. A restart that finds the quest at `verify` counts as one.
+
+A prompt that changes nothing costs a new run: "any news?" at the next stop, and "push it" at the push. OMH doesn't keep the old run for these. It would go on beside the Conductor's next edits, and a failure would then count against a tree that the check never read as a whole. Prompts that come faster than the check ends can keep every stop from its result. **The push is the backstop**: the guard runs the check while the push waits, and a prompt doesn't end that run.
+
+**A `verify` that throws leaves the quest at `verify`** until the next prompt or a restart, with a `fault` row in the trace. The next stop doesn't try again: the `verifying` notice continues the run, so a bug would loop.
 
 ## Work after `done`
 
@@ -166,23 +217,12 @@ Four things start no quest:
 - **Work in another folder.** What OMH saw in one says nothing of another, which may hold the user's own unfinished work. So a push from another worktree starts none, and once the session itself has moved, only the user's next prompt does.
 - **Work past the cap.** Going on spends the same `fix.maxRounds` as `ready → build`, or a Conductor told to fix what each review lists would never end. A stop then checks nothing until the user's next prompt, whose quest takes that work in. Each push is still checked, and reviewed while its quest has a review left.
 
-## Prompts, interrupts and restarts
-
-OMH does a stop's work inside the stop. The idle hook holds the run open while `verify` runs, and a status notice tells the user why they wait. The result's notice then continues the same run.
-
-**A prompt or an interrupt ends that work.** OMH drops the result and posts nothing, the quest goes back to `build`, and the next stop verifies the tree as it is then. So no work runs detached from a stop, and OMH never starts a run on its own.
-
-- **A prompt** would otherwise wait, since the host hands it over only once the stop's work is done. Most prompts ask for a change, so the result would be for a tree that is about to go. The quest keeps the prompt as a follow-up. One to the plan agent starts a new quest, as it does from `build`.
-- **An interrupt** mostly means that the user has changed course. A restart that finds the quest at `verify` counts as one.
-
-A prompt that changes nothing costs a new run: "any news?" at the next stop, and "push it" at the push. OMH doesn't keep the old run for these. It would go on beside the Conductor's next edits, and a failure would then count against a tree that the check never read as a whole. Prompts that come faster than the check ends can keep every stop from its result. **The push is the backstop**: the guard runs the check while the push waits, and a prompt doesn't end that run.
-
 ## What the tests hold
 
 `graph/edges.test.ts` checks the table against [invariant 5](architecture.md#5-every-loop-has-a-cap-and-an-exit), and each test also fails on a table broken on purpose:
 
 - **No trap**: `done` can be reached from every node.
-- **No unbounded loop**: without the edges that declare a bound and those that only the user raises, the table has no cycle.
+- **No unbounded loop**: without the edges that declare a bound and those that only the user raises, the table has no cycle. An edge from a node to itself with no effect doesn't count, since the run ends there.
 - **No bound in name only**: an edge that names a counter as its bound is refused once that counter is spent.
 
 A quest that goes on after `done` takes no edge, so `runtime/after-done.test.ts` holds its cap.

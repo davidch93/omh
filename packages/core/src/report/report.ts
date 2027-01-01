@@ -90,7 +90,7 @@ export interface Report {
   /**
    * Those of `commits.sent` that no review in their session had read by then. `after`: for each whose
    * quest had a review before it, the verdict of the last one, since each calls for something else
-   * (`docs/reference/files.md`).
+   * (`docs/reference/report.md`).
    */
   unread: { commits: number; after: Map<RowOf<"review">["verdict"], number> };
   /** Those of `commits.sent` that a review had refused and the user let out. */

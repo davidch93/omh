@@ -17,6 +17,7 @@
 | know what the Critic reads, or pick its model       | [The Critic](reference/critic.md)                  |
 | use `/ship` and `/fix-pr`                           | [Commands](reference/commands.md)                  |
 | read what OMH recorded                              | [Files](reference/files.md)                        |
+| measure OMH on your own work                        | [The metrics report](reference/report.md)          |
 | find out what OMH can't do                          | [Known limits](reference/known-limits.md)          |
 | decide whether to trust it                          | [Security](explanation/security.md)                |
 
@@ -28,13 +29,15 @@ Start with [`AGENTS.md`](../AGENTS.md) for the rules, the [glossary](reference/g
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `graph/`, `runtime/`, `verify/`                          | [The quest graph](explanation/quest-graph.md)                                                                       |
 | `gate/`, `at-work.ts`                                    | [Receipts](explanation/receipts.md), [The check](reference/check.md)                                                |
-| `ship/`                                                  | [The ship guard](explanation/ship-guard.md)                                                                         |
+| `ship/name-check.ts`                                     | [Which command is the check](explanation/receipts.md#which-command-is-the-check)                                    |
+| the rest of `ship/`                                      | [The ship guard](explanation/ship-guard.md)                                                                         |
 | `review/`, `packages/assets/prompts/critic.md`           | [Reviews](explanation/reviews.md), [The Critic](reference/critic.md)                                                |
 | `conductor.ts`, `scouts.ts`, `readonly.ts`               | [Invariants 1 and 2](explanation/architecture.md#invariants)                                                        |
 | `slash-commands.ts`, `packages/assets/prompts/commands/` | [Commands](reference/commands.md)                                                                                   |
-| `runtime/store.ts`, `trace/`, `report/`, `files.ts`      | [State on disk](explanation/state.md), [Files](reference/files.md)                                                  |
+| `runtime/store.ts`, `trace/`, `files.ts`, `budget.ts`    | [State on disk](explanation/state.md), [Files](reference/files.md)                                                  |
+| `report/`                                                | [The metrics report](reference/report.md)                                                                           |
 | an option in `config.ts`                                 | [Configuration](reference/configuration.md)                                                                         |
-| `packages/opencode2`                                     | [Host facts](reference/host-facts.md), [Check OMH against an OpenCode release](how-to/check-an-opencode-release.md) |
+| `packages/opencode2`, `host/`, `untested.ts`             | [Host facts](reference/host-facts.md), [Check OMH against an OpenCode release](how-to/check-an-opencode-release.md) |
 | what OMH runs, reads, keeps or sends                     | [Security](explanation/security.md)                                                                                 |
 
 | You want to                      | Read                                                                         |

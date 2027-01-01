@@ -27,7 +27,7 @@ Every option may be left out. Most projects need none: see [the check](#the-chec
 | -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `check`              | none     | The project's check command, over the one that OMH [finds or asks for](check.md#where-omh-finds-it).                                                                                                          |
 | `checkMatch`         | none     | A regular expression for other commands that count as a run of the check, such as a wrapper script. It must match the whole command, and no command with a `\|`, `;`, `&`, backtick, `$(` or `sh -c` matches. |
-| `checkTimeoutMs`     | `600000` | How long a run of the check may take, in milliseconds. Past it, the run counts as failed.                                                                                                                     |
+| `checkTimeoutMs`     | `600000` | How long a run of the check may take, in milliseconds. Past it, OMH's own run counts as failed, and the agent's for nothing.                                                                                  |
 | `fix.maxRounds`      | `3`      | How many times a failing check goes back to the Conductor before OMH asks you. A failure that repeats unchanged asks sooner. Also how often the agent may [go on by itself](check.md#when-omh-runs-it).       |
 | `scout.model`        | none     | The model for Scouts, as `provider/model`. Left out, it is the Conductor's. See [Models](#models).                                                                                                            |
 | `flags.critic`       | `true`   | Has the Critic [review each change](critic.md) before it is pushed. With `false`, the check alone decides.                                                                                                    |
@@ -74,16 +74,10 @@ The check is the one command that says whether the project's work is good. Where
 - [Set the check](../how-to/set-the-check.md): answer the question, share the check with your team, or allow it under your permission rules
 - [The check](check.md): where OMH looks, the forms it takes, and how it runs
 
-## The Critic
+## More pages
 
-<a id="pick-the-critics-model"></a>
+<a id="the-critic"></a><a id="pick-the-critics-model"></a><a id="work-in-a-git-worktree"></a><a id="known-limits"></a>
 
-A second agent reads each change before it is pushed. To go by the check alone, turn it off with `{ "flags": { "critic": false } }`. [The Critic](critic.md) says what it reads, what a defect does, and how to pick its model.
-
-## Work in a git worktree
-
-OMH checks the folder that the session is in, and goes with the session when it moves. [Work in a git worktree](../how-to/use-a-worktree.md) says how to move it.
-
-## Known limits
-
-[Known limits](known-limits.md) lists what OMH can't see or doesn't do.
+- [The Critic](critic.md): what it reads, what a defect does, how to pick its model, and how to turn it off
+- [Work in a git worktree](../how-to/use-a-worktree.md): OMH checks the folder that the session is in, and goes with the session when it moves
+- [Known limits](known-limits.md): what OMH can't see or doesn't do

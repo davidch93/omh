@@ -21,13 +21,13 @@ OMH keeps a quest's state, the user's answer about the check and a trace in one 
 
 The files hold the user's prompts and the end of each check run. So the directory is for the user's account alone, and one module, `files.ts`, makes every file and directory, since a mode left out shows nowhere.
 
-Git's objects keep git's modes. For the tree hash, git stores each changed file where any account that can read the repo can read it. Closing those objects would break a repo that two accounts share.
+[Git's copies of the changed files](../reference/files.md#who-can-read-them) keep git's modes, since closing them would break a repo that two accounts share.
 
 ## The quest's state
 
 - **Saved at every transition**, so a quest goes on after a restart. A write is atomic: a temp file, fsync, then rename.
-- **A file that OMH can't use is set aside**, as `*.v<N>.bak` from another version or `*.invalid.bak` when damaged. So an upgrade never fails on old state, and no save overwrites it.
-- **Every list has a cap** (`QUEST_LIMITS` in `graph/quest.ts`), because the runner writes the whole state at every update. A dropped receipt costs a repeat run, never a verdict.
+- **A file that OMH can't use is set aside** under [another name](../reference/files.md). So an upgrade never fails on old state, and no save overwrites it.
+- **Its lists have a cap**, because the runner writes the whole state at every update: `review.maxPerQuest` for the quest's reviews, and `QUEST_LIMITS` in `graph/quest.ts` for the others. A dropped receipt costs a repeat run, and a dropped review a repeat review, never a verdict.
 - **Old run files are removed** at the next start. Each session leaves one, and nothing tells OMH that a session is closed.
 
 ### When a session moves to another worktree
@@ -36,7 +36,7 @@ The host loads one instance of OMH per folder, and a session's hooks reach the i
 
 - **The quest keeps its start tree.** At most that costs a check run or a review of a file that is the user's.
 - **Where OMH last looked stays behind**, so [work after the quest's end](quest-graph.md#work-after-done) goes on in no next quest there. The state names the folder it was saved from, which tells the next instance that the session has moved.
-- **Two instances share no lock.** If their updates of one quest overlap, one is lost. A move never causes that, since the host makes it between two steps of a run or once a stop's work is done. What is left is a Scout still at work in the old folder, whose usage reports are running totals: the next one makes up for one that is lost.
+- **Two instances share no lock**, and each save writes the whole state. If their updates of one quest overlap, one is lost. A move never causes that, since the host makes it between two steps of a run or once a stop's work is done. What is left is a Scout still at work in the old folder, whose usage reports are running totals: the next one makes up for one that is lost.
 - **A move to another repo leaves the quest behind.** The next prompt starts a new one there, and until then a push is a question.
 
 ## The trace
@@ -47,4 +47,4 @@ The trace is a log, not a database.
 - **A row names its edge by `from`, `on`, `to` and its note**, not by a place in the table. An old row still names the right edge after the table changes.
 - **Totals so far in each transition, and a row at each start**, so a quest that nothing closes still has its time and cost.
 - **A `prompt` row for each prompt to an open quest, without its text**, so a reader can tell the time a quest waited for the user from the time it worked.
-- **A write never fails its caller.** The ship guard writes its row before it refuses, so a throw there would let the push through.
+- **A write never fails its caller.** The runner writes a move's row after it saves the move and before it runs the effects, so a throw there would leave a quest at `verify` with no run of the check. At the ship guard, a throw would refuse a push that passed.

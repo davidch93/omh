@@ -53,28 +53,4 @@ jq -c 'select(.kind == "review") | {verdict, model, blocking, minor, settled, ms
 
 `fix` refused the push over a blocking defect, and with `error` no review came back: `detail` says why. `ship` found nothing that blocks it. A push that went back over [minor defects](critic.md#minor-defects) alone has the rule `minors` in its own row. `settled` counts the defects that it found again after [you had let them through](critic.md#what-a-review-does-to-the-push), which are in neither other count. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
 
-## Measuring the trace
-
-The metrics report reads a trace and sets its quests against OMH's targets: their time, OMH's overhead, the check runs, the pushes and more. It is a script in OMH's own repo, not part of the installed plugin, so run it from a clone, after `bun install`:
-
-```sh
-bun run --silent omh:report --since 2026-01-31 <your project>/.git/omh
-```
-
-- **The directory** is the one found at the top of this page. Name several to get one report over them all. A session that worked in two repos has quests of its own in each.
-- **`--since`** keeps the quests that started on that day or later. Without it, the report covers every quest in the trace.
-- **A quest that changed nothing**, such as a question, a review or a pull, has a time of its own. The targets for a quest's time, tool calls and overhead leave it out: OMH had nothing to check there, so it would only hide the others. One that only pushed counts in the overhead. Work that a quest pushed counts as a change wherever it was made, such as in another worktree.
-- **A small quest** is one whose last review read at most 150 changed lines, added plus deleted. Every file counts, tests and lockfiles too. After a fix, that review reads the whole change again, up to what a remote has, so work from an earlier quest that this push sends out counts as well. What the quest sends out after that review doesn't. A quest has no size when the Critic didn't review it, when git failed, or in an older trace. It then counts in the line above, over every quest that changed something, and not in this one, so `n` is how many small ones the trace shows.
-- **A check run that repeated the agent's** is one that OMH made on a tree where the agent had run the check. The line gives how many there were, their time in all, and how much of it someone waited for: the part with no review of the same quest beside it, since the push waits for that review anyway. Only this part is held against the target.
-- **A quest that went on after another** began with no prompt from you, when the agent did more work [after a quest's end](../explanation/quest-graph.md#work-after-done). It is a round of the same task, so a line counts these quests and the medians leave them out. Rounds are counted from your last prompt, so `in a second round or later` shows that one prompt led to several, as when the agent was told to fix what each review lists. An older trace doesn't mark them: there the line says 0, and each counts as a task of its own.
-- **A commit that no review had read** went out before the Critic had read that exact version in its session. The line first counts them all. Then it counts those whose quest had a review, by how the last one before the commit ended:
-  - **refused**: in most cases, the quest had no review left for the fix. [`review.maxPerQuest`](configuration.md#options) allows more.
-  - **failed**: that review read nothing. The quest gets no other of the same commit, and may have had none left for a new one. Its row in the trace says why, such as that it ran past `critic.timeoutMs`.
-  - **passed**: in most cases, the quest had no review left for what it pushed later.
-
-  The others had no review in their quest by then: the Critic was off, or the push published nothing new or came from [a folder that the session isn't in](../how-to/use-a-worktree.md). Such a push gets none later in a quest either, so the counts above can hold some too.
-- **A commit sent out over a review** is one that the Critic had refused and you let out. If its check had passed, it isn't among those with no passing check.
-- **Reviews** get a line for each model that they ran on. It gives what a review took in time and in model requests, how many refused the push over a blocking defect, how many of those refusals you overruled, and how many reviews never came back. The requests are left out where the trace can't tell which were the Critic's, as when a Scout started beside it. Each model read other changes, so the lines don't say which one is stricter.
-- **Missing data** shows as `n/a (no rows)`, never as 0. `n` is how many quests, runs or commits a value comes from.
-
-It prints a Markdown table, ready to post: it names no command, path, session or branch. It names the models that the Critic ran on, without the provider's id, which can be your company's name. `--silent` keeps Bun from printing the command first, which names your directory.
+To sum a trace up, run [the metrics report](report.md).

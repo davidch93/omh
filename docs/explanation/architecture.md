@@ -50,18 +50,19 @@ flowchart TB
 
 One stop of the Conductor shows the loop. The adapter turns OpenCode's hook into an `idle` event. The runner reads the facts, asks the edge table for the next step, saves the new state, and then has the features carry out the effects, such as running the check.
 
-| Component        | What it does                                                                                                                                                  | Owner                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Conductor        | The user's main agent. OMH adds a short prompt after the host's, and takes away the host's `general` subagent, automations, and its tools for other sessions. | `conductor.ts`, `packages/assets/prompts/conductor.md`   |
-| Slash commands   | `/ship` and `/fix-pr`. Each sends a prompt that the user would otherwise type, so no gate treats its work in another way.                                     | `slash-commands.ts`, `packages/assets/prompts/commands/` |
-| Scouts           | OpenCode's `explore` subagent, made read-only, with one format for its report: a conclusion, evidence, gaps.                                                  | `scouts.ts`                                              |
-| Critic           | Reads what a push would publish, in a clean context, and answers through a schema-checked `submit`. Code derives the verdict.                                 | `review/`, `packages/assets/prompts/critic.md`           |
-| Graph and runner | The edge table, the pure `step`, and the runner that saves state and runs effects.                                                                            | `graph/`, `runtime/`, `verify/`                          |
-| Receipt gate     | Finds the project's check, records its runs, and runs it when no receipt matches the tree.                                                                    | `gate/`                                                  |
-| Ship guard       | Judges each push and PR command before it runs.                                                                                                               | `ship/`                                                  |
-| Meter            | Adds up each quest's tokens and cost, for the trace. It sets no limit.                                                                                        | `budget.ts`                                              |
-| Trace and report | One row per event, and a report that measures them.                                                                                                           | `trace/`, `report/`                                      |
-| HostPort         | The one interface for every host call, in OMH's words, with an in-memory fake for tests.                                                                      | `host/`, `packages/opencode2/`                           |
+| Component        | What it does                                                                                                                                                                    | Owner                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Conductor        | The user's main agent. OMH adds a short prompt after the host's, and takes away the host's `general` subagent, automations, and the tools that start or prompt another session. | `conductor.ts`, `packages/assets/prompts/conductor.md`   |
+| Slash commands   | `/ship` and `/fix-pr`. Each sends a prompt that the user would otherwise type, so no gate treats its work in another way.                                                       | `slash-commands.ts`, `packages/assets/prompts/commands/` |
+| Scouts           | OpenCode's `explore` subagent, made read-only, with one format for its report: a conclusion, evidence, gaps.                                                                    | `scouts.ts`                                              |
+| Critic           | Reads what a push would publish, in a clean context, and answers through a schema-checked `submit`. Code derives the verdict.                                                   | `review/`, `packages/assets/prompts/critic.md`           |
+| Graph and runner | The edge table, the pure `step`, and the runner that saves state and runs effects.                                                                                              | `graph/`, `runtime/`, `verify/`                          |
+| Receipt gate     | Finds the project's check, records its runs, and runs it when no receipt matches the tree.                                                                                      | `gate/`                                                  |
+| Ship guard       | Judges each push and PR command before it runs.                                                                                                                                 | `ship/`                                                  |
+| Meter            | Adds up each quest's tokens and cost, for the trace. It sets no limit.                                                                                                          | `budget.ts`                                              |
+| Untested notice  | Says once in a session that OMH wasn't tested on this OpenCode release.                                                                                                         | `untested.ts`                                            |
+| Trace and report | One row per event, and a report that measures them.                                                                                                                             | `trace/`, `report/`                                      |
+| HostPort         | The one interface for every host call, in OMH's words, with an in-memory fake for tests.                                                                                        | `host/`, `packages/opencode2/`                           |
 
 ## Agents
 
@@ -87,15 +88,15 @@ These hold for every change. [`AGENTS.md`](../../AGENTS.md) lists them as instru
 
 **Why:** OMH fans out reads alone, so nothing that it starts needs a merge. A prompt asks, and a permission holds.
 
-**What holds a helper to reading:**
+**The user's own subagents** are there because the user wants them used, so the Conductor may start any but `general`, which edits and which a model picks by itself. A subagent works in the same folder, so its work is in the tree that a stop checks and in the commit that a push sends. Only what leaves the machine from its own session would pass unseen. So the ship guard refuses its push, and the Conductor's hook refuses its automations and its calls to other sessions. Both go by the agent at the top of the chain, and refuse when the host can't tell which that is.
+
+#### What holds a helper to reading
 
 - **OMH's rules win over the project's.** On the host, a project's rules beat an agent's, and a session's beat both. So the adapter applies the rules of each agent that OMH registers or changes once more, in the host's `permission.evaluate` hook.
 - **Some calls reach no permission check**, so the adapter refuses them in the tool hook: a background shell, a shell line that is more than plain commands, and a script (`execute`) or a tool that the agent's own rules leave nothing to use.
 - **The user's denies hold too.** The Critic's rules sit on its own session, which would lift them. So for each call that those rules allow, the adapter has the host judge it again as the parent's session. A rule that says `ask` denies nothing there, since nobody could answer.
-- **The Critic may not `read` a `.env` file.** OpenCode asks the user before that, and a review starts with no user there. OMH denies the names that OpenCode asks about and no others: a longer list of secret files would never be complete.
-- **A shell gets no further than `read`.** The host's shell tool doesn't ask about a path that a command names. So the adapter asks for `external_directory` itself, for each path outside the project. A link in the project that leads out is followed unasked, as `read` does.
-
-**The user's own subagents** are there because the user wants them used, so the Conductor may start any but `general`, which edits and which a model picks by itself. A subagent works in the same folder, so its work is in the tree that a stop checks and in the commit that a push sends. Only what leaves the machine from its own session would pass unseen. So the ship guard refuses its push, and the Conductor's hook refuses its automations and its calls to other sessions. Both go by the agent at the top of the chain, and refuse when the host can't tell which that is.
+- **The Critic may not `read` a `.env` file.** OpenCode asks the user before that, and a review starts with no user there. For `read`, OMH denies the names that OpenCode asks about and no others: a longer list of secret files would never be complete. The shell has [patterns of its own](security.md#a-file-with-a-secret).
+- **A shell leaves the project no further than `read` does.** The host's shell tool doesn't ask about a path that a command names. So the adapter asks for `external_directory` itself, for each path outside the project. A link in the project that leads out is followed unasked, as `read` does.
 
 ### 2. The Conductor gets no OMH tools and no rule prose
 
@@ -121,6 +122,9 @@ The Conductor's limits are the host's own permissions and one hook, which refuse
 
 > Every optional edge has a flag, and the graph stays well-formed with any flag off.
 
-**Why:** unbounded loops and dead ends are the classic bugs of a state machine. The caps are the fix rounds, as many times that work goes on from `ready` or [after `done`](quest-graph.md#work-after-done), and `review.maxPerQuest`. An `interrupted` or a `prompted` edge needs the user each time. No edge guard waits for a shell that may never end, with one exception: the Conductor's own run of the check. In watch mode, that run can hold every stop, but no push.
+**Why:** unbounded loops and dead ends are the classic bugs of a state machine. The caps are the fix rounds, as many times that work goes on from `ready` or [after `done`](quest-graph.md#work-after-done), and `review.maxPerQuest`. A `prompted` edge needs the user each time, and an `interrupted` one needs them or a restart. No edge guard waits for a shell that may never end, with two exceptions, and neither holds a push:
+
+- **The Conductor's own run of the check.** In watch mode, it can hold every stop.
+- **A shell that a subagent left running**, but from OpenCode 2.7 on not one with `persistent: true`. The subagent's report [is still to come](quest-graph.md#when-a-stop-counts) until it ends.
 
 No edge has a flag today. The one flag, `critic`, turns off a review that the ship guard runs, which is no node and no edge.

@@ -1,6 +1,6 @@
 # Receipts
 
-A receipt is one recorded run of the project's check. The ship guard lets a commit out on a passing one, so this page says which runs count, and why the rules are strict. [The check](../reference/check.md) has the forms that a user may write.
+A receipt is one recorded run of the project's check. The ship guard lets a commit out on a passing one. This page says why the rules for a run are strict, and how OMH knows [which command is the check](#which-command-is-the-check). [The check](../reference/check.md) has the forms themselves: what a user may write, and which lines of the agent's count.
 
 **A receipt holds** the command, the exit code that the host reported, the check that it was a run of, and the tree it speaks for.
 
@@ -9,7 +9,8 @@ A receipt is one recorded run of the project's check. The ship guard lets a comm
 ## Which tree a run speaks for
 
 - **A pass speaks for the tree it left**, so a check that fixes files vouches for the fixed ones.
-- **A failure speaks for the tree it started on**, since what failed may be the fix that the check just made.
+- **A failure speaks for the tree it started on.** A fixer such as pre-commit fails because it fixed something, and the tree that it left is still to be checked.
+- **On one tree, a pass outweighs a failure**, also a later one (`receiptOn` in `graph/quest.ts`). So a flaky check counts as passed once it has passed.
 
 The tree is the git tree id of the work tree as it would be committed: untracked files in, ignored files out. OMH hashes it from a copy of the index, so it never touches the real one. The copy matters: from an empty index, git leaves out a tracked file that `.gitignore` matches, and the hash could never equal the commit's.
 
@@ -21,13 +22,12 @@ OMH can't see an editor, a program outside OpenCode, or an edit that is undone b
 
 Only a run that the Conductor makes itself, at the root of the repo, or of the worktree that the session is in. A subagent runs while the Conductor edits, so its run may have tested other files, and a run in a subfolder may be another check.
 
-Then `gate/check-line.ts` reads the command line. The exit code has to be the check's own:
+Then `gate/check-line.ts` reads the command line. The exit code has to be the check's own, and [the table of forms](../reference/check.md#which-of-the-agents-runs-count) says which lines pass that test. The reasons:
 
-- **The check alone** counts, passed or failed.
-- **The check piped into `tail`** does too, since the adapter turns `pipefail` on for it. `tail` reads all its input, so it can't cut the check short.
-- **Other commands that end in the check**, also piped into a `grep`, count as a pass only. A failure may be the other command's.
-- **The check, then git commands that read or record the work**, counts as a pass only. OMH joins them with one `&&`, so none of them runs after a failure. With an `add` or a `commit`, the tree must be the one that the line started on, since a commit's hook can rewrite files that the check never saw.
-- **Anything else after the check**, such as `echo $?`, makes the line count for nothing.
+- **A pipe into `tail` counts in full**, since the adapter turns `pipefail` on for it. `tail` reads all its input, so it can't cut the check short, as `head` or `grep -q` can.
+- **With another command beside the check, only a pass counts.** A failure may be the other command's.
+- **Only git commands that read or record the work may follow it.** OMH joins them with one `&&`, so none of them runs after a failure. With an `add` or a `commit`, the tree must be the one that the line started on, since a commit's hook can rewrite files that the check never saw.
+- **A line that can change the shell, or skip the check, counts for nothing.** After an `export` or a `cd` elsewhere it may be another check, and after a `||` it may not have run.
 
 A run in the background, one past its timeout and one that was interrupted have no exit code, so they never count.
 
@@ -38,7 +38,8 @@ OMH runs the check itself, at a stop or a push, only when no receipt matches the
 - **It runs the check alone**, through `sh` with no `pipefail`. So a check that can hide its exit code, as `npm test || true` does, is no check.
 - **It needs the permission that the Conductor's run needs.** The command often comes from the repo's own `AGENTS.md`, and a run that asks nobody would start what the user's rules deny. The adapter asks the host's `shell` permission as the Conductor, so one rule, or one "always", covers both. It also asks for what the host's shell tool passes over, such as an `export`. For a line that is more than plain commands, it asks for the whole line too.
 - **A run that wasn't allowed gives no receipt**, and the work is unverified. At a push that is a question at once: sending the Conductor to run the check would ask for the same permission again.
-- **A run that something else disturbed is made once more**, since most often the disturbance is over by then. There is no third: a dev server that logs into the work tree disturbs every run. After a stop that ended this way, OMH makes each run once until a stop has a result again.
+- **A run past `checkTimeoutMs` is a failure**, with no exit code. Unlike the Conductor's, it was OMH's to end, so the work is known not to have passed in time.
+- **A pass that something else disturbed is made once more**, since most often the disturbance is over by then. There is no third: a dev server that logs into the work tree disturbs every run. After a stop that ended this way, OMH makes each run once until a stop has a result again, or the quest has ended.
 
 ## Which command is the check
 

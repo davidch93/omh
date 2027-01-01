@@ -114,6 +114,7 @@ The first prints `ok`, then `declined` with the rule `red`, with a `refused` bef
 | `tool.after`  | the same call id, and the exit code of a shell run (`null` otherwise)                   |
 | `usage`       | the session's running token totals after each request                                   |
 | `idle`        | the stop, with the number of jobs still running                                         |
+| `run.end`     | the end of a run in any session, and how it ended                                       |
 | `exec`        | OMH's own run of the check, and whose environment it got: the session's or the server's |
 
 ## 8. Check a folder outside git
