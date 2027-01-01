@@ -227,10 +227,7 @@ describe("a push that nothing has run the check for", () => {
 
   describe("while git can't hash the work tree", () => {
     /** A repo with no commit in the work tree, which git can't add. */
-    async function nest({ repo }: Pick<Started, "repo">): Promise<void> {
-      await repo.git("init", "-q", "demo");
-      await write(repo.path, "demo/f.ts");
-    }
+    const nest = ({ repo }: Started) => repo.git("init", "-q", "demo");
     const unnest = ({ repo }: Started) => rm(join(repo.path, "demo"), { recursive: true });
     const unhashed = {
       kind: "refused",

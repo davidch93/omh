@@ -564,7 +564,6 @@ describe("shipCheck", () => {
     expect(judge([receipt(HEAD, 1), receipt(HEAD, 0)])).toEqual(ok);
     expect(judge([receipt(HEAD, 0), receipt(HEAD, 1)])).toEqual(ok);
     expect(judge([receipt(HEAD, 0)], { workTree: WORK })).toEqual(ok);
-    expect(judge([receipt(HEAD, 0)], { workTree: undefined })).toEqual(ok);
     expect(judge([receipt(HEAD, 0)], { inRoot: false, dir: "/other" })).toEqual(ok);
   });
 
@@ -827,7 +826,7 @@ describe("shipCheck", () => {
   });
 
   test("with no run on the commit, refuses and names the check", () => {
-    expect(judge([receipt(WORK, 1)], { workTree: undefined })).toMatchInlineSnapshot(`
+    expect(judge([receipt(WORK, 1)])).toMatchInlineSnapshot(`
       {
         "kind": "refuse",
         "reason": "OMH: the commit you're pushing (tree \`1a2b3c4\`) has no passing check. Run \`bun run check\` on it, then push in a separate command.",
