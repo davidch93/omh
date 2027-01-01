@@ -54,19 +54,32 @@ describe("awaitsRun", () => {
     ...(overruled ? { overruled } : {}),
   });
   const refused = review("fix");
+  const toFix: Review = { ...review("ship"), fixMinors: true };
+  /** Of the fix of a refusal. */
+  const lost: Review = { ...review("error"), tree: "t1" };
 
-  const cases: { name: string; reviews: Review[]; awaits: boolean }[] = [
+  /** `shipped`: the tree that the quest pushed last. */
+  const cases: { name: string; reviews: Review[]; shipped?: string; awaits: boolean }[] = [
     { name: "no review yet", reviews: [], awaits: true },
     { name: "a refusal, whose fix is due a review", reviews: [refused], awaits: true },
+    { name: "a refusal, once another went out", reviews: [refused], shipped: "t9", awaits: true },
+    { name: "minor defects to fix first", reviews: [toFix], awaits: true },
+    { name: "minor defects that went out", reviews: [toFix], shipped: "t0", awaits: false },
+    { name: "a failed review of a fix", reviews: [refused, lost], awaits: true },
+    {
+      name: "a failed review of a fix that went out",
+      reviews: [refused, lost],
+      shipped: "t1",
+      awaits: false,
+    },
     { name: "a review that let the push out", reviews: [review("ship")], awaits: false },
     { name: "a review that failed", reviews: [review("error")], awaits: false },
     { name: "a refusal that the user overruled", reviews: [review("fix", true)], awaits: false },
     { name: "as many as the quest gets", reviews: [refused, refused, refused], awaits: false },
   ];
-  test.each(cases)("after $name: $awaits", ({ reviews, awaits }) => {
-    expect(awaitsRun(questState({ reviews }), stopFacts({ checking: true }), configOf())).toBe(
-      awaits
-    );
+  test.each(cases)("after $name: $awaits", ({ reviews, shipped, awaits }) => {
+    const s = questState({ reviews, ...(shipped ? { shippedTree: shipped } : {}) });
+    expect(awaitsRun(s, stopFacts({ checking: true }), configOf())).toBe(awaits);
   });
 
   test("a quest that never gets a review waits, and a stop with nothing to run doesn't", () => {
