@@ -29,7 +29,7 @@ export interface Push extends PushFacts {
   once: boolean;
   /** In this quest, the guard has already refused this commit over the files it leaves out. */
   told: boolean;
-  /** OMH's run of the check, just made for this push, when it gave no receipt. */
+  /** OMH's run of the check, made for this push, when it gave no receipt. */
   unsettled: Unsettled | undefined;
 }
 
@@ -157,10 +157,10 @@ export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipV
 }
 
 /**
- * Minor defects to fix first refuse a push that nothing else does (#201). The Conductor may
- * find none worth it, so the same commit pushed again goes on to its own verdict, and this says which.
- * Beside another refusal the review's notice is enough. A review is always left for the fix (`reviewFor`
- * in `judge.ts`).
+ * Minor defects to fix first refuse a push that nothing else does (#201). The Conductor may find none
+ * worth it, so the same commit pushed again goes on to its own verdict, and this says which. Beside
+ * another refusal the review's notice is enough. A review is always left for the fix (`reviewFor` in
+ * `judge.ts`).
  */
 function overMinors(verdict: ShipVerdict, review: Review): ShipVerdict {
   if (verdict.kind === "refuse") return verdict;

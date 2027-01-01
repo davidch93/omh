@@ -105,14 +105,15 @@ export function createJudge(ctx: ModuleContext): Judge {
  */
 async function settled(parts: JudgeParts, attempt: Asked, signal: AbortSignal): Promise<Seen> {
   let seen = await look(parts, attempt, signal);
-  let wait = await waitFor(parts.ctx, seen, signal);
-  while (wait) {
-    const [tree, quest] = [seen.push?.headTree, seen.state?.quest];
+  for (;;) {
+    const wait = await waitFor(parts.ctx, seen, signal);
+    if (wait === undefined) break;
+    const { state, push } = seen;
     seen = await hold(parts, attempt, seen, wait, signal);
+    if (seen.verdict.kind === "refuse") break;
     // A quest that a prompt started meanwhile doesn't know of the review that this commit just had.
-    const known = seen.state?.quest === quest || seen.push?.headTree !== tree;
-    wait =
-      seen.verdict.kind !== "refuse" && known ? await waitFor(parts.ctx, seen, signal) : undefined;
+    const sameCommit = seen.push?.headTree === push?.headTree;
+    if (sameCommit && seen.state?.quest !== state?.quest) break;
   }
   await sayUnreviewed(parts.ctx, attempt.session, seen, signal);
   return seen;
