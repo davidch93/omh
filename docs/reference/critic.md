@@ -32,7 +32,7 @@ A question about the push comes after the review, and says what came of it. Only
 - **The review of a fix** checks first that each defect is closed, and can refuse that commit as well.
 - **Your yes to a refused commit settles its blocking defects**, even if the push then fails: OMH refuses no later push of the session over one of them, unless the change makes it worse, or was meant to fix it and doesn't. The Critic says which defects those are, so it can take one for new and refuse the push over it again. A later commit still gets its review.
 - **Minor defects send it back once**, so that they are fixed in the same push. [The next section](#minor-defects) has the rest.
-- **A review that fails or runs out of time doesn't hold it.** A line says that none came back. That commit isn't read again, and the quest's next one is.
+- **A review that fails or runs out of time doesn't hold it.** A line says that none came back. In the same quest, that commit isn't read again, but the next one is.
 - **Once the quest has no review left, a new commit goes out without one.** A line from OMH, such as `nothing reviewed 3f2a1b9`, says so first, also before a question about the push. The Conductor is told to tell you too. Read such a commit yourself.
 
 ## Minor defects

@@ -46,7 +46,7 @@ OMH counts the Conductor's own run on the same files, made at the root of the re
 At a stop, OMH sometimes waits, runs nothing or ends its run early:
 
 - **You type while the check runs.** OMH ends that run, so that the agent answers you at once, and runs the check again at the next stop. A push still waits for its own run. A prompt to an agent other than the Conductor or the plan agent, such as `build`, ends nothing and waits.
-- **The agent's own run is in the background.** OMH waits for it, if it would count in the foreground. Once the task has had its review, it waits only when the review refused the commit.
+- **The agent's own run is in the background.** OMH waits for it, if it would count in the foreground. Once the task has had a review, it waits only while the agent fixes what the last one refused.
 - **A remote already has the commit**, such as after "pull main", going by your last fetch. OMH then runs nothing, unless a file that changed in the task is uncommitted, or the task may have [work that went out unseen](known-limits.md#what-the-check-can-miss).
 - **You chose Stop here, or the agent has gone on by itself too often**: `fix.maxRounds` times after a pass or a push, with no word from you. OMH then checks nothing at a stop until your next prompt. Each push still gets its check. The same goes for a session that has [moved to another folder](../how-to/use-a-worktree.md) after its task had ended.
 

@@ -151,7 +151,7 @@ Every green resets the count, and so does a prompt from the user, since the caps
 
 A quest can end while the Conductor still has work to do. A shell that it left running ends, wakes it, and it edits, commits or pushes with no word from the user. Or it goes on after a push, in the same run.
 
-**That work goes on in a next quest**, which the next stop or push starts. The quest has the same ask and follow-ups, so the Critic reads the work against what the user asked for, and its first push gets a review of its own. A push starts one for any commit but the last one pushed, so a file that the last push left out is read too.
+**That work goes on in a next quest**, which the next stop or push starts. The quest has the same ask and follow-ups, so the Critic reads the work against what the user asked for, and its pushes get reviews of their own. A push starts one for any commit but the last one pushed, so a file that the last push left out is read too.
 
 **A quest begins where OMH last looked.** By the time a stop, a push or a prompt starts one, the tree already has the work in it, and measured from there, nothing would have changed. OMH looks when a quest comes to `ready` or `done`, and again at each stop there that finds nothing new. It keeps the tree, and how many tools the Conductor has run (`graph/looked.ts`):
 

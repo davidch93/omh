@@ -27,12 +27,12 @@
 OMH wants the exit code. It is code that stands between the agent and your remote, not a line in a prompt that a model can forget.
 
 <p align="center">
-  <img src=".github/assets/flow.svg" width="100%" alt="How OMH works. You give the Conductor a task, and it does the work. Then OMH holds the push: your check has to pass on that exact commit, and before the push the Critic reads the change. A failure or a blocking defect goes back to the Conductor with the reason. If the check still fails after 3 rounds, or a defect is left unfixed, OMH asks you. The change is pushed with that proof, or with your yes.">
+  <img src=".github/assets/flow.svg" width="100%" alt="How OMH works. You give the Conductor a task, and it does the work. Then OMH holds the push: your check has to pass on that exact commit, and before the push the Critic reads the change. A failure or a defect to fix goes back to the Conductor with the reason. If the check still fails after 3 rounds, or a blocking defect is left unfixed, OMH asks you. The change is pushed with that proof, or with your yes.">
 </p>
 
 - **Your check, on the exact commit.** OMH uses the command your project already has, such as `npm test`, and records its exit code for those exact files. Change a line, and the old pass no longer counts.
 - **A second reader.** The Critic, an agent that can only read, goes through the change before the push. A defect sends the work back, with the reason.
-- **You, when only you can decide.** A check that still fails after 3 rounds, or a defect the agent didn't fix, becomes a question to you. Every loop has an end.
+- **You, when only you can decide.** A check that still fails after 3 rounds, or a blocking defect the agent didn't fix, becomes a question to you. Every loop has an end.
 
 ## Install
 
