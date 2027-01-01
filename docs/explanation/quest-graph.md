@@ -99,7 +99,7 @@ The host reports every stop, also one that isn't the end of the work. So `build`
 - **a question or a form is open**
 - **a report is still to come**, from a Scout or another job. Otherwise the check could run before the Conductor has read what its Scouts found.
 - **a `/goal` is active**, since its next round would edit after the quest ended
-- **the Conductor's own run of the check is in the background.** A second run beside it would work on the same files, and either can then fail for no reason of its own. OMH knows the run by its command line, which the host lists at each stop. There is no wait on a tree that has its pass or was just pushed, nor once the quest has had its review, unless its next push is due another.
+- **the Conductor's own run of the check is in the background.** A second run beside it would work on the same files, and either can then fail for no reason of its own. OMH knows the run by its command line, which the host lists at each stop. There is no wait on a tree that has its pass or was just pushed, nor once the quest has no review left.
 
 Any other shell left running holds nothing, because a dev server never ends.
 
@@ -164,7 +164,7 @@ Four things start no quest:
 - **A read, or a pull of what others merged.** It holds none of the Conductor's work.
 - **Any work after "Stop here".** The user has ended the task, so only their next prompt starts one.
 - **Work in another folder.** What OMH saw in one says nothing of another, which may hold the user's own unfinished work. So a push from another worktree starts none, and once the session itself has moved, only the user's next prompt does.
-- **Work past the cap.** Going on spends the same `fix.maxRounds` as `ready → build`, or a Conductor told to fix what each review lists would never end. A stop then checks nothing until the user's next prompt, whose quest takes that work in. Each push is still checked.
+- **Work past the cap.** Going on spends the same `fix.maxRounds` as `ready → build`, or a Conductor told to fix what each review lists would never end. A stop then checks nothing until the user's next prompt, whose quest takes that work in. Each push is still checked, and reviewed while its quest has a review left.
 
 ## Prompts, interrupts and restarts
 

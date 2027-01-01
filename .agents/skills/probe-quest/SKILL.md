@@ -33,7 +33,7 @@ What holds from there on, each at its first value until you set it:
 - `answer=yes`, `no` or `<option id>`, to each question of OMH's
 - `remote=ok` or `no`, which rejects a push
 
-OMH's notice after a stop wakes the Conductor, so a real run has one more `stop` after it. `--options '{"critic":{"minors":"fix"}}'` sets OMH's options, and `--text` prints each notice, question, refusal and brief in full.
+OMH's notice after a stop wakes the Conductor, so a real run has one more `stop` after it. `--options '{"review":{"maxPerQuest":1}}'` sets OMH's options, and `--text` prints each notice, question, refusal and brief in full.
 
 ## Look for a regression
 
@@ -47,7 +47,7 @@ bun .agents/skills/probe-quest/scripts/probe.ts --against "$(git merge-base orig
 It plays each order on both, counts the ones that differ by outcome, and shows an example of the first three kinds. 125 orders take about a minute. Without `--against` it counts outcomes, and `UNREAD` marks a push that went out with no review of its tree. `--json` prints every order for a filter of your own.
 
 - **Say first what should differ.** An order that differs where the change promised nothing is the finding. None that differs, not even where the change should show, means that these events don't reach it.
-- **Then vary what your orders hold fixed**, since the bugs that got past a first search sat there: two prompts in a row, a prompt right after a green stop, `stop:waiting`, a refusal answered in the next quest, `remote=no`, an edit or an uncommitted file of the user's (`user:echo x > notes.md`), a red check beside a defect, and an option at another value (`review.maxPerQuest`, `fix.maxRounds`, `critic.minors`).
+- **Then vary what your orders hold fixed**, since the bugs that got past a first search sat there: two prompts in a row, a prompt right after a green stop, `stop:waiting`, a refusal answered in the next quest, `remote=no`, an edit or an uncommitted file of the user's (`user:echo x > notes.md`), a red check beside a defect, and an option at another value (`review.maxPerQuest`, `fix.maxRounds`).
 - **Turn a finding into a test** beside the code, with the helpers of `@omh/core/testing`.
 
 ## What it can't show

@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  OMH is an OpenCode 2 plugin that holds your agent's <code>git push</code> until your own check has passed on that exact commit, or you say yes. Before a task's first push, a second agent reads the change too.
+  OMH is an OpenCode 2 plugin that holds your agent's <code>git push</code> until your own check has passed on that exact commit, or you say yes. Before the push, a second agent reads the change too.
 </p>
 
 <p align="center">
@@ -27,11 +27,11 @@
 OMH wants the exit code. It is code that stands between the agent and your remote, not a line in a prompt that a model can forget.
 
 <p align="center">
-  <img src=".github/assets/flow.svg" width="100%" alt="How OMH works. You give the Conductor a task, and it does the work. Then OMH holds the push: your check has to pass on that exact commit, and before a task's first push the Critic reads the change. A failure or a blocking defect goes back to the Conductor with the reason. If the check still fails after 3 rounds, or a defect is left unfixed, OMH asks you. The change is pushed with that proof, or with your yes.">
+  <img src=".github/assets/flow.svg" width="100%" alt="How OMH works. You give the Conductor a task, and it does the work. Then OMH holds the push: your check has to pass on that exact commit, and before the push the Critic reads the change. A failure or a blocking defect goes back to the Conductor with the reason. If the check still fails after 3 rounds, or a defect is left unfixed, OMH asks you. The change is pushed with that proof, or with your yes.">
 </p>
 
 - **Your check, on the exact commit.** OMH uses the command your project already has, such as `npm test`, and records its exit code for those exact files. Change a line, and the old pass no longer counts.
-- **A second reader.** The Critic, an agent that can only read, goes through the change before a task's first push. A blocking defect sends the work back, with the reason.
+- **A second reader.** The Critic, an agent that can only read, goes through the change before the push. A defect sends the work back, with the reason.
 - **You, when only you can decide.** A check that still fails after 3 rounds, or a defect the agent didn't fix, becomes a question to you. Every loop has an end.
 
 ## Install
@@ -111,7 +111,7 @@ Three agents, each with a character's name beside its role. OpenCode's agent pic
 | Who                               | What it does                                                                              | Agent id                  |
 | --------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------- |
 | Headmaster Dumbledore (Conductor) | does the work, can hand a part to a subagent of your own, and is the only one that pushes | `conductor`               |
-| Professor Snape (Critic)          | reads your change before a task's first push                                              | `critic`                  |
+| Professor Snape (Critic)          | reads your change before the push                                                         | `critic`                  |
 | Hermione Granger (Scout)          | looks things up for the Conductor, and only reads                                         | `explore`, OpenCode's own |
 
 ## What you can count on
@@ -120,7 +120,7 @@ Three agents, each with a character's name beside its role. OpenCode's agent pic
 
 That is one check: any other that your `AGENTS.md` asks for is up to the agent. Once you have told OMH that a project has no check, its pushes go out on the Critic's review alone. OMH reads the agent's commands, so it can't see a push inside a shell script. The guarantee is only as good as your check.
 
-**The Critic finds what a check can't, but not everything.** It [reads each change](docs/reference/critic.md) before a task's first push, and refuses the push over a blocking defect. In the later part of a field trial, 48 tasks in three private repos, it refused four pushes, each over a real defect, while OMH's own run of the check found none. In the earlier part, one of its three refusals was wrong. How much it finds depends on the model: on six commits of real work with seven known defects, one strong model named four in a single review, and another none. It runs on the Conductor's model and spends its tokens, unless you [pick another](docs/reference/critic.md#pick-its-model) or turn it off.
+**The Critic finds what a check can't, but not everything.** It [reads each change](docs/reference/critic.md) before the push, up to three times in a task, and refuses the push over a blocking defect. In the later part of a field trial, 48 tasks in three private repos, it refused four pushes, each over a real defect, while OMH's own run of the check found none. In the earlier part, one of its three refusals was wrong. How much it finds depends on the model: on six commits of real work with seven known defects, one strong model named four in a single review, and another none. It runs on the Conductor's model and spends its tokens, unless you [pick another](docs/reference/critic.md#pick-its-model) or turn it off.
 
 **OMH doesn't claim better or faster work.** In a pilot of four tasks, it took about as long as OpenCode alone and wasn't shown to do better work.
 

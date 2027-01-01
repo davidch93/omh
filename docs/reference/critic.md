@@ -1,6 +1,6 @@
 # The Critic
 
-A check finds what your tests look for. So OMH also has a second agent, the Critic, read each change before a quest's first push. It can only read, and the push waits for it.
+A check finds what your tests look for. So OMH also has a second agent, the Critic, read each change before it is pushed. It can only read, and the push waits for it.
 
 A review spends tokens of [the model it runs on](configuration.md#models). To go by the check alone, turn it off in OMH's options:
 
@@ -12,15 +12,14 @@ The Critic can be wrong, and it can miss things: a push that it let through is c
 
 ## When it reviews
 
-| The push                                                                    | A review                                     |
-| --------------------------------------------------------------------------- | -------------------------------------------- |
-| A quest's first, whoever made the commits                                   | yes                                          |
-| The commit after a refusal                                                  | yes, up to `review.maxPerQuest` in the quest |
-| Any later one                                                               | no                                           |
-| One that publishes nothing new, such as a tag on a commit that a remote has | no                                           |
-| A commit that the Critic has read in this session, and that never went out  | no                                           |
-| One from [a folder that the session isn't in](../how-to/use-a-worktree.md)  | no                                           |
-| One from your own terminal                                                  | no: OMH doesn't see it                       |
+| The push                                                                    | A review                                                   |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| One of a commit that it hasn't read in this session, whoever made it        | yes, up to `review.maxPerQuest` in the quest, 3 by default |
+| One past that number in the quest                                           | no                                                         |
+| One that publishes nothing new, such as a tag on a commit that a remote has | no                                                         |
+| A commit that the Critic has read in this session, and that never went out  | no                                                         |
+| One from [a folder that the session isn't in](../how-to/use-a-worktree.md)  | no                                                         |
+| One from your own terminal                                                  | no: OMH doesn't see it                                     |
 
 What the agent does after a task has ended counts as [a new quest](../explanation/quest-graph.md#work-after-done), also when you typed nothing. So its push gets a review too, within the limits that page lists.
 
@@ -31,25 +30,21 @@ A question about the push comes after the review, and says what came of it. Only
 - **A blocking defect refuses it.** The Conductor fixes it, or leaves it and pushes the same commit again. OMH then asks you.
 - **That question says what you would let out**: up to 3 of the blocking defects, how many more there are, and why the Conductor leaves them. Beside a failed check it lists fewer, so that the answers stay in sight. The reason is what the Conductor wrote on its push, as `# leaves …`: OMH doesn't check it, and says so when there is none. If it is cut, the push's command in the session has the rest.
 - **The review of a fix** checks first that each defect is closed, and can refuse that commit as well.
-- **Your yes to a refused commit ends the reviews of that quest**, even if the push then fails. It also settles the commit's blocking defects: OMH refuses no later push of the session over one of them, unless the change makes it worse, or was meant to fix it and doesn't. The Critic says which defects those are, so it can take one for new and refuse the push over it again.
-- **Minor defects don't hold the push, and you decide on them**, unless you [have them fixed first](#have-minor-defects-fixed-first). The Conductor is told to report them and to fix none unless you ask. A line from OMH gives their number. The Critic is asked for 5 at most, the worst first, so a list of 5 may not be all of them.
-- **A review that fails or runs out of time doesn't hold it either.** A line says that none came back, and the quest gets no other.
+- **Your yes to a refused commit settles its blocking defects**, even if the push then fails: OMH refuses no later push of the session over one of them, unless the change makes it worse, or was meant to fix it and doesn't. The Critic says which defects those are, so it can take one for new and refuse the push over it again. A later commit still gets its review.
+- **Minor defects send it back once**, so that they are fixed in the same push. [The next section](#minor-defects) has the rest.
+- **A review that fails or runs out of time doesn't hold it.** A line says that none came back. That commit isn't read again, and the quest's next one is.
 - **Once the quest has no review left, a new commit goes out without one.** A line from OMH, such as `nothing reviewed 3f2a1b9`, says so first, also before a question about the push. The Conductor is told to tell you too. Read such a commit yourself.
 
-## Have minor defects fixed first
+## Minor defects
 
-If you nearly always ask for the minor defects to be fixed too, set this option. The fix then goes out in the same push, and you don't have to ask:
+<a id="have-minor-defects-fixed-first"></a>
 
-```json
-{ "critic": { "minors": "fix" } }
-```
+When a quest's first review finds minor defects, the push goes back to the Conductor once, also when nothing blocks it. The Conductor is told to fix what is worth fixing and within the task, and to tell you what it left and why. A line from OMH gives you their number. The Critic is asked for 5 at most, the worst first, so a list of 5 may not be all of them.
 
-When a review finds minor defects, the push then goes back to the Conductor once, also when nothing blocks it. The Conductor is told to fix what is worth fixing and within the task, and to tell you what it left and why. A line from OMH gives you their number.
-
-- **When it pushes a new commit**, the Critic reads that too, and it goes out unless a defect blocks it. Any minor ones are then yours to decide on, as without the option.
+- **When it pushes a new commit**, the Critic reads that too, and it goes out unless a defect blocks it. Any minor ones are then yours to decide on: the Conductor is told to report them, and to fix none unless you ask.
 - **When it finds nothing to fix**, it pushes the same commit again, and that goes out. A blocking defect or a failed check beside them is still a question.
 - **OMH does this at most once for each prompt of yours**, at the quest's first review. It doesn't for work that the agent goes on with by itself, which could go round after round.
-- **It takes a second review**, which counts towards `review.maxPerQuest`. With that at `1`, nothing reviews the fix, and the Conductor is told to say so.
+- **The fix takes a second review**, which counts towards `review.maxPerQuest`. With that at `1`, nothing reviews the fix, and the Conductor is told to say so.
 - **A push that you have just let go without a check isn't sent back over them**, since you would be asked twice.
 
 ## What it reads

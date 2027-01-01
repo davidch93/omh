@@ -6,14 +6,19 @@ The Critic reads what a push would publish, while the [ship guard](ship-guard.md
 
 **At the push**, since that is the last moment before others see the work, and the guard already holds it there.
 
-- **A quest's first push gets one, whoever made the change.** In a new session, "push this branch" sends out what an earlier one left, and nobody may have read it.
+- **Each commit that no review has read gets one, whoever made the change.** In a new session, "push this branch" sends out what an earlier one left, and nobody may have read it.
 - **The change's size doesn't matter.** A few lines hide a defect as well as many do.
 - **It comes before a question about the push.** Users say yes to nearly every question, so a commit that was asked about first would go out unread.
 - **It runs beside the check**, so the push waits for the longer of the two and not for both.
 
-**The commit after a refusal gets one too.** The check had passed on the refused commit as well, so nothing else would read the fix, and a fix can leave a hole. The Critic then checks first that each defect is closed.
+**What the last review said doesn't matter.** It speaks for the commit that it read, and not for the next one:
 
-**No later one does**, by default: `review.maxPerQuest` is the cap. Work that comes after the quest's end gets its own review, since [it goes on in a next quest](quest-graph.md#work-after-done).
+- **After a refusal**, nothing else would read the fix. The check had passed on the refused commit as well, and a fix can leave a hole. The Critic then checks first that each defect is closed.
+- **After a review that let the push out**, a quest often goes on: a second branch, or a fix for CI.
+- **After one that never came back**, nobody has read anything yet.
+- **When a commit lands as the Critic reads the one before**, it is read too, in the same push.
+
+**`review.maxPerQuest` is the cap.** It is 3, so that the quest still has a review for the fix of a blocking defect after one for the fix of minor ones. Work that comes after the quest's end gets reviews of its own, since [it goes on in a next quest](quest-graph.md#work-after-done).
 
 **Once a quest has no review left, the push of a new commit says so**, in a notice before it goes out or before the question. The user is to read such a commit themselves. With no word from OMH, the Conductor can take it for reviewed, like the one before it, and tell the user so.
 
@@ -23,7 +28,7 @@ The Critic reads what a push would publish, while the [ship guard](ship-guard.md
 
 **A commit that never went out isn't read again in the session.** A review names its tree, as a receipt does, so the session's next quest keeps both. Otherwise "push it anyway" would have the same commit read and refused again, and OMH would never ask.
 
-**Once the user says yes to a refused commit**, they have judged its defects. The quest gets no other review, also when the push then fails. The session's next quests do, so [the Critic is told](#what-the-critic-reads) what they let through.
+**Once the user says yes to a refused commit**, they have judged its defects, and not what comes after it. A later commit is still read, so [the Critic is told](#what-the-critic-reads) what they let through.
 
 ## What the Critic reads
 
@@ -54,16 +59,15 @@ The brief also says which parts of a task come after the push, such as a reply o
   - **With no reason, the question says so.** A second refusal would cost a round, and any words would pass it.
   - **It is a claim, so it decides nothing.** Only the user reads it in the question. The verdict doesn't depend on it, and no review gets it.
   - **The question fits a window of 80 by 24.** OpenCode's terminal doesn't scroll it, so in a longer one the answers are out of sight, while Enter still picks the first. What else it asks about, such as a failed check, leaves room for fewer defects. Only one that quotes two long texts besides, such as the check's error and a list of files, can still be too long.
-- **Minor defects hold no push by default.** They are the user's to decide on, so they come in a notice that tells the Conductor to report them and to fix none unasked. A refusal leaves them out, or the Conductor would fix those too, in a commit that nothing reviews. The notice's label gives their number, so the user knows of them even when the Conductor doesn't say so.
-- **With `critic.minors` at `fix`, the Conductor fixes them before the push goes out, at most once for each prompt.** It is for a user who has them fixed nearly every time. Without it, each such task takes two pushes and one more prompt. Asked for up front, the fix needs no prompt, but nothing reads it when the first push left from `build`.
-  - **The notice still has them**, and only what it tells the Conductor to do changes. So the user sees their number here too, and an interrupt that drops the refusal loses none.
+- **Minor defects send the push back too, at most once for each prompt.** The Conductor fixes them before the push goes out. If it only reported them, a task whose minor defects get fixed would take two pushes and one more prompt.
+  - **A defect's severity says who may leave it, and not whether it is worth fixing**: a blocking one takes the user's yes, a minor one only the Conductor's word. The Critic's model decides how severe a defect is, and models differ: one calls a lost file minor, another blocks over a wording.
+  - **The review's notice has them, and not the refusal.** So the user sees their number, and an interrupt that drops the refusal loses none.
   - **Beside a blocking defect they cost nothing more**, since a new commit and its review follow anyway. Beside a failed check they cost that review, which then reads the fix of the check too. Alone, they refuse the push.
-  - **The Conductor judges what is worth fixing**, since a defect can be older than the change or outside the task. So a commit refused over minor defects alone goes out when it is pushed again, with no question. What the Conductor left is then settled, and brings no later commit a review.
-  - **Only the first review since the user's word does it** (`firstSinceWord` in `graph/reviews.ts`). Work that goes on after a push is in a next quest, with a first review of its own. Without this rule, each of those would send the Conductor back once more.
+  - **The Conductor judges what is worth fixing**, since a defect can be older than the change or outside the task. So a commit refused over minor defects alone goes out when it is pushed again, with no question.
+  - **Only the first review since the user's word does it** (`firstSinceWord` in `graph/reviews.ts`). Work that goes on after a push is in a next quest, with a first review of its own. Without this rule, each of those would send the Conductor back once more. Minor defects that a later review finds are the user's to decide on: the notice tells the Conductor to report them, and to fix none unasked.
   - **The next review is told what was found, and that some may have been left on purpose.** Else it lists them again, or even refuses the push over one. It isn't told to keep quiet about them, for the same reason as with [settled ones](#what-the-critic-reads).
-  - **It is an option and no line for the project's `AGENTS.md`**, which is the team's. Code also holds the push on every model.
 - **The Critic is asked for only a few minor defects**, the worst first. Asked for every one, it lists many with no consequence, and the real ones drown. No code holds that limit, since cutting the list would hide a defect without a word.
-- **A review that fails or runs out of time holds nothing**, since a Critic that is down would otherwise stop every push. The quest gets no other. An interrupted one leaves no trace, so the next push gets it.
+- **A review that fails or runs out of time holds nothing**, since a Critic that is down would otherwise stop every push. That commit isn't read again, but the quest's next one is. An interrupted review leaves no trace, so the next push gets it.
 
 ## How it runs
 

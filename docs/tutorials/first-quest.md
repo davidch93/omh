@@ -74,10 +74,12 @@ The push hasn't gone out yet. These lines come first:
 ◈ OMH ▸ this repo's check is now ./test.sh
 ◈ OMH ▸ running ./test.sh while Professor Snape (Critic) reads 26d2177 before the push
 ◈ OMH ✓ ./test.sh passed on 26d2177
-◈ OMH ✓ Professor Snape (Critic) read 26d2177 and found nothing that blocks it, and 1 minor defect
+◈ OMH ✓ Professor Snape (Critic) read 26d2177 and found nothing that blocks it
 ```
 
 OMH ran your check itself, on exactly the files in that commit. Meanwhile the Critic, a second agent that can only read, looked for what a test can't catch. Both passed, so the push went out.
+
+If your last line says `1 minor defect to fix first`, the push went back to the agent. It fixes what is worth it and pushes again, and the same lines come once more.
 
 See that it arrived, in another terminal in the project:
 

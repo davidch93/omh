@@ -59,7 +59,7 @@ The first one that applies wins. `ship/verdict.ts` has the wording, and `rule` i
 | has no receipt                                                              | OMH runs the check. A failure is refused, and the same commit again is a question.   | `red`                |
 | is left with no result, since the run wasn't allowed or files kept changing | a question                                                                           | `no-receipt`         |
 
-**A review can change the verdict.** One that is due runs before a push goes out, and before a question. Its blocking defects then refuse the push, with the rule `review`, and the same commit pushed again is a question. Minor ones alone refuse it only [where the user has set that](reviews.md#what-a-review-does), with the rule `minors`, and the same commit pushed again gets the verdict that it would have had. A push that is refused for another reason gets no review yet, unless it was waiting for OMH's own run of the check.
+**A review can change the verdict.** One that is due runs before a push goes out, and before a question. Its blocking defects then refuse the push, with the rule `review`, and the same commit pushed again is a question. Minor ones alone refuse it [once for each prompt](reviews.md#what-a-review-does), with the rule `minors`, and the same commit pushed again gets the verdict that it would have had. A push that is refused for another reason gets no review yet, unless it was waiting for OMH's own run of the check.
 
 ## Why it judges the commit at `HEAD`
 
