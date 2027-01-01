@@ -5,6 +5,8 @@ import { join } from "node:path";
 import type { Defect } from "../graph/quest";
 import { AGENT, type Notice, type ToolCall } from "../host/types";
 import { wire } from "../plugin";
+import { changeBetween } from "../review/change";
+import { createReviewOnce } from "../review/critic";
 import { reviewNotice } from "../review/notices";
 import {
   asked,
@@ -12,6 +14,7 @@ import {
   conductorIdle,
   type FakeScripts,
   linkedWorktree,
+  questOf,
   ran,
   rowsOf,
   type Started,
@@ -533,6 +536,44 @@ describe("the Critic's review before a push", () => {
     expect(await Promise.all([pushing, opening])).toEqual([allowed, allowed]);
     expect((await reviews(omh))?.map(({ tree }) => tree)).toEqual([first, second]);
     expect(notices(omh)).not.toContainEqual(unreviewedPush(second));
+  });
+
+  test("of a commit that lands as the Critic reads the one before keeps the question about a check that OMH may not run", async () => {
+    await using omh = await outrun();
+    const { createHelper } = omh.driver.script;
+    const script: FakeScripts = {
+      exec: () => ({ refused: true }),
+      ask: () => ({ kind: "option", id: "push" }),
+      createHelper: (...args) => {
+        Object.assign(omh.driver.script, found());
+        return createHelper?.(...args) ?? {};
+      },
+    };
+    Object.assign(omh.driver.script, script);
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(helpers(omh)).toHaveLength(2);
+    expect(await verdicts(omh)).toEqual(["confirmed"]);
+    expect(questions(omh)).toEqual([expect.stringContaining("not allowed to run")]);
+    const labels = notices(omh).map(({ label }) => label);
+    expect(labels.filter((label) => label.includes("not allowed to run"))).toHaveLength(1);
+  });
+
+  test("is shared also with a call that asks for it once it has ended", async () => {
+    await using omh = await changed(found(minor));
+    const reviewOnce = createReviewOnce(omh.ctx);
+    const [state, tree] = [await questOf(omh), await headOf(omh)];
+    const { signal } = new AbortController();
+    const change = await changeBetween(omh.ctx.root, state.startTree, tree);
+    const request = { state, tree, change, fixMinors: true, signal };
+
+    const [one, two] = [await reviewOnce(request), await reviewOnce(request)];
+
+    expect(one).toMatchObject({ review: { tree, defects: [minor], fixMinors: true } });
+    expect(two).toEqual(one);
+    expect(helpers(omh)).toHaveLength(1);
+    expect(await reviews(omh)).toHaveLength(1);
   });
 
   test("of a commit that lands once the check has ended waits for a push of its own, as its check does", async () => {

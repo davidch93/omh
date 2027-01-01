@@ -26,7 +26,7 @@ export function openRefusal({ reviews }: QuestState): Review | undefined {
 
 /**
  * The Conductor is on the fix of what the quest's last review refused. The refused commit, or its fix
- * after a review that never came back, hasn't gone out.
+ * after a review that never came back, isn't what the quest pushed last.
  */
 export const fixing = (s: QuestState): boolean =>
   openRefusal(s) !== undefined && s.reviews.at(-1)?.tree !== s.shippedTree;
