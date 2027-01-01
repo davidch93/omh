@@ -5,8 +5,6 @@ import { join } from "node:path";
 import type { Defect } from "../graph/quest";
 import { AGENT, type Notice, type ToolCall } from "../host/types";
 import { wire } from "../plugin";
-import { changeBetween } from "../review/change";
-import { createReviewOnce } from "../review/critic";
 import { reviewNotice } from "../review/notices";
 import {
   asked,
@@ -14,7 +12,6 @@ import {
   conductorIdle,
   type FakeScripts,
   linkedWorktree,
-  questOf,
   ran,
   rowsOf,
   type Started,
@@ -60,7 +57,10 @@ describe("the Critic's review before a push", () => {
     opening,
     ...ends.sort((a, b) => (a.label < b.label ? -1 : 1)),
   ];
-  /** A change to push. While the Critic reads it and finds `defects`, another commit lands. */
+  /**
+   * A change to push. While the Critic reads it and finds `defects`, another commit lands, in which it
+   * finds none.
+   */
   async function outrun(options: object = {}, ...defects: Defect[]): Promise<Started> {
     const landed = Promise.withResolvers<void>();
     const script: FakeScripts = {
@@ -69,6 +69,7 @@ describe("the Critic's review before a push", () => {
       createHelper: async () => {
         await change(omh);
         landed.resolve();
+        Object.assign(omh.driver.script, found());
         return { submits: [{ defects }] };
       },
     };
@@ -227,7 +228,7 @@ describe("the Critic's review before a push", () => {
     expect(first?.reason).toMatch(/^The Critic found 2 .+ \(and 1 more\)\. Push anyway\?$/);
   });
 
-  test("comes again for the commit after a refusal, beside the check, and lets it out", async () => {
+  test("comes again for the commit after a refusal, beside the check, and lets it out, which closes the refusal", async () => {
     await using omh = await fixed(found(minor));
     const tree = await headOf(omh);
 
@@ -242,6 +243,9 @@ describe("the Critic's review before a push", () => {
     ]);
     expect(await reviews(omh)).toMatchObject([{ verdict: "fix" }, { tree, verdict: "ship" }]);
     expect(await verdicts(omh)).toEqual(["refused", "ok"]);
+    await change(omh);
+    expect(await push(omh)).toEqual(allowed);
+    expect(helpers(omh)[2]?.prompt).not.toContain("Loses a row.");
     expect(callsTo(omh, "ask")).toEqual([]);
   });
 
@@ -485,15 +489,6 @@ describe("the Critic's review before a push", () => {
   test("of a commit that lands as the Critic reads the one before comes at once, in the same push", async () => {
     await using omh = await outrun();
     const first = await headOf(omh);
-    const { createHelper } = omh.driver.script;
-    // Only the first review is outrun.
-    const script: FakeScripts = {
-      createHelper: (...args) => {
-        Object.assign(omh.driver.script, found());
-        return createHelper?.(...args) ?? {};
-      },
-    };
-    Object.assign(omh.driver.script, script);
 
     expect(await push(omh)).toEqual(allowed);
 
@@ -540,16 +535,7 @@ describe("the Critic's review before a push", () => {
 
   test("of a commit that lands as the Critic reads the one before keeps the question about a check that OMH may not run", async () => {
     await using omh = await outrun();
-    const { createHelper } = omh.driver.script;
-    const script: FakeScripts = {
-      exec: () => ({ refused: true }),
-      ask: () => ({ kind: "option", id: "push" }),
-      createHelper: (...args) => {
-        Object.assign(omh.driver.script, found());
-        return createHelper?.(...args) ?? {};
-      },
-    };
-    Object.assign(omh.driver.script, script);
+    omh.driver.script.exec = () => ({ refused: true });
 
     expect(await push(omh)).toEqual(allowed);
 
@@ -558,22 +544,6 @@ describe("the Critic's review before a push", () => {
     expect(questions(omh)).toEqual([expect.stringContaining("not allowed to run")]);
     const labels = notices(omh).map(({ label }) => label);
     expect(labels.filter((label) => label.includes("not allowed to run"))).toHaveLength(1);
-  });
-
-  test("is shared also with a call that asks for it once it has ended", async () => {
-    await using omh = await changed(found(minor));
-    const reviewOnce = createReviewOnce(omh.ctx);
-    const [state, tree] = [await questOf(omh), await headOf(omh)];
-    const { signal } = new AbortController();
-    const change = await changeBetween(omh.ctx.root, state.startTree, tree);
-    const request = { state, tree, change, fixMinors: true, signal };
-
-    const [one, two] = [await reviewOnce(request), await reviewOnce(request)];
-
-    expect(one).toMatchObject({ review: { tree, defects: [minor], fixMinors: true } });
-    expect(two).toEqual(one);
-    expect(helpers(omh)).toHaveLength(1);
-    expect(await reviews(omh)).toHaveLength(1);
   });
 
   test("of a commit that lands once the check has ended waits for a push of its own, as its check does", async () => {
@@ -617,6 +587,18 @@ describe("the Critic's review before a push", () => {
     await change(omh);
     expect(await push(omh)).toEqual(allowed);
     expect(helpers(omh)).toHaveLength(2);
+  });
+
+  test("of the commit after that one still gets the defects of the refusal before", async () => {
+    await using omh = await fixed({ createHelper: () => ({}) });
+    expect(await push(omh)).toEqual(allowed);
+    Object.assign(omh.driver.script, found());
+    await change(omh);
+
+    expect(await push(omh)).toEqual(allowed);
+
+    expect(await reviews(omh)).toMatchObject([{ verdict: "fix" }, { verdict: "error" }, {}]);
+    expect(helpers(omh)[2]?.prompt).toContain("\n- c0.ts:4 Loses a row.\n");
   });
 
   test("comes also when OMH may not run the check, and a blocking defect goes before the question", async () => {
@@ -976,7 +958,6 @@ describe("the Critic's review before a push", () => {
     await using omh = await outrun();
     const { createHelper } = omh.driver.script;
     omh.driver.script.createHelper = async (...args) => {
-      Object.assign(omh.driver.script, found());
       await omh.driver.emitUserPrompt(userPrompt("Plan the next one", { agent: AGENT.plan }));
       return (await createHelper?.(...args)) ?? {};
     };
@@ -1034,6 +1015,43 @@ describe("the Critic's review before a push", () => {
       expect(helpers(omh)).toHaveLength(before + 1);
       expect(await reviews(omh)).toHaveLength(before + 1);
       expect(callsTo(omh, "ask")).toEqual([]);
+    }
+  );
+
+  test.each([
+    { of: "the same commit", landed: false },
+    { of: "one that has landed since", landed: true },
+  ])(
+    "is shared also with a PR command of $of, which asks once it has ended",
+    async ({ landed }) => {
+      await using omh = await changed();
+      await ran(omh, shell(omh, CHECK));
+      const reading = Promise.withResolvers<void>();
+      const waiting = bothWaiting(omh);
+      omh.driver.script.createHelper = async () => {
+        reading.resolve();
+        await waiting;
+        return { submits: [{ defects: [minor] }] };
+      };
+      const pushing = omh.driver.emitToolBefore(shell(omh, "git push"));
+      await reading.promise;
+      if (landed) {
+        await change(omh);
+        await ran(omh, shell(omh, CHECK));
+      }
+      const { host } = omh.ctx;
+      const post = host.postNotice.bind(host);
+      host.postNotice = async (session, notice) => {
+        await post(session, notice);
+        // The PR command has looked by now, and found no review.
+        if (notice.label.startsWith("OMH ▸")) await pushing;
+      };
+      const opening = omh.driver.emitToolBefore(shell(omh, "gh pr create --fill"));
+
+      const refused = { kind: "refused" };
+      expect(await Promise.all([pushing, opening])).toMatchObject([refused, refused]);
+      expect(helpers(omh)).toHaveLength(1);
+      expect(await reviews(omh)).toHaveLength(1);
     }
   );
 

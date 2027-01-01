@@ -128,7 +128,7 @@ export type ReviewOnce = (request: ReviewRequest) => Promise<Reviewed>;
 
 /**
  * Runs a review of the quest, stores it and posts its notice. Two pushes at once, or a push and its
- * PR command, share one, also when it has ended by the time that the second asks for it.
+ * PR command, share one, also when it has ended since the second read its `state`.
  */
 export function createReviewOnce(ctx: ModuleContext): ReviewOnce {
   const share = createShare<Reviewed>();
@@ -137,7 +137,8 @@ export function createReviewOnce(ctx: ModuleContext): ReviewOnce {
     const { session, quest } = state;
     return share(JSON.stringify([session, quest]), signal, async () => {
       const latest = await ctx.runner.read(session);
-      const ended = latest && reviewOn(latest, tree);
+      // Also one of another commit: a new one could go past the cap, and `state` doesn't know of it.
+      const ended = latest && (reviewOn(latest, tree) ?? latest.reviews[state.reviews.length]);
       if (ended) return { kind: "reviewed", review: ended, failure: undefined };
       const reviewed = await runCritic(ctx, request);
       if (reviewed.kind === "aborted") return reviewed;
