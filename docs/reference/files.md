@@ -51,7 +51,7 @@ jq -c 'select(.kind == "ship") | {command, verdict, rule}' "$(git rev-parse --gi
 jq -c 'select(.kind == "review") | {verdict, model, blocking, minor, settled, ms, detail}' "$(git rev-parse --git-common-dir)/omh/events.jsonl"
 ```
 
-`fix` refused the push over a blocking defect, and with `error` no review came back: `detail` says why. `ship` found nothing that blocks it. A push that went back over minor defects alone, which you [have fixed first](critic.md#have-minor-defects-fixed-first), has the rule `minors` in its own row. `settled` counts the defects that it found again after [you had let them through](critic.md#what-a-review-does-to-the-push), which are in neither other count. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
+`fix` refused the push over a blocking defect, and with `error` no review came back: `detail` says why. `ship` found nothing that blocks it. A push that went back over [minor defects](critic.md#minor-defects) alone has the rule `minors` in its own row. `settled` counts the defects that it found again after [you had let them through](critic.md#what-a-review-does-to-the-push), which are in neither other count. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
 
 ## Measuring the trace
 
@@ -68,11 +68,11 @@ bun run --silent omh:report --since 2026-01-31 <your project>/.git/omh
 - **A check run that repeated the agent's** is one that OMH made on a tree where the agent had run the check. The line gives how many there were, their time in all, and how much of it someone waited for: the part with no review of the same quest beside it, since the push waits for that review anyway. Only this part is held against the target.
 - **A quest that went on after another** began with no prompt from you, when the agent did more work [after a quest's end](../explanation/quest-graph.md#work-after-done). It is a round of the same task, so a line counts these quests and the medians leave them out. Rounds are counted from your last prompt, so `in a second round or later` shows that one prompt led to several, as when the agent was told to fix what each review lists. An older trace doesn't mark them: there the line says 0, and each counts as a task of its own.
 - **A commit that no review had read** went out before the Critic had read that exact version in its session. The line first counts them all. Then it counts those whose quest had a review, by how the last one before the commit ended:
-  - **refused**: in most cases, the quest had no review left for the fix. [`review.maxPerQuest`](configuration.md#options) allows more, except once you have let a refused commit out: what follows that gets no review.
-  - **failed**: that review read nothing, and the quest gets no other. Its row in the trace says why, such as that it ran past `critic.timeoutMs`.
-  - **passed**: a later push gets no review, nor does the fix of a check that failed beside that review. Only [`critic.minors`](critic.md#have-minor-defects-fixed-first) changes that, where the review had minor defects.
+  - **refused**: the quest had no review left for the fix. [`review.maxPerQuest`](configuration.md#options) allows more.
+  - **failed**: that review read nothing, and OMH doesn't ask for another of the same commit. Its row in the trace says why, such as that it ran past `critic.timeoutMs`.
+  - **passed**: the quest had no review left for what it pushed later.
 
-  The others had no review in their quest by then: the Critic was off, or the push published nothing new or came from [a folder that the session isn't in](../how-to/use-a-worktree.md). Such a push gets no review after a refusal either.
+  The others had no review in their quest by then: the Critic was off, or the push published nothing new or came from [a folder that the session isn't in](../how-to/use-a-worktree.md). Such a push gets no review after an earlier one either. An older trace has more of each kind, since a quest then got another review only after a refusal.
 - **A commit sent out over a review** is one that the Critic had refused and you let out. If its check had passed, it isn't among those with no passing check.
 - **Reviews** get a line for each model that they ran on. It gives what a review took in time and in model requests, how many refused the push over a blocking defect, how many of those refusals you overruled, and how many reviews never came back. The requests are left out where the trace can't tell which were the Critic's, as when a Scout started beside it. Each model read other changes, so the lines don't say which one is stricter.
 - **Missing data** shows as `n/a (no rows)`, never as 0. `n` is how many quests, runs or commits a value comes from.

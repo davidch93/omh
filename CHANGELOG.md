@@ -12,6 +12,13 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 **Your yes to "Push anyway?" now lets out only the commit that OMH asked you about.** Before, a commit that landed while the question was open, such as a fix of your own, went out with that yes, though nothing had checked or reviewed it. OMH now refuses that push and tells the agent to push again, and then judges the new commit as it does any other.
 
+**Minor defects now go back to the agent once before the push goes out, with no option to set.** Before, they were only reported unless you had set `critic.minors` to `fix`, so having them fixed took one more prompt from you and a second push. Now the agent fixes what is worth fixing and within the task, tells you what it left, and pushes again. OMH does this at most once for each prompt of yours.
+
+- **Expect it at most tasks' first push.** It takes as long as the fix and a second review do, often a few minutes.
+- **The option `critic.minors` is gone.** OMH ignores it at either value, so you can leave it in your config or take it out.
+
+**The Critic now reads every commit that it hasn't read, up to 3 in a task.** Before, a task got another review only after a refusal, and 2 at most. So a second branch, a fix for CI, or what came after your yes to "Push anyway?" went out with no review. `review.maxPerQuest` is now `3` by default. Set it to `2` or `1` for fewer: each review spends tokens of the model it runs on.
+
 ## 0.6.1
 
 For OpenCode 2.5.1 and later 2.5 releases, for 2.6, and now for 2.7. To upgrade, run `opencode plugin update`, also where v0.6.0 failed to load. No option or default changed.

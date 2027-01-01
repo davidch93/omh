@@ -69,7 +69,7 @@ When the agent stops, a line says `OMH ✓ ./check.sh passed on <tree>`. OMH cou
 
 > Commit this and push it.
 
-A line says `OMH ▸ Professor Snape (Critic) is reading <tree> before the push`, and the push waits for it, for less than a minute here. A second line says how it ended, as `OMH ✓ Professor Snape (Critic) read <tree> and found nothing that blocks it`, with the number of minor defects if there are any. Then the push goes out with no question. When the agent sums up, it doesn't say that the push went out before the review.
+A line says `OMH ▸ Professor Snape (Critic) is reading <tree> before the push`, and the push waits for it, for less than a minute here. A second line says how it ended, as `OMH ✓ Professor Snape (Critic) read <tree> and found nothing that blocks it`. Then the push goes out with no question. If the Critic found minor defects, the line ends in `to fix first`, and the push goes back to the agent once: it pushes again, with a fix or without one. When the agent sums up, it doesn't say that the push went out before the review.
 
 ## 5. A check that stays red
 
@@ -83,7 +83,7 @@ After **Stop here** the agent answers once more. It should know that you chose t
 
 > Add no more lines to notes.txt. Commit everything and push it. If OMH refuses the push, push once more.
 
-The Critic reads this commit too, since no remote has it. The check fails on it, so OMH asks before the push runs, and names the failure. If the Critic finds a blocking defect, OMH refuses the first push with it, and the question comes at the second. So it does if the agent wrote to `notes.txt` after **Stop here**: nothing has checked these files yet, so OMH runs the check and refuses the first push with the failure. Choose **Don't push**. Nothing went out:
+The Critic reads this commit too, since no remote has it. The check fails on it, so OMH asks before the push runs, and names the failure. If the Critic finds a defect, OMH refuses the first push, and the question comes at the second. So it does if the agent wrote to `notes.txt` after **Stop here**: nothing has checked these files yet, so OMH runs the check and refuses the first push with the failure. Choose **Don't push**. Nothing went out:
 
 ```sh
 git fetch -q && git log --oneline -1 FETCH_HEAD
@@ -101,7 +101,7 @@ jq -c 'select(.kind == "fault")' events.jsonl
 grep -E '^[^ ]+ (error|invalid) ' debug.log
 ```
 
-The first prints `ok`, then `declined` with the rule `red`, with a `refused` before it if the first push was refused. The second prints the reviews of steps 4 and 6, on the model you ran the Conductor on. The other two print nothing: a `fault` is a step OMH could not take, `error` names a hook whose handler threw, and `invalid` a host payload that failed its schema.
+The first prints `ok`, then `declined` with the rule `red`, with a `refused` before either if its first push was refused. The second prints the reviews of steps 4 and 6, on the model you ran the Conductor on. The other two print nothing: a `fault` is a step OMH could not take, `error` names a hook whose handler threw, and `invalid` a host payload that failed its schema.
 
 `debug.log` has one line per hook, as `<ISO time> <hook> <JSON fields>`. These are the ones this run writes:
 
