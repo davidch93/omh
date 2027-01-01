@@ -1,10 +1,10 @@
 // The ship guard (#19): nothing the Conductor pushes leaves without a passing receipt on the tree of
 // the commit it pushes, unless the user says yes. It reads `HEAD^{tree}`, not the work tree, since a
 // push sends commits. When nothing has run the check, OMH runs it while the push waits (#60), and
-// with `flags.critic` on, the Critic reviews what a quest's first push would publish (#20), and once
-// more after a refusal (#17). A subagent of the Conductor's pushes nothing: its commit goes out with
-// the Conductor's push, judged like any other (#152). The guard guides them and is no security
-// boundary: a line can hide a push from it, and the user can always push from their own terminal.
+// with `flags.critic` on, the Critic reviews what it would publish (#20), up to `review.maxPerQuest`
+// times a quest. A subagent of the Conductor's pushes nothing: its commit goes out with the
+// Conductor's push, judged like any other (#152). The guard guides them and is no security boundary:
+// a line can hide a push from it, and the user can always push from their own terminal.
 import { createCalls } from "../calls";
 import { isUnderConductor } from "../conductor";
 import { messageOf } from "../errors";

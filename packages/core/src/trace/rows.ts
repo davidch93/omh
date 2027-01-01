@@ -159,8 +159,8 @@ const ShipRowSchema = rowOf("ship", {
    * that the session isn't in, `commit-first` a push beside a command that moves `HEAD`, or one that
    * the user let out once `HEAD` had moved, `other-commit` a push that sends more than the checked-out
    * commit, `review` the Critic's blocking defects, `minors` its minor ones alone, to be fixed first
-   * (`critic.minors`), and `unreadable` a commit git could not read, or a name of one. On `ok` there is
-   * one only where the user said that the project has no check: `no-check`.
+   * (#201), and `unreadable` a commit git could not read, or a name of one. On `ok` there is one only
+   * where the user said that the project has no check: `no-check`.
    */
   rule: z
     .enum([

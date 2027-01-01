@@ -15,28 +15,18 @@ export const refuses = ({ verdict, fixMinors }: Review): boolean =>
   verdict === "fix" || fixMinors === true;
 
 /**
- * The quest's last review, when it refused its commit and nothing has settled that since. The user's yes
- * settles one with a blocking defect, even if the push then fails, and `leaveMinors` one without.
+ * The quest's last review that came back, when it refused its commit. The user's yes settles one with a
+ * blocking defect, even if the push then fails. One over minor defects alone stays open after the
+ * Conductor has left them, since the next brief says that some may have been left on purpose.
  */
 export function openRefusal({ reviews }: QuestState): Review | undefined {
-  const last = reviews.at(-1);
+  const last = reviews.findLast(({ verdict }) => verdict !== "error");
   return last && refuses(last) && !last.overruled ? last : undefined;
 }
 
-/**
- * For the commit with `tree`, which has gone out. The Conductor was to fix its minor defects first and
- * left them, so they send no later push back and bring no other review.
- */
-export const leaveMinors = (reviews: readonly Review[], tree: string): Review[] =>
-  reviews.map((review) => {
-    if (review.tree !== tree) return review;
-    const { fixMinors: _left, ...rest } = review;
-    return rest;
-  });
-
-/** A push of the quest can still get a review: its first, or the one for the commit after a refusal (#17). */
+/** A push of the quest can still get a review, whatever came of those before (#229). */
 export const reviewLeft = (s: QuestState, maxPerQuest: number): boolean =>
-  s.reviews.length < maxPerQuest && (s.reviews.length === 0 || openRefusal(s) !== undefined);
+  s.reviews.length < maxPerQuest;
 
 /**
  * The quest's next review is its first, and the user's word began this work or has come since. Work that

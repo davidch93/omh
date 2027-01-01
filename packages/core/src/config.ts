@@ -44,14 +44,9 @@ export const ConfigSchema = z.strictObject({
     .optional(),
   checkTimeoutMs: timeoutMs(600_000),
   fix: section({ maxRounds: count(3) }),
-  /** The first review, then one for each commit that follows a refusal (#17). */
-  review: section({ maxPerQuest: count(2) }),
-  critic: section({
-    model,
-    timeoutMs: timeoutMs(900_000),
-    /** With `fix`, those of a prompt's first review are fixed before the push goes out (#201). */
-    minors: z.enum(["report", "fix"]).default("report"),
-  }),
+  /** One for each commit that no review has read, up to this many (#229). */
+  review: section({ maxPerQuest: count(3) }),
+  critic: section({ model, timeoutMs: timeoutMs(900_000) }),
   scout: section({ model }),
   /**
    * Each names a command that ships by its first words, such as `npm publish`. They are added to the
@@ -78,6 +73,7 @@ const REMOVED = new Set([
   "mask",
   "budget",
   "plan",
+  "critic.minors",
   "flags.mask",
   "flags.card",
   "flags.escalate",

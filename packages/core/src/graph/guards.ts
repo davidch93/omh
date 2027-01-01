@@ -18,8 +18,8 @@ export const pending = (stop: Pick<StopFacts, "asking" | "goalActive" | "backgro
 /**
  * The Conductor's own run of the check goes on in the background, and OMH's would be a second one beside
  * it. Its end brings another stop (#164). No stop waits when the tree has its pass, since OMH would run
- * nothing, or once the quest has had its review: held at `build`, it would take in the next prompt, whose
- * work would then go out unread.
+ * nothing, or once the quest has no review left: held at `build`, it would take in the next prompt,
+ * whose work would then go out unread.
  */
 export const awaitsRun = (
   s: QuestState,

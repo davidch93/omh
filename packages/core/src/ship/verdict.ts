@@ -157,7 +157,7 @@ export function afterReview(verdict: ShipVerdict, { review, last }: Back): ShipV
 }
 
 /**
- * Minor defects to fix first refuse a push that nothing else does (`critic.minors`). The Conductor may
+ * Minor defects to fix first refuse a push that nothing else does (#201). The Conductor may
  * find none worth it, so the same commit pushed again goes on to its own verdict, and this says which.
  * Beside another refusal the review's notice is enough, but for the word that nothing reads the fix.
  */

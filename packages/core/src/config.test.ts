@@ -7,8 +7,8 @@ import { configOf } from "./testing";
 const DEFAULTS: Config = {
   checkTimeoutMs: 600_000,
   fix: { maxRounds: 3 },
-  review: { maxPerQuest: 2 },
-  critic: { timeoutMs: 900_000, minors: "report" },
+  review: { maxPerQuest: 3 },
+  critic: { timeoutMs: 900_000 },
   scout: {},
   ship: { patterns: [] },
   flags: { critic: true },
@@ -43,13 +43,6 @@ describe("parseConfig", () => {
     );
   });
 
-  test("`critic.minors` takes its two words alone", () => {
-    expect(configOf({ critic: { minors: "fix" } }).critic.minors).toBe("fix");
-    expect(errorOf({ critic: { minors: true } })).toMatchInlineSnapshot(
-      `"OMH options are invalid: critic.minors: Invalid option: expected one of "report"|"fix""`
-    );
-  });
-
   test("an unknown key is refused by name, so a typo never passes for a default", () => {
     expect(errorOf({ checkTimeout: 5_000, fix: { rounds: 2 } })).toMatchInlineSnapshot(
       `"OMH options are invalid: fix.rounds: not an OMH option; checkTimeout: not an OMH option"`
@@ -69,6 +62,12 @@ describe("parseConfig", () => {
     };
 
     expect(configOf({ ...removed, flags })).toEqual(DEFAULTS);
+    for (const minors of ["report", "fix"]) {
+      expect(configOf({ critic: { minors, model: "provider/strong" } })).toEqual({
+        ...DEFAULTS,
+        critic: { ...DEFAULTS.critic, model: "provider/strong" },
+      });
+    }
     expect(configOf({ ...removed, flags: { ...flags, critic: false } })).toEqual({
       ...DEFAULTS,
       flags: { critic: false },

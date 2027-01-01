@@ -58,9 +58,9 @@ describe("the Critic's review before a push", () => {
     ...ends.sort((a, b) => (a.label < b.label ? -1 : 1)),
   ];
   /** A change to push. While the Critic reads it and finds `defects`, another commit lands. */
-  async function outrun(...defects: Defect[]): Promise<Started> {
+  async function outrun(options: object = {}, ...defects: Defect[]): Promise<Started> {
     const landed = Promise.withResolvers<void>();
-    const omh: Started = await changed({
+    const script: FakeScripts = {
       // It ends after that, so its pass speaks for the new commit.
       exec: () => landed.promise.then(() => PASSES),
       createHelper: async () => {
@@ -68,11 +68,12 @@ describe("the Critic's review before a push", () => {
         landed.resolve();
         return { submits: [{ defects }] };
       },
-    });
+    };
+    const omh: Started = await changed(script, {}, options);
     return omh;
   }
 
-  test("comes once, at the quest's first push, also of one line in one file", async () => {
+  test("comes for each commit that the quest pushes, also of one line in one file", async () => {
     await using omh = await critical();
     await change(omh);
     const tree = await headOf(omh);
@@ -88,7 +89,7 @@ describe("the Critic's review before a push", () => {
     ]);
     await change(omh);
     expect(await push(omh)).toEqual(allowed);
-    expect(helpers(omh)).toHaveLength(1);
+    expect(helpers(omh)).toHaveLength(2);
   });
 
   test("comes neither for a push that publishes no change, nor with the flag off", async () => {
@@ -238,9 +239,6 @@ describe("the Critic's review before a push", () => {
     ]);
     expect(await reviews(omh)).toMatchObject([{ verdict: "fix" }, { tree, verdict: "ship" }]);
     expect(await verdicts(omh)).toEqual(["refused", "ok"]);
-    await change(omh);
-    expect(await push(omh)).toEqual(allowed);
-    expect(helpers(omh)).toHaveLength(2);
     expect(callsTo(omh, "ask")).toEqual([]);
   });
 
@@ -313,9 +311,11 @@ describe("the Critic's review before a push", () => {
     );
   });
 
-  test("refuses a quest twice at most: the commit after that goes out on the check alone", async () => {
+  test("refuses a quest three times at most: the commit after that goes out on the check alone", async () => {
     await using omh = await fixed(found(missed));
 
+    expect(await push(omh)).toMatchObject({ kind: "refused" });
+    await change(omh);
     expect(await push(omh)).toMatchObject({
       kind: "refused",
       reason: expect.stringMatching(/- c2\.ts:7 Loses it too\.\n\n.* nothing reviewed it\. /),
@@ -323,10 +323,10 @@ describe("the Critic's review before a push", () => {
     await change(omh);
     expect(await push(omh)).toEqual(allowed);
 
-    expect(helpers(omh)).toHaveLength(2);
-    expect(callsTo(omh, "exec")).toHaveLength(3);
+    expect(helpers(omh)).toHaveLength(3);
+    expect(callsTo(omh, "exec")).toHaveLength(4);
     expect(callsTo(omh, "ask")).toEqual([]);
-    expect(await verdicts(omh)).toEqual(["refused", "refused", "ok"]);
+    expect(await verdicts(omh)).toEqual(["refused", "refused", "refused", "ok"]);
   });
 
   test.each([2, 3])(
@@ -369,18 +369,21 @@ describe("the Critic's review before a push", () => {
     { and: "it goes out", exitCode: 0 },
     { and: "the remote rejects it", exitCode: 1 },
   ])(
-    "comes for no later commit once the user says yes to a refused one, and $and",
+    "comes for a later commit too once the user says yes to a refused one, and $and",
     async ({ exitCode }) => {
       await using omh = await changed(found(blocking));
       await push(omh);
       expect(await ran(omh, shell(omh, "git push"), { exitCode })).toEqual(allowed);
+      const again = { ...blocking, settled: 1 };
+      Object.assign(omh.driver.script, found(again));
 
       for (const _ of ["the next commit", "the one after it"]) {
         await change(omh);
         expect(await push(omh)).toEqual(allowed);
+        expect(helpers(omh).at(-1)?.prompt).toContain("\n1. c0.ts:4 Loses a row.\n");
       }
 
-      expect(helpers(omh)).toHaveLength(1);
+      expect(helpers(omh)).toHaveLength(3);
       expect(callsTo(omh, "ask")).toHaveLength(1);
       expect(await verdicts(omh)).toEqual(["refused", "confirmed", "ok", "ok"]);
     }
@@ -392,15 +395,15 @@ describe("the Critic's review before a push", () => {
     await omh.driver.emitUserPrompt(userPrompt("Looks good, push it"));
     const edit = shell(omh, "", { tool: "edit", kind: "edit", paths: ["c0.ts"] });
 
-    for (const _ of ["the first commit", "its fix"]) {
+    for (const _ of ["the first commit", "its fix", "the fix of that"]) {
       expect(await push(omh)).toMatchObject({ kind: "refused" });
       await omh.driver.emitToolAfter(edit, { exitCode: null, output: "", ms: null });
       await change(omh);
     }
     expect(await push(omh)).toEqual(allowed);
 
-    expect(helpers(omh)).toHaveLength(2);
-    const brief = helpers(omh)[1]?.prompt;
+    expect(helpers(omh)).toHaveLength(3);
+    const brief = helpers(omh)[2]?.prompt;
     expect(brief).toContain("\n- c0.ts:4 Loses a row.\n");
     expect(brief).toContain("<ask>\nPush the branch\n</ask>");
     expect(brief).toContain("<follow-up>\nLooks good, push it\n</follow-up>");
@@ -464,7 +467,7 @@ describe("the Critic's review before a push", () => {
   });
 
   test("with a blocking defect refuses the push also when another commit lands as the Critic reads", async () => {
-    await using omh = await outrun(blocking);
+    await using omh = await outrun({}, blocking);
     const read = await headOf(omh);
 
     expect(await push(omh)).toMatchObject({
@@ -476,20 +479,53 @@ describe("the Critic's review before a push", () => {
     expect(await headOf(omh)).not.toBe(read);
   });
 
-  test("with minor defects lets the push out, and posts them before it runs", async () => {
-    await using omh = await changed(found(minor));
+  test("of a commit that lands as the Critic reads the one before comes at once, in the same push", async () => {
+    await using omh = await outrun();
+    const first = await headOf(omh);
+    const { createHelper } = omh.driver.script;
+    // Only the first review is outrun.
+    const script: FakeScripts = {
+      createHelper: (...args) => {
+        Object.assign(omh.driver.script, found());
+        return createHelper?.(...args) ?? {};
+      },
+    };
+    Object.assign(omh.driver.script, script);
 
     expect(await push(omh)).toEqual(allowed);
 
-    expect(held(notices(omh))).toMatchObject([
-      {},
-      { text: expect.stringContaining("- c1.ts:9 Names the old flag.") },
-      passed(await headOf(omh)),
-    ]);
-    expect(notices(omh).some((notice) => notice.quiet)).toBe(false);
+    const second = await headOf(omh);
+    expect(second).not.toBe(first);
+    expect((await reviews(omh))?.map(({ tree }) => tree)).toEqual([first, second]);
+    expect(await verdicts(omh)).toEqual(["ok"]);
   });
 
-  test("that never comes back lets the push out on the check, says so, and is not tried again", async () => {
+  test("of a commit that lands once the check has ended waits for a push of its own, as its check does", async () => {
+    const ended = Promise.withResolvers<void>();
+    const omh: Started = await changed({
+      createHelper: async () => {
+        await ended.promise;
+        await change(omh);
+        return { submits: [{ defects: [] }] };
+      },
+    });
+    await using _ = omh;
+    const { host } = omh.ctx;
+    const post = host.postNotice.bind(host);
+    host.postNotice = async (session, notice) => {
+      await post(session, notice);
+      if (notice.label.startsWith("OMH ✓ ")) ended.resolve();
+    };
+
+    expect(await push(omh)).toMatchObject({
+      kind: "refused",
+      reason: expect.stringContaining(" has no passing check. "),
+    });
+    expect(callsTo(omh, "exec")).toHaveLength(1);
+    expect(helpers(omh)).toHaveLength(1);
+  });
+
+  test("that never comes back lets the push out on the check, says so, and is tried again only for another commit", async () => {
     await using omh = await changed({ createHelper: ({ timeoutMs }) => ({ ms: timeoutMs + 1 }) });
 
     expect(await push(omh)).toEqual(allowed);
@@ -500,9 +536,11 @@ describe("the Critic's review before a push", () => {
       passed(await headOf(omh)),
     ]);
     expect(await reviews(omh)).toMatchObject([{ verdict: "error" }]);
-    await change(omh);
     expect(await push(omh)).toEqual(allowed);
     expect(helpers(omh)).toHaveLength(1);
+    await change(omh);
+    expect(await push(omh)).toEqual(allowed);
+    expect(helpers(omh)).toHaveLength(2);
   });
 
   test("comes also when OMH may not run the check, and a blocking defect goes before the question", async () => {
@@ -594,6 +632,7 @@ describe("the Critic's review before a push", () => {
 
   describe("that the quest has none left of", () => {
     const FAILS: FakeScripts = { createHelper: ({ timeoutMs }) => ({ ms: timeoutMs + 1 }) };
+    const ONE = { review: { maxPerQuest: 1 } };
     /** The notices that nothing reviewed a commit. Their text is the same for each. */
     const unreviewed = (omh: Started) =>
       notices(omh).filter(({ text }) => text === unreviewedPush("").text);
@@ -601,7 +640,7 @@ describe("the Critic's review before a push", () => {
     /** The quest's first commit, out on what `pushes` of it gave, and a second one on a new branch. */
     async function second(
       script: FakeScripts,
-      { pushes = 1, options = {} }: { pushes?: number; options?: object } = {}
+      { pushes = 1, options = ONE }: { pushes?: number; options?: object } = {}
     ): Promise<Started> {
       const omh = await changed(script, {}, options);
       for (let i = 0; i < pushes; i++) await push(omh);
@@ -632,7 +671,7 @@ describe("the Critic's review before a push", () => {
     });
 
     test("is told of the fix after the last refusal, and not of the refused commits", async () => {
-      await using omh = await fixed(found(missed));
+      await using omh = await fixed(found(missed), { review: { maxPerQuest: 2 } });
       expect(await push(omh)).toMatchObject({ kind: "refused" });
       expect(unreviewed(omh)).toEqual([]);
       await change(omh);
@@ -643,7 +682,7 @@ describe("the Critic's review before a push", () => {
     });
 
     test("is told of a commit that lands as the Critic reads the one before", async () => {
-      await using omh = await outrun();
+      await using omh = await outrun(ONE);
 
       expect(await push(omh)).toEqual(allowed);
 
@@ -653,7 +692,7 @@ describe("the Critic's review before a push", () => {
 
     test("is told of the fix of a check that failed beside a review that found nothing", async () => {
       let exitCode = 1;
-      await using omh = await changed({ ...found(), exec: () => ({ exitCode }) });
+      await using omh = await changed({ ...found(), exec: () => ({ exitCode }) }, {}, ONE);
       expect(await push(omh)).toMatchObject({ kind: "refused" });
       await change(omh);
       expect(await push(omh)).toMatchObject({ kind: "refused" });

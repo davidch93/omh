@@ -3,7 +3,6 @@ import type { Config } from "../config";
 import { EDGES } from "./edges";
 import { green } from "./guards";
 import type { QuestState } from "./quest";
-import { leaveMinors } from "./reviews";
 import { freshRounds } from "./said";
 import type { Edge, Effect, Event, Guard, Join } from "./types";
 
@@ -44,8 +43,7 @@ function remember(s: QuestState, event: Event): QuestState {
   if (event.on !== "shipped") return s;
   const { tree, work, elsewhere } = event;
   const looked = s.looked && !elsewhere ? { ...s.looked, tree: work ?? tree } : s.looked;
-  const reviews = leaveMinors(s.reviews, tree);
-  return { ...s, reviews, shippedTree: tree, shippedWork: work, looked };
+  return { ...s, shippedTree: tree, shippedWork: work, looked };
 }
 
 /** Moves the quest along `edge`, and the counters with it. `interrupted` and `prompted` move none. */

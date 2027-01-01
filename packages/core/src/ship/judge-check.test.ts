@@ -416,10 +416,14 @@ describe("a push in a project whose check nothing names", () => {
   /** A quest with one commit to push, and no check but the one that the user's answers name. */
   async function unnamed(
     replies: Answer[],
-    { script = {}, critic = false }: { script?: FakeScripts; critic?: boolean } = {}
+    {
+      script = {},
+      critic = false,
+      ...options
+    }: { script?: FakeScripts; critic?: boolean; review?: object } = {}
   ): Promise<Started> {
     const omh = await questing({
-      options: { flags: { critic } },
+      options: { flags: { critic }, ...options },
       script: {
         exec: () => ({ exitCode: 0 }),
         ask: () => replies.shift() ?? { kind: "dismissed" },
@@ -499,7 +503,7 @@ describe("a push in a project whose check nothing names", () => {
     }
   });
 
-  test("goes to its review, and later ones ask nothing but say that nothing reviewed them, once the user says that it has none", async () => {
+  test("goes to its review, and later ones to theirs with no question, once the user says that it has none", async () => {
     await using omh = await unnamed([picked("none")], { critic: true, script: found() });
 
     expect(await push(omh)).toEqual(allowed);
@@ -514,7 +518,11 @@ describe("a push in a project whose check nothing names", () => {
     await commit(omh, "c.ts");
     expect(await push(omh)).toEqual(allowed);
 
-    expect(felt(omh).slice(before)).toEqual(["OMH ! nothing reviewed <tree>"]);
+    expect(felt(omh).slice(before)).toEqual([
+      "OMH ▸ Professor Snape (Critic) is reading <tree> before the push",
+      "createHelper",
+      "OMH ✓ Professor Snape (Critic) read <tree> and found nothing that blocks it",
+    ]);
     expect(await rowsOf(omh, "ship")).toMatchObject([
       { verdict: "ok", rule: "no-check" },
       { verdict: "ok", rule: "no-check" },
@@ -527,9 +535,10 @@ describe("a push in a project whose check nothing names", () => {
     });
   });
 
-  test("let go once after the quest's review, says that nothing reviewed it either", async () => {
+  test("let go once after the quest's last review, says that nothing reviewed it either", async () => {
     await using omh = await unnamed([picked("push"), picked("push")], {
       critic: true,
+      review: { maxPerQuest: 1 },
       script: found(),
     });
     expect(await push(omh)).toEqual(allowed);
