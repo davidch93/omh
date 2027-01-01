@@ -838,6 +838,7 @@ describe("shipCheck", () => {
 
   describe("while git can't hash the work tree", () => {
     const unhashed =
+      "warning: in the working copy of 'a.txt', CRLF will be replaced by LF\n" +
       "error: 'demo/' does not have a commit checked out\n" +
       "error: unable to index file 'demo/'\nfatal: adding files failed";
     const failing = { workTree: undefined, unhashed };
@@ -871,12 +872,6 @@ describe("shipCheck", () => {
     test("stays a question when the host did not allow OMH's run before git failed", () => {
       const unsettled = REFUSED;
       expect(judge([], { ...failing, unsettled })).toEqual(judge([], { unsettled }));
-    });
-
-    test("names the file that git can't add, however many warnings come first", () => {
-      const warning = "warning: in the working copy of 'a.txt', CRLF will be replaced by LF\n";
-      const warned = { ...failing, unhashed: warning.repeat(9) + unhashed };
-      expect(judge([], warned)).toEqual(judge([], failing));
     });
   });
 

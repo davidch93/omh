@@ -200,12 +200,16 @@ describe("red", () => {
   });
 });
 
-test("unhashable carries git's reason on one line, cut at 300 characters", () => {
-  const reason = "error: 'nested/' does not have a commit checked out\nfatal: adding files failed";
+test("unhashable carries the end of git's error on one line, cut at 300 characters", () => {
+  const reason =
+    "warning: adding embedded git repository: lib\n" +
+    "hint: You've added another git repository inside your current repository.\n" +
+    "error: 'nested/' does not have a commit checked out\n" +
+    "error: unable to index file 'nested/'\nfatal: adding files failed";
   expect(unhashable(reason)).toMatchInlineSnapshot(`
     {
       "label": "OMH ! no tree hash: this stop is unverified",
-      "text": "OMH could not hash the work tree, so it verified nothing at this stop: error: 'nested/' does not have a commit checked out fatal: adding files failed. Tell the user if you cannot fix it.",
+      "text": "OMH could not hash the work tree, so it verified nothing at this stop: error: 'nested/' does not have a commit checked out error: unable to index file 'nested/' fatal: adding files failed. Tell the user if you cannot fix it.",
     }
   `);
   expect(unhashable("x".repeat(400)).text).toContain(`: ${"x".repeat(299)}…. Tell`);

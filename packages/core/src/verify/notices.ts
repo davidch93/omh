@@ -11,6 +11,7 @@ import {
   changedMeanwhile,
   checkOutput,
   cut,
+  hashError,
   lastLines,
   plural,
   quoted,
@@ -102,7 +103,7 @@ export const unhashable = (reason: string): Notice => ({
   label: "OMH ! no tree hash: this stop is unverified",
   text:
     "OMH could not hash the work tree, so it verified nothing at this stop: " +
-    `${cut(reason, REASON_CHARS)}. Tell the user if you cannot fix it.`,
+    `${hashError(reason, REASON_CHARS)}. Tell the user if you cannot fix it.`,
 });
 
 /** Asked once the ladder is spent. It renders from the state alone, where the last join's tree is. */
