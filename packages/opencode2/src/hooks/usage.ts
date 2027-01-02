@@ -13,7 +13,7 @@ export function createUsageHook({
   validate,
   log,
   spending,
-}: HookDeps & { spending: CriticSpending }): Pick<HostPort, "onUsage"> {
+}: HookDeps & { spending: Pick<CriticSpending, "report"> }): Pick<HostPort, "onUsage"> {
   const onUsage = async (event: EventOf<"session.usage.updated">) => {
     const { sessionID, tokens, cost } = event.data;
     if (!(await sessions.owns(sessionID))) return;

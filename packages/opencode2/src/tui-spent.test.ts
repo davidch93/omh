@@ -89,10 +89,11 @@ test("draws nothing without an amount of the session's own, not even an empty bo
   const { sidebar, footer } = tui({
     ses_new: undefined,
     ses_fork: spent("ses_1", 0.02),
+    ses_free: spent("ses_free", 0),
     ses_unread: spent("ses_unread", "0.02"),
   });
 
-  for (const session of ["ses_new", "ses_fork", "ses_unread", "ses_not_loaded"]) {
+  for (const session of ["ses_new", "ses_fork", "ses_free", "ses_unread", "ses_not_loaded"]) {
     for (const drawn of [sidebar(session), footer(session)]) {
       expect((drawn as () => unknown)()).toBeUndefined();
     }
