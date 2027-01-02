@@ -18,6 +18,7 @@ import { both } from "./registrations";
 import { createValidator } from "./safety";
 import { createArrivals } from "./sessions/arrivals";
 import { createAsk } from "./sessions/ask";
+import { createCriticSpending } from "./sessions/critic-spent";
 import { createEvents } from "./sessions/events";
 import { createHelpers, type LiveHelpers } from "./sessions/helpers";
 import { createNotices, type Wait } from "./sessions/notices";
@@ -47,6 +48,7 @@ export function createOpenCodeHost(
 ): HostPort {
   const listen = createEvents(ctx, log);
   const sessions = createSessions(ctx);
+  const spending = createCriticSpending(ctx);
   const live: LiveHelpers = new Map();
   const agents = createAgents(ctx, (session) => live.get(session), log);
   const deps = { sessions, listen, validate: createValidator(log), log };
@@ -72,7 +74,7 @@ export function createOpenCodeHost(
     submitFor: (session) => live.get(session)?.submit,
   });
   const runEnd = createRunEndHook(deps);
-  const usage = createUsageHook(deps);
+  const usage = createUsageHook({ ...deps, spending });
   const queries = createQueries(ctx, sessions, log);
   /** An agent OMH names holds `execute.before` too, for what no permission sees (#8). */
   const withToolBefore = (register: () => Promise<Release>) => both(tools.holdBefore, register);
@@ -92,6 +94,7 @@ export function createOpenCodeHost(
     createHelper: createHelpers(ctx, {
       live,
       sessions,
+      spending,
       listen,
       // `context` for its `submit`, `execute.before` for its rules (#8), and the user's rules (#134).
       holdHooks: () => both(() => both(agents.holdRules, tools.holdBefore), holdContext),

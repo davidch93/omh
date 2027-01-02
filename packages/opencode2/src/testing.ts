@@ -227,6 +227,13 @@ export function createStub(init: StubInit = {}): Stub {
         sessions.set(id, stubSession(id, { location: { directory }, ...structuredClone(input) }));
         return session(id);
       },
+      // As on the host, the metadata given takes the place of all that was there.
+      update: async (input: { sessionID: string; metadata: Record<string, unknown> }) => {
+        record("session.update", input);
+        const found = sessions.get(input.sessionID);
+        if (!found) throw new Error(`no session ${input.sessionID}`);
+        found.metadata = structuredClone(input.metadata);
+      },
       switchAgent: async (input: { sessionID: string; agent: string }) => {
         record("session.switchAgent", input);
         const found = sessions.get(input.sessionID);

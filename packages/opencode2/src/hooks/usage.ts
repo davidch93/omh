@@ -2,6 +2,7 @@
 // sessions of this location are handed on.
 import { type HostPort, UsageUpdateSchema } from "@omh/core";
 import { withHostSafety } from "../safety";
+import type { CriticSpending } from "../sessions/critic-spent";
 import type { EventOf } from "../sessions/events";
 import { spentOf } from "../vocabulary";
 import { createHandlers, type HookDeps } from "./handlers";
@@ -11,7 +12,8 @@ export function createUsageHook({
   listen,
   validate,
   log,
-}: HookDeps): Pick<HostPort, "onUsage"> {
+  spending,
+}: HookDeps & { spending: CriticSpending }): Pick<HostPort, "onUsage"> {
   const onUsage = async (event: EventOf<"session.usage.updated">) => {
     const { sessionID, tokens, cost } = event.data;
     if (!(await sessions.owns(sessionID))) return;
@@ -20,7 +22,10 @@ export function createUsageHook({
       session: await sessions.ref(sessionID),
       ...spentOf({ tokens, cost }),
     });
-    if (usage) await handlers.each((fn) => fn(usage));
+    if (!usage) return;
+    await handlers.each((fn) => fn(usage));
+    // Last, so a host that fails to keep the amount costs the handlers nothing.
+    await spending.report(sessionID, usage.usd);
   };
   // Reports are running totals, so they are handed on in the order the stream gave them.
   let reported = Promise.resolve();

@@ -25,11 +25,14 @@ test("the package installs with nothing to build or fetch", async () => {
   for (const key of ["scripts", "workspaces", "dependencies", "private"]) {
     expect(manifest).not.toHaveProperty(key);
   }
-  for (const entry of Object.values<string>(manifest.exports)) {
-    const bundle = await Bun.file(join(out.path, entry)).text();
-    const imports = new Bun.Transpiler({ loader: "js" }).scanImports(bundle);
-    expect(imports.map(({ path }) => path).filter((path) => !isBuiltin(path))).toEqual([]);
-  }
+  const imported = async (entry: string) => {
+    const code = await Bun.file(join(out.path, entry)).text();
+    const imports = new Bun.Transpiler({ loader: "js" }).scanImports(code);
+    return imports.map(({ path }) => path).filter((path) => !isBuiltin(path));
+  };
+  expect(await imported("index.js")).toEqual([]);
+  // OpenCode's TUI brings this one. With a copy of its own in the bundle, OMH would draw nothing.
+  expect(await imported("tui.js")).toEqual(["@opentui/solid"]);
 });
 
 test("the bundle is the plugin: it starts OMH and stops it", async () => {
