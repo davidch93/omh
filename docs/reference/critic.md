@@ -91,7 +91,7 @@ At a model's default effort level, a review of a few lines takes less than a min
 - **In the sidebar**, a section `Critic` says `$0.04 spent, not in the $ above`.
 - **Under the prompt**, `+ $0.04 Critic` follows OpenCode's own `$`. OpenCode hides the sidebar in a terminal of 120 columns or fewer, so there you see only this one.
 
-Add the two for what the session has cost. The amount grows while a review runs, and one that holds the push or runs out of time counts too. It starts at the session's first review, and a fork starts its own.
+Add the two for what the session has cost. The amount grows with each request that a review finishes, so one that holds the push counts too, and so does what a review did before it ran out of time. It starts at the session's first review, and a fork starts its own.
 
 **With no amount there, the Critic hasn't spent anything that OpenCode has a price for.** Either nothing was reviewed yet, or the model has no price in OpenCode, as on some subscriptions. [The trace](files.md#reading-the-trace) has each request's tokens also then.
 

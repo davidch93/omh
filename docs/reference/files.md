@@ -53,12 +53,12 @@ jq -c 'select(.kind == "review") | {verdict, model, blocking, minor, settled, ms
 
 `fix` refused the push over a blocking defect, and with `error` no review came back: `detail` says why. `ship` found nothing that blocks it. A push that went back over [minor defects](critic.md#minor-defects) alone has the rule `minors` in its own row. `settled` counts the defects that it found again after [you had let them through](critic.md#what-a-review-does-to-the-push), which are in neither other count. [`trace/rows.ts`](../../packages/core/src/trace/rows.ts) defines every row.
 
-This sums up what the Critic and the Scouts have spent in this repo, in dollars:
+This sums up what the Critic and all subagents, Scouts included, have spent in this repo, in dollars:
 
 ```sh
 jq -s 'map(select(.kind == "request" and .helper).usd) | add' "$(git rev-parse --git-common-dir)/omh/events.jsonl"
 ```
 
-OpenCode's own `$` has the Scouts' part, and not the Critic's. `0` means that their models have no price in OpenCode, and `null` that neither has run here.
+OpenCode's own `$` has the subagents' part, and not the Critic's. `0` means that their models have no price in OpenCode, and `null` that none has run here.
 
 To sum a trace up, run [the metrics report](report.md).
