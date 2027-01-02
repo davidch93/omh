@@ -30,17 +30,23 @@ const PUBLISHED = {
  */
 export async function buildPackage(out: string): Promise<void> {
   const src = join(import.meta.dir, "..", "src");
-  await Bun.build({
-    entrypoints: [join(src, "index.ts"), join(src, "tui.ts")],
-    outdir: out,
-    target: "bun",
-    // The host refuses a plugin-local copy, so an import of more than types must not be bundled.
-    external: ["@opencode/*"],
-  });
+  await bundle([join(src, "index.ts"), join(src, "tui.ts")], out);
   await Bun.write(join(out, "package.json"), `${JSON.stringify(PUBLISHED, null, 2)}\n`);
   await Bun.write(join(out, "LICENSE"), Bun.file(join(ROOT, "LICENSE")));
   const zod = dirname(Bun.resolveSync("zod/package.json", import.meta.dir));
   await Bun.write(join(out, "LICENSE.zod"), Bun.file(join(zod, "LICENSE")));
+}
+
+/** Bundles each entry of a plugin into `out`, as OpenCode can load it. */
+export async function bundle(entrypoints: string[], out: string): Promise<void> {
+  await Bun.build({
+    entrypoints,
+    outdir: out,
+    target: "bun",
+    // The host brings both. It refuses a plugin's own copy of the first, and a copy of the second would
+    // draw nothing.
+    external: ["@opencode/*", "@opentui/solid"],
+  });
 }
 
 /**

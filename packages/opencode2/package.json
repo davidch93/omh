@@ -17,5 +17,13 @@
   "devDependencies": {
     "@opencode/client": "2.7.0",
     "@opencode/plugin": "2.7.0"
+  },
+  "peerDependencies": {
+    "@opentui/solid": ">=0.8.0"
+  },
+  "peerDependenciesMeta": {
+    "@opentui/solid": {
+      "optional": true
+    }
   }
 }

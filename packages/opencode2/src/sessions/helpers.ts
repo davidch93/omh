@@ -8,6 +8,7 @@ import { helperRules, type Rule } from "../permissions/rules";
 import { shared } from "../registrations";
 import { describe } from "../safety";
 import { type ModelRef, modelName, modelRef, SUBMIT_TOOL } from "../vocabulary";
+import type { CriticSpending } from "./critic-spent";
 import type { HostEvent, Listen } from "./events";
 import { helperMetadata, type Sessions } from "./sessions";
 
@@ -45,6 +46,7 @@ export function createHelpers(
   deps: {
     live: LiveHelpers;
     sessions: Pick<Sessions, "rememberHelper">;
+    spending: Pick<CriticSpending, "track">;
     listen: Listen;
     /** The hooks that hold a helper to its rules and the user's while it lives, and offer its `submit`. */
     holdHooks: () => Promise<Release>;
@@ -106,6 +108,8 @@ export function createHelpers(
       });
       session = created.id;
       deps.sessions.rememberHelper(session, options.parent.id);
+      // The Critic is the one helper that OMH starts this way. For another, the amount would need a name.
+      deps.spending.track(session, options.parent.id);
       live.set(session, liveHelper(options, rules, ready.input, run.settle));
       await host.session.prompt({ sessionID: session, text: options.prompt });
     } catch (error) {
