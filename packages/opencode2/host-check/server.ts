@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OpenCode } from "@opencode/client/promise";
 import { z } from "zod";
+import { bundle } from "../scripts/pack";
 import { jsonLines, wholeLines } from "./lines";
 import { type Model, startModel } from "./model";
 import { PROBE, promptOf, type Row } from "./probe";
@@ -52,9 +53,10 @@ export interface Env {
   buildRules(home: string, directory: string, vars: Record<string, string>): Promise<Rule[]>;
   /**
    * Opens OpenCode's TUI in a terminal of its own, until it is disposed of: in the project or in
-   * `directory`, on `session` or on a new one.
+   * `directory`, on `session` or on a new one. It is 120 columns wide, where OpenCode hides the sidebar,
+   * unless `columns` says otherwise.
    */
-  openTui(on: { session?: string; directory?: string }): Tui;
+  openTui(on: { session?: string; directory?: string; columns?: number }): Tui;
   /** Resolves to the first row since `since` that `match` accepts, or throws after `timeoutMs`. */
   waitFor(match: (row: Row) => boolean, since: number, timeoutMs?: number): Promise<Row>;
   stop(): Promise<void>;
@@ -111,10 +113,17 @@ const AgentsSchema = z.array(
   })
 );
 
+/** What each request to the stub model costs, in dollars. */
+export const REQUEST_USD = 0.02;
+
 const PASSWORD = "host-check";
-// OpenCode loads a `file://` plugin from a folder, as it does a package, and not from a lone file.
-const PLUGIN = join(import.meta.dir, "plugin");
 const STARTUP_MS = 30_000;
+
+/** What the probe plugin gets in every project: its folder, and the options that say where it writes. */
+interface Probe {
+  plugin: string;
+  options: { out: string; debug: string };
+}
 
 export async function startEnv(opencode: string): Promise<Env> {
   const version = Bun.spawnSync([opencode, "--version"]).stdout.toString().trim();
@@ -145,7 +154,9 @@ export async function startEnv(opencode: string): Promise<Env> {
   };
 
   try {
-    const probe = { out, debug: debugLog };
+    const plugin = dir("plugin/node_modules/omh-host-check");
+    await buildPlugin(plugin);
+    const probe = { plugin, options: { out, debug: debugLog } };
     initProject(project, model.url, probe, ALLOW_ALL);
     const isolated = {
       ...inherited(),
@@ -246,12 +257,12 @@ export async function startEnv(opencode: string): Promise<Env> {
       const agents = AgentsSchema.parse(await new Response(listed.stdout).json());
       return agents.find(({ id }) => id === "build")?.permissions ?? [];
     };
-    const openTui: Env["openTui"] = ({ session, directory = project }) => {
+    const openTui: Env["openTui"] = ({ session, directory = project, columns = 120 }) => {
       const on = session ? ["--session", session] : [];
       const decoder = new TextDecoder();
       let drawn = "";
       const terminal = new Bun.Terminal({
-        cols: 120,
+        cols: columns,
         rows: 40,
         data: (_, chunk) => {
           drawn += decoder.decode(chunk, { stream: true });
@@ -296,11 +307,23 @@ const own = (id: string) => ({
   [id]: { mode: "subagent", description: "Does a part of the work.", system: promptOf(id) },
 });
 
+/**
+ * Builds the probe plugin as `bun run pack` builds OMH, into a folder below a `node_modules`, as an
+ * installed package is: OpenCode's TUI hands out what OMH draws with only there.
+ */
+async function buildPlugin(out: string): Promise<void> {
+  const source = join(import.meta.dir, "plugin");
+  await bundle([join(source, "index.ts"), join(source, "tui.ts")], out);
+  const exports = { ".": "./index.js", "./tui": "./tui.js" };
+  const manifest = { name: "omh-host-check", version: "1.0.0", type: "module", exports };
+  writeFileSync(join(out, "package.json"), JSON.stringify(manifest));
+}
+
 /** A git repo with one commit, unless `setup` says otherwise, whose config every agent reads. */
 function initProject(
   project: string,
   modelUrl: string,
-  probe: { out: string; debug: string },
+  probe: Probe,
   permissions: readonly Rule[],
   {
     experimental = {},
@@ -311,7 +334,12 @@ function initProject(
     git: repo = true,
   }: ProjectSetup = {}
 ) {
-  const limits = { capabilities: { tools: true }, limit: { context: 200_000, output: 32_000 } };
+  const limits = {
+    capabilities: { tools: true },
+    limit: { context: 200_000, output: 32_000 },
+    // Dollars for a million tokens. The stub counts 10 in and 5 out, so a request costs `REQUEST_USD`.
+    cost: [{ input: 1_000, output: 2_000, cache: { read: 0, write: 0 } }],
+  };
   const variants = [{ id: PROBE.level, body: { effort: PROBE.level } }];
   const config = {
     model: "probe/probe-model",
@@ -329,7 +357,9 @@ function initProject(
     },
     permissions,
     experimental,
-    plugins: [{ package: `file://${PLUGIN}`, options: { ...probe, features, untested } }],
+    plugins: [
+      { package: `file://${probe.plugin}`, options: { ...probe.options, features, untested } },
+    ],
   };
   writeFileSync(join(project, "opencode.json"), JSON.stringify(config, null, 2));
   writeFileSync(join(project, "README.md"), "host check project\n");

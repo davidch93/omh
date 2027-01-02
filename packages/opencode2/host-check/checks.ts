@@ -12,6 +12,7 @@ import { SCOUTS } from "./checks/scouts";
 import { SCRIPTS } from "./checks/scripts";
 import { SETUP } from "./checks/setup";
 import { COMMANDS, FAILURE_LOGGED } from "./checks/slash-commands";
+import { SPENT } from "./checks/spent";
 import { STOPS } from "./checks/stops";
 import { SUBAGENTS } from "./checks/subagents";
 import { USAGE } from "./checks/usage";
@@ -29,11 +30,12 @@ const NOTHING_LOGGED: Check = {
 };
 
 /**
- * One server runs them all, in this order. `HELPERS` holds every check that starts a helper, and comes
- * first: OMH in a project that a later check opens hears of every session, and would log an error for
+ * One server runs them all, in this order. `SPENT` and `HELPERS` hold every check that starts a helper,
+ * and come first: OMH in a project that a later check opens hears of every session, and would log an error for
  * a helper's that is already gone.
  */
 export const CHECKS: readonly Check[] = [
+  ...SPENT,
   ...HELPERS,
   ...CALLS,
   ...STOPS,
