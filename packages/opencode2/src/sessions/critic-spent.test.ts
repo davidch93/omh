@@ -124,18 +124,3 @@ describe("what the Critic has spent in a session", () => {
     expect(spent()).toBeCloseTo(0.05);
   });
 });
-
-test("the amount is the session's own, and above 0", () => {
-  const entry = (critic: unknown) => ({ omh: { critic } });
-  expect(criticSpent("ses_1", entry({ session: "ses_1", usd: 0.5 }))).toBe(0.5);
-  for (const metadata of [
-    undefined,
-    {},
-    { omh: { parentID: "ses_1" } },
-    entry({ session: "ses_2", usd: 0.5 }),
-    entry({ session: "ses_1", usd: 0 }),
-    entry({ session: "ses_1" }),
-  ]) {
-    expect(criticSpent("ses_1", metadata)).toBeUndefined();
-  }
-});

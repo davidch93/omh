@@ -9,7 +9,7 @@ import { REQUEST_USD } from "../server";
 
 export const SPENT: readonly Check[] = [
   {
-    name: "createHelper: what two helpers spent is in their parent's metadata and in the TUI, in the sidebar or the footer, and OpenCode's own amount leaves it out (#235)",
+    name: "createHelper: what two helpers spent is in their parent's metadata and in the TUI, in the sidebar or the footer, OpenCode's own amount leaves it out, and a fork copies the first and starts the second at 0 (#235)",
     run: async (env) => {
       const marker = "check:helpers-cost";
       const review = [
@@ -22,7 +22,7 @@ export const SPENT: readonly Check[] = [
       const since = Date.now();
       await env.client.session.prompt({ sessionID: session, text: marker });
 
-      const read = () => env.client.session.get({ sessionID: session });
+      const read = (sessionID = session) => env.client.session.get({ sessionID });
       const helpers = 2 * REQUEST_USD;
       // The last report comes once the helper's session is gone, so after the review.
       await until(
@@ -41,6 +41,11 @@ export const SPENT: readonly Check[] = [
       const steps = withTools(env, marker);
       expect(steps.length === 3, `the run took ${steps.length} requests, not 3`);
       expect(!steps.some(({ raw }) => raw.includes("usd")), "a model read the amount");
+
+      // This is why the amount names the session that it is for.
+      const fork = await read((await env.client.session.fork({ sessionID: session })).id);
+      expect(criticSpent(session, fork.metadata) !== undefined, "a fork has no copy of it");
+      expect(fork.cost === 0, `a fork starts at ${dollars(fork.cost)}, not at $0.00`);
 
       const places = [
         { columns: 160, shown: `${dollars(helpers)} spent, not in the $ above` },
