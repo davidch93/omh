@@ -14,6 +14,7 @@ Adds to the root `AGENTS.md`. This is the only package that imports an OpenCode 
 ## Rules
 
 - Import `@opencode/plugin` for types only. The host provides it, and refuses a plugin-local copy.
+- Import `@opentui/solid` only as `tui.ts` does, lazily and with its failure caught. OpenCode's TUI brings it, and only to an installed package: from a checkout the import fails, and with a copy of your own nothing is drawn. So try what the TUI draws on a built package, as the host check does.
 - Run every hook body inside `withHostSafety`, or `withRefusals` where a `ToolRefusal` must pass (rule 7). A command's `execute` is no hook: it logs its error and throws it again. Parse each payload with core's schemas through the validator, which logs and drops one that fails.
 - Hold a host hook only while something needs it, through `registrations.ts`, so the plugin's stop leaves nothing behind and a reload starts with one of each.
 - Trust a measurement over OpenCode's docs. [Host facts](../../docs/reference/host-facts.md) has what was measured, and the host checks that cover it.

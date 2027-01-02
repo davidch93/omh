@@ -146,8 +146,28 @@ _Host check: `helpers.ts`, `subagents.ts`_
 - **`session.usage.updated` follows each model request**, also the host's own for a title. It holds the session's running totals.
 - **The token counts don't overlap**: input, output, reasoning, cache read and cache write. A model with no configured price reports a cost of 0.
 - **An interrupted request never reports.**
+- **A session's last report can follow its end.** At a helper's `submit`, its `cost` doesn't have that request yet. The report comes a moment later, while the session is being removed.
+- **The TUI's `$` is the session's own `cost` and that of the sessions linked to it by `parentID`.** So a Scout is in it, and the Critic isn't: its session has no `parentID`, and a removed session counts nowhere, in `opencode stats` neither. So the adapter adds up what the Critic spends in the metadata of the parent's session.
 
-_Host check: `usage.ts`_
+_Host check: `usage.ts`, `spent.ts`_
+
+## A session's metadata
+
+- **`session.update` replaces it whole**, so whoever writes a part of it reads it first and writes all of it back.
+- **The TUI has it at once**, and again after a restart of the TUI or the server.
+- **It reaches no model, and a write starts no run.**
+- **A fork copies it**, while the fork's own `cost` starts at 0.
+
+_Host check: `spent.ts`_
+
+## The terminal UI
+
+It loads a plugin package's `./tui` entry, and the server loads the main one.
+
+- **A plugin draws in slots.** OMH adds to `sidebar.content`, which OpenCode hides at 120 columns or fewer, and to `prompt.footer`. An empty element there still takes up room.
+- **It draws with `@opentui/solid`, and the TUI hands out its own only to a plugin below a `node_modules` folder**, as an installed package is. From a checkout the import fails. With a copy of the library beside the checkout it succeeds, and nothing shows.
+
+_Host check: `spent.ts`, `questions.ts`_
 
 ## Plugins
 
