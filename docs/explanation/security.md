@@ -25,7 +25,8 @@ Every other command is an agent's, and goes through OpenCode's own shell tool. O
 
 - **It reads** your prompts, and the agents' commands and results, as OpenCode hands them over, the changed files, and `AGENTS.md` or `CLAUDE.md`, for the check. It looks up three variables of the environment, `OMH_DEBUG`, `SHELL` and `AI_AGENT` ([`index.ts`](../../packages/opencode2/src/index.ts)), and where your home and temp folders are. The environment that it passes to the check stays in memory ([`shell-env.ts`](../../packages/opencode2/src/shell-env.ts)).
 - **It keeps** a few files in the repo's git directory: your prompts and answers, the end of each check run, what each review found, and the commands that checked or pushed. [The files page](../reference/files.md) lists them. [Only your account and an administrator](../reference/files.md#who-can-read-them) can open them ([`files.ts`](../../packages/core/src/files.ts) and its test).
-- **Nothing in them is masked.** A token typed into a command is there as it was typed, and so is one that the check printed. Read a file before you share it.
+- **In OpenCode's own record of a session, it keeps** what the Critic spent there, in dollars, as [the terminal UI shows it](../reference/critic.md#what-it-costs). No model gets it ([`critic-spent.ts`](../../packages/opencode2/src/sessions/critic-spent.ts); host check, [`spent.ts`](../../packages/opencode2/host-check/checks/spent.ts)).
+- **Nothing in OMH's files is masked.** A token typed into a command is there as it was typed, and so is one that the check printed. Read a file before you share it.
 - **Git keeps copies too.** To compare trees, OMH has git store each changed file, also one that you never added, but none that git ignores. Those copies have git's modes, so [another account that can read the repo](../reference/files.md#who-can-read-them) can read them.
 
 ## What it sends

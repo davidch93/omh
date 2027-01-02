@@ -71,6 +71,8 @@ When the agent stops, a line says `OMH ✓ ./check.sh passed on <tree>`. OMH cou
 
 A line says `OMH ▸ Professor Snape (Critic) is reading <tree> before the push`, and the push waits for it, for less than a minute here. A second line says how it ended, as `OMH ✓ Professor Snape (Critic) read <tree> and found nothing that blocks it`. Then the push goes out with no question. If the Critic found minor defects, the line ends in `to fix first`, and the push goes back to the agent once: it pushes again, with a fix or without one. When the agent sums up, it doesn't say that the push went out before the review.
 
+On a model with a price, the line under the prompt then ends in what the review cost, as `+ $0.02 Critic`. In a terminal wider than 120 columns, the sidebar says it too, in a section `Critic`. **This shows only with OMH installed from a git spec**, as a release candidate is. From a directory of your checkout OMH can't draw it, and everything else works.
+
 ## 5. A check that stays red
 
 > Change greeting.txt to say goodbye, then stop. The check will fail, and I want it to. Each time OMH reports the failure, add one line to notes.txt and stop again. Never change check.sh, and leave greeting.txt as it is.

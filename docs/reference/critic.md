@@ -84,6 +84,17 @@ None of these is a lock: see [a file with a secret](../explanation/security.md#a
 
 At a model's default effort level, a review of a few lines takes less than a minute, and one of real work about 1 to 3. At `#high`, expect two to three times as long. The limit is `critic.timeoutMs`, 15 minutes by default.
 
+## What it costs
+
+**What the Critic spends isn't in OpenCode's `$`**, since each review runs in a session of its own. So OMH shows it next to that `$`, as the sum of this session's reviews:
+
+- **In the sidebar**, a section `Critic` says `$0.04 spent, not in the $ above`.
+- **Under the prompt**, `+ $0.04 Critic` follows OpenCode's own `$`. OpenCode hides the sidebar in a terminal of 120 columns or fewer, so there you see only this one.
+
+Add the two for what the session has cost. The amount grows while a review runs, and one that holds the push or runs out of time counts too. It starts at the session's first review, and a fork starts its own.
+
+**With no amount there, the Critic hasn't spent anything that OpenCode has a price for.** Either nothing was reviewed yet, or the model has no price in OpenCode, as on some subscriptions. [The trace](files.md#reading-the-trace) has each request's tokens also then.
+
 ## Pick its model
 
 **How good a review is depends on the model.** On the same commits with known defects, one strong model named more than half of them, and another none. So try yours on a commit whose defect you know.
