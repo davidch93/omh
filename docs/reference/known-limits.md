@@ -56,6 +56,11 @@ With no `--agent`, it runs the default agent, so the Conductor. Name another one
 - **`explore` changes under every agent**, `build` too, since Scouts are that agent. Its shell runs only commands that read, such as `rg`, `git log` and `gh issue view`, whatever your config allows. It takes no redirect, variable or `$(…)`, and no `find` that starts at `/` or `~` itself. For a path outside your project it asks OpenCode's `external_directory` permission, as its `read` does. Where that rule says `ask` and you allow it once, a line that also changes folder can ask twice.
 - **Scouts can't use MCP tools**, though the Conductor can. The same goes for a tool that another plugin adds, unless the plugin registers it under a permission that a Scout has, such as `read`. Up to OpenCode 2.6, they run no script (`execute`) unless `experimental.full_codemode` is on. From 2.7, they do, since only a script opens a web page there. In one, they may do only what they may outside it, and send nothing to a web page.
 
+## What the Critic costs
+
+- **OpenCode's own amounts leave the Critic out**: the `$` in its terminal UI, and `opencode stats`. OMH shows [what the Critic spent in the session](critic.md#what-it-costs) next to that `$`. It can add nothing to `opencode stats`.
+- **Only the terminal UI shows it.** In the web app, or after `opencode run`, sum up [the trace](files.md#reading-the-trace).
+
 ## Where it is tested
 
 **On an OpenCode release newer than those OMH was tested on, a push may go out unchecked.** The release may have changed a hook that a guard needs, or given agents a new way to push. OMH loads there all the same, since without it nothing is checked, and says so once in each session, at your first prompt to the Conductor. It can say so again after OpenCode restarts or loads its config again, or when the session moves to another folder. On a release before 2.5.1, on another major version, or on a build with no release number, OMH doesn't load. [The README](../../README.md#when-omh-isnt-running) names the releases that it is tested on.

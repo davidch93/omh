@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change options or files.
 
+## Unreleased
+
+**OpenCode's terminal UI now shows what the Critic spent in the session, next to OpenCode's own `$`.** That `$` leaves the Critic out, and nothing said so. The sidebar has a line such as `$0.04 spent, not in the $ above`, and the line under the prompt ends in `+ $0.04 Critic`. Add it to OpenCode's `$` for what the session has cost.
+
+- **It starts at the first review after you upgrade.** What earlier reviews cost is only in [the trace](docs/reference/files.md#reading-the-trace).
+- **With a model that has no price in OpenCode, as on some subscriptions, nothing is shown.**
+
 ## 0.7.0
 
 Tested on OpenCode 2.5.1 and later 2.5 releases, on 2.6 and on 2.7, as v0.6.1. It now loads on a newer 2.x release too, and says that it wasn't tested there. To upgrade, run `opencode plugin update`. One default changed, `review.maxPerQuest`, and one option is gone, `critic.minors`.
